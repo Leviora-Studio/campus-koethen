@@ -155,8 +155,11 @@ Aktivitäten werden angezeigt. Die Suche innerhalb des Kurses filtert ausschlie�
 bereits geladenen Abschnitte anhand ihrer Namen, Beschreibungen, Aktivitäten und Dateinamen.
 Ein Treffer zeigt den gesamten zugehörigen Abschnitt. Bei der Darstellung von Abschnitts-
 und Textfeldbeschreibungen unterstützt ein nativer Renderer einfache Formatierungen und
-Listen. Er führt keine Skripte aus und lädt keine Bilder oder eingebetteten Inhalte nach;
-komplexe Inhalte und Links in diesen Beschreibungen sind noch nicht vollständig nutzbar.
+Listen. Links zeigt er mit ihrer vollständigen Zieladresse und öffnet sie erst auf bewussten
+Tap im externen Browser. Zugelassen sind HTTPS-Adressen ohne Query und Fragment sowie
+Moodle-Links mit genau einem positiven numerischen `id`-Parameter; andere Links erhalten
+einen Hinweis auf Moodle Web. Der Renderer führt keine Skripte aus und lädt keine Bilder
+oder eingebetteten Inhalte nach; komplexe Inhalte sind noch nicht vollständig nutzbar.
 Ältere Cache-Einträge ohne Formatierungsdaten bleiben als Klartext lesbar. Aufgaben zeigen
 zusätzlich ihre bereits geladenen Beschreibungen.
 
@@ -166,7 +169,7 @@ Moodle-Seiten mit bekannten Kurs-, Modul- und Instanz-IDs können bei Bedarf nat
 Der lesende Aufruf lädt die Seiten des betreffenden Kurses und prüft die drei IDs sowie das
 Inhaltsformat; die Antwort bleibt flüchtig und wird nicht offline gespeichert. Es erfolgt kein
 `mod_page_view_page`-Aufruf und damit keine Abschluss- oder Gelesen-Markierung. Bei fehlender
-Berechtigung oder unbekanntem Format bleibt der Browser-Einstieg verfügbar. Bilder, Links und
+Berechtigung oder unbekanntem Format bleibt der Browser-Einstieg verfügbar. Bilder und
 Einbettungen werden nicht automatisch geladen und sind in der nativen Ansicht noch eingeschränkt.
 
 Was die App nicht selbst darstellt — etwa Tests, Foren und Bücher —, kennzeichnet die
