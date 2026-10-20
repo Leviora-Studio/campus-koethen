@@ -19,6 +19,53 @@ class _Launcher extends SafeLinkLauncher {
 }
 
 void main() {
+  testWidgets(
+    'unknown MathML reports a browser fallback instead of flattening',
+    (tester) async {
+      await pumpScreen(
+        tester,
+        const Scaffold(
+          body: MoodleRichText(
+            fallback: '',
+            htmlSource:
+                '<math><mfrac><mn>1</mn><mn>2</mn><mn>3</mn></mfrac></math>',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining(
+          'Formel in Moodle im Browser anzeigen',
+          findRichText: true,
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'renders table cells distinctly and a supported MathML fraction',
+    (tester) async {
+      await pumpScreen(
+        tester,
+        const Scaffold(
+          body: MoodleRichText(
+            fallback: '',
+            htmlSource:
+                '<table><tr><th>Demo A</th><th>Demo B</th></tr>'
+                '<tr><td>1</td><td>2</td></tr></table>'
+                '<p><math><mfrac><mn>1</mn><mn>2</mn></mfrac></math></p>',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final texts = tester.widgetList<RichText>(find.byType(RichText));
+      final result = texts.map((value) => value.text.toPlainText()).join('\n');
+      expect(result, contains('Demo A | Demo B'));
+      expect(result, contains('(1)/(2)'));
+    },
+  );
+
   testWidgets('long link remains usable on a narrow screen with large text', (
     tester,
   ) async {

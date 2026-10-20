@@ -159,7 +159,9 @@ Listen. Links zeigt er mit ihrer vollständigen Zieladresse und öffnet sie erst
 Tap im externen Browser. Zugelassen sind HTTPS-Adressen ohne Query und Fragment sowie
 Moodle-Links mit genau einem positiven numerischen `id`-Parameter; andere Links erhalten
 einen Hinweis auf Moodle Web. Der Renderer führt keine Skripte aus und lädt keine Bilder
-oder eingebetteten Inhalte nach; komplexe Inhalte sind noch nicht vollständig nutzbar.
+oder eingebetteten Inhalte nach. Einfache Tabellen werden zeilenweise mit getrennten Zellen
+angezeigt; ein kleiner MathML-Umfang wird als lesbarer Text dargestellt. Unbekannte Formeln
+erhalten einen Hinweis auf Moodle Web. Komplexe Inhalte sind noch nicht vollständig nutzbar.
 Ältere Cache-Einträge ohne Formatierungsdaten bleiben als Klartext lesbar. Aufgaben zeigen
 zusätzlich ihre bereits geladenen Beschreibungen.
 

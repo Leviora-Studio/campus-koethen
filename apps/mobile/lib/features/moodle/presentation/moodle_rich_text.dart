@@ -51,12 +51,20 @@ class MoodleRichText extends ConsumerWidget {
         'object',
         'embed',
         'svg',
-        'math',
         'video',
         'audio',
         'form',
         'template',
       }.contains(tag)) {
+        return;
+      }
+      if (tag == 'math') {
+        spans.add(
+          TextSpan(
+            text: _mathText(node) ?? context.l10n.moodleMathUnsupported,
+            style: style,
+          ),
+        );
         return;
       }
       if (tag == 'br') {
@@ -87,9 +95,23 @@ class MoodleRichText extends ConsumerWidget {
       }.contains(tag);
       if (block && spans.isNotEmpty) spans.add(const TextSpan(text: '\n'));
       if (tag == 'li') spans.add(const TextSpan(text: '• '));
+      if (tag == 'tr') {
+        bool first = true;
+        for (final dom.Node child in node.nodes) {
+          if (child is! dom.Element ||
+              !<String>{'th', 'td'}.contains(child.localName)) {
+            continue;
+          }
+          if (!first) spans.add(const TextSpan(text: ' | '));
+          first = false;
+          visit(child, style);
+        }
+        return;
+      }
       TextStyle next = style;
       if (tag == 'strong' ||
           tag == 'b' ||
+          tag == 'th' ||
           tag.startsWith('h') &&
               tag.length == 2 &&
               int.tryParse(tag[1]) != null) {
@@ -145,6 +167,42 @@ class MoodleRichText extends ConsumerWidget {
       ],
     );
   }
+}
+
+/// A small, unambiguous textual MathML subset; unknown structures are not
+/// flattened into misleading mathematics.
+String? _mathText(dom.Element node) {
+  final String tag = node.localName ?? '';
+  final children = node.children;
+  if (<String>{'mi', 'mn', 'mo', 'mtext'}.contains(tag)) {
+    if (children.isNotEmpty) return null;
+    return node.text.trim();
+  }
+  if (<String>{'math', 'mrow'}.contains(tag)) {
+    if (children.isEmpty) return null;
+    final parts = <String>[];
+    for (final child in children) {
+      final value = _mathText(child);
+      if (value == null) return null;
+      parts.add(value);
+    }
+    return parts.join('');
+  }
+  if (<String>{'mfrac', 'msup', 'msub'}.contains(tag) && children.length == 2) {
+    final left = _mathText(children[0]);
+    final right = _mathText(children[1]);
+    if (left == null || right == null) return null;
+    return switch (tag) {
+      'mfrac' => '($left)/($right)',
+      'msup' => '($left)^($right)',
+      _ => '($left)_($right)',
+    };
+  }
+  if (tag == 'msqrt' && children.length == 1) {
+    final value = _mathText(children.single);
+    return value == null ? null : '√($value)';
+  }
+  return null;
 }
 
 /// Only absolute HTTPS without query/fragment, plus root-relative Moodle links

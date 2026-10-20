@@ -965,6 +965,7 @@
   "@documentWalletStudyProgressCertificate": {},
   "moodleSearchContents": "Kursinhalte durchsuchen",
   "moodleContentLinks": "Links aus diesem Inhalt",
+  "moodleMathUnsupported": "[Formel in Moodle im Browser anzeigen]",
   "moodleContentSomeLinksUnavailable": "Einige Links können hier nicht geöffnet werden. Öffne den Inhalt bei Bedarf in Moodle im Browser.",
   "moodlePageNotice": "Diese Ansicht markiert die Seite in Moodle nicht als angesehen. Eingebettete Inhalte können im Browser geöffnet werden.",
   "moodlePageOffline": "Offline-Kopie vom {when}. Der aktuelle Stand konnte nicht geladen werden.",
