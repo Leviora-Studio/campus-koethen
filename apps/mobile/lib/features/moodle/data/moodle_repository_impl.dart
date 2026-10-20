@@ -300,6 +300,25 @@ class MoodleRepositoryImpl implements MoodleRepository {
   }
 
   @override
+  Future<String> loadPage({
+    required int courseId,
+    required int moduleId,
+    required int instanceId,
+  }) => _withActiveSession<String>((
+    MoodleToken token,
+    SessionLease<int>? lease,
+  ) async {
+    final String page = await _api.getCoursePage(
+      token: token.value,
+      courseId: courseId,
+      moduleId: moduleId,
+      instanceId: instanceId,
+    );
+    _ensureCurrent(lease);
+    return page;
+  });
+
+  @override
   Future<AppDocument> downloadFile(
     MoodleFile file, {
     MoodleDownloadProgress? onProgress,

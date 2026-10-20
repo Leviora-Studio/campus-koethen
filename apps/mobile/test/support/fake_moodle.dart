@@ -34,6 +34,9 @@ class FakeMoodleApiClient implements MoodleApiClient {
   List<MoodleSection> sections = <MoodleSection>[];
   List<MoodleAssignment> assignments = <MoodleAssignment>[];
   List<MoodleAnnouncement> announcements = <MoodleAnnouncement>[];
+  String pageContent = '';
+  int pageRequests = 0;
+  Object? throwOnPage;
   Map<int, MoodleSubmissionStatus> statuses = <int, MoodleSubmissionStatus>{};
 
   Object? throwOnRequestToken;
@@ -129,6 +132,18 @@ class FakeMoodleApiClient implements MoodleApiClient {
       if (throwOnContents != null) throw throwOnContents!;
       return sections;
     });
+  }
+
+  @override
+  Future<String> getCoursePage({
+    required String token,
+    required int courseId,
+    required int moduleId,
+    required int instanceId,
+  }) async {
+    pageRequests++;
+    if (throwOnPage != null) throw throwOnPage!;
+    return pageContent;
   }
 
   @override

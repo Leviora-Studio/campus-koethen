@@ -600,6 +600,7 @@
   "documentWalletStudyProgressCertificate": "Certificate of study progress",
   "@documentWalletStudyProgressCertificate": {},
   "moodleSearchContents": "Search course content",
+  "moodlePageNotice": "This view does not save the page for offline use or mark it as viewed in Moodle. Open links and embedded content in the browser.",
   "moodleSearchContentsEmpty": "No matching course content",
   "documentWalletSavedAt": "Saved {when}",
   "@documentWalletSavedAt": { "placeholders": { "when": { "type": "String" } } },

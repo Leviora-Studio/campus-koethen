@@ -964,6 +964,7 @@
   "documentWalletStudyProgressCertificate": "Studienverlaufsbescheinigung",
   "@documentWalletStudyProgressCertificate": {},
   "moodleSearchContents": "Kursinhalte durchsuchen",
+  "moodlePageNotice": "Diese Ansicht speichert die Seite nicht offline und markiert sie in Moodle nicht als angesehen. Links und eingebettete Inhalte können im Browser geöffnet werden.",
   "moodleSearchContentsEmpty": "Keine passenden Kursinhalte",
   "documentWalletSavedAt": "Gespeichert: {when}",
   "@documentWalletSavedAt": { "placeholders": { "when": { "type": "String" } } },

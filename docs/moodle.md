@@ -42,7 +42,8 @@ verlassen das Gerät in Richtung eines Dienstes dieser App.
 Nur eine feste, **rein lesende** Whitelist von `wsfunction`s wird angebunden (u. a.
 `core_course_get_enrolled_courses_by_timeline_classification`, `core_course_get_contents`,
 `mod_assign_get_assignments`,
-`mod_assign_get_submission_status`, `mod_forum_*`, `core_calendar_get_action_events_by_timesort`).
+`mod_assign_get_submission_status`, `mod_forum_*`, `core_calendar_get_action_events_by_timesort`,
+`mod_page_get_pages_by_courses`).
 Es gibt **keine** Schreibfunktion und **keine** generische „beliebige Funktion aufrufen"-Schnittstelle.
 
 ## 3. Zentrale, nicht umgehbare Host-/Token-Policy
@@ -161,8 +162,15 @@ zusätzlich ihre bereits geladenen Beschreibungen.
 
 ### Im Browser öffnen
 
-Was die App nicht selbst darstellt — Tests, Foren, Seiten und alle übrigen Aktivitätstypen außer
-Dateien, Links und Textfeldern —, kennzeichnet die Kursansicht mit „Dieser Inhaltstyp wird in der
+Moodle-Seiten mit bekannten Kurs-, Modul- und Instanz-IDs können bei Bedarf nativ gelesen werden.
+Der lesende Aufruf lädt die Seiten des betreffenden Kurses und prüft die drei IDs sowie das
+Inhaltsformat; die Antwort bleibt flüchtig und wird nicht offline gespeichert. Es erfolgt kein
+`mod_page_view_page`-Aufruf und damit keine Abschluss- oder Gelesen-Markierung. Bei fehlender
+Berechtigung oder unbekanntem Format bleibt der Browser-Einstieg verfügbar. Bilder, Links und
+Einbettungen werden nicht automatisch geladen und sind in der nativen Ansicht noch eingeschränkt.
+
+Was die App nicht selbst darstellt — etwa Tests, Foren und Bücher —, kennzeichnet die
+Kursansicht mit „Dieser Inhaltstyp wird in der
 App nicht unterstützt." und öffnet es per Tap in Moodle Web. Jede Aufgabe bietet denselben Weg
 („In Moodle im Browser öffnen"), denn Abgaben bleiben in der App ausgeschlossen. Der Link entsteht
 in `MoodleProfile.moduleWebUri` als `https://moodle.hs-anhalt.de/mod/<modname>/view.php?id=<cmid>`:

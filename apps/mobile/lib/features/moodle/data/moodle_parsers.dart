@@ -194,6 +194,49 @@ List<MoodleCourse> parseCourses(Object? json) {
 // Course contents (sections + modules + files)
 // ---------------------------------------------------------------------------
 
+/// Selects a page by all three Moodle identifiers. Unknown formats are not
+/// interpreted as HTML, and missing or ambiguous responses are rejected.
+String parseCoursePage(
+  Object? json, {
+  required int courseId,
+  required int moduleId,
+  required int instanceId,
+}) {
+  if (courseId <= 0 || moduleId <= 0 || instanceId <= 0) _invalid();
+  int? integer(Object? value) => value is int
+      ? value
+      : value is String
+      ? int.tryParse(value)
+      : null;
+  final Map<String, Object?> response = _asMap(json);
+  final List<Object?> pages = _asList(response['pages']);
+  String? result;
+  for (final Object? raw in pages) {
+    final Map<String, Object?> page = _asMap(raw);
+    final int? id = integer(page['id']);
+    final int? module = integer(page['coursemodule']);
+    final int? course = integer(page['course']);
+    if (id == null ||
+        module == null ||
+        course == null ||
+        id <= 0 ||
+        module <= 0 ||
+        course != courseId) {
+      _invalid();
+    }
+    if (id != instanceId || module != moduleId) continue;
+    final Object? content = page['content'];
+    if (result != null ||
+        content is! String ||
+        integer(page['contentformat']) != 1) {
+      _invalid();
+    }
+    result = content;
+  }
+  if (result == null) _invalid();
+  return result;
+}
+
 List<MoodleSection> parseSections(Object? json) {
   final List<Object?> list = _asList(json);
   final List<MoodleSection> out = <MoodleSection>[];

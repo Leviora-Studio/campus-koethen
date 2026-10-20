@@ -36,6 +36,14 @@ abstract interface class MoodleApiClient {
     required int courseId,
   });
 
+  /// Reads the HTML of one identified page via mod_page_get_pages_by_courses.
+  Future<String> getCoursePage({
+    required String token,
+    required int courseId,
+    required int moduleId,
+    required int instanceId,
+  });
+
   /// `mod_assign_get_assignments` — assignments for the given courses.
   Future<List<MoodleAssignment>> getAssignments({
     required String token,

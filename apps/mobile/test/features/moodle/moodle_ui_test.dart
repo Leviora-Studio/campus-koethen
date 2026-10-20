@@ -9,6 +9,7 @@ import 'package:campus_koethen/core/links/safe_link_launcher.dart';
 import 'package:campus_koethen/features/document_wallet/application/document_wallet_controller.dart';
 import 'package:campus_koethen/features/document_wallet/domain/wallet_document.dart';
 import 'package:campus_koethen/features/moodle/domain/moodle_downloader.dart';
+import 'package:campus_koethen/features/moodle/domain/moodle_failure.dart';
 import 'package:campus_koethen/features/moodle/application/moodle_providers.dart';
 import 'package:campus_koethen/features/moodle/data/moodle_file_downloader.dart';
 import 'package:campus_koethen/features/moodle/data/moodle_parsers.dart';
@@ -551,6 +552,106 @@ void main() {
 }
 
 void _courseContentTests() {
+  testWidgets('page service failure keeps the browser fallback and retry', (
+    tester,
+  ) async {
+    final api = FakeMoodleApiClient()
+      ..throwOnPage = const MoodleFailure(MoodleFailureKind.permissionDenied);
+    final cache = InMemoryMoodleCacheStore()
+      ..courses = <MoodleCourse>[
+        const MoodleCourse(id: 1, fullName: 'Beispielkurs'),
+      ];
+    cache.sections[1] = const <MoodleSection>[
+      MoodleSection(
+        name: 'Abschnitt',
+        modules: <MoodleModule>[
+          MoodleModule(
+            id: 42,
+            instanceId: 23,
+            name: 'Beispielseite',
+            type: MoodleModuleType.page,
+            rawType: 'page',
+          ),
+        ],
+      ),
+    ];
+    final launcher = _RecordingLinkLauncher();
+    await pumpScreen(
+      tester,
+      const MoodleCourseScreen(courseId: 1),
+      overrides: <Override>[
+        ..._overrides(
+          api: api,
+          tokens: InMemoryMoodleTokenStore()
+            ..token = const MoodleToken(
+              value: 'tok',
+              userId: 7,
+              username: 'demo',
+            ),
+          cache: cache,
+          clock: MutableClock(DateTime.utc(2026, 7, 26)),
+        ),
+        linkLauncherProvider.overrideWithValue(launcher),
+      ],
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Beispielseite'));
+    await tester.pumpAndSettle();
+    expect(find.text('In Moodle im Browser öffnen'), findsOneWidget);
+    await tester.tap(find.text('In Moodle im Browser öffnen'));
+    await tester.pumpAndSettle();
+    expect(launcher.opened, <String>[
+      'https://moodle.hs-anhalt.de/mod/page/view.php?id=42',
+    ]);
+  });
+
+  testWidgets('opens a Moodle page in the app on demand', (
+    WidgetTester tester,
+  ) async {
+    final api = FakeMoodleApiClient()
+      ..pageContent = '<p>Beispielinhalt der Seite</p>';
+    final cache = InMemoryMoodleCacheStore()
+      ..courses = <MoodleCourse>[
+        const MoodleCourse(id: 1, fullName: 'Beispielkurs'),
+      ];
+    cache.sections[1] = const <MoodleSection>[
+      MoodleSection(
+        name: 'Abschnitt',
+        modules: <MoodleModule>[
+          MoodleModule(
+            id: 42,
+            instanceId: 23,
+            name: 'Beispielseite',
+            type: MoodleModuleType.page,
+            rawType: 'page',
+          ),
+        ],
+      ),
+    ];
+    await pumpScreen(
+      tester,
+      const MoodleCourseScreen(courseId: 1),
+      overrides: _overrides(
+        api: api,
+        tokens: InMemoryMoodleTokenStore()
+          ..token = const MoodleToken(
+            value: 'tok',
+            userId: 7,
+            username: 'demo',
+          ),
+        cache: cache,
+        clock: MutableClock(DateTime.utc(2026, 7, 26)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(api.pageRequests, 0);
+    await tester.tap(find.text('Beispielseite'));
+    await tester.pumpAndSettle();
+    expect(api.pageRequests, 1);
+    expect(find.text('Beispielinhalt der Seite'), findsOneWidget);
+    expect(find.text('In Moodle im Browser öffnen'), findsOneWidget);
+  });
+
   testWidgets('renders formatted section content without executing embeds', (
     WidgetTester tester,
   ) async {

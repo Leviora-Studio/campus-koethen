@@ -111,6 +111,36 @@ void main() {
   });
 
   test(
+    'reads pages through the fixed Moodle endpoint with token in body',
+    () async {
+      final adapter = FakeHtmlAdapter(
+        (_) => const FakeHtmlResponse(
+          '{"pages":[{"id":23,"coursemodule":42,"course":7,'
+          '"content":"<p>Beispiel</p>","contentformat":1}],"warnings":[]}',
+        ),
+      );
+      final content = await clientWith(adapter).getCoursePage(
+        token: 'tok-example',
+        courseId: 7,
+        moduleId: 42,
+        instanceId: 23,
+      );
+      expect(content, '<p>Beispiel</p>');
+      final request = adapter.requests.single;
+      expect(
+        request.uri.toString(),
+        'https://moodle.hs-anhalt.de/webservice/rest/server.php',
+      );
+      expect(request.method, 'POST');
+      final data = request.data as Map<String, dynamic>;
+      expect(data['wsfunction'], 'mod_page_get_pages_by_courses');
+      expect(data['courseids[0]'], '7');
+      expect(data['wstoken'], 'tok-example');
+      expect(request.followRedirects, isFalse);
+    },
+  );
+
+  test(
     'a Moodle exception returned as HTTP 200 becomes a classified failure',
     () async {
       final FakeHtmlAdapter adapter = FakeHtmlAdapter(

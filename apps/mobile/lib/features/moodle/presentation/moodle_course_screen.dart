@@ -258,6 +258,7 @@ class _ContentsTabState extends State<_ContentsTab> {
                   itemBuilder: (BuildContext ctx, int index) => _SectionPanel(
                     key: ObjectKey(filtered[index]),
                     section: filtered[index],
+                    courseId: widget.detail.course.id,
                   ),
                 ),
         ),
@@ -267,9 +268,14 @@ class _ContentsTabState extends State<_ContentsTab> {
 }
 
 class _SectionPanel extends StatelessWidget {
-  const _SectionPanel({required this.section, super.key});
+  const _SectionPanel({
+    required this.section,
+    required this.courseId,
+    super.key,
+  });
 
   final MoodleSection section;
+  final int courseId;
 
   @override
   Widget build(BuildContext context) {
@@ -297,16 +303,90 @@ class _SectionPanel extends StatelessWidget {
             ),
           ),
         for (final MoodleModule module in section.modules)
-          _ModuleTile(module: module),
+          _ModuleTile(module: module, courseId: courseId),
       ],
     );
   }
 }
 
+final _pageContentProvider = FutureProvider.autoDispose
+    .family<String, ({int courseId, int moduleId, int instanceId})>((ref, key) {
+      ref.watch(moodleSessionGenerationProvider);
+      return ref
+          .read(moodleRepositoryProvider)
+          .loadPage(
+            courseId: key.courseId,
+            moduleId: key.moduleId,
+            instanceId: key.instanceId,
+          );
+    });
+
+class _MoodlePageScreen extends ConsumerWidget {
+  const _MoodlePageScreen({required this.courseId, required this.module});
+
+  final int courseId;
+  final MoodleModule module;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AppLocalizations l10n = context.l10n;
+    final key = (
+      courseId: courseId,
+      moduleId: module.id,
+      instanceId: module.instanceId!,
+    );
+    final page = ref.watch(_pageContentProvider(key));
+    final Uri? webLink = ref
+        .read(moodleProfileProvider)
+        .moduleWebUri(modName: 'page', cmid: module.id);
+    return ScreenScaffold(
+      title: module.name,
+      body: ListView(
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        children: <Widget>[
+          Text(l10n.moodlePageNotice),
+          const SizedBox(height: AppSpacing.md),
+          page.when(
+            skipLoadingOnRefresh: false,
+            skipLoadingOnReload: false,
+            loading: () => Semantics(
+              liveRegion: true,
+              label: l10n.commonLoadingSemanticLabel,
+              child: const Center(child: CircularProgressIndicator()),
+            ),
+            error: (Object error, _) => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(moodleFailureMessage(l10n, error)),
+                TextButton.icon(
+                  onPressed: () => ref.invalidate(_pageContentProvider(key)),
+                  icon: const Icon(AppIcons.refresh),
+                  label: Text(l10n.moodleRefresh),
+                ),
+              ],
+            ),
+            data: (String html) =>
+                MoodleRichText(htmlSource: html, fallback: ''),
+          ),
+          if (webLink != null) ...<Widget>[
+            const SizedBox(height: AppSpacing.md),
+            TextButton.icon(
+              onPressed: () => _openExternal(context, ref, webLink.toString()),
+              icon: const Icon(AppIcons.open_in_new),
+              label: Text(l10n.moodleOpenInBrowser),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
 class _ModuleTile extends ConsumerWidget {
-  const _ModuleTile({required this.module});
+  const _ModuleTile({required this.module, required this.courseId});
 
   final MoodleModule module;
+  final int courseId;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -322,6 +402,25 @@ class _ModuleTile extends ConsumerWidget {
           style: text.bodySmall,
         ),
         enabled: false,
+      );
+    }
+
+    if (module.type == MoodleModuleType.page &&
+        module.instanceId != null &&
+        module.instanceId! > 0 &&
+        module.id > 0 &&
+        courseId > 0) {
+      return ListTile(
+        leading: Icon(_iconFor(module.type)),
+        title: Text(module.name),
+        subtitle: module.description.isEmpty ? null : Text(module.description),
+        trailing: const Icon(AppIcons.chevron_right),
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) =>
+                _MoodlePageScreen(courseId: courseId, module: module),
+          ),
+        ),
       );
     }
 

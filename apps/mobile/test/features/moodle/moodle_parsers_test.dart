@@ -230,6 +230,67 @@ void main() {
     });
   });
 
+  group('parseCoursePage', () {
+    final response = <String, Object?>{
+      'pages': <Object?>[
+        <String, Object?>{
+          'id': 23,
+          'coursemodule': 42,
+          'course': 7,
+          'content': '<p>Beispiel <strong>Inhalt</strong></p>',
+          'contentformat': 1,
+        },
+      ],
+      'warnings': <Object?>[],
+    };
+    test('selects the exact course, module and instance', () {
+      expect(
+        parseCoursePage(response, courseId: 7, moduleId: 42, instanceId: 23),
+        '<p>Beispiel <strong>Inhalt</strong></p>',
+      );
+      expect(
+        () => parseCoursePage(
+          response,
+          courseId: 7,
+          moduleId: 43,
+          instanceId: 23,
+        ),
+        throwsA(isA<MoodleFailure>()),
+      );
+    });
+    test('rejects malformed pages and unsupported formats', () {
+      for (final Object? payload in <Object?>[
+        <String, Object?>{},
+        <String, Object?>{
+          'pages': <Object?>[
+            <String, Object?>{'id': 23},
+          ],
+        },
+        <String, Object?>{
+          'pages': <Object?>[
+            <String, Object?>{
+              'id': 23,
+              'coursemodule': 42,
+              'course': 7,
+              'content': 'Beispiel',
+              'contentformat': 2,
+            },
+          ],
+        },
+      ]) {
+        expect(
+          () => parseCoursePage(
+            payload,
+            courseId: 7,
+            moduleId: 42,
+            instanceId: 23,
+          ),
+          throwsA(isA<MoodleFailure>()),
+        );
+      }
+    });
+  });
+
   group('parseAssignments', () {
     const String fixture = '''
 {"courses":[{"id":101,"assignments":[

@@ -90,6 +90,13 @@ abstract interface class MoodleRepository {
   /// one course, caches them and returns the bundle.
   Future<MoodleCourseDetail> refreshCourseDetail(int courseId);
 
+  /// Reads a page on demand without writing it to the persistent cache.
+  Future<String> loadPage({
+    required int courseId,
+    required int moduleId,
+    required int instanceId,
+  });
+
   /// Downloads one Moodle file on demand. The token is read internally and
   /// attached only for the pinned Moodle host — it never reaches the UI.
   Future<AppDocument> downloadFile(

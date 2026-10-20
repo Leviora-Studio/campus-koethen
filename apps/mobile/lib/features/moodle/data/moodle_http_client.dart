@@ -101,6 +101,29 @@ class MoodleHttpClient implements MoodleApiClient {
   }
 
   @override
+  Future<String> getCoursePage({
+    required String token,
+    required int courseId,
+    required int moduleId,
+    required int instanceId,
+  }) async {
+    if (courseId <= 0 || moduleId <= 0 || instanceId <= 0) {
+      throw const MoodleFailure(MoodleFailureKind.invalidResponse);
+    }
+    final Object? json = await _rest(
+      token,
+      'mod_page_get_pages_by_courses',
+      <String, String>{'courseids[0]': '$courseId'},
+    );
+    return parseCoursePage(
+      json,
+      courseId: courseId,
+      moduleId: moduleId,
+      instanceId: instanceId,
+    );
+  }
+
+  @override
   Future<List<MoodleAssignment>> getAssignments({
     required String token,
     required List<int> courseIds,
