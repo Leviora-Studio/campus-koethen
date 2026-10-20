@@ -90,8 +90,8 @@ abstract interface class MoodleRepository {
   /// one course, caches them and returns the bundle.
   Future<MoodleCourseDetail> refreshCourseDetail(int courseId);
 
-  /// Reads a page on demand without writing it to the persistent cache.
-  Future<String> loadPage({
+  /// Reads a page on demand and retains the last valid encrypted copy.
+  Future<MoodlePageContent> loadPage({
     required int courseId,
     required int moduleId,
     required int instanceId,

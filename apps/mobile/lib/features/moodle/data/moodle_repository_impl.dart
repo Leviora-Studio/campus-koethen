@@ -300,22 +300,48 @@ class MoodleRepositoryImpl implements MoodleRepository {
   }
 
   @override
-  Future<String> loadPage({
+  Future<MoodlePageContent> loadPage({
     required int courseId,
     required int moduleId,
     required int instanceId,
-  }) => _withActiveSession<String>((
+  }) => _withActiveSession<MoodlePageContent>((
     MoodleToken token,
     SessionLease<int>? lease,
   ) async {
-    final String page = await _api.getCoursePage(
-      token: token.value,
-      courseId: courseId,
-      moduleId: moduleId,
-      instanceId: instanceId,
-    );
-    _ensureCurrent(lease);
-    return page;
+    try {
+      final String html = await _api.getCoursePage(
+        token: token.value,
+        courseId: courseId,
+        moduleId: moduleId,
+        instanceId: instanceId,
+      );
+      _ensureCurrent(lease);
+      if (html.trim().isEmpty) {
+        throw const MoodleFailure(MoodleFailureKind.invalidResponse);
+      }
+      final page = MoodlePageContent(html: html, fetchedAt: _clock.now());
+      await _cache.writePage(courseId, moduleId, instanceId, page);
+      _ensureCurrent(lease);
+      return page;
+    } on MoodleFailure catch (error) {
+      if (!<MoodleFailureKind>{
+        MoodleFailureKind.networkUnavailable,
+        MoodleFailureKind.timeout,
+        MoodleFailureKind.serviceUnavailable,
+        MoodleFailureKind.invalidResponse,
+      }.contains(error.kind)) {
+        rethrow;
+      }
+      _ensureCurrent(lease);
+      final page = await _cache.readPage(courseId, moduleId, instanceId);
+      _ensureCurrent(lease);
+      if (page == null) rethrow;
+      return MoodlePageContent(
+        html: page.html,
+        fetchedAt: page.fetchedAt,
+        isOffline: true,
+      );
+    }
   });
 
   @override

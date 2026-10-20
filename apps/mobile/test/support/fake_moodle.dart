@@ -199,6 +199,7 @@ class InMemoryMoodleCacheStore implements MoodleCacheStore {
   List<MoodleCourse>? courses;
   List<MoodleDeadline>? deadlines;
   final Map<int, List<MoodleSection>> sections = <int, List<MoodleSection>>{};
+  final Map<(int, int, int), MoodlePageContent> pages = {};
   final Map<int, List<MoodleAssignment>> assignments =
       <int, List<MoodleAssignment>>{};
   final Map<int, List<MoodleAnnouncement>> announcements =
@@ -223,6 +224,20 @@ class InMemoryMoodleCacheStore implements MoodleCacheStore {
   @override
   Future<void> writeSections(int courseId, List<MoodleSection> s) async =>
       sections[courseId] = s;
+
+  @override
+  Future<MoodlePageContent?> readPage(
+    int courseId,
+    int moduleId,
+    int instanceId,
+  ) async => pages[(courseId, moduleId, instanceId)];
+  @override
+  Future<void> writePage(
+    int courseId,
+    int moduleId,
+    int instanceId,
+    MoodlePageContent page,
+  ) async => pages[(courseId, moduleId, instanceId)] = page;
 
   @override
   Future<List<MoodleAssignment>?> readAssignments(int courseId) async =>
@@ -262,6 +277,7 @@ class InMemoryMoodleCacheStore implements MoodleCacheStore {
     courses = null;
     deadlines = null;
     sections.clear();
+    pages.clear();
     assignments.clear();
     announcements.clear();
     detailFetchedAt.clear();

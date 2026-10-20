@@ -167,7 +167,10 @@ zusätzlich ihre bereits geladenen Beschreibungen.
 
 Moodle-Seiten mit bekannten Kurs-, Modul- und Instanz-IDs können bei Bedarf nativ gelesen werden.
 Der lesende Aufruf lädt die Seiten des betreffenden Kurses und prüft die drei IDs sowie das
-Inhaltsformat; die Antwort bleibt flüchtig und wird nicht offline gespeichert. Es erfolgt kein
+Inhaltsformat; die geöffnete Seite wird verschlüsselt zwischengespeichert. Bei Netzwerkfehler,
+Timeout, Serverfehler oder ungültiger Antwort bleibt die letzte gültige Kopie mit ihrem
+Zeitstempel sichtbar; eine explizite Berechtigungs- oder Tokenablehnung zeigt sie nicht an.
+Beim Trennen der Moodle-Verbindung wird auch dieser Cache gelöscht. Es erfolgt kein
 `mod_page_view_page`-Aufruf und damit keine Abschluss- oder Gelesen-Markierung. Bei fehlender
 Berechtigung oder unbekanntem Format bleibt der Browser-Einstieg verfügbar. Bilder und
 Einbettungen werden nicht automatisch geladen und sind in der nativen Ansicht noch eingeschränkt.

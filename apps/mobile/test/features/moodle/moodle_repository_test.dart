@@ -39,6 +39,53 @@ void main() {
     );
   });
 
+  group('offline page content', () {
+    setUp(() => tokens.token = const MoodleToken(value: 'tok', userId: 7));
+
+    test(
+      'keeps the last successful page when offline or response is empty',
+      () async {
+        api.pageContent = '<p>Demo</p>';
+        final first = await repo.loadPage(
+          courseId: 1,
+          moduleId: 2,
+          instanceId: 3,
+        );
+        expect(first.html, '<p>Demo</p>');
+        expect(first.isOffline, isFalse);
+        api.throwOnPage = const MoodleFailure(
+          MoodleFailureKind.networkUnavailable,
+        );
+        final offline = await repo.loadPage(
+          courseId: 1,
+          moduleId: 2,
+          instanceId: 3,
+        );
+        expect(offline.html, first.html);
+        expect(offline.isOffline, isTrue);
+        api.throwOnPage = null;
+        api.pageContent = '';
+        final empty = await repo.loadPage(
+          courseId: 1,
+          moduleId: 2,
+          instanceId: 3,
+        );
+        expect(empty.html, first.html);
+        expect(empty.isOffline, isTrue);
+      },
+    );
+
+    test('does not show a cached page after permission is denied', () async {
+      api.pageContent = '<p>Demo</p>';
+      await repo.loadPage(courseId: 1, moduleId: 2, instanceId: 3);
+      api.throwOnPage = const MoodleFailure(MoodleFailureKind.permissionDenied);
+      await expectLater(
+        repo.loadPage(courseId: 1, moduleId: 2, instanceId: 3),
+        throwsA(const MoodleFailure(MoodleFailureKind.permissionDenied)),
+      );
+    });
+  });
+
   group('connect', () {
     test(
       'verifies via site-info, then stores a token and returns account',

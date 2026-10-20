@@ -58,6 +58,18 @@ abstract interface class MoodleCacheStore {
   Future<List<MoodleSection>?> readSections(int courseId);
   Future<void> writeSections(int courseId, List<MoodleSection> sections);
 
+  Future<MoodlePageContent?> readPage(
+    int courseId,
+    int moduleId,
+    int instanceId,
+  );
+  Future<void> writePage(
+    int courseId,
+    int moduleId,
+    int instanceId,
+    MoodlePageContent page,
+  );
+
   Future<List<MoodleAssignment>?> readAssignments(int courseId);
   Future<void> writeAssignments(int courseId, List<MoodleAssignment> items);
 

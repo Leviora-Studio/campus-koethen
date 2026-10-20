@@ -1,6 +1,8 @@
 // Campus Köthen App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
+import 'dart:convert';
+
 import '../../../core/cache/encrypted_box.dart';
 import '../domain/moodle_announcement.dart';
 import '../domain/moodle_assignment.dart';
@@ -36,6 +38,8 @@ class EncryptedMoodleCache implements MoodleCacheStore {
   static String _assignmentsKey(int courseId) => 'assignments.$courseId';
   static String _announcementsKey(int courseId) => 'announcements.$courseId';
   static String _fetchedAtKey(int courseId) => 'detailFetchedAt.$courseId';
+  static String _pageKey(int courseId, int moduleId, int instanceId) =>
+      'page.$courseId.$moduleId.$instanceId';
 
   Future<T?> _read<T>(String key, T Function(String) decode) async {
     final String? raw = await _box.read(key);
@@ -70,6 +74,44 @@ class EncryptedMoodleCache implements MoodleCacheStore {
   @override
   Future<void> writeSections(int courseId, List<MoodleSection> sections) =>
       _box.write(_sectionsKey(courseId), encodeSections(sections));
+
+  @override
+  Future<MoodlePageContent?> readPage(
+    int courseId,
+    int moduleId,
+    int instanceId,
+  ) => _read(_pageKey(courseId, moduleId, instanceId), (String raw) {
+    final Object? decoded = jsonDecode(raw);
+    if (decoded is! Map<String, dynamic> ||
+        decoded['html'] is! String ||
+        (decoded['html'] as String).trim().isEmpty ||
+        decoded['fetchedAt'] is! int) {
+      throw const FormatException();
+    }
+    return MoodlePageContent(
+      html: decoded['html'] as String,
+      fetchedAt: DateTime.fromMillisecondsSinceEpoch(
+        decoded['fetchedAt'] as int,
+      ),
+    );
+  });
+
+  @override
+  Future<void> writePage(
+    int courseId,
+    int moduleId,
+    int instanceId,
+    MoodlePageContent page,
+  ) async {
+    final bool success = await _box.writeChecked(
+      _pageKey(courseId, moduleId, instanceId),
+      jsonEncode(<String, Object>{
+        'html': page.html,
+        'fetchedAt': page.fetchedAt.millisecondsSinceEpoch,
+      }),
+    );
+    if (!success) throw const MoodleFailure(MoodleFailureKind.cacheUnavailable);
+  }
 
   @override
   Future<List<MoodleAssignment>?> readAssignments(int courseId) =>

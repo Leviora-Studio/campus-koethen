@@ -552,6 +552,56 @@ void main() {
 }
 
 void _courseContentTests() {
+  testWidgets('identifies a cached page when Moodle is offline', (
+    tester,
+  ) async {
+    final api = FakeMoodleApiClient()
+      ..throwOnPage = const MoodleFailure(MoodleFailureKind.networkUnavailable);
+    final cache = InMemoryMoodleCacheStore()
+      ..courses = <MoodleCourse>[
+        const MoodleCourse(id: 1, fullName: 'Beispielkurs'),
+      ];
+    cache.pages[(1, 42, 23)] = MoodlePageContent(
+      html: '<p>Offline-Beispiel</p>',
+      fetchedAt: DateTime(2026, 7, 25),
+    );
+    cache.sections[1] = const <MoodleSection>[
+      MoodleSection(
+        name: 'Abschnitt',
+        modules: <MoodleModule>[
+          MoodleModule(
+            id: 42,
+            instanceId: 23,
+            name: 'Beispielseite',
+            type: MoodleModuleType.page,
+            rawType: 'page',
+          ),
+        ],
+      ),
+    ];
+    await pumpScreen(
+      tester,
+      const MoodleCourseScreen(courseId: 1),
+      overrides: _overrides(
+        api: api,
+        tokens: InMemoryMoodleTokenStore()
+          ..token = const MoodleToken(
+            value: 'tok',
+            userId: 7,
+            username: 'demo',
+          ),
+        cache: cache,
+        clock: MutableClock(DateTime.utc(2026, 7, 26)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Beispielseite'));
+    await tester.pumpAndSettle();
+    expect(find.text('Offline-Beispiel'), findsOneWidget);
+    expect(find.textContaining('Offline-Kopie vom'), findsOneWidget);
+    expect(find.text('Aktualisieren'), findsOneWidget);
+  });
+
   testWidgets('page service failure keeps the browser fallback and retry', (
     tester,
   ) async {

@@ -3,6 +3,18 @@
 
 import 'package:meta/meta.dart';
 
+@immutable
+class MoodlePageContent {
+  const MoodlePageContent({
+    required this.html,
+    required this.fetchedAt,
+    this.isOffline = false,
+  });
+  final String html;
+  final DateTime fetchedAt;
+  final bool isOffline;
+}
+
 /// The kind of a course module. Unknown/unsupported kinds degrade gracefully to
 /// [unknown] rather than being dropped — the UI shows them as "not supported".
 enum MoodleModuleType {

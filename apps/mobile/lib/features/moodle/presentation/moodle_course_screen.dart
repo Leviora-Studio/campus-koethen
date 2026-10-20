@@ -310,7 +310,10 @@ class _SectionPanel extends StatelessWidget {
 }
 
 final _pageContentProvider = FutureProvider.autoDispose
-    .family<String, ({int courseId, int moduleId, int instanceId})>((ref, key) {
+    .family<MoodlePageContent, ({int courseId, int moduleId, int instanceId})>((
+      ref,
+      key,
+    ) {
       ref.watch(moodleSessionGenerationProvider);
       return ref
           .read(moodleRepositoryProvider)
@@ -365,8 +368,27 @@ class _MoodlePageScreen extends ConsumerWidget {
                 ),
               ],
             ),
-            data: (String html) =>
-                MoodleRichText(htmlSource: html, fallback: ''),
+            data: (MoodlePageContent content) => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                if (content.isOffline) ...<Widget>[
+                  Text(
+                    l10n.moodlePageOffline(
+                      AppDateFormats.dateTime(
+                        content.fetchedAt,
+                        Localizations.localeOf(context).languageCode,
+                      ),
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: () => ref.invalidate(_pageContentProvider(key)),
+                    icon: const Icon(AppIcons.refresh),
+                    label: Text(l10n.moodleRefresh),
+                  ),
+                ],
+                MoodleRichText(htmlSource: content.html, fallback: ''),
+              ],
+            ),
           ),
           if (webLink != null) ...<Widget>[
             const SizedBox(height: AppSpacing.md),
