@@ -4,7 +4,11 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:campus_koethen/core/documents/app_document.dart';
 import 'package:campus_koethen/core/links/safe_link_launcher.dart';
+import 'package:campus_koethen/features/document_wallet/application/document_wallet_controller.dart';
+import 'package:campus_koethen/features/document_wallet/domain/wallet_document.dart';
+import 'package:campus_koethen/features/moodle/domain/moodle_downloader.dart';
 import 'package:campus_koethen/features/moodle/application/moodle_providers.dart';
 import 'package:campus_koethen/features/moodle/data/moodle_file_downloader.dart';
 import 'package:campus_koethen/features/moodle/data/secure_moodle_token_store.dart';
@@ -773,6 +777,64 @@ void _fileDownloadTests() {
   const String fileUrl =
       'https://moodle.hs-anhalt.de/webservice/pluginfile.php/1/mod_resource/content/1/uebung1.pdf';
 
+  testWidgets('opened Moodle file can be saved explicitly to the wallet', (
+    WidgetTester tester,
+  ) async {
+    final tokens = InMemoryMoodleTokenStore()
+      ..token = const MoodleToken(value: 'tok', userId: 7, username: 'demo');
+    final cache = InMemoryMoodleCacheStore()
+      ..courses = <MoodleCourse>[
+        const MoodleCourse(id: 1, fullName: 'Beispielkurs Informatik'),
+      ];
+    cache.sections[1] = const <MoodleSection>[
+      MoodleSection(
+        name: 'Allgemeines',
+        modules: <MoodleModule>[
+          MoodleModule(
+            id: 5001,
+            name: 'Beispieldatei',
+            type: MoodleModuleType.resource,
+            files: <MoodleFile>[
+              MoodleFile(
+                fileName: 'beispiel.txt',
+                fileUrl: fileUrl,
+                mimeType: 'text/plain',
+                fileSize: 4,
+              ),
+            ],
+          ),
+        ],
+      ),
+    ];
+    final wallet = _TestWalletController();
+    await pumpScreen(
+      tester,
+      const MoodleCourseScreen(courseId: 1),
+      overrides: <Override>[
+        ..._overrides(
+          api: FakeMoodleApiClient(),
+          tokens: tokens,
+          cache: cache,
+          clock: MutableClock(t0),
+        ),
+        moodleFileDownloaderProvider.overrideWithValue(_TestDownloader()),
+        documentWalletControllerProvider.overrideWith(() => wallet),
+      ],
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('beispiel.txt'));
+    await tester.pumpAndSettle();
+    expect(wallet.saved, isNull);
+    await tester.tap(find.byTooltip('Verschl\u00fcsselt offline speichern'));
+    await tester.pumpAndSettle();
+    expect(wallet.saved?.filename, 'beispiel.txt');
+    expect(wallet.saved?.bytes, orderedEquals(<int>[100, 101, 109, 111]));
+    expect(
+      find.text('In der Offline-Dokumentenablage gespeichert.'),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('cancelling a hung download unlocks the tile without an error', (
     WidgetTester tester,
   ) async {
@@ -879,4 +941,31 @@ class _StallingAdapter implements HttpClientAdapter {
 
   @override
   void close({bool force = false}) {}
+}
+
+class _TestWalletController extends DocumentWalletController {
+  AppDocument? saved;
+
+  @override
+  Future<List<WalletDocument>> build() async => <WalletDocument>[];
+
+  @override
+  Future<void> saveCustom(AppDocument document) async => saved = document;
+}
+
+class _TestDownloader implements MoodleFileDownloader {
+  @override
+  Future<AppDocument> download({
+    required String token,
+    required String fileUrl,
+    required String fileName,
+    String? declaredMimeType,
+    int? declaredSize,
+    MoodleDownloadProgress? onProgress,
+    MoodleDownloadCancel? cancel,
+  }) async => AppDocument(
+    filename: fileName,
+    mediaType: 'text/plain',
+    bytes: Uint8List.fromList(<int>[100, 101, 109, 111]),
+  );
 }

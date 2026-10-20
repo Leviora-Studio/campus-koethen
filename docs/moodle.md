@@ -71,6 +71,11 @@ und im Datei-Downloader:
 - Zentrale In-Memory-Obergrenze `kMaxInMemoryPreviewBytes` (25 MB); die deklarierte Größe wird
   vorab respektiert, ein zu großer Stream bricht mit `fileTooLarge` ab.
 - Abbruch/Fehler verwerfen den Teil-Download vollständig (nichts landet auf der Platte).
+- In der Dateivorschau kann die geladene Datei bewusst verschlüsselt in der
+  Offline-Dokumentenablage gespeichert werden. Dort lässt sie sich offline öffnen,
+  teilen, löschen oder nach gesonderter Bestätigung unverschlüsselt in die verbundene
+  Nextcloud exportieren. Die gespeicherte Kopie wird nicht automatisch aktualisiert
+  und bleibt beim Trennen der Moodle-Verbindung als bewusst gespeichertes Dokument erhalten.
 - Zu große oder nicht darstellbare Dateien erhalten eine sichere Alternative (Teilen/Öffnen) über
   den geteilten `DocumentViewerScreen`.
 
