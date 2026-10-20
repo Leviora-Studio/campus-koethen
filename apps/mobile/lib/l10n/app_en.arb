@@ -599,6 +599,8 @@
   "@documentWalletFeeCertificate": {},
   "documentWalletStudyProgressCertificate": "Certificate of study progress",
   "@documentWalletStudyProgressCertificate": {},
+  "moodleSearchContents": "Search course content",
+  "moodleSearchContentsEmpty": "No matching course content",
   "documentWalletSavedAt": "Saved {when}",
   "@documentWalletSavedAt": { "placeholders": { "when": { "type": "String" } } },
   "documentWalletSaveAction": "Save encrypted for offline use",

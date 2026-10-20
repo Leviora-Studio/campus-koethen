@@ -21,9 +21,11 @@ import '../domain/moodle_assignment.dart';
 import '../domain/moodle_content.dart';
 import '../domain/moodle_downloader.dart';
 import '../domain/moodle_course.dart';
+import '../domain/moodle_course_search.dart';
 import '../domain/moodle_repository.dart';
 import 'moodle_messages.dart';
 import 'moodle_course_refresh_controller.dart';
+import 'moodle_rich_text.dart';
 import '../../../core/widgets/screen_scaffold.dart';
 
 /// A course detail page with three tabs: contents (sections/modules/files),
@@ -192,64 +194,111 @@ class _MoodleCourseScreenState extends ConsumerState<MoodleCourseScreen> {
   }
 }
 
-class _ContentsTab extends StatelessWidget {
+class _ContentsTab extends StatefulWidget {
   const _ContentsTab({required this.detail});
 
   final MoodleCourseDetail detail;
 
   @override
+  State<_ContentsTab> createState() => _ContentsTabState();
+}
+
+class _ContentsTabState extends State<_ContentsTab> {
+  String _query = '';
+
+  bool _matches(MoodleSection section, String query) {
+    bool contains(String value) => normaliseMoodleTerm(value).contains(query);
+    return contains(section.name) ||
+        contains(section.summary) ||
+        section.modules.any(
+          (MoodleModule module) =>
+              contains(module.name) ||
+              contains(module.description) ||
+              module.files.any((MoodleFile file) => contains(file.fileName)),
+        );
+  }
+
+  @override
   Widget build(BuildContext context) {
     final AppLocalizations l10n = context.l10n;
-    final List<MoodleSection> sections = detail.sections
+    final List<MoodleSection> sections = widget.detail.sections
         .where((MoodleSection s) => s.visible)
         .toList();
     final List<MoodleSection> nonEmptySections = <MoodleSection>[
       for (final MoodleSection section in sections)
-        if (section.modules.isNotEmpty) section,
+        if (section.modules.isNotEmpty || section.summary.isNotEmpty) section,
     ];
     if (nonEmptySections.isEmpty) {
       return _EmptyTab(message: l10n.moodleNoSections);
     }
-    // Each section renders as a header row, one row per module, then a
-    // trailing divider — flattened up front (cheap: just closures, no
-    // widgets built yet) so ListView.builder can construct rows lazily as
-    // they scroll into view, matching the previous eager Column layout
-    // pixel-for-pixel.
-    final List<WidgetBuilder> rows = <WidgetBuilder>[
-      for (final MoodleSection section in nonEmptySections) ...<WidgetBuilder>[
-        (BuildContext _) => _SectionHeader(section: section),
-        for (final MoodleModule module in section.modules)
-          (BuildContext _) => _ModuleTile(module: module),
-        (BuildContext _) => const Divider(height: 1),
+    final String query = normaliseMoodleTerm(_query.trim());
+    final List<MoodleSection> filtered = query.isEmpty
+        ? nonEmptySections
+        : nonEmptySections
+              .where((section) => _matches(section, query))
+              .toList();
+    return Column(
+      children: <Widget>[
+        Padding(
+          padding: const EdgeInsets.all(AppSpacing.lg),
+          child: TextField(
+            onChanged: (String value) => setState(() => _query = value),
+            decoration: InputDecoration(
+              labelText: l10n.moodleSearchContents,
+              prefixIcon: const Icon(AppIcons.search),
+            ),
+          ),
+        ),
+        Expanded(
+          child: filtered.isEmpty
+              ? _EmptyTab(message: l10n.moodleSearchContentsEmpty)
+              : ListView.builder(
+                  padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+                  itemCount: filtered.length,
+                  itemBuilder: (BuildContext ctx, int index) => _SectionPanel(
+                    key: ObjectKey(filtered[index]),
+                    section: filtered[index],
+                  ),
+                ),
+        ),
       ],
-    ];
-    return ListView.builder(
-      padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
-      itemCount: rows.length,
-      itemBuilder: (BuildContext ctx, int index) => rows[index](ctx),
     );
   }
 }
 
-class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({required this.section});
+class _SectionPanel extends StatelessWidget {
+  const _SectionPanel({required this.section, super.key});
 
   final MoodleSection section;
 
   @override
   Widget build(BuildContext context) {
-    final TextTheme text = Theme.of(context).textTheme;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.lg,
-        AppSpacing.md,
-        AppSpacing.lg,
-        AppSpacing.xs,
-      ),
-      child: Text(
+    return ExpansionTile(
+      initiallyExpanded: true,
+      title: Text(
         section.name.isEmpty ? '—' : section.name,
-        style: text.titleMedium,
+        style: Theme.of(context).textTheme.titleMedium,
       ),
+      children: <Widget>[
+        if (section.summary.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.lg,
+              0,
+              AppSpacing.lg,
+              AppSpacing.sm,
+            ),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: MoodleRichText(
+                htmlSource: section.summaryHtml,
+                fallback: section.summary,
+              ),
+            ),
+          ),
+        for (final MoodleModule module in section.modules)
+          _ModuleTile(module: module),
+      ],
     );
   }
 }
@@ -279,7 +328,24 @@ class _ModuleTile extends ConsumerWidget {
     // A file-bearing module: one tile per file.
     if (module.files.isNotEmpty) {
       return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
+          if (module.description.isNotEmpty ||
+              module.type == MoodleModuleType.folder)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(module.name, style: text.titleSmall),
+                  if (module.description.isNotEmpty)
+                    MoodleRichText(
+                      htmlSource: module.descriptionHtml,
+                      fallback: module.description,
+                    ),
+                ],
+              ),
+            ),
           for (final MoodleFile file in module.files)
             _FileTile(module: module, file: file),
         ],
@@ -305,7 +371,10 @@ class _ModuleTile extends ConsumerWidget {
         title: Text(module.name),
         subtitle: module.description.isEmpty
             ? null
-            : Text(module.description, style: text.bodySmall),
+            : MoodleRichText(
+                htmlSource: module.descriptionHtml,
+                fallback: module.description,
+              ),
       );
     }
 
@@ -581,6 +650,10 @@ class _AssignmentTile extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Text(assignment.name, style: text.titleSmall),
+          if (assignment.intro.isNotEmpty) ...<Widget>[
+            const SizedBox(height: AppSpacing.xs),
+            Text(assignment.intro, style: text.bodyMedium),
+          ],
           const SizedBox(height: AppSpacing.xs),
           Text(due, style: text.bodySmall),
           const SizedBox(height: AppSpacing.xs),

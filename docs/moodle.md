@@ -149,6 +149,16 @@ TabBar ist `isScrollable`, weil drei gleich breite Drittel eines 320 px breiten 
 ist schlechter als eine Wischgeste. Widgettests prüfen beides bei 320 px und doppelter
 Schrift.
 
+Kursabschnitte lassen sich auf- und zuklappen; auch reine Abschnittseinleitungen ohne
+Aktivitäten werden angezeigt. Die Suche innerhalb des Kurses filtert ausschließlich die
+bereits geladenen Abschnitte anhand ihrer Namen, Beschreibungen, Aktivitäten und Dateinamen.
+Ein Treffer zeigt den gesamten zugehörigen Abschnitt. Bei der Darstellung von Abschnitts-
+und Textfeldbeschreibungen unterstützt ein nativer Renderer einfache Formatierungen und
+Listen. Er führt keine Skripte aus und lädt keine Bilder oder eingebetteten Inhalte nach;
+komplexe Inhalte und Links in diesen Beschreibungen sind noch nicht vollständig nutzbar.
+Ältere Cache-Einträge ohne Formatierungsdaten bleiben als Klartext lesbar. Aufgaben zeigen
+zusätzlich ihre bereits geladenen Beschreibungen.
+
 ### Im Browser öffnen
 
 Was die App nicht selbst darstellt — Tests, Foren, Seiten und alle übrigen Aktivitätstypen außer

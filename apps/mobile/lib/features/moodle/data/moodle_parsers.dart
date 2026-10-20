@@ -204,6 +204,7 @@ List<MoodleSection> parseSections(Object? json) {
       MoodleSection(
         name: _asString(m['name'], fallback: ''),
         summary: _plain(m['summary']),
+        summaryHtml: m['summary'] is String ? m['summary'] as String : null,
         visible: m['visible'] == null ? true : _asBool(m['visible']),
         modules: _parseModules(m['modules']),
       ),
@@ -230,6 +231,9 @@ List<MoodleModule> _parseModules(Object? json) {
         type: MoodleModuleType.fromRaw(rawType),
         rawType: rawType,
         description: _plain(m['description']),
+        descriptionHtml: m['description'] is String
+            ? m['description'] as String
+            : null,
         url: externalUrl,
         visible: m['visible'] == null ? true : _asBool(m['visible']),
         // Every other text field goes through `_plain`; this one did not, so

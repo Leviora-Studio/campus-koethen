@@ -51,12 +51,15 @@ void main() {
       const MoodleSection(
         name: 'Allgemeines',
         summary: 'Intro',
+        summaryHtml: '<p><strong>Intro</strong></p>',
         modules: <MoodleModule>[
           MoodleModule(
             id: 5001,
             name: 'Übungsblatt 1',
             type: MoodleModuleType.resource,
             rawType: 'resource',
+            description: 'PDF',
+            descriptionHtml: '<p><em>PDF</em></p>',
             files: <MoodleFile>[
               MoodleFile(
                 fileName: 'uebung1.pdf',
@@ -70,6 +73,14 @@ void main() {
       ),
     ];
     expect(decodeSections(encodeSections(sections)), sections);
+  });
+
+  test('older cached sections without markup still decode', () {
+    final sections = decodeSections(
+      '[{"name":"Demo","summary":"Einleitung","modules":[]}]',
+    );
+    expect(sections.single.summary, 'Einleitung');
+    expect(sections.single.summaryHtml, isNull);
   });
 
   test('assignments (with status) round-trip', () {

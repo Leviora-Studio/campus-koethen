@@ -102,6 +102,7 @@ List<MoodleSection> decodeSections(String raw) {
 Map<String, dynamic> _sectionToJson(MoodleSection s) => <String, dynamic>{
   'name': s.name,
   'summary': s.summary,
+  'summaryHtml': s.summaryHtml,
   'visible': s.visible,
   'modules': s.modules.map(_moduleToJson).toList(),
 };
@@ -109,6 +110,7 @@ Map<String, dynamic> _sectionToJson(MoodleSection s) => <String, dynamic>{
 MoodleSection _sectionFromJson(Map<String, dynamic> m) => MoodleSection(
   name: m['name'] as String,
   summary: (m['summary'] as String?) ?? '',
+  summaryHtml: m['summaryHtml'] as String?,
   visible: (m['visible'] as bool?) ?? true,
   modules: ((m['modules'] as List<dynamic>?) ?? <dynamic>[])
       .map((dynamic e) => _moduleFromJson(e as Map<String, dynamic>))
@@ -120,6 +122,7 @@ Map<String, dynamic> _moduleToJson(MoodleModule m) => <String, dynamic>{
   'name': m.name,
   'rawType': m.rawType,
   'description': m.description,
+  'descriptionHtml': m.descriptionHtml,
   'url': m.url,
   'visible': m.visible,
   'availabilityInfo': m.availabilityInfo,
@@ -135,6 +138,7 @@ MoodleModule _moduleFromJson(Map<String, dynamic> m) {
     type: MoodleModuleType.fromRaw(rawType),
     rawType: rawType,
     description: (m['description'] as String?) ?? '',
+    descriptionHtml: m['descriptionHtml'] as String?,
     url: m['url'] as String?,
     visible: (m['visible'] as bool?) ?? true,
     availabilityInfo: m['availabilityInfo'] as String?,

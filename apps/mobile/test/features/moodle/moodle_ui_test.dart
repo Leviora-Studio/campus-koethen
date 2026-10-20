@@ -11,6 +11,7 @@ import 'package:campus_koethen/features/document_wallet/domain/wallet_document.d
 import 'package:campus_koethen/features/moodle/domain/moodle_downloader.dart';
 import 'package:campus_koethen/features/moodle/application/moodle_providers.dart';
 import 'package:campus_koethen/features/moodle/data/moodle_file_downloader.dart';
+import 'package:campus_koethen/features/moodle/data/moodle_parsers.dart';
 import 'package:campus_koethen/features/moodle/data/secure_moodle_token_store.dart';
 import 'package:campus_koethen/features/moodle/domain/moodle_account.dart';
 import 'package:campus_koethen/features/moodle/domain/moodle_assignment.dart';
@@ -93,6 +94,8 @@ void main() {
   group('open in browser', _openInBrowserTests);
 
   group('file download', _fileDownloadTests);
+
+  group('course content presentation', _courseContentTests);
 
   group('university identity reuse', () {
     testWidgets(
@@ -544,6 +547,116 @@ void main() {
     await tester.tap(find.byTooltip('Suche schließen'));
     await tester.pumpAndSettle();
     expect(find.text('Rechnernetze'), findsOneWidget);
+  });
+}
+
+void _courseContentTests() {
+  testWidgets('renders formatted section content without executing embeds', (
+    WidgetTester tester,
+  ) async {
+    final now = DateTime.utc(2026, 7, 26, 12);
+    final cache = InMemoryMoodleCacheStore()
+      ..courses = <MoodleCourse>[
+        const MoodleCourse(id: 1, fullName: 'Beispielkurs Informatik'),
+      ];
+    cache.sections[1] = parseSections(<Object?>[
+      <String, Object?>{
+        'name': 'Woche 1',
+        'summary':
+            '<p>Ein <strong>wichtiger Hinweis</strong></p>'
+            '<script>secret script</script><iframe src="https://example.org"></iframe>',
+        'modules': <Object?>[],
+      },
+    ]);
+    await pumpScreen(
+      tester,
+      const MoodleCourseScreen(courseId: 1),
+      overrides: _overrides(
+        api: FakeMoodleApiClient(),
+        tokens: InMemoryMoodleTokenStore()
+          ..token = const MoodleToken(
+            value: 'tok',
+            userId: 7,
+            username: 'demo',
+          ),
+        cache: cache,
+        clock: MutableClock(now),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final Iterable<RichText> texts = tester.widgetList<RichText>(
+      find.byType(RichText),
+    );
+    final RichText content = texts.firstWhere(
+      (RichText widget) =>
+          widget.text.toPlainText().contains('wichtiger Hinweis'),
+    );
+    expect(content.text.toPlainText(), isNot(contains('secret script')));
+    bool hasBold(InlineSpan span) =>
+        span is TextSpan &&
+        ((span.text?.contains('wichtiger Hinweis') == true &&
+                span.style?.fontWeight == FontWeight.bold) ||
+            (span.children?.any(hasBold) ?? false));
+    expect(hasBold(content.text), isTrue);
+  });
+
+  testWidgets('shows section summaries and lets students collapse sections', (
+    WidgetTester tester,
+  ) async {
+    final DateTime now = DateTime.utc(2026, 7, 26, 12);
+    final cache = InMemoryMoodleCacheStore()
+      ..courses = <MoodleCourse>[
+        const MoodleCourse(id: 1, fullName: 'Beispielkurs Informatik'),
+      ];
+    cache.sections[1] = const <MoodleSection>[
+      MoodleSection(
+        name: 'Woche 1',
+        summary: 'Lernziele dieser Woche',
+        modules: <MoodleModule>[
+          MoodleModule(
+            id: 1,
+            name: 'Beispielhinweis',
+            type: MoodleModuleType.label,
+          ),
+        ],
+      ),
+      MoodleSection(name: 'Woche 2', summary: 'Nur eine Einleitung'),
+    ];
+    await pumpScreen(
+      tester,
+      const MoodleCourseScreen(courseId: 1),
+      overrides: _overrides(
+        api: FakeMoodleApiClient(),
+        tokens: InMemoryMoodleTokenStore()
+          ..token = const MoodleToken(
+            value: 'tok',
+            userId: 7,
+            username: 'demo',
+          ),
+        cache: cache,
+        clock: MutableClock(now),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Lernziele dieser Woche'), findsOneWidget);
+    expect(find.text('Nur eine Einleitung'), findsOneWidget);
+    expect(find.text('Beispielhinweis'), findsOneWidget);
+    await tester.tap(find.text('Woche 1'));
+    await tester.pumpAndSettle();
+    expect(find.text('Beispielhinweis'), findsNothing);
+    await tester.tap(find.text('Woche 1'));
+    await tester.pumpAndSettle();
+    expect(find.text('Beispielhinweis'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'einleitung');
+    await tester.pumpAndSettle();
+    expect(find.text('Woche 1'), findsNothing);
+    expect(find.text('Woche 2'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'kein treffer');
+    await tester.pumpAndSettle();
+    expect(find.text('Keine passenden Kursinhalte'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '');
+    await tester.pumpAndSettle();
+    expect(find.text('Woche 1'), findsOneWidget);
   });
 }
 

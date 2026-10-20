@@ -963,6 +963,8 @@
   "@documentWalletFeeCertificate": {},
   "documentWalletStudyProgressCertificate": "Studienverlaufsbescheinigung",
   "@documentWalletStudyProgressCertificate": {},
+  "moodleSearchContents": "Kursinhalte durchsuchen",
+  "moodleSearchContentsEmpty": "Keine passenden Kursinhalte",
   "documentWalletSavedAt": "Gespeichert: {when}",
   "@documentWalletSavedAt": { "placeholders": { "when": { "type": "String" } } },
   "documentWalletSaveAction": "Verschlüsselt offline speichern",
