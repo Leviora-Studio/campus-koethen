@@ -1,17 +1,43 @@
 // Campus Köthen App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
+import 'dart:async';
+import 'dart:typed_data';
+
+import 'package:campus_koethen/core/documents/app_document.dart';
+import 'package:campus_koethen/core/security/session_guard.dart';
 import 'package:campus_koethen/features/moodle/data/moodle_repository_impl.dart';
 import 'package:campus_koethen/features/moodle/domain/moodle_account.dart';
 import 'package:campus_koethen/features/moodle/domain/moodle_assignment.dart';
 import 'package:campus_koethen/features/moodle/domain/moodle_cache.dart';
 import 'package:campus_koethen/features/moodle/domain/moodle_course.dart';
+import 'package:campus_koethen/features/moodle/domain/moodle_content.dart';
+import 'package:campus_koethen/features/moodle/domain/moodle_downloader.dart';
 import 'package:campus_koethen/features/moodle/domain/moodle_deadline.dart';
 import 'package:campus_koethen/features/moodle/domain/moodle_failure.dart';
 import 'package:campus_koethen/features/moodle/domain/moodle_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/fake_moodle.dart';
+
+class _PendingDownloader implements MoodleFileDownloader {
+  final started = Completer<void>();
+  final result = Completer<AppDocument>();
+
+  @override
+  Future<AppDocument> download({
+    required String token,
+    required String fileUrl,
+    required String fileName,
+    String? declaredMimeType,
+    int? declaredSize,
+    MoodleDownloadProgress? onProgress,
+    MoodleDownloadCancel? cancel,
+  }) {
+    started.complete();
+    return result.future;
+  }
+}
 
 MoodleDeadline deadline(int id) => MoodleDeadline(
   id: id,
@@ -37,6 +63,39 @@ void main() {
       cacheStore: cache,
       clock: clock,
     );
+  });
+
+  test('a download finishing during disconnect cannot return old data', () async {
+    final downloader = _PendingDownloader();
+    tokens.token = const MoodleToken(value: 'fake-token', userId: 7);
+    repo = MoodleRepositoryImpl(
+      apiClient: api,
+      tokenStore: tokens,
+      cacheStore: cache,
+      fileDownloader: downloader,
+      clock: clock,
+      sessionGuard: SessionGuard<int>(),
+    );
+    final request = repo.downloadFile(
+      const MoodleFile(
+        fileName: 'demo.png',
+        fileUrl:
+            'https://moodle.hs-anhalt.de/webservice/pluginfile.php/42/demo.png',
+      ),
+    );
+    final failure = expectLater(request, throwsA(isA<SessionInvalidated>()));
+    await downloader.started.future;
+    final disconnect = repo.disconnect();
+    downloader.result.complete(
+      AppDocument(
+        filename: 'demo.png',
+        mediaType: 'image/png',
+        bytes: Uint8List(0),
+      ),
+    );
+    await failure;
+    await disconnect;
+    expect(tokens.token, isNull);
   });
 
   group('offline page content', () {

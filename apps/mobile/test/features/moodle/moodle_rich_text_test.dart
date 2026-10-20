@@ -2,11 +2,41 @@
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
 import 'package:campus_koethen/core/links/safe_link_launcher.dart';
+import 'dart:convert';
+
+import 'package:campus_koethen/core/documents/app_document.dart';
+import 'package:campus_koethen/features/moodle/application/moodle_providers.dart';
+import 'package:campus_koethen/features/moodle/domain/moodle_account.dart';
+import 'package:campus_koethen/features/moodle/domain/moodle_downloader.dart';
 import 'package:campus_koethen/features/moodle/presentation/moodle_rich_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/pump_app.dart';
+import '../../support/fake_moodle.dart';
+
+class _ImageDownloader implements MoodleFileDownloader {
+  final urls = <String>[];
+  @override
+  Future<AppDocument> download({
+    required String token,
+    required String fileUrl,
+    required String fileName,
+    String? declaredMimeType,
+    int? declaredSize,
+    MoodleDownloadProgress? onProgress,
+    MoodleDownloadCancel? cancel,
+  }) async {
+    urls.add(fileUrl);
+    return AppDocument(
+      filename: fileName,
+      mediaType: 'image/png',
+      bytes: base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lH8AAAAASUVORK5CYII=',
+      ),
+    );
+  }
+}
 
 class _Launcher extends SafeLinkLauncher {
   final List<String?> opened = <String?>[];
@@ -19,6 +49,44 @@ class _Launcher extends SafeLinkLauncher {
 }
 
 void main() {
+  testWidgets('loads Moodle images only on tap and clears them on session change', (
+    tester,
+  ) async {
+    final downloader = _ImageDownloader();
+    final container = await pumpScreen(
+      tester,
+      const Scaffold(
+        body: SingleChildScrollView(
+          child: MoodleRichText(
+            fallback: '',
+            htmlSource:
+                '<p>Vorher<img src="/pluginfile.php/42/mod_page/content/1/demo.png" alt="Demo-Bild">Nachher</p><img src="https://example.org/image.png" alt="Fremdbild">',
+          ),
+        ),
+      ),
+      overrides: [
+        moodleFileDownloaderProvider.overrideWithValue(downloader),
+        moodleTokenStoreProvider.overrideWithValue(
+          InMemoryMoodleTokenStore()
+            ..token = const MoodleToken(value: 'fake-token', userId: 7),
+        ),
+        moodleCacheStoreProvider.overrideWithValue(InMemoryMoodleCacheStore()),
+      ],
+    );
+    await tester.pumpAndSettle();
+    expect(downloader.urls, isEmpty);
+    expect(find.text('Bild laden'), findsOneWidget);
+    await tester.tap(find.text('Bild laden'));
+    await tester.pumpAndSettle();
+    expect(downloader.urls, [
+      'https://moodle.hs-anhalt.de/webservice/pluginfile.php/42/mod_page/content/1/demo.png',
+    ]);
+    expect(find.byType(Image), findsOneWidget);
+    container.read(moodleSessionGenerationProvider.notifier).advance();
+    await tester.pumpAndSettle();
+    expect(find.byType(Image), findsNothing);
+    expect(find.text('Bild laden'), findsOneWidget);
+  });
   testWidgets(
     'unknown MathML reports a browser fallback instead of flattening',
     (tester) async {

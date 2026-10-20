@@ -380,9 +380,8 @@ class MoodleRepositoryImpl implements MoodleRepository {
     MoodleFile file, {
     MoodleDownloadProgress? onProgress,
     MoodleDownloadCancel? cancel,
-  }) async {
-    final MoodleToken token = await _requireToken();
-    return _downloader.download(
+  }) => _withActiveSession<AppDocument>((token, lease) async {
+    final result = await _downloader.download(
       token: token.value,
       fileUrl: file.fileUrl,
       fileName: file.fileName,
@@ -391,7 +390,9 @@ class MoodleRepositoryImpl implements MoodleRepository {
       onProgress: onProgress,
       cancel: cancel,
     );
-  }
+    _ensureCurrent(lease);
+    return result;
+  });
 
   // -------------------------------------------------------------------------
 

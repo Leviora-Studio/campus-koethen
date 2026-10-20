@@ -168,8 +168,12 @@ und Textfeldbeschreibungen unterstützt ein nativer Renderer einfache Formatieru
 Listen. Links zeigt er mit ihrer vollständigen Zieladresse und öffnet sie erst auf bewussten
 Tap im externen Browser. Zugelassen sind HTTPS-Adressen ohne Query und Fragment sowie
 Moodle-Links mit genau einem positiven numerischen `id`-Parameter; andere Links erhalten
-einen Hinweis auf Moodle Web. Der Renderer führt keine Skripte aus und lädt keine Bilder
-oder eingebetteten Inhalte nach. Einfache Tabellen werden zeilenweise mit getrennten Zellen
+einen Hinweis auf Moodle Web. Der Renderer führt keine Skripte aus. Bis zu 20 eingebettete
+Moodle-Bilder pro Inhalt können einzeln bewusst geladen werden; unterstützt werden PNG, JPEG,
+GIF und WebP über den Moodle-Webservice-Dateiendpunkt. Fremde Origins, Parameter, SVG und
+unbekannte Dateiwege bleiben ausgeschlossen. Der Download nutzt die bestehende Größenbegrenzung,
+bleibt im Arbeitsspeicher und wird bei einem Sitzungswechsel verworfen. Andere eingebettete
+Inhalte werden nicht nachgeladen. Einfache Tabellen werden zeilenweise mit getrennten Zellen
 angezeigt; ein kleiner MathML-Umfang wird als lesbarer Text dargestellt. Unbekannte Formeln
 erhalten einen Hinweis auf Moodle Web. Komplexe Inhalte sind noch nicht vollständig nutzbar.
 Ältere Cache-Einträge ohne Formatierungsdaten bleiben als Klartext lesbar. Aufgaben zeigen
@@ -187,7 +191,7 @@ Beim Trennen der Moodle-Verbindung wird auch dieser Cache gelöscht. Es erfolgt 
 Berechtigung oder unbekanntem Format bleibt der Browser-Einstieg verfügbar. Bilder und
 Einbettungen werden nicht automatisch geladen und sind in der nativen Ansicht noch eingeschränkt.
 
-Was die App nicht selbst darstellt — etwa Tests, Foren und Bücher —, kennzeichnet die
+Was die App nicht selbst darstellt — etwa Tests und Bücher —, kennzeichnet die
 Kursansicht mit „Dieser Inhaltstyp wird in der
 App nicht unterstützt." und öffnet es per Tap in Moodle Web. Jede Aufgabe bietet denselben Weg
 („In Moodle im Browser öffnen"), denn Abgaben bleiben in der App ausgeschlossen. Der Link entsteht

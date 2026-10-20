@@ -10,10 +10,14 @@ import '../../../core/links/safe_link_launcher.dart';
 import '../../../core/theme/app_dimensions.dart';
 import '../../../core/theme/app_icons.dart';
 import '../../../l10n/l10n.dart';
+import '../application/moodle_providers.dart';
+import '../domain/moodle_content.dart';
+import '../domain/moodle_downloader.dart';
+import '../domain/moodle_embedded_image.dart';
 import '../domain/moodle_profile.dart';
 
-/// Renders a deliberately small text-only subset of untrusted Moodle HTML.
-/// It never executes markup or loads images, frames, styles or other resources.
+/// Renders a restricted subset of untrusted Moodle HTML without executing it.
+/// Images from Moodle are fetched only when the user explicitly requests them.
 class MoodleRichText extends ConsumerWidget {
   const MoodleRichText({
     required this.htmlSource,
@@ -30,8 +34,17 @@ class MoodleRichText extends ConsumerWidget {
     if (source == null || source.isEmpty) return Text(fallback);
     final dom.DocumentFragment fragment = html.parseFragment(source);
     final List<InlineSpan> spans = <InlineSpan>[];
+    final List<Widget> blocks = <Widget>[];
     final Set<String> links = <String>{};
     bool blockedLinks = false;
+    int imageIndex = 0;
+    final generation = ref.watch(moodleSessionGenerationProvider);
+    void flushText() {
+      if (spans.isEmpty) return;
+      blocks.add(Text.rich(TextSpan(children: List<InlineSpan>.of(spans))));
+      spans.clear();
+    }
+
     void visit(dom.Node node, TextStyle style) {
       if (node is dom.Text) {
         spans.add(
@@ -65,6 +78,25 @@ class MoodleRichText extends ConsumerWidget {
             style: style,
           ),
         );
+        return;
+      }
+      if (tag == 'img') {
+        final uri = parseMoodleEmbeddedImageUri(node.attributes['src'] ?? '');
+        final alt = (node.attributes['alt'] ?? '').trim();
+        flushText();
+        if (uri == null || imageIndex >= 20) {
+          if (alt.isNotEmpty) blocks.add(Text(alt));
+          blocks.add(Text(context.l10n.moodleImageUnavailable));
+        } else {
+          blocks.add(
+            _MoodleEmbeddedImage(
+              key: ValueKey((generation, imageIndex, uri.toString())),
+              uri: uri,
+              alt: alt,
+            ),
+          );
+          imageIndex++;
+        }
         return;
       }
       if (tag == 'br') {
@@ -128,10 +160,11 @@ class MoodleRichText extends ConsumerWidget {
     for (final dom.Node node in fragment.nodes) {
       visit(node, const TextStyle());
     }
+    flushText();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Text.rich(TextSpan(children: spans)),
+        ...blocks,
         if (links.isNotEmpty) ...<Widget>[
           const SizedBox(height: AppSpacing.xs),
           Text(
@@ -163,6 +196,105 @@ class MoodleRichText extends ConsumerWidget {
           Text(
             context.l10n.moodleContentSomeLinksUnavailable,
             style: Theme.of(context).textTheme.bodySmall,
+          ),
+      ],
+    );
+  }
+}
+
+class _MoodleEmbeddedImage extends ConsumerStatefulWidget {
+  const _MoodleEmbeddedImage({required this.uri, required this.alt, super.key});
+  final Uri uri;
+  final String alt;
+
+  @override
+  ConsumerState<_MoodleEmbeddedImage> createState() =>
+      _MoodleEmbeddedImageState();
+}
+
+class _MoodleEmbeddedImageState extends ConsumerState<_MoodleEmbeddedImage> {
+  MoodleDownloadCancel? _cancel;
+  ImageProvider<Object>? _image;
+  bool _loading = false;
+  bool _failed = false;
+
+  @override
+  void dispose() {
+    _cancel?.cancel();
+    _image?.evict();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    if (_loading) return;
+    final cancel = MoodleDownloadCancel();
+    setState(() {
+      _loading = true;
+      _failed = false;
+      _cancel = cancel;
+    });
+    try {
+      final document = await ref
+          .read(moodleRepositoryProvider)
+          .downloadFile(
+            MoodleFile(
+              fileName: widget.uri.pathSegments.last,
+              fileUrl: widget.uri.toString(),
+            ),
+            cancel: cancel,
+          );
+      if (!mounted || cancel.isCancelled) return;
+      setState(() {
+        _image = ResizeImage(
+          MemoryImage(document.bytes),
+          width: 1200,
+          height: 1200,
+          policy: ResizeImagePolicy.fit,
+        );
+      });
+    } catch (_) {
+      if (mounted && !cancel.isCancelled) setState(() => _failed = true);
+    } finally {
+      if (mounted && !cancel.isCancelled) {
+        setState(() {
+          _loading = false;
+          _cancel = null;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final image = _image;
+    if (image != null) {
+      return ConstrainedBox(
+        constraints: const BoxConstraints(maxHeight: 400),
+        child: Image(
+          image: image,
+          fit: BoxFit.contain,
+          semanticLabel: widget.alt.isEmpty ? l10n.moodleImage : widget.alt,
+          errorBuilder: (_, _, _) => Text(l10n.moodleImageUnavailable),
+        ),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (widget.alt.isNotEmpty) Text(widget.alt),
+        if (_failed) Text(l10n.moodleImageUnavailable),
+        if (_loading)
+          Semantics(
+            liveRegion: true,
+            label: l10n.commonLoadingSemanticLabel,
+            child: const CircularProgressIndicator(),
+          )
+        else
+          TextButton.icon(
+            onPressed: _load,
+            icon: const Icon(AppIcons.image_outlined),
+            label: Text(l10n.moodleImageLoad),
           ),
       ],
     );
