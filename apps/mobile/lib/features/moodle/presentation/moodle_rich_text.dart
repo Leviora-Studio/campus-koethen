@@ -7,6 +7,7 @@ import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html;
 
 import '../../../core/links/safe_link_launcher.dart';
+import '../../../core/locale/formatters.dart';
 import '../../../core/theme/app_dimensions.dart';
 import '../../../core/theme/app_icons.dart';
 import '../../../l10n/l10n.dart';
@@ -14,6 +15,7 @@ import '../application/moodle_providers.dart';
 import '../domain/moodle_content.dart';
 import '../domain/moodle_downloader.dart';
 import '../domain/moodle_embedded_image.dart';
+import '../domain/moodle_failure.dart';
 import '../domain/moodle_profile.dart';
 
 /// Renders a restricted subset of untrusted Moodle HTML without executing it.
@@ -22,11 +24,13 @@ class MoodleRichText extends ConsumerWidget {
   const MoodleRichText({
     required this.htmlSource,
     required this.fallback,
+    this.fileBaseUri,
     super.key,
   });
 
   final String? htmlSource;
   final String fallback;
+  final Uri? fileBaseUri;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -81,10 +85,13 @@ class MoodleRichText extends ConsumerWidget {
         return;
       }
       if (tag == 'img') {
-        final uri = parseMoodleEmbeddedImageUri(node.attributes['src'] ?? '');
+        final uri = resolveMoodleEmbeddedImageUri(
+          node.attributes['src'] ?? '',
+          base: fileBaseUri,
+        );
         final alt = (node.attributes['alt'] ?? '').trim();
         flushText();
-        if (uri == null || imageIndex >= 20) {
+        if (uri == null || imageIndex >= 500) {
           if (alt.isNotEmpty) blocks.add(Text(alt));
           blocks.add(Text(context.l10n.moodleImageUnavailable));
         } else {
@@ -215,6 +222,7 @@ class _MoodleEmbeddedImage extends ConsumerStatefulWidget {
 class _MoodleEmbeddedImageState extends ConsumerState<_MoodleEmbeddedImage> {
   MoodleDownloadCancel? _cancel;
   ImageProvider<Object>? _image;
+  DateTime? _offlineAt;
   bool _loading = false;
   bool _failed = false;
 
@@ -236,7 +244,7 @@ class _MoodleEmbeddedImageState extends ConsumerState<_MoodleEmbeddedImage> {
     try {
       final document = await ref
           .read(moodleRepositoryProvider)
-          .downloadFile(
+          .loadEmbeddedImage(
             MoodleFile(
               fileName: widget.uri.pathSegments.last,
               fileUrl: widget.uri.toString(),
@@ -245,13 +253,30 @@ class _MoodleEmbeddedImageState extends ConsumerState<_MoodleEmbeddedImage> {
           );
       if (!mounted || cancel.isCancelled) return;
       setState(() {
+        _image?.evict();
         _image = ResizeImage(
-          MemoryImage(document.bytes),
+          MemoryImage(document.document.bytes),
           width: 1200,
           height: 1200,
           policy: ResizeImagePolicy.fit,
         );
+        _offlineAt = document.isOffline ? document.fetchedAt : null;
       });
+    } on MoodleFailure catch (error) {
+      if (mounted && !cancel.isCancelled) {
+        setState(() {
+          _failed = true;
+          if (<MoodleFailureKind>{
+            MoodleFailureKind.permissionDenied,
+            MoodleFailureKind.tokenExpired,
+            MoodleFailureKind.tokenRejected,
+          }.contains(error.kind)) {
+            _image?.evict();
+            _image = null;
+            _offlineAt = null;
+          }
+        });
+      }
     } catch (_) {
       if (mounted && !cancel.isCancelled) setState(() => _failed = true);
     } finally {
@@ -269,14 +294,35 @@ class _MoodleEmbeddedImageState extends ConsumerState<_MoodleEmbeddedImage> {
     final l10n = context.l10n;
     final image = _image;
     if (image != null) {
-      return ConstrainedBox(
-        constraints: const BoxConstraints(maxHeight: 400),
-        child: Image(
-          image: image,
-          fit: BoxFit.contain,
-          semanticLabel: widget.alt.isEmpty ? l10n.moodleImage : widget.alt,
-          errorBuilder: (_, _, _) => Text(l10n.moodleImageUnavailable),
-        ),
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (_failed) Text(l10n.moodleImageUnavailable),
+          if (_offlineAt != null) ...[
+            Text(
+              l10n.moodlePageOffline(
+                AppDateFormats.dateTime(
+                  _offlineAt!,
+                  Localizations.localeOf(context).languageCode,
+                ),
+              ),
+            ),
+            TextButton.icon(
+              onPressed: _loading ? null : _load,
+              icon: const Icon(AppIcons.refresh),
+              label: Text(l10n.moodleRefresh),
+            ),
+          ],
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 400),
+            child: Image(
+              image: image,
+              fit: BoxFit.contain,
+              semanticLabel: widget.alt.isEmpty ? l10n.moodleImage : widget.alt,
+              errorBuilder: (_, _, _) => Text(l10n.moodleImageUnavailable),
+            ),
+          ),
+        ],
       );
     }
     return Column(
@@ -329,6 +375,19 @@ String? _mathText(dom.Element node) {
       'msup' => '($left)^($right)',
       _ => '($left)_($right)',
     };
+  }
+  if (tag == 'msubsup' && children.length == 3) {
+    final base = _mathText(children[0]);
+    final sub = _mathText(children[1]);
+    final sup = _mathText(children[2]);
+    if (base == null || sub == null || sup == null) return null;
+    return '($base)_($sub)^($sup)';
+  }
+  if (tag == 'mroot' && children.length == 2) {
+    final radicand = _mathText(children[0]);
+    final index = _mathText(children[1]);
+    if (radicand == null || index == null) return null;
+    return 'root($index, $radicand)';
   }
   if (tag == 'msqrt' && children.length == 1) {
     final value = _mathText(children.single);

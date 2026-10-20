@@ -29,6 +29,24 @@ MoodleFileDownloaderImpl downloaderWith(FakeBytesAdapter adapter) {
 Uint8List bytes(int n) => Uint8List.fromList(List<int>.filled(n, 65));
 
 void main() {
+  for (final (status, kind) in [
+    (401, MoodleFailureKind.permissionDenied),
+    (403, MoodleFailureKind.permissionDenied),
+    (404, MoodleFailureKind.permissionDenied),
+    (503, MoodleFailureKind.serviceUnavailable),
+  ]) {
+    test('HTTP $status is classified as $kind', () async {
+      final adapter = FakeBytesAdapter(
+        (_) => FakeBytes.single(bytes(1), statusCode: status),
+      );
+      await expectLater(
+        downloaderWith(
+          adapter,
+        ).download(token: 'tok', fileUrl: _moodleFile, fileName: 'a.png'),
+        throwsA(MoodleFailure(kind)),
+      );
+    });
+  }
   test('downloads a file, attaching the token in the POST body only', () async {
     final FakeBytesAdapter adapter = FakeBytesAdapter(
       (RequestOptions o) =>

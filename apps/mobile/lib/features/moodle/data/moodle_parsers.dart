@@ -10,6 +10,7 @@ import '../domain/moodle_course.dart';
 import '../domain/moodle_deadline.dart';
 import '../domain/moodle_failure.dart';
 import '../domain/moodle_forum.dart';
+import '../domain/moodle_profile.dart';
 
 /// Defensive parsers from raw Moodle JSON to domain value objects.
 ///
@@ -83,6 +84,62 @@ Map<String, Object?> _forumMap(Object? value) {
   return value.cast<String, Object?>();
 }
 
+MoodleFile parseForumAttachment(Object? json, {required int postId}) {
+  final file = _forumMap(json);
+  final context = _forumInt(file['contextid']);
+  final size = _forumInt(file['filesize']);
+  final filename = file['filename'];
+  final filepath = file['filepath'];
+  final directory = file['isdir'];
+  if (context == null ||
+      context <= 0 ||
+      postId <= 0 ||
+      file['component'] != 'mod_forum' ||
+      file['filearea'] != 'attachment' ||
+      _forumInt(file['itemid']) != postId ||
+      size == null ||
+      size < 0 ||
+      (directory != false && directory != 0) ||
+      filename is! String ||
+      filepath is! String ||
+      filename.isEmpty ||
+      filename == '.' ||
+      filename == '..' ||
+      filename.contains(RegExp(r'[/\\\x00-\x1f\x7f]')) ||
+      !filepath.startsWith('/') ||
+      !filepath.endsWith('/')) {
+    _invalid();
+  }
+  final path = filepath.split('/').where((part) => part.isNotEmpty).toList();
+  if (path.any(
+    (part) =>
+        part == '.' ||
+        part == '..' ||
+        part.contains(RegExp(r'[\\\x00-\x1f\x7f]')),
+  )) {
+    _invalid();
+  }
+  final uri = Uri(
+    scheme: 'https',
+    host: 'moodle.hs-anhalt.de',
+    pathSegments: [
+      'webservice',
+      'pluginfile.php',
+      '$context',
+      'mod_forum',
+      'attachment',
+      '$postId',
+      ...path,
+      filename,
+    ],
+  );
+  return MoodleFile(
+    fileName: filename,
+    fileUrl: uri.toString(),
+    fileSize: size,
+  );
+}
+
 List<MoodleForumDiscussion> parseForumDiscussions(Object? json) {
   final response = _forumMap(json);
   if (response.containsKey('warnings') &&
@@ -132,9 +189,9 @@ List<MoodleForumPost> parseForumPosts(
     _invalid();
   }
   final posts = _asList(response['posts']);
-  if (posts.length > 500) _invalid();
+  if (posts.length > 10000) _invalid();
   final seen = <int>{};
-  return posts
+  final result = posts
       .map((raw) {
         final post = _forumMap(raw);
         final id = _forumInt(post['id']);
@@ -145,6 +202,7 @@ List<MoodleForumPost> parseForumPosts(
         final name = author['fullname'];
         final time = post['timecreated'];
         final timestamp = time == null ? null : _forumInt(time);
+        final parent = post['parentid'];
         if (id == null ||
             id <= 0 ||
             !seen.add(id) ||
@@ -152,6 +210,10 @@ List<MoodleForumPost> parseForumPosts(
             subject is! String ||
             message is! String ||
             _forumInt(post['messageformat']) != 1 ||
+            (parent != null &&
+                (_forumInt(parent) == null ||
+                    _forumInt(parent)! <= 0 ||
+                    _forumInt(parent) == id)) ||
             (name != null && name is! String) ||
             (time != null &&
                 (timestamp == null ||
@@ -165,10 +227,15 @@ List<MoodleForumPost> parseForumPosts(
           html: message,
           author: name is String ? htmlToSafeText(name) : null,
           created: _dateFromUnix(post['timecreated']),
-          hasAttachments: attachments.isNotEmpty,
+          attachments: attachments
+              .map((raw) => parseForumAttachment(raw, postId: id))
+              .toList(growable: false),
+          parentId: _forumInt(parent),
         );
       })
       .toList(growable: false);
+  buildForumThread(result);
+  return result;
 }
 
 List<Object?> _asList(Object? v) {
@@ -365,7 +432,10 @@ List<MoodleModule> _parseModules(Object? json) {
     final int? id = _asIntOrNull(m['id']);
     if (id == null) continue;
     final String rawType = _asString(m['modname']);
-    final List<MoodleFile> files = _parseModuleContents(m['contents']);
+    final List<MoodleFile> files = _parseModuleContents(
+      m['contents'],
+      isBook: rawType == 'book',
+    );
     final String? externalUrl = _externalUrlFor(rawType, m, files);
     out.add(
       MoodleModule(
@@ -412,7 +482,7 @@ String? _externalUrlFor(
   return _asStringOrNull(module['url']);
 }
 
-List<MoodleFile> _parseModuleContents(Object? json) {
+List<MoodleFile> _parseModuleContents(Object? json, {bool isBook = false}) {
   if (json is! List) return const <MoodleFile>[];
   final List<MoodleFile> out = <MoodleFile>[];
   for (final Object? raw in json) {
@@ -424,6 +494,29 @@ List<MoodleFile> _parseModuleContents(Object? json) {
     final String? url = _asStringOrNull(m['fileurl']);
     final String? name = _asStringOrNull(m['filename']);
     if (url == null || name == null) continue;
+    int? chapterId;
+    String? chapterTitle;
+    if (isBook && name == 'index.html' && m['content'] is String) {
+      final uri = Uri.tryParse(url);
+      if (uri != null &&
+          const MoodleProfile().allows(uri) &&
+          !uri.hasQuery &&
+          !uri.hasFragment) {
+        final segments = uri.pathSegments;
+        if (segments.length == 7 &&
+            segments[0] == 'webservice' &&
+            segments[1] == 'pluginfile.php' &&
+            RegExp(r'^[1-9][0-9]*$').hasMatch(segments[2]) &&
+            segments[3] == 'mod_book' &&
+            segments[4] == 'chapter' &&
+            RegExp(r'^[1-9][0-9]*$').hasMatch(segments[5]) &&
+            segments[6] == 'index.html' &&
+            m['filepath'] == '/${segments[5]}/') {
+          chapterId = int.tryParse(segments[5]);
+          chapterTitle = htmlToSafeText(m['content'] as String);
+        }
+      }
+    }
     out.add(
       MoodleFile(
         fileName: name,
@@ -431,6 +524,8 @@ List<MoodleFile> _parseModuleContents(Object? json) {
         mimeType: _asStringOrNull(m['mimetype']),
         fileSize: _asIntOrNull(m['filesize']),
         timeModified: _dateFromUnix(m['timemodified']),
+        bookChapterId: chapterId,
+        bookChapterTitle: chapterTitle,
       ),
     );
   }

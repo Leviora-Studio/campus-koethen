@@ -49,12 +49,14 @@ Nur eine feste, **rein lesende** Whitelist von `wsfunction`s wird angebunden (u.
 Es gibt **keine** Schreibfunktion und **keine** generische „beliebige Funktion aufrufen"-Schnittstelle.
 
 Foren werden bei Bedarf lesend geladen: Diskussionen in Seiten zu je 25 Einträgen,
-Beiträge eines gewählten Themas chronologisch. Kurs-, Forum- und Themenkennung der
-Beitragsantwort werden geprüft; unbekannte Formate und Warnungen führen zum Fehler
-mit Browser-Alternative. Die Inhalte bleiben während der Ansicht im Arbeitsspeicher
-und erhalten keinen Offline-Cache. Anhänge, eingebettete Inhalte und Antworten sind
-über Moodle im Browser erreichbar. Die Beitragsansicht akzeptiert höchstens 500
-Einträge pro Thema; größere Themen werden im Browser geöffnet.
+Beiträge als Antwortbaum. Kurs-, Forum- und Themenkennung der Beitragsantwort und
+Anhänge werden geprüft; unbekannte Formate und Warnungen führen zum Fehler mit
+Browser-Alternative. Geöffnete Diskussionen und Themen werden verschlüsselt mit
+Zeitstempel zwischengespeichert. Bei Netzwerkfehlern ist die letzte Kopie offline
+lesbar; eine ausdrückliche Ablehnung von Berechtigung oder Token zeigt sie nicht an.
+Anhänge lassen sich bewusst öffnen und in der Dokumentenablage speichern. Antworten
+bleiben Moodle Web vorbehalten. Die Beitragsliste wird bei Bedarf aufgebaut und
+akzeptiert bis zu 10.000 Beiträge pro Thema; größere Themen benötigen Moodle Web.
 
 ## 3. Zentrale, nicht umgehbare Host-/Token-Policy
 
@@ -168,13 +170,16 @@ und Textfeldbeschreibungen unterstützt ein nativer Renderer einfache Formatieru
 Listen. Links zeigt er mit ihrer vollständigen Zieladresse und öffnet sie erst auf bewussten
 Tap im externen Browser. Zugelassen sind HTTPS-Adressen ohne Query und Fragment sowie
 Moodle-Links mit genau einem positiven numerischen `id`-Parameter; andere Links erhalten
-einen Hinweis auf Moodle Web. Der Renderer führt keine Skripte aus. Bis zu 20 eingebettete
+einen Hinweis auf Moodle Web. Der Renderer führt keine Skripte aus. Bis zu 500 eingebettete
 Moodle-Bilder pro Inhalt können einzeln bewusst geladen werden; unterstützt werden PNG, JPEG,
 GIF und WebP über den Moodle-Webservice-Dateiendpunkt. Fremde Origins, Parameter, SVG und
-unbekannte Dateiwege bleiben ausgeschlossen. Der Download nutzt die bestehende Größenbegrenzung,
-bleibt im Arbeitsspeicher und wird bei einem Sitzungswechsel verworfen. Andere eingebettete
+unbekannte Dateiwege bleiben ausgeschlossen. Der Download nutzt die bestehende Größenbegrenzung;
+geladene Bilder bis 4 MiB werden verschlüsselt zwischengespeichert, mit insgesamt höchstens
+14 MiB für die kodierten Einträge. Ältere Einträge werden bei Platzmangel verdrängt. Der Cache
+wird beim Trennen gelöscht; bei einer ausdrücklichen Zugriffsablehnung wird keine gespeicherte
+Kopie angezeigt. Andere eingebettete
 Inhalte werden nicht nachgeladen. Einfache Tabellen werden zeilenweise mit getrennten Zellen
-angezeigt; ein kleiner MathML-Umfang wird als lesbarer Text dargestellt. Unbekannte Formeln
+angezeigt; ein begrenzter MathML-Umfang einschließlich Indizes und Wurzeln wird als lesbarer Text dargestellt. Unbekannte Formeln
 erhalten einen Hinweis auf Moodle Web. Komplexe Inhalte sind noch nicht vollständig nutzbar.
 Ältere Cache-Einträge ohne Formatierungsdaten bleiben als Klartext lesbar. Aufgaben zeigen
 zusätzlich ihre bereits geladenen Beschreibungen.
@@ -191,7 +196,13 @@ Beim Trennen der Moodle-Verbindung wird auch dieser Cache gelöscht. Es erfolgt 
 Berechtigung oder unbekanntem Format bleibt der Browser-Einstieg verfügbar. Bilder und
 Einbettungen werden nicht automatisch geladen und sind in der nativen Ansicht noch eingeschränkt.
 
-Was die App nicht selbst darstellt — etwa Tests und Bücher —, kennzeichnet die
+Bücher mit gültigem Moodle-Kapitelexport lassen sich in der App kapitelweise lesen.
+Die Kapitel werden direkt über den Moodle-Dateiendpunkt geladen, verschlüsselt für
+die Offline-Nutzung zwischengespeichert und nicht als abgeschlossen markiert. Relative
+Bildverweise werden nur innerhalb des jeweiligen Moodle-Kapitelverzeichnisses aufgelöst.
+Unbekannte oder fehlende Kapitelinformationen führen zu Moodle Web.
+
+Was die App nicht selbst darstellt — etwa Tests und unbekannte Aktivitäten —, kennzeichnet die
 Kursansicht mit „Dieser Inhaltstyp wird in der
 App nicht unterstützt." und öffnet es per Tap in Moodle Web. Jede Aufgabe bietet denselben Weg
 („In Moodle im Browser öffnen"), denn Abgaben bleiben in der App ausgeschlossen. Der Link entsteht

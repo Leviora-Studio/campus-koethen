@@ -5,6 +5,23 @@ import 'package:campus_koethen/features/moodle/domain/moodle_embedded_image.dart
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('resolves safe book chapter images within the chapter file area', () {
+    final base = Uri.parse(
+      'https://moodle.hs-anhalt.de/webservice/pluginfile.php/99/mod_book/chapter/13/index.html',
+    );
+    expect(
+      resolveMoodleEmbeddedImageUri('images/demo.png', base: base)?.toString(),
+      'https://moodle.hs-anhalt.de/webservice/pluginfile.php/99/mod_book/chapter/13/images/demo.png',
+    );
+    expect(
+      resolveMoodleEmbeddedImageUri('../14/secret.png', base: base),
+      isNull,
+    );
+    expect(
+      resolveMoodleEmbeddedImageUri('//example.org/demo.png', base: base),
+      isNull,
+    );
+  });
   test('accepts only Moodle plugin files and maps to the webservice route', () {
     expect(
       parseMoodleEmbeddedImageUri(

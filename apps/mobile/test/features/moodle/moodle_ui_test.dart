@@ -670,7 +670,13 @@ void _courseContentTests() {
           html: '<p>Demo-Inhalt</p>',
           author: 'Demo',
           created: null,
-          hasAttachments: true,
+          attachments: [
+            MoodleFile(
+              fileName: 'Demo.pdf',
+              fileUrl:
+                  'https://moodle.hs-anhalt.de/webservice/pluginfile.php/42/mod_forum/attachment/13/Demo.pdf',
+            ),
+          ],
         ),
       ];
     final cache = InMemoryMoodleCacheStore()
@@ -711,10 +717,7 @@ void _courseContentTests() {
     await tester.pumpAndSettle();
     expect(api.forumPostRequests, 1);
     expect(find.text('Demo-Inhalt'), findsOneWidget);
-    expect(
-      find.textContaining('Dieser Beitrag enthält Anhänge'),
-      findsOneWidget,
-    );
+    expect(find.text('Demo.pdf'), findsOneWidget);
     expect(find.text('In Moodle im Browser öffnen'), findsOneWidget);
   });
 
@@ -758,6 +761,55 @@ void _courseContentTests() {
     expect(find.text('In Moodle im Browser öffnen'), findsOneWidget);
     expect(find.byIcon(AppIcons.refresh), findsOneWidget);
     expect(api.forumPostRequests, 0);
+  });
+
+  testWidgets('opens exported Moodle book chapters in the app', (tester) async {
+    final cache = InMemoryMoodleCacheStore()
+      ..courses = [const MoodleCourse(id: 1, fullName: 'Beispielkurs')];
+    cache.sections[1] = const [
+      MoodleSection(
+        name: 'Abschnitt',
+        modules: [
+          MoodleModule(
+            id: 42,
+            name: 'Beispielbuch',
+            type: MoodleModuleType.book,
+            rawType: 'book',
+            files: [
+              MoodleFile(
+                fileName: 'index.html',
+                fileUrl:
+                    'https://moodle.hs-anhalt.de/webservice/pluginfile.php/99/mod_book/chapter/13/index.html',
+                bookChapterId: 13,
+                bookChapterTitle: 'Demo-Kapitel',
+              ),
+            ],
+          ),
+        ],
+      ),
+    ];
+    await pumpScreen(
+      tester,
+      const MoodleCourseScreen(courseId: 1),
+      overrides: [
+        ..._overrides(
+          api: FakeMoodleApiClient(),
+          tokens: InMemoryMoodleTokenStore()
+            ..token = const MoodleToken(value: 'tok', userId: 7),
+          cache: cache,
+          clock: MutableClock(DateTime.utc(2026, 7, 26)),
+        ),
+        moodleFileDownloaderProvider.overrideWithValue(_TestDownloader()),
+      ],
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Beispielbuch'));
+    await tester.pumpAndSettle();
+    expect(find.text('Demo-Kapitel'), findsOneWidget);
+    await tester.tap(find.text('Demo-Kapitel'));
+    await tester.pumpAndSettle();
+    expect(find.text('demo', findRichText: true), findsOneWidget);
+    expect(find.text('In Moodle im Browser öffnen'), findsOneWidget);
   });
 
   testWidgets('opens a Moodle page in the app on demand', (

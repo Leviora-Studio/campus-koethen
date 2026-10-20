@@ -1,12 +1,18 @@
 // Campus Köthen App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
+import 'dart:typed_data';
+
+import 'package:campus_koethen/core/documents/app_document.dart';
+
 import 'package:campus_koethen/core/cache/encrypted_box.dart';
 import 'package:campus_koethen/features/moodle/data/encrypted_moodle_cache.dart';
 import 'package:campus_koethen/features/moodle/data/moodle_repository_impl.dart';
 import 'package:campus_koethen/features/moodle/data/secure_moodle_token_store.dart';
 import 'package:campus_koethen/features/moodle/domain/moodle_account.dart';
 import 'package:campus_koethen/features/moodle/domain/moodle_course.dart';
+import 'package:campus_koethen/features/moodle/domain/moodle_content.dart';
+import 'package:campus_koethen/features/moodle/domain/moodle_forum.dart';
 import 'package:campus_koethen/features/moodle/domain/moodle_failure.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -21,6 +27,89 @@ const MoodleToken _token = MoodleToken(
 );
 
 void main() {
+  test(
+    'image cache never overwrites an unavailable or corrupt cache',
+    () async {
+      final box = _MemoryBox();
+      final cache = EncryptedMoodleCache(box);
+      const file = MoodleFile(
+        fileName: 'a.png',
+        fileUrl: 'https://moodle.hs-anhalt.de/a.png',
+      );
+      final image = MoodleCachedImage(
+        document: AppDocument(
+          filename: 'a.png',
+          mediaType: 'image/png',
+          bytes: Uint8List.fromList([1]),
+        ),
+        fetchedAt: DateTime.utc(2026),
+      );
+      box.values['embeddedImages'] = '{broken';
+      await expectLater(
+        cache.writeEmbeddedImage(file, image),
+        throwsA(isA<MoodleFailure>()),
+      );
+      expect(box.values['embeddedImages'], '{broken');
+      box.failCheckedRead = true;
+      await expectLater(
+        cache.writeEmbeddedImage(file, image),
+        throwsA(isA<MoodleFailure>()),
+      );
+      expect(box.values['embeddedImages'], '{broken');
+    },
+  );
+  test(
+    'cache serializes concurrent image writes and forum posts through its encrypted box',
+    () async {
+      final box = _MemoryBox();
+      final cache = EncryptedMoodleCache(box);
+      const first = MoodleFile(
+        fileName: 'a.png',
+        fileUrl:
+            'https://moodle.hs-anhalt.de/webservice/pluginfile.php/1/mod_page/content/1/a.png',
+      );
+      const second = MoodleFile(
+        fileName: 'b.png',
+        fileUrl:
+            'https://moodle.hs-anhalt.de/webservice/pluginfile.php/1/mod_page/content/1/b.png',
+      );
+      MoodleCachedImage image(String name) => MoodleCachedImage(
+        document: AppDocument(
+          filename: name,
+          mediaType: 'image/png',
+          bytes: Uint8List.fromList([1, 2, 3]),
+        ),
+        fetchedAt: DateTime.utc(2026),
+      );
+      await Future.wait([
+        cache.writeEmbeddedImage(first, image('a.png')),
+        cache.writeEmbeddedImage(second, image('b.png')),
+      ]);
+      expect((await cache.readEmbeddedImage(first))?.document.bytes, [1, 2, 3]);
+      expect((await cache.readEmbeddedImage(second))?.document.bytes, [
+        1,
+        2,
+        3,
+      ]);
+      final posts = MoodleForumSnapshot(
+        fetchedAt: DateTime.utc(2026),
+        items: [
+          const MoodleForumPost(
+            id: 1,
+            subject: 'Demo',
+            html: 'Demo',
+            author: null,
+            created: null,
+          ),
+        ],
+      );
+      await cache.writeForumPosts(2, 3, 4, posts);
+      expect(
+        (await cache.readForumPosts(2, 3, 4))?.items.single.subject,
+        'Demo',
+      );
+    },
+  );
   test('token write rejects a silently retained older token', () async {
     final _ControlledStorage storage = _ControlledStorage(
       values: <String, String>{
@@ -151,6 +240,25 @@ class _WipeBox extends EncryptedBox {
 
   @override
   Future<EncryptedBoxWipeResult> wipeChecked() async => result;
+}
+
+class _MemoryBox extends EncryptedBox {
+  _MemoryBox() : super(boxName: 'unused', keyStorageKey: 'unused');
+  final values = <String, String>{};
+  bool failCheckedRead = false;
+  @override
+  Future<String?> read(String key) async => values[key];
+  @override
+  Future<String?> readChecked(String key) async {
+    if (failCheckedRead) throw const EncryptedBoxUnavailable();
+    return values[key];
+  }
+
+  @override
+  Future<bool> writeChecked(String key, String value) async {
+    values[key] = value;
+    return true;
+  }
 }
 
 class _ControlledStorage extends FlutterSecureStorage {

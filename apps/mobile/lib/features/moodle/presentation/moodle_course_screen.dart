@@ -405,8 +405,152 @@ class _MoodlePageScreen extends ConsumerWidget {
   }
 }
 
+final _bookChapterProvider = FutureProvider.autoDispose
+    .family<
+      MoodlePageContent,
+      ({int courseId, int moduleId, MoodleFile chapter})
+    >((ref, key) {
+      ref.watch(moodleSessionGenerationProvider);
+      return ref
+          .read(moodleRepositoryProvider)
+          .loadBookChapter(
+            courseId: key.courseId,
+            moduleId: key.moduleId,
+            chapter: key.chapter,
+          );
+    });
+
+class _MoodleBookScreen extends ConsumerWidget {
+  const _MoodleBookScreen({required this.courseId, required this.module});
+  final int courseId;
+  final MoodleModule module;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final link = ref
+        .read(moodleProfileProvider)
+        .moduleWebUri(modName: 'book', cmid: module.id);
+    final chapters = module.files
+        .where(
+          (file) => file.bookChapterId != null && file.bookChapterTitle != null,
+        )
+        .toList();
+    return ScreenScaffold(
+      title: module.name,
+      body: ListView(
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        children: [
+          Text(context.l10n.moodleBookNotice),
+          for (final chapter in chapters)
+            ListTile(
+              title: Text(chapter.bookChapterTitle!),
+              trailing: const Icon(AppIcons.chevron_right),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => _MoodleBookChapterScreen(
+                    courseId: courseId,
+                    module: module,
+                    chapter: chapter,
+                  ),
+                ),
+              ),
+            ),
+          if (link != null)
+            TextButton.icon(
+              onPressed: () => _openExternal(context, ref, link.toString()),
+              icon: const Icon(AppIcons.open_in_new),
+              label: Text(context.l10n.moodleOpenInBrowser),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MoodleBookChapterScreen extends ConsumerWidget {
+  const _MoodleBookChapterScreen({
+    required this.courseId,
+    required this.module,
+    required this.chapter,
+  });
+  final int courseId;
+  final MoodleModule module;
+  final MoodleFile chapter;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final key = (courseId: courseId, moduleId: module.id, chapter: chapter);
+    final content = ref.watch(_bookChapterProvider(key));
+    final link = ref
+        .read(moodleProfileProvider)
+        .moduleWebUri(modName: 'book', cmid: module.id);
+    return ScreenScaffold(
+      title: chapter.bookChapterTitle!,
+      body: ListView(
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        children: [
+          Text(l10n.moodleBookNotice),
+          content.when(
+            skipLoadingOnRefresh: false,
+            skipLoadingOnReload: false,
+            loading: () => Semantics(
+              liveRegion: true,
+              label: l10n.commonLoadingSemanticLabel,
+              child: const Center(child: CircularProgressIndicator()),
+            ),
+            error: (error, _) => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(moodleFailureMessage(l10n, error)),
+                TextButton.icon(
+                  onPressed: () => ref.invalidate(_bookChapterProvider(key)),
+                  icon: const Icon(AppIcons.refresh),
+                  label: Text(l10n.moodleRefresh),
+                ),
+              ],
+            ),
+            data: (page) => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (page.isOffline) ...[
+                  Text(
+                    l10n.moodlePageOffline(
+                      AppDateFormats.dateTime(
+                        page.fetchedAt,
+                        Localizations.localeOf(context).languageCode,
+                      ),
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: () => ref.invalidate(_bookChapterProvider(key)),
+                    icon: const Icon(AppIcons.refresh),
+                    label: Text(l10n.moodleRefresh),
+                  ),
+                ],
+                MoodleRichText(
+                  htmlSource: page.html,
+                  fallback: '',
+                  fileBaseUri: Uri.tryParse(chapter.fileUrl),
+                ),
+              ],
+            ),
+          ),
+          if (link != null)
+            TextButton.icon(
+              onPressed: () => _openExternal(context, ref, link.toString()),
+              icon: const Icon(AppIcons.open_in_new),
+              label: Text(l10n.moodleOpenInBrowser),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 final _forumDiscussionsProvider = FutureProvider.autoDispose
-    .family<List<MoodleForumDiscussion>, ({int forumId, int page})>((ref, key) {
+    .family<
+      MoodleForumSnapshot<MoodleForumDiscussion>,
+      ({int forumId, int page})
+    >((ref, key) {
       ref.watch(moodleSessionGenerationProvider);
       return ref
           .read(moodleRepositoryProvider)
@@ -415,7 +559,7 @@ final _forumDiscussionsProvider = FutureProvider.autoDispose
 
 final _forumPostsProvider = FutureProvider.autoDispose
     .family<
-      List<MoodleForumPost>,
+      MoodleForumSnapshot<MoodleForumPost>,
       ({int courseId, int forumId, int discussionId})
     >((ref, key) {
       ref.watch(moodleSessionGenerationProvider);
@@ -472,11 +616,27 @@ class _MoodleForumScreenState extends ConsumerState<_MoodleForumScreen> {
                 ),
               ],
             ),
-            data: (items) => Column(
+            data: (snapshot) => Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (items.isEmpty) Text(l10n.moodleForumEmpty),
-                for (final discussion in items)
+                if (snapshot.isOffline) ...[
+                  Text(
+                    l10n.moodlePageOffline(
+                      AppDateFormats.dateTime(
+                        snapshot.fetchedAt,
+                        Localizations.localeOf(context).languageCode,
+                      ),
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: () =>
+                        ref.invalidate(_forumDiscussionsProvider(key)),
+                    icon: const Icon(AppIcons.refresh),
+                    label: Text(l10n.moodleRefresh),
+                  ),
+                ],
+                if (snapshot.items.isEmpty) Text(l10n.moodleForumEmpty),
+                for (final discussion in snapshot.items)
                   ListTile(
                     title: Text(discussion.title),
                     subtitle: Text(
@@ -501,7 +661,7 @@ class _MoodleForumScreenState extends ConsumerState<_MoodleForumScreen> {
                         onPressed: () => setState(() => page--),
                         child: Text(l10n.moodleForumPrevious),
                       ),
-                    if (items.length == 25)
+                    if (snapshot.items.length == 25)
                       TextButton(
                         onPressed: () => setState(() => page++),
                         child: Text(l10n.moodleForumNext),
@@ -546,69 +706,125 @@ class _MoodleForumPostsScreen extends ConsumerWidget {
         .moduleWebUri(modName: 'forum', cmid: module.id);
     return ScreenScaffold(
       title: discussion.title,
-      body: ListView(
-        padding: const EdgeInsets.all(AppSpacing.lg),
-        children: [
-          Text(l10n.moodleForumNotice),
-          posts.when(
+      body: CustomScrollView(
+        slivers: [
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.lg),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(l10n.moodleForumNotice),
+                  if (link != null)
+                    TextButton.icon(
+                      onPressed: () =>
+                          _openExternal(context, ref, link.toString()),
+                      icon: const Icon(AppIcons.open_in_new),
+                      label: Text(l10n.moodleOpenInBrowser),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          posts.when<Widget>(
             skipLoadingOnRefresh: false,
             skipLoadingOnReload: false,
-            loading: () => Semantics(
-              liveRegion: true,
-              label: l10n.commonLoadingSemanticLabel,
-              child: const Center(child: CircularProgressIndicator()),
+            loading: () => SliverToBoxAdapter(
+              child: Semantics(
+                liveRegion: true,
+                label: l10n.commonLoadingSemanticLabel,
+                child: const Center(child: CircularProgressIndicator()),
+              ),
             ),
-            error: (error, _) => Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(moodleFailureMessage(l10n, error)),
-                TextButton.icon(
-                  onPressed: () => ref.invalidate(_forumPostsProvider(key)),
-                  icon: const Icon(AppIcons.refresh),
-                  label: Text(l10n.moodleRefresh),
-                ),
-              ],
+            error: (error, _) => SliverToBoxAdapter(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(moodleFailureMessage(l10n, error)),
+                  TextButton.icon(
+                    onPressed: () => ref.invalidate(_forumPostsProvider(key)),
+                    icon: const Icon(AppIcons.refresh),
+                    label: Text(l10n.moodleRefresh),
+                  ),
+                ],
+              ),
             ),
-            data: (items) => Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (items.isEmpty) Text(l10n.moodleForumEmpty),
-                for (final post in items)
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(AppSpacing.md),
-                      child: Column(
+            data: (snapshot) {
+              final thread = buildForumThread(snapshot.items);
+              if (thread.isEmpty) {
+                return SliverToBoxAdapter(child: Text(l10n.moodleForumEmpty));
+              }
+              return SliverPadding(
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+                sliver: SliverList.builder(
+                  itemCount: thread.length + (snapshot.isOffline ? 1 : 0),
+                  itemBuilder: (context, index) {
+                    if (snapshot.isOffline && index == 0) {
+                      return Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            post.subject,
-                            style: Theme.of(context).textTheme.titleMedium,
-                          ),
-                          if (post.author != null && post.author!.isNotEmpty)
-                            Text(post.author!),
-                          if (post.created != null)
-                            Text(
+                            l10n.moodlePageOffline(
                               AppDateFormats.dateTime(
-                                post.created!,
+                                snapshot.fetchedAt,
                                 Localizations.localeOf(context).languageCode,
                               ),
                             ),
-                          MoodleRichText(htmlSource: post.html, fallback: ''),
-                          if (post.hasAttachments)
-                            Text(l10n.moodleForumAttachments),
+                          ),
+                          TextButton.icon(
+                            onPressed: () =>
+                                ref.invalidate(_forumPostsProvider(key)),
+                            icon: const Icon(AppIcons.refresh),
+                            label: Text(l10n.moodleRefresh),
+                          ),
                         ],
+                      );
+                    }
+                    final entry = thread[index - (snapshot.isOffline ? 1 : 0)];
+                    final post = entry.post;
+                    return Padding(
+                      padding: EdgeInsetsDirectional.only(
+                        start: (entry.depth.clamp(0, 3) * 12).toDouble(),
                       ),
-                    ),
-                  ),
-              ],
-            ),
+                      child: Card(
+                        child: Padding(
+                          padding: const EdgeInsets.all(AppSpacing.md),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if (entry.depth > 0) Text(l10n.moodleForumReply),
+                              Text(
+                                post.subject,
+                                style: Theme.of(context).textTheme.titleMedium,
+                              ),
+                              if (post.author != null &&
+                                  post.author!.isNotEmpty)
+                                Text(post.author!),
+                              if (post.created != null)
+                                Text(
+                                  AppDateFormats.dateTime(
+                                    post.created!,
+                                    Localizations.localeOf(
+                                      context,
+                                    ).languageCode,
+                                  ),
+                                ),
+                              MoodleRichText(
+                                htmlSource: post.html,
+                                fallback: '',
+                              ),
+                              for (final file in post.attachments)
+                                _FileTile(file: file),
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              );
+            },
           ),
-          if (link != null)
-            TextButton.icon(
-              onPressed: () => _openExternal(context, ref, link.toString()),
-              icon: const Icon(AppIcons.open_in_new),
-              label: Text(l10n.moodleOpenInBrowser),
-            ),
         ],
       ),
     );
@@ -635,6 +851,26 @@ class _ModuleTile extends ConsumerWidget {
           style: text.bodySmall,
         ),
         enabled: false,
+      );
+    }
+
+    if (module.type == MoodleModuleType.book &&
+        module.id > 0 &&
+        courseId > 0 &&
+        module.files.any(
+          (file) => file.bookChapterId != null && file.bookChapterTitle != null,
+        )) {
+      return ListTile(
+        leading: Icon(_iconFor(module.type)),
+        title: Text(module.name),
+        subtitle: module.description.isEmpty ? null : Text(module.description),
+        trailing: const Icon(AppIcons.chevron_right),
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) =>
+                _MoodleBookScreen(courseId: courseId, module: module),
+          ),
+        ),
       );
     }
 
@@ -676,8 +912,9 @@ class _ModuleTile extends ConsumerWidget {
       );
     }
 
-    // A file-bearing module: one tile per file.
-    if (module.files.isNotEmpty) {
+    // A file-bearing module: one tile per file. Unknown book exports fall back
+    // to Moodle Web instead of presenting opaque chapter files as downloads.
+    if (module.files.isNotEmpty && module.type != MoodleModuleType.book) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -697,8 +934,7 @@ class _ModuleTile extends ConsumerWidget {
                 ],
               ),
             ),
-          for (final MoodleFile file in module.files)
-            _FileTile(module: module, file: file),
+          for (final MoodleFile file in module.files) _FileTile(file: file),
         ],
       );
     }
@@ -763,6 +999,7 @@ class _ModuleTile extends ConsumerWidget {
     MoodleModuleType.assign => AppIcons.assignment_outlined,
     MoodleModuleType.folder => AppIcons.folder_outlined,
     MoodleModuleType.page => AppIcons.article_outlined,
+    MoodleModuleType.book => AppIcons.book_outlined,
     MoodleModuleType.label => AppIcons.label_outline,
     _ => AppIcons.circle_outlined,
   };
@@ -788,9 +1025,8 @@ Future<void> _openExternal(
 /// A single downloadable file. Downloads on tap (never preloaded); a cancel is
 /// fired if the tile leaves the tree mid-download so no partial data is kept.
 class _FileTile extends ConsumerStatefulWidget {
-  const _FileTile({required this.module, required this.file});
+  const _FileTile({required this.file});
 
-  final MoodleModule module;
   final MoodleFile file;
 
   @override

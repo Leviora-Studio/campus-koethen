@@ -49,6 +49,29 @@ class _Launcher extends SafeLinkLauncher {
 }
 
 void main() {
+  testWidgets(
+    'renders combined indices and nth roots without losing operands',
+    (tester) async {
+      await pumpScreen(
+        tester,
+        const Scaffold(
+          body: MoodleRichText(
+            fallback: '',
+            htmlSource:
+                '<math><msubsup><mi>x</mi><mn>1</mn><mn>2</mn></msubsup>'
+                '<mroot><mi>y</mi><mn>3</mn></mroot></math>',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final result = tester
+          .widgetList<RichText>(find.byType(RichText))
+          .map((e) => e.text.toPlainText())
+          .join();
+      expect(result, contains('(x)_(1)^(2)'));
+      expect(result, contains('root(3, y)'));
+    },
+  );
   testWidgets('loads Moodle images only on tap and clears them on session change', (
     tester,
   ) async {

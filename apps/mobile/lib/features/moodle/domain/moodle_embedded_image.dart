@@ -3,6 +3,41 @@
 
 import 'moodle_profile.dart';
 
+Uri? resolveMoodleEmbeddedImageUri(String raw, {Uri? base}) {
+  final direct = parseMoodleEmbeddedImageUri(raw);
+  if (direct != null || base == null) return direct;
+  if (!const MoodleProfile().allows(base) ||
+      base.hasQuery ||
+      base.hasFragment) {
+    return null;
+  }
+  final parts = base.pathSegments;
+  if (parts.length != 7 ||
+      parts[0] != 'webservice' ||
+      parts[1] != 'pluginfile.php' ||
+      !RegExp(r'^[1-9][0-9]*$').hasMatch(parts[2]) ||
+      parts[3] != 'mod_book' ||
+      parts[4] != 'chapter' ||
+      !RegExp(r'^[1-9][0-9]*$').hasMatch(parts[5]) ||
+      parts[6] != 'index.html') {
+    return null;
+  }
+  final value = raw.trim();
+  final relative = Uri.tryParse(value);
+  if (value.isEmpty ||
+      value.startsWith('/') ||
+      relative == null ||
+      relative.hasScheme ||
+      relative.hasQuery ||
+      relative.hasFragment ||
+      value.contains(RegExp(r'[\x00-\x20\x7f\\]')) ||
+      RegExp(r'%(?:2e|2f|5c|25)', caseSensitive: false).hasMatch(value) ||
+      RegExp(r'(?:^|/)\.{1,2}(?:/|$)').hasMatch(value)) {
+    return null;
+  }
+  return parseMoodleEmbeddedImageUri(base.resolveUri(relative).toString());
+}
+
 /// Converts a token-free Moodle plugin-file URL to its webservice equivalent.
 /// Unknown origins, URL parameters and non-raster file names are rejected.
 Uri? parseMoodleEmbeddedImageUri(String raw) {

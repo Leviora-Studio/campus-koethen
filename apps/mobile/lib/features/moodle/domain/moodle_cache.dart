@@ -8,6 +8,7 @@ import 'moodle_assignment.dart';
 import 'moodle_content.dart';
 import 'moodle_course.dart';
 import 'moodle_deadline.dart';
+import 'moodle_forum.dart';
 
 /// The two independently tracked sync timestamps.
 ///
@@ -49,6 +50,28 @@ class MoodleSyncMarks {
 /// on an empty/invalid response — that guard lives in the repository, which only
 /// calls the write methods with validated content.
 abstract interface class MoodleCacheStore {
+  Future<MoodleCachedImage?> readEmbeddedImage(MoodleFile file);
+  Future<void> writeEmbeddedImage(MoodleFile file, MoodleCachedImage value);
+  Future<MoodleForumSnapshot<MoodleForumDiscussion>?> readForumDiscussions(
+    int forumId,
+    int page,
+  );
+  Future<void> writeForumDiscussions(
+    int forumId,
+    int page,
+    MoodleForumSnapshot<MoodleForumDiscussion> value,
+  );
+  Future<MoodleForumSnapshot<MoodleForumPost>?> readForumPosts(
+    int courseId,
+    int forumId,
+    int discussionId,
+  );
+  Future<void> writeForumPosts(
+    int courseId,
+    int forumId,
+    int discussionId,
+    MoodleForumSnapshot<MoodleForumPost> value,
+  );
   Future<List<MoodleCourse>?> readCourses();
   Future<void> writeCourses(List<MoodleCourse> courses);
 

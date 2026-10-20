@@ -92,6 +92,12 @@ class MoodleFileDownloaderImpl implements MoodleFileDownloader {
     if (status >= 300 && status < 400) {
       throw const MoodleFailure(MoodleFailureKind.tlsOrHostRejected);
     }
+    if (status == 401 || status == 403 || status == 404) {
+      throw const MoodleFailure(MoodleFailureKind.permissionDenied);
+    }
+    if (status >= 500) {
+      throw const MoodleFailure(MoodleFailureKind.serviceUnavailable);
+    }
     if (status < 200 || status >= 300) {
       throw const MoodleFailure(MoodleFailureKind.downloadFailed);
     }
@@ -155,6 +161,10 @@ class MoodleFileDownloaderImpl implements MoodleFileDownloader {
             error.type == DioExceptionType.sendTimeout ||
             error.type == DioExceptionType.receiveTimeout)) {
       return const MoodleFailure(MoodleFailureKind.timeout);
+    }
+    if (error is DioException &&
+        error.type == DioExceptionType.connectionError) {
+      return const MoodleFailure(MoodleFailureKind.networkUnavailable);
     }
     return const MoodleFailure(MoodleFailureKind.downloadFailed);
   }

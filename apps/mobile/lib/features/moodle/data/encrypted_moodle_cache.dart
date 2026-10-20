@@ -3,6 +3,7 @@
 
 import 'dart:convert';
 
+import '../../../core/documents/app_document.dart';
 import '../../../core/cache/encrypted_box.dart';
 import '../domain/moodle_announcement.dart';
 import '../domain/moodle_assignment.dart';
@@ -11,7 +12,9 @@ import '../domain/moodle_content.dart';
 import '../domain/moodle_course.dart';
 import '../domain/moodle_deadline.dart';
 import '../domain/moodle_failure.dart';
+import '../domain/moodle_forum.dart';
 import 'moodle_codec.dart';
+import 'moodle_forum_codec.dart';
 
 /// [MoodleCacheStore] backed by the shared [EncryptedBox] (encrypted at rest
 /// with a device-held 256-bit key — the same infrastructure the grades cache
@@ -30,6 +33,109 @@ class EncryptedMoodleCache implements MoodleCacheStore {
           );
 
   final EncryptedBox _box;
+  Future<void> _imageWrites = Future.value();
+
+  static const int _imageCacheEncodedLimit = 14 * 1024 * 1024;
+  static const int _imageEntryLimit = 4 * 1024 * 1024;
+
+  @override
+  Future<MoodleCachedImage?> readEmbeddedImage(MoodleFile file) async {
+    await _imageWrites;
+    final raw = await _box.read('embeddedImages');
+    if (raw == null) return null;
+    try {
+      final data = jsonDecode(raw) as Map<String, dynamic>;
+      final item = data[file.fileUrl] as Map<String, dynamic>?;
+      if (item == null) return null;
+      final bytes = base64Decode(item['bytes'] as String);
+      if (bytes.isEmpty || bytes.length > _imageEntryLimit) return null;
+      return MoodleCachedImage(
+        document: AppDocument(
+          filename: file.fileName,
+          mediaType: item['mediaType'] as String,
+          bytes: bytes,
+          sizeBytes: bytes.length,
+        ),
+        fetchedAt: DateTime.fromMillisecondsSinceEpoch(
+          item['fetchedAt'] as int,
+        ),
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<void> writeEmbeddedImage(MoodleFile file, MoodleCachedImage value) {
+    if (value.document.bytes.length > _imageEntryLimit) return Future.value();
+    final operation = _imageWrites.then((_) async {
+      Map<String, dynamic> data;
+      try {
+        final raw = await _box.readChecked('embeddedImages');
+        data = raw == null
+            ? <String, dynamic>{}
+            : Map<String, dynamic>.from(jsonDecode(raw) as Map);
+      } catch (_) {
+        throw const MoodleFailure(MoodleFailureKind.cacheUnavailable);
+      }
+      data.remove(file.fileUrl);
+      data[file.fileUrl] = {
+        'bytes': base64Encode(value.document.bytes),
+        'mediaType': value.document.mediaType,
+        'fetchedAt': value.fetchedAt.millisecondsSinceEpoch,
+      };
+      var encoded = jsonEncode(data);
+      while (encoded.length > _imageCacheEncodedLimit && data.length > 1) {
+        data.remove(data.keys.first);
+        encoded = jsonEncode(data);
+      }
+      if (!await _box.writeChecked('embeddedImages', encoded)) {
+        throw const MoodleFailure(MoodleFailureKind.cacheUnavailable);
+      }
+    });
+    _imageWrites = operation.then<void>((_) {}, onError: (Object _) {});
+    return operation;
+  }
+
+  @override
+  Future<MoodleForumSnapshot<MoodleForumDiscussion>?> readForumDiscussions(
+    int forumId,
+    int page,
+  ) => _read('forum.$forumId.page.$page', decodeForumDiscussions);
+  @override
+  Future<void> writeForumDiscussions(
+    int forumId,
+    int page,
+    MoodleForumSnapshot<MoodleForumDiscussion> value,
+  ) async {
+    if (!await _box.writeChecked(
+      'forum.$forumId.page.$page',
+      encodeForumDiscussions(value),
+    )) {
+      throw const MoodleFailure(MoodleFailureKind.cacheUnavailable);
+    }
+  }
+
+  @override
+  Future<MoodleForumSnapshot<MoodleForumPost>?> readForumPosts(
+    int courseId,
+    int forumId,
+    int discussionId,
+  ) => _read('forum.$courseId.$forumId.$discussionId.posts', decodeForumPosts);
+  @override
+  Future<void> writeForumPosts(
+    int courseId,
+    int forumId,
+    int discussionId,
+    MoodleForumSnapshot<MoodleForumPost> value,
+  ) async {
+    if (!await _box.writeChecked(
+      'forum.$courseId.$forumId.$discussionId.posts',
+      encodeForumPosts(value),
+    )) {
+      throw const MoodleFailure(MoodleFailureKind.cacheUnavailable);
+    }
+  }
 
   static const String _coursesKey = 'courses';
   static const String _deadlinesKey = 'deadlines';

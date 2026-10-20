@@ -2,6 +2,18 @@
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
 import 'package:meta/meta.dart';
+import '../../../core/documents/app_document.dart';
+
+class MoodleCachedImage {
+  const MoodleCachedImage({
+    required this.document,
+    required this.fetchedAt,
+    this.isOffline = false,
+  });
+  final AppDocument document;
+  final DateTime fetchedAt;
+  final bool isOffline;
+}
 
 @immutable
 class MoodlePageContent {
@@ -75,6 +87,8 @@ class MoodleFile {
     this.mimeType,
     this.fileSize,
     this.timeModified,
+    this.bookChapterId,
+    this.bookChapterTitle,
   });
 
   final String fileName;
@@ -82,6 +96,8 @@ class MoodleFile {
   final String? mimeType;
   final int? fileSize;
   final DateTime? timeModified;
+  final int? bookChapterId;
+  final String? bookChapterTitle;
 
   @override
   bool operator ==(Object other) =>
@@ -90,11 +106,20 @@ class MoodleFile {
       other.fileUrl == fileUrl &&
       other.mimeType == mimeType &&
       other.fileSize == fileSize &&
-      other.timeModified == timeModified;
+      other.timeModified == timeModified &&
+      other.bookChapterId == bookChapterId &&
+      other.bookChapterTitle == bookChapterTitle;
 
   @override
-  int get hashCode =>
-      Object.hash(fileName, fileUrl, mimeType, fileSize, timeModified);
+  int get hashCode => Object.hash(
+    fileName,
+    fileUrl,
+    mimeType,
+    fileSize,
+    timeModified,
+    bookChapterId,
+    bookChapterTitle,
+  );
 }
 
 /// A single activity/resource in a section.

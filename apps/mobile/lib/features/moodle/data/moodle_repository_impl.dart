@@ -1,6 +1,8 @@
 // Campus Köthen App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
+import 'dart:convert';
+
 import '../../../core/documents/app_document.dart';
 import '../../../core/security/session_guard.dart';
 import '../../../core/time/clock.dart';
@@ -13,8 +15,10 @@ import '../domain/moodle_content.dart';
 import '../domain/moodle_course.dart';
 import '../domain/moodle_deadline.dart';
 import '../domain/moodle_downloader.dart';
+import '../domain/moodle_embedded_image.dart';
 import '../domain/moodle_failure.dart';
 import '../domain/moodle_forum.dart';
+import '../domain/moodle_profile.dart';
 import '../domain/moodle_repository.dart';
 import 'moodle_file_downloader.dart';
 
@@ -52,34 +56,218 @@ class MoodleRepositoryImpl implements MoodleRepository {
   final SessionGuard<int>? _sessions;
 
   @override
-  Future<List<MoodleForumDiscussion>> loadForumDiscussions({
-    required int forumId,
-    required int page,
+  Future<MoodlePageContent> loadBookChapter({
+    required int courseId,
+    required int moduleId,
+    required MoodleFile chapter,
   }) => _withActiveSession((token, lease) async {
-    final result = await _api.getForumDiscussions(
-      token: token.value,
-      forumId: forumId,
-      page: page,
-    );
-    _ensureCurrent(lease);
-    return result;
+    final chapterId = chapter.bookChapterId;
+    final uri = Uri.tryParse(chapter.fileUrl);
+    if (courseId <= 0 ||
+        moduleId <= 0 ||
+        chapterId == null ||
+        chapterId <= 0 ||
+        chapter.bookChapterTitle == null ||
+        uri == null ||
+        !const MoodleProfile().allows(uri) ||
+        uri.hasQuery ||
+        uri.hasFragment) {
+      throw const MoodleFailure(MoodleFailureKind.invalidResponse);
+    }
+    final segments = uri.pathSegments;
+    if (segments.length != 7 ||
+        segments[0] != 'webservice' ||
+        segments[1] != 'pluginfile.php' ||
+        !RegExp(r'^[1-9][0-9]*$').hasMatch(segments[2]) ||
+        segments[3] != 'mod_book' ||
+        segments[4] != 'chapter' ||
+        segments[5] != '$chapterId' ||
+        segments[6] != 'index.html' ||
+        chapter.fileName != 'index.html') {
+      throw const MoodleFailure(MoodleFailureKind.invalidResponse);
+    }
+    try {
+      final document = await _downloader.download(
+        token: token.value,
+        fileUrl: chapter.fileUrl,
+        fileName: chapter.fileName,
+      );
+      _ensureCurrent(lease);
+      final String html;
+      try {
+        html = utf8.decode(document.bytes);
+      } on FormatException {
+        throw const MoodleFailure(MoodleFailureKind.invalidResponse);
+      }
+      if (html.trim().isEmpty) {
+        throw const MoodleFailure(MoodleFailureKind.invalidResponse);
+      }
+      final page = MoodlePageContent(html: html, fetchedAt: _clock.now());
+      await _cache.writePage(courseId, moduleId, chapterId, page);
+      _ensureCurrent(lease);
+      return page;
+    } on MoodleFailure catch (error) {
+      if (!<MoodleFailureKind>{
+        MoodleFailureKind.networkUnavailable,
+        MoodleFailureKind.timeout,
+        MoodleFailureKind.serviceUnavailable,
+        MoodleFailureKind.invalidResponse,
+      }.contains(error.kind)) {
+        rethrow;
+      }
+      _ensureCurrent(lease);
+      final page = await _cache.readPage(courseId, moduleId, chapterId);
+      _ensureCurrent(lease);
+      if (page == null) rethrow;
+      return MoodlePageContent(
+        html: page.html,
+        fetchedAt: page.fetchedAt,
+        isOffline: true,
+      );
+    }
   });
 
   @override
-  Future<List<MoodleForumPost>> loadForumPosts({
+  Future<MoodleCachedImage> loadEmbeddedImage(
+    MoodleFile file, {
+    MoodleDownloadCancel? cancel,
+  }) => _withActiveSession((token, lease) async {
+    final uri = parseMoodleEmbeddedImageUri(file.fileUrl);
+    if (uri == null || uri.toString() != file.fileUrl) {
+      throw const MoodleFailure(MoodleFailureKind.invalidResponse);
+    }
+    try {
+      final document = await _downloader.download(
+        token: token.value,
+        fileUrl: file.fileUrl,
+        fileName: file.fileName,
+        cancel: cancel,
+      );
+      _ensureCurrent(lease);
+      if (!_isRasterImage(document.bytes)) {
+        throw const MoodleFailure(MoodleFailureKind.invalidResponse);
+      }
+      final image = MoodleCachedImage(
+        document: document,
+        fetchedAt: _clock.now(),
+      );
+      await _cache.writeEmbeddedImage(file, image);
+      _ensureCurrent(lease);
+      return image;
+    } on MoodleFailure catch (error) {
+      if (!<MoodleFailureKind>{
+        MoodleFailureKind.networkUnavailable,
+        MoodleFailureKind.timeout,
+        MoodleFailureKind.serviceUnavailable,
+      }.contains(error.kind)) {
+        rethrow;
+      }
+      _ensureCurrent(lease);
+      final cached = await _cache.readEmbeddedImage(file);
+      _ensureCurrent(lease);
+      if (cached == null || !_isRasterImage(cached.document.bytes)) rethrow;
+      return MoodleCachedImage(
+        document: cached.document,
+        fetchedAt: cached.fetchedAt,
+        isOffline: true,
+      );
+    }
+  });
+
+  bool _isRasterImage(List<int> data) {
+    bool starts(List<int> signature) =>
+        data.length >= signature.length &&
+        List.generate(
+          signature.length,
+          (i) => i,
+        ).every((i) => data[i] == signature[i]);
+    return starts([137, 80, 78, 71, 13, 10, 26, 10]) ||
+        starts([255, 216, 255]) ||
+        starts([71, 73, 70, 56, 55, 97]) ||
+        starts([71, 73, 70, 56, 57, 97]) ||
+        (starts([82, 73, 70, 70]) &&
+            data.length >= 12 &&
+            data[8] == 87 &&
+            data[9] == 69 &&
+            data[10] == 66 &&
+            data[11] == 80);
+  }
+
+  @override
+  Future<MoodleForumSnapshot<MoodleForumDiscussion>> loadForumDiscussions({
+    required int forumId,
+    required int page,
+  }) => _withActiveSession((token, lease) async {
+    return _loadForumSnapshot<MoodleForumDiscussion>(
+      lease,
+      fetch: () => _api.getForumDiscussions(
+        token: token.value,
+        forumId: forumId,
+        page: page,
+      ),
+      read: () => _cache.readForumDiscussions(forumId, page),
+      write: (value) => _cache.writeForumDiscussions(forumId, page, value),
+    );
+  });
+
+  @override
+  Future<MoodleForumSnapshot<MoodleForumPost>> loadForumPosts({
     required int courseId,
     required int forumId,
     required int discussionId,
   }) => _withActiveSession((token, lease) async {
-    final result = await _api.getForumPosts(
-      token: token.value,
-      courseId: courseId,
-      forumId: forumId,
-      discussionId: discussionId,
+    return _loadForumSnapshot<MoodleForumPost>(
+      lease,
+      fetch: () => _api.getForumPosts(
+        token: token.value,
+        courseId: courseId,
+        forumId: forumId,
+        discussionId: discussionId,
+      ),
+      read: () => _cache.readForumPosts(courseId, forumId, discussionId),
+      write: (value) =>
+          _cache.writeForumPosts(courseId, forumId, discussionId, value),
     );
-    _ensureCurrent(lease);
-    return result;
   });
+
+  Future<MoodleForumSnapshot<T>> _loadForumSnapshot<T>(
+    SessionLease<int>? lease, {
+    required Future<List<T>> Function() fetch,
+    required Future<MoodleForumSnapshot<T>?> Function() read,
+    required Future<void> Function(MoodleForumSnapshot<T>) write,
+  }) async {
+    try {
+      final items = await fetch();
+      _ensureCurrent(lease);
+      final snapshot = MoodleForumSnapshot(
+        items: items,
+        fetchedAt: _clock.now(),
+      );
+      if (items.isNotEmpty) {
+        await write(snapshot);
+        _ensureCurrent(lease);
+      }
+      return snapshot;
+    } on MoodleFailure catch (error) {
+      if (!<MoodleFailureKind>{
+        MoodleFailureKind.networkUnavailable,
+        MoodleFailureKind.timeout,
+        MoodleFailureKind.serviceUnavailable,
+        MoodleFailureKind.invalidResponse,
+      }.contains(error.kind)) {
+        rethrow;
+      }
+      _ensureCurrent(lease);
+      final previous = await read();
+      _ensureCurrent(lease);
+      if (previous == null) rethrow;
+      return MoodleForumSnapshot(
+        items: previous.items,
+        fetchedAt: previous.fetchedAt,
+        isOffline: true,
+      );
+    }
+  }
 
   @override
   Future<MoodleAccount?> currentAccount() async {

@@ -155,6 +155,8 @@ Map<String, dynamic> _fileToJson(MoodleFile f) => <String, dynamic>{
   'mimeType': f.mimeType,
   'fileSize': f.fileSize,
   'timeModified': _ms(f.timeModified),
+  'bookChapterId': f.bookChapterId,
+  'bookChapterTitle': f.bookChapterTitle,
 };
 
 MoodleFile _fileFromJson(Map<String, dynamic> m) => MoodleFile(
@@ -163,6 +165,8 @@ MoodleFile _fileFromJson(Map<String, dynamic> m) => MoodleFile(
   mimeType: m['mimeType'] as String?,
   fileSize: m['fileSize'] as int?,
   timeModified: _date(m['timeModified']),
+  bookChapterId: m['bookChapterId'] as int?,
+  bookChapterTitle: m['bookChapterTitle'] as String?,
 );
 
 // -- Assignments ------------------------------------------------------------

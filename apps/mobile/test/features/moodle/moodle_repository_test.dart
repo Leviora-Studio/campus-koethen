@@ -15,6 +15,7 @@ import 'package:campus_koethen/features/moodle/domain/moodle_content.dart';
 import 'package:campus_koethen/features/moodle/domain/moodle_downloader.dart';
 import 'package:campus_koethen/features/moodle/domain/moodle_deadline.dart';
 import 'package:campus_koethen/features/moodle/domain/moodle_failure.dart';
+import 'package:campus_koethen/features/moodle/domain/moodle_forum.dart';
 import 'package:campus_koethen/features/moodle/domain/moodle_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -36,6 +37,48 @@ class _PendingDownloader implements MoodleFileDownloader {
   }) {
     started.complete();
     return result.future;
+  }
+}
+
+class _ImageDownloader implements MoodleFileDownloader {
+  Object? failure;
+  @override
+  Future<AppDocument> download({
+    required String token,
+    required String fileUrl,
+    required String fileName,
+    String? declaredMimeType,
+    int? declaredSize,
+    MoodleDownloadProgress? onProgress,
+    MoodleDownloadCancel? cancel,
+  }) async {
+    if (failure != null) throw failure!;
+    return AppDocument(
+      filename: fileName,
+      mediaType: 'image/png',
+      bytes: Uint8List.fromList([137, 80, 78, 71, 13, 10, 26, 10, 0]),
+    );
+  }
+}
+
+class _BookDownloader implements MoodleFileDownloader {
+  Object? failure;
+  @override
+  Future<AppDocument> download({
+    required String token,
+    required String fileUrl,
+    required String fileName,
+    String? declaredMimeType,
+    int? declaredSize,
+    MoodleDownloadProgress? onProgress,
+    MoodleDownloadCancel? cancel,
+  }) async {
+    if (failure != null) throw failure!;
+    return AppDocument(
+      filename: fileName,
+      mediaType: 'text/html',
+      bytes: Uint8List.fromList('<p>Demo Kapitel</p>'.codeUnits),
+    );
   }
 }
 
@@ -97,6 +140,128 @@ void main() {
     await disconnect;
     expect(tokens.token, isNull);
   });
+
+  test(
+    'forum posts fall back only for recoverable failures and are wiped on disconnect',
+    () async {
+      tokens.token = const MoodleToken(value: 'tok', userId: 7);
+      api.forumPosts = [
+        const MoodleForumPost(
+          id: 13,
+          subject: 'Demo',
+          html: '<p>Demo</p>',
+          author: null,
+          created: null,
+        ),
+      ];
+      final fresh = await repo.loadForumPosts(
+        courseId: 1,
+        forumId: 2,
+        discussionId: 3,
+      );
+      expect(fresh.isOffline, isFalse);
+      api.forumPostsError = const MoodleFailure(
+        MoodleFailureKind.networkUnavailable,
+      );
+      final offline = await repo.loadForumPosts(
+        courseId: 1,
+        forumId: 2,
+        discussionId: 3,
+      );
+      expect(offline.isOffline, isTrue);
+      expect(offline.items.single.html, '<p>Demo</p>');
+      api.forumPostsError = const MoodleFailure(
+        MoodleFailureKind.permissionDenied,
+      );
+      await expectLater(
+        repo.loadForumPosts(courseId: 1, forumId: 2, discussionId: 3),
+        throwsA(const MoodleFailure(MoodleFailureKind.permissionDenied)),
+      );
+      await repo.disconnect();
+      expect(cache.forumPosts, isEmpty);
+    },
+  );
+
+  test(
+    'an embedded image is available offline but not after access denial',
+    () async {
+      final downloader = _ImageDownloader();
+      tokens.token = const MoodleToken(value: 'tok', userId: 7);
+      repo = MoodleRepositoryImpl(
+        apiClient: api,
+        tokenStore: tokens,
+        cacheStore: cache,
+        fileDownloader: downloader,
+        clock: clock,
+      );
+      const file = MoodleFile(
+        fileName: 'demo.png',
+        fileUrl:
+            'https://moodle.hs-anhalt.de/webservice/pluginfile.php/42/mod_page/content/1/demo.png',
+      );
+      final fresh = await repo.loadEmbeddedImage(file);
+      expect(fresh.isOffline, isFalse);
+      downloader.failure = const MoodleFailure(
+        MoodleFailureKind.networkUnavailable,
+      );
+      final offline = await repo.loadEmbeddedImage(file);
+      expect(offline.isOffline, isTrue);
+      expect(offline.document.bytes, fresh.document.bytes);
+      downloader.failure = const MoodleFailure(
+        MoodleFailureKind.permissionDenied,
+      );
+      await expectLater(
+        repo.loadEmbeddedImage(file),
+        throwsA(const MoodleFailure(MoodleFailureKind.permissionDenied)),
+      );
+      await repo.disconnect();
+      expect(cache.images, isEmpty);
+    },
+  );
+
+  test(
+    'book chapter stays available offline but not after permission denial',
+    () async {
+      final downloader = _BookDownloader();
+      tokens.token = const MoodleToken(value: 'tok', userId: 7);
+      repo = MoodleRepositoryImpl(
+        apiClient: api,
+        tokenStore: tokens,
+        cacheStore: cache,
+        fileDownloader: downloader,
+        clock: clock,
+      );
+      const chapter = MoodleFile(
+        fileName: 'index.html',
+        fileUrl:
+            'https://moodle.hs-anhalt.de/webservice/pluginfile.php/99/mod_book/chapter/13/index.html',
+        bookChapterId: 13,
+        bookChapterTitle: 'Demo Kapitel',
+      );
+      final fresh = await repo.loadBookChapter(
+        courseId: 1,
+        moduleId: 2,
+        chapter: chapter,
+      );
+      expect(fresh.html, '<p>Demo Kapitel</p>');
+      downloader.failure = const MoodleFailure(
+        MoodleFailureKind.networkUnavailable,
+      );
+      final offline = await repo.loadBookChapter(
+        courseId: 1,
+        moduleId: 2,
+        chapter: chapter,
+      );
+      expect(offline.isOffline, isTrue);
+      downloader.failure = const MoodleFailure(
+        MoodleFailureKind.permissionDenied,
+      );
+      await expectLater(
+        repo.loadBookChapter(courseId: 1, moduleId: 2, chapter: chapter),
+        throwsA(const MoodleFailure(MoodleFailureKind.permissionDenied)),
+      );
+    },
+  );
 
   group('offline page content', () {
     setUp(() => tokens.token = const MoodleToken(value: 'tok', userId: 7));

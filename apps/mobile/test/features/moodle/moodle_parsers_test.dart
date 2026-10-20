@@ -19,7 +19,80 @@ import 'package:flutter_test/flutter_test.dart';
 Object? decode(String s) => jsonDecode(s);
 
 void main() {
+  test('recognizes book chapters only from matching Moodle export metadata', () {
+    final sections = parseSections([
+      {
+        'name': 'Demo',
+        'modules': [
+          {
+            'id': 42,
+            'name': 'Buch',
+            'modname': 'book',
+            'contents': [
+              {
+                'type': 'file',
+                'filename': 'index.html',
+                'filepath': '/13/',
+                'content': 'Demo Kapitel',
+                'fileurl':
+                    'https://moodle.hs-anhalt.de/webservice/pluginfile.php/99/mod_book/chapter/13/index.html',
+              },
+              {
+                'type': 'file',
+                'filename': 'index.html',
+                'filepath': '/14/',
+                'content': 'Falsch',
+                'fileurl':
+                    'https://example.org/webservice/pluginfile.php/99/mod_book/chapter/14/index.html',
+              },
+            ],
+          },
+        ],
+      },
+    ]);
+    expect(sections.single.modules.single.files.first.bookChapterId, 13);
+    expect(
+      sections.single.modules.single.files.first.bookChapterTitle,
+      'Demo Kapitel',
+    );
+    expect(sections.single.modules.single.files.last.bookChapterId, isNull);
+  });
   group('forum response validation', () {
+    test(
+      'validates attachment metadata and constructs a Moodle-only download',
+      () {
+        final file = parseForumAttachment({
+          'contextid': 42,
+          'component': 'mod_forum',
+          'filearea': 'attachment',
+          'itemid': 13,
+          'filepath': '/',
+          'filename': 'Demo Datei.pdf',
+          'filesize': 123,
+          'isdir': false,
+          'url': 'https://example.org/ignored',
+        }, postId: 13);
+        expect(file.fileName, 'Demo Datei.pdf');
+        expect(
+          file.fileUrl,
+          'https://moodle.hs-anhalt.de/webservice/pluginfile.php/42/mod_forum/attachment/13/Demo%20Datei.pdf',
+        );
+        expect(file.fileSize, 123);
+        expect(
+          () => parseForumAttachment({
+            'contextid': 42,
+            'component': 'mod_forum',
+            'filearea': 'attachment',
+            'itemid': 14,
+            'filepath': '/',
+            'filename': 'Demo.pdf',
+            'filesize': 123,
+            'isdir': false,
+          }, postId: 13),
+          throwsA(const MoodleFailure(MoodleFailureKind.invalidResponse)),
+        );
+      },
+    );
     test('reads a permitted post and detects its attachments', () {
       final posts = parseForumPosts(
         {
@@ -35,7 +108,18 @@ void main() {
               'messageformat': 1,
               'timecreated': 1,
               'author': {'fullname': 'Demo'},
-              'attachments': [{}],
+              'attachments': [
+                {
+                  'contextid': 42,
+                  'component': 'mod_forum',
+                  'filearea': 'attachment',
+                  'itemid': 13,
+                  'filepath': '/',
+                  'filename': 'Demo.pdf',
+                  'filesize': 123,
+                  'isdir': false,
+                },
+              ],
             },
           ],
         },

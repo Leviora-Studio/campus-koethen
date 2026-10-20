@@ -33,6 +33,7 @@ class FakeMoodleApiClient implements MoodleApiClient {
   int forumDiscussionRequests = 0;
   int forumPostRequests = 0;
   Object? forumDiscussionError;
+  Object? forumPostsError;
   @override
   Future<List<MoodleForumDiscussion>> getForumDiscussions({
     required String token,
@@ -52,6 +53,7 @@ class FakeMoodleApiClient implements MoodleApiClient {
     required int discussionId,
   }) async {
     forumPostRequests++;
+    if (forumPostsError != null) throw forumPostsError!;
     return forumPosts;
   }
 
@@ -224,6 +226,52 @@ class InMemoryMoodleTokenStore implements MoodleTokenStore {
 }
 
 class InMemoryMoodleCacheStore implements MoodleCacheStore {
+  final Map<String, MoodleCachedImage> images = {};
+  @override
+  Future<MoodleCachedImage?> readEmbeddedImage(MoodleFile file) async =>
+      images[file.fileUrl];
+  @override
+  Future<void> writeEmbeddedImage(
+    MoodleFile file,
+    MoodleCachedImage value,
+  ) async {
+    images[file.fileUrl] = value;
+  }
+
+  final Map<(int, int, int), MoodleForumSnapshot<MoodleForumPost>> forumPosts =
+      {};
+  final Map<(int, int), MoodleForumSnapshot<MoodleForumDiscussion>>
+  forumDiscussions = {};
+  @override
+  Future<MoodleForumSnapshot<MoodleForumDiscussion>?> readForumDiscussions(
+    int forumId,
+    int page,
+  ) async => forumDiscussions[(forumId, page)];
+  @override
+  Future<void> writeForumDiscussions(
+    int forumId,
+    int page,
+    MoodleForumSnapshot<MoodleForumDiscussion> value,
+  ) async {
+    forumDiscussions[(forumId, page)] = value;
+  }
+
+  @override
+  Future<MoodleForumSnapshot<MoodleForumPost>?> readForumPosts(
+    int courseId,
+    int forumId,
+    int discussionId,
+  ) async => forumPosts[(courseId, forumId, discussionId)];
+  @override
+  Future<void> writeForumPosts(
+    int courseId,
+    int forumId,
+    int discussionId,
+    MoodleForumSnapshot<MoodleForumPost> value,
+  ) async {
+    forumPosts[(courseId, forumId, discussionId)] = value;
+  }
+
   List<MoodleCourse>? courses;
   List<MoodleDeadline>? deadlines;
   final Map<int, List<MoodleSection>> sections = <int, List<MoodleSection>>{};
@@ -306,6 +354,9 @@ class InMemoryMoodleCacheStore implements MoodleCacheStore {
     deadlines = null;
     sections.clear();
     pages.clear();
+    images.clear();
+    forumPosts.clear();
+    forumDiscussions.clear();
     assignments.clear();
     announcements.clear();
     detailFetchedAt.clear();
