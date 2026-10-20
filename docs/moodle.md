@@ -39,14 +39,15 @@ verlassen das Gerät in Richtung eines Dienstes dieser App.
 3. Alle weiteren Aufrufe: `POST .../webservice/rest/server.php` mit `wstoken`, `wsfunction`,
    `moodlewsrestformat=json`.
 
-Nur eine feste, **rein lesende** Whitelist von `wsfunction`s wird angebunden (u. a.
+Nur eine feste Whitelist von `wsfunction`s wird angebunden (u. a.
 `core_course_get_enrolled_courses_by_timeline_classification`, `core_course_get_contents`,
 `mod_assign_get_assignments`,
 `mod_assign_get_submission_status`, `mod_forum_get_forums_by_courses`,
 `mod_forum_get_forum_discussions`, `mod_forum_get_discussion_posts`,
 `core_calendar_get_action_events_by_timesort`,
-`mod_page_get_pages_by_courses`).
-Es gibt **keine** Schreibfunktion und **keine** generische „beliebige Funktion aufrufen"-Schnittstelle.
+`mod_page_get_pages_by_courses`). Der einzige Schreibaufruf ist
+`mod_forum_add_discussion_post` für eine bewusst gesendete Antwort. Es gibt keine generische
+„beliebige Funktion aufrufen"-Schnittstelle.
 
 Foren werden bei Bedarf lesend geladen: Diskussionen in Seiten zu je 25 Einträgen,
 Beiträge als Antwortbaum. Kurs-, Forum- und Themenkennung der Beitragsantwort und
@@ -54,9 +55,13 @@ Anhänge werden geprüft; unbekannte Formate und Warnungen führen zum Fehler mi
 Browser-Alternative. Geöffnete Diskussionen und Themen werden verschlüsselt mit
 Zeitstempel zwischengespeichert. Bei Netzwerkfehlern ist die letzte Kopie offline
 lesbar; eine ausdrückliche Ablehnung von Berechtigung oder Token zeigt sie nicht an.
-Anhänge lassen sich bewusst öffnen und in der Dokumentenablage speichern. Antworten
-bleiben Moodle Web vorbehalten. Die Beitragsliste wird bei Bedarf aufgebaut und
-akzeptiert bis zu 10.000 Beiträge pro Thema; größere Themen benötigen Moodle Web.
+Geöffnete Anhänge werden verschlüsselt zwischengespeichert und sind bei Netzwerkfehlern
+offline verfügbar; außerdem lassen sie sich bewusst in der Dokumentenablage speichern.
+Eine Antwort kann nur bei von Moodle gemeldeter Berechtigung ausdrücklich gesendet werden.
+Sie ist Klartext, wird nicht automatisch wiederholt und kann Moodle-Abschlussregeln auslösen.
+Bei unbestätigtem Ergebnis muss das Thema vor erneutem Senden geprüft werden.
+Die Beitragsliste wird bei Bedarf aufgebaut und akzeptiert bis zu 50.000 Beiträge pro Thema;
+der Moodle-Endpunkt liefert ein Thema vollständig und bietet keine serverseitige Paginierung.
 
 ## 3. Zentrale, nicht umgehbare Host-/Token-Policy
 
@@ -170,15 +175,17 @@ und Textfeldbeschreibungen unterstützt ein nativer Renderer einfache Formatieru
 Listen. Links zeigt er mit ihrer vollständigen Zieladresse und öffnet sie erst auf bewussten
 Tap im externen Browser. Zugelassen sind HTTPS-Adressen ohne Query und Fragment sowie
 Moodle-Links mit genau einem positiven numerischen `id`-Parameter; andere Links erhalten
-einen Hinweis auf Moodle Web. Der Renderer führt keine Skripte aus. Bis zu 500 eingebettete
+einen Hinweis auf Moodle Web. Der Renderer führt keine Skripte aus. Bis zu 5.000 eingebettete
 Moodle-Bilder pro Inhalt können einzeln bewusst geladen werden; unterstützt werden PNG, JPEG,
-GIF und WebP über den Moodle-Webservice-Dateiendpunkt. Fremde Origins, Parameter, SVG und
-unbekannte Dateiwege bleiben ausgeschlossen. Der Download nutzt die bestehende Größenbegrenzung;
-geladene Bilder bis 4 MiB werden verschlüsselt zwischengespeichert, mit insgesamt höchstens
-14 MiB für die kodierten Einträge. Ältere Einträge werden bei Platzmangel verdrängt. Der Cache
+GIF, WebP, BMP und ein auf passive Geometrie begrenztes SVG-Teilformat über den Moodle-Webservice-Dateiendpunkt.
+Fremde Origins, Parameter, aktive SVG-Inhalte und unbekannte Dateiwege bleiben ausgeschlossen.
+Der Download nutzt die Größenbegrenzung von 25 MiB; geladene Bilder werden verschlüsselt
+zwischengespeichert, mit insgesamt höchstens 64 MiB für die kodierten Einträge. Für geöffnete
+Forenanhänge gilt ein separater Cache mit denselben Grenzen. Ältere Einträge werden bei Platzmangel verdrängt. Der Cache
 wird beim Trennen gelöscht; bei einer ausdrücklichen Zugriffsablehnung wird keine gespeicherte
-Kopie angezeigt. Andere eingebettete
-Inhalte werden nicht nachgeladen. Einfache Tabellen werden zeilenweise mit getrennten Zellen
+Kopie angezeigt. Eingebettete Moodle-Audiodateien bis 25 MiB können nach bewusstem Tap auf
+Android und iOS aus dem Arbeitsspeicher abgespielt werden; die unterstützten Codecs hängen
+vom Betriebssystem ab. Andere eingebettete Inhalte werden nicht nachgeladen. Einfache Tabellen werden zeilenweise mit getrennten Zellen
 angezeigt; ein begrenzter MathML-Umfang einschließlich Indizes und Wurzeln wird als lesbarer Text dargestellt. Unbekannte Formeln
 erhalten einen Hinweis auf Moodle Web. Komplexe Inhalte sind noch nicht vollständig nutzbar.
 Ältere Cache-Einträge ohne Formatierungsdaten bleiben als Klartext lesbar. Aufgaben zeigen

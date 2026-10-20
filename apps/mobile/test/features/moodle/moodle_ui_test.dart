@@ -666,6 +666,7 @@ void _courseContentTests() {
       ..forumPosts = [
         const MoodleForumPost(
           id: 13,
+          canReply: true,
           subject: 'Demo-Beitrag',
           html: '<p>Demo-Inhalt</p>',
           author: 'Demo',
@@ -719,6 +720,40 @@ void _courseContentTests() {
     expect(find.text('Demo-Inhalt'), findsOneWidget);
     expect(find.text('Demo.pdf'), findsOneWidget);
     expect(find.text('In Moodle im Browser öffnen'), findsOneWidget);
+    await tester.ensureVisible(find.text('Antwort schreiben'));
+    await tester.tap(find.text('Antwort schreiben'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'Meine Demo-Antwort');
+    await tester.pump();
+    expect(api.forumReplyRequests, 0);
+    await tester.tap(find.text('Antwort senden'));
+    await tester.pumpAndSettle();
+    expect(api.forumReplyRequests, 1);
+    expect(find.text('Antwort wurde gesendet.'), findsOneWidget);
+    api.forumReplyError = const MoodleFailure(MoodleFailureKind.timeout);
+    await tester.ensureVisible(find.text('Antwort schreiben'));
+    await tester.tap(find.text('Antwort schreiben'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byType(TextField).last,
+      'Noch eine Demo-Antwort',
+    );
+    await tester.pump();
+    await tester.tap(find.text('Antwort senden'));
+    await tester.pumpAndSettle();
+    expect(api.forumReplyRequests, 2);
+    expect(
+      find.textContaining('Versand konnte nicht bestätigt'),
+      findsOneWidget,
+    );
+    expect(
+      tester
+          .widget<FilledButton>(
+            find.widgetWithText(FilledButton, 'Antwort senden'),
+          )
+          .onPressed,
+      isNull,
+    );
   });
 
   testWidgets('forum permission errors retain retry and browser fallback', (

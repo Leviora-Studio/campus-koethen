@@ -47,6 +47,7 @@ String encodeForumPosts(MoodleForumSnapshot<MoodleForumPost> value) =>
           {
             'id': post.id,
             'parentId': post.parentId,
+            'canReply': post.canReply,
             'subject': post.subject,
             'html': post.html,
             'author': post.author,
@@ -100,6 +101,7 @@ MoodleForumSnapshot<MoodleForumPost> decodeForumPosts(String raw) {
     return MoodleForumPost(
       id: id,
       parentId: parent,
+      canReply: post['canReply'] == true,
       subject: post['subject'] as String,
       html: post['html'] as String,
       author: post['author'] as String?,
@@ -109,7 +111,7 @@ MoodleForumSnapshot<MoodleForumPost> decodeForumPosts(String raw) {
       attachments: files,
     );
   }).toList();
-  if (entries.length > 10000) throw const FormatException();
+  if (entries.length > kMaxMoodleForumPosts) throw const FormatException();
   buildForumThread(entries);
   return MoodleForumSnapshot(
     items: entries,

@@ -45,6 +45,47 @@ class MoodleHttpClient implements MoodleApiClient {
   final MoodleProfile profile;
 
   @override
+  Future<int> replyToForumPost({
+    required String token,
+    required int postId,
+    required int discussionId,
+    required String subject,
+    required String message,
+  }) async {
+    if (postId <= 0 ||
+        discussionId <= 0 ||
+        subject.trim().isEmpty ||
+        subject.length > 255 ||
+        message.trim().isEmpty ||
+        message.length > 50000) {
+      throw const MoodleFailure(MoodleFailureKind.invalidResponse);
+    }
+    final json = await _rest(token, 'mod_forum_add_discussion_post', {
+      'postid': '$postId',
+      'subject': subject.trim(),
+      'message': message,
+      'messageformat': '2',
+      'options[0][name]': 'discussionsubscribe',
+      'options[0][value]': '0',
+    });
+    if (json is! Map ||
+        json['postid'] is! int ||
+        (json['postid'] as int) <= 0 ||
+        json['warnings'] is! List ||
+        (json['warnings'] as List).isNotEmpty ||
+        json['post'] is! Map) {
+      throw const MoodleFailure(MoodleFailureKind.invalidResponse);
+    }
+    final post = json['post'] as Map;
+    if (post['id'] != json['postid'] ||
+        post['parentid'] != postId ||
+        post['discussionid'] != discussionId) {
+      throw const MoodleFailure(MoodleFailureKind.invalidResponse);
+    }
+    return json['postid'] as int;
+  }
+
+  @override
   Future<List<MoodleForumDiscussion>> getForumDiscussions({
     required String token,
     required int forumId,

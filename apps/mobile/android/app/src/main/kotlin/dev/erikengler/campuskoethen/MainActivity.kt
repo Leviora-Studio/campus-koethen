@@ -27,6 +27,7 @@ class MainActivity : FlutterActivity(), MethodChannel.MethodCallHandler {
     private val ioExecutor: ExecutorService = Executors.newSingleThreadExecutor()
 
     private var methodChannel: MethodChannel? = null
+    private var moodleAudio: MoodleAudioBridge? = null
     private var pendingExternalTag: Tag? = null
     private var activeIsoDep: IsoDep? = null
     private var pendingStartResult: MethodChannel.Result? = null
@@ -38,6 +39,7 @@ class MainActivity : FlutterActivity(), MethodChannel.MethodCallHandler {
         methodChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL).also {
             it.setMethodCallHandler(this)
         }
+        moodleAudio = MoodleAudioBridge(flutterEngine.dartExecutor.binaryMessenger)
         captureExternalTag(intent, notifyFlutter = false)
     }
 
@@ -50,6 +52,7 @@ class MainActivity : FlutterActivity(), MethodChannel.MethodCallHandler {
     override fun onPause() {
         // Reader mode must never continue as a background scan.
         cancelActiveSession("cancelled")
+        moodleAudio?.stop()
         super.onPause()
     }
 
@@ -57,6 +60,8 @@ class MainActivity : FlutterActivity(), MethodChannel.MethodCallHandler {
         cancelActiveSession("cancelled")
         methodChannel?.setMethodCallHandler(null)
         methodChannel = null
+        moodleAudio?.dispose()
+        moodleAudio = null
         ioExecutor.shutdownNow()
         super.onDestroy()
     }

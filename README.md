@@ -84,7 +84,7 @@ Flutter ─────────┼──► sscportal.ssc.hs-anhalt.de  HISi
                  │       Formular-POST, Abruf eng begrenzt auf
                  │       `/qisserver/rds?state=docdownload`, das per Redirect
                  │       weiter zu untrust-sscportal.ssc.hs-anhalt.de führt
-                 ├──► moodle.hs-anhalt.de         Moodle-Webservice (nur lesend)
+                 ├──► moodle.hs-anhalt.de         Moodle-Webservice (Lesen und bewusste Forenantworten)
                  ├──► cloud.hs-anhalt.de          Nextcloud Login Flow / OCS / WebDAV
                  └──► REQUESTS_BASE_URL           Anträge und Feedback (HTTPS)
 ```

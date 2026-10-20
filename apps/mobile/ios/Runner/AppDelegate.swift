@@ -1,4 +1,5 @@
 import CoreNFC
+import AVFoundation
 import Flutter
 import UIKit
 import UserNotifications
@@ -11,6 +12,7 @@ import workmanager_apple
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private var canteenBalanceBridge: CanteenBalanceNfcBridge?
+  private var moodleAudioBridge: MoodleAudioBridge?
 
   override func application(
     _ application: UIApplication,
@@ -44,6 +46,58 @@ import workmanager_apple
     canteenBalanceBridge = CanteenBalanceNfcBridge(
       messenger: registrar.messenger()
     )
+    moodleAudioBridge = MoodleAudioBridge(messenger: registrar.messenger())
+  }
+
+  override func applicationWillResignActive(_ application: UIApplication) {
+    moodleAudioBridge?.stop()
+    super.applicationWillResignActive(application)
+  }
+}
+
+/// Plays data in memory without exposing Moodle files to the filesystem.
+private final class MoodleAudioBridge {
+  private let channel: FlutterMethodChannel
+  private var player: AVAudioPlayer?
+  private var session: String?
+
+  func stop() { player?.stop(); player = nil; session = nil }
+
+  init(messenger: FlutterBinaryMessenger) {
+    channel = FlutterMethodChannel(name: "dev.erikengler.campuskoethen/moodle_audio", binaryMessenger: messenger)
+    channel.setMethodCallHandler { [weak self] call, result in self?.handle(call, result: result) }
+  }
+
+  private func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    guard let args = call.arguments as? [String: Any], let id = args["id"] as? String, !id.isEmpty else {
+      result(FlutterError(code: "invalid", message: "Invalid audio session", details: nil)); return
+    }
+    switch call.method {
+    case "play":
+      guard let bytes = args["bytes"] as? FlutterStandardTypedData,
+            !bytes.data.isEmpty, bytes.data.count <= 25 * 1024 * 1024 else {
+        result(FlutterError(code: "invalid", message: "Invalid audio data", details: nil)); return
+      }
+      player?.stop(); player = nil; session = nil
+      do {
+        let next = try AVAudioPlayer(data: bytes.data)
+        guard next.prepareToPlay(), next.play() else {
+          result(FlutterError(code: "playback", message: "Audio playback failed", details: nil)); return
+        }
+        player = next; session = id; result(nil)
+      } catch { result(FlutterError(code: "playback", message: "Audio playback failed", details: nil)) }
+    case "pause", "resume":
+      guard session == id, let current = player else {
+        result(FlutterError(code: "unavailable", message: "Audio is unavailable", details: nil)); return
+      }
+      if call.method == "pause" { current.pause(); result(nil) }
+      else if current.play() { result(nil) }
+      else { result(FlutterError(code: "playback", message: "Audio playback failed", details: nil)) }
+    case "stop":
+      if session == id { player?.stop(); player = nil; session = nil }
+      result(nil)
+    default: result(FlutterMethodNotImplemented)
+    }
   }
 }
 

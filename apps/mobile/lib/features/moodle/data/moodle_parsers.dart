@@ -1,6 +1,8 @@
 // Campus Köthen App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
+import 'dart:convert';
+
 import '../../../core/text/html_content.dart';
 import '../domain/moodle_account.dart';
 import '../domain/moodle_announcement.dart';
@@ -189,7 +191,7 @@ List<MoodleForumPost> parseForumPosts(
     _invalid();
   }
   final posts = _asList(response['posts']);
-  if (posts.length > 10000) _invalid();
+  if (posts.length > kMaxMoodleForumPosts) _invalid();
   final seen = <int>{};
   final result = posts
       .map((raw) {
@@ -209,7 +211,7 @@ List<MoodleForumPost> parseForumPosts(
             _forumInt(post['discussionid']) != discussionId ||
             subject is! String ||
             message is! String ||
-            _forumInt(post['messageformat']) != 1 ||
+            !{1, 2}.contains(_forumInt(post['messageformat'])) ||
             (parent != null &&
                 (_forumInt(parent) == null ||
                     _forumInt(parent)! <= 0 ||
@@ -224,13 +226,20 @@ List<MoodleForumPost> parseForumPosts(
         return MoodleForumPost(
           id: id,
           subject: htmlToSafeText(subject),
-          html: message,
+          html: _forumInt(post['messageformat']) == 2
+              ? const HtmlEscape(
+                  HtmlEscapeMode.element,
+                ).convert(message).replaceAll('\n', '<br>')
+              : message,
           author: name is String ? htmlToSafeText(name) : null,
           created: _dateFromUnix(post['timecreated']),
           attachments: attachments
               .map((raw) => parseForumAttachment(raw, postId: id))
               .toList(growable: false),
           parentId: _forumInt(parent),
+          canReply:
+              post['capabilities'] is Map &&
+              _asBool((post['capabilities'] as Map)['reply']),
         );
       })
       .toList(growable: false);

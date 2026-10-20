@@ -5,6 +5,63 @@ import 'package:campus_koethen/features/moodle/domain/moodle_embedded_image.dart
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test(
+    'embedded audio is restricted to Moodle file endpoints and safe paths',
+    () {
+      expect(
+        resolveMoodleEmbeddedAudioUri(
+          '/pluginfile.php/42/mod_page/content/1/demo.mp3',
+        )?.toString(),
+        'https://moodle.hs-anhalt.de/webservice/pluginfile.php/42/mod_page/content/1/demo.mp3',
+      );
+      expect(
+        resolveMoodleEmbeddedAudioUri(
+          'https://example.org/pluginfile.php/42/mod_page/content/1/demo.mp3',
+        ),
+        isNull,
+      );
+      expect(
+        resolveMoodleEmbeddedAudioUri(
+          '/pluginfile.php/42/mod_page/content/1/demo.mp3?token=secret',
+        ),
+        isNull,
+      );
+      expect(
+        resolveMoodleEmbeddedAudioUri(
+          '/pluginfile.php/42/mod_page/content/1/demo.html',
+        ),
+        isNull,
+      );
+    },
+  );
+  test('accepts only self-contained, passive SVG graphics', () {
+    expect(
+      isSafeMoodleSvg(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="M0 0 L10 10" stroke="black"/></svg>',
+      ),
+      isTrue,
+    );
+    for (final svg in [
+      '<!DOCTYPE svg [<!ENTITY xxe SYSTEM "https://example.org/x">]><svg>&xxe;</svg>',
+      '<svg xmlns="http://www.w3.org/2000/svg"><image href="https://example.org/x"/></svg>',
+      '<svg xmlns="http://www.w3.org/2000/svg"><path onload="alert(1)" d="M0 0"/></svg>',
+      '<svg xmlns="http://www.w3.org/2000/svg"><path fill="url(https://example.org/x)" d="M0 0"/></svg>',
+    ]) {
+      expect(isSafeMoodleSvg(svg), isFalse, reason: svg);
+    }
+    expect(
+      parseMoodleEmbeddedImageUri(
+        '/pluginfile.php/42/mod_page/content/1/demo.svg',
+      ),
+      isNotNull,
+    );
+    expect(
+      parseMoodleEmbeddedImageUri(
+        '/pluginfile.php/42/mod_page/content/1/demo.bmp',
+      ),
+      isNotNull,
+    );
+  });
   test('resolves safe book chapter images within the chapter file area', () {
     final base = Uri.parse(
       'https://moodle.hs-anhalt.de/webservice/pluginfile.php/99/mod_book/chapter/13/index.html',

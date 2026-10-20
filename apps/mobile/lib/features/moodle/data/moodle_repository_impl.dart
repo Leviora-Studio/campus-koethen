@@ -56,6 +56,95 @@ class MoodleRepositoryImpl implements MoodleRepository {
   final SessionGuard<int>? _sessions;
 
   @override
+  Future<MoodleCachedDocument> loadForumAttachment(
+    MoodleFile file, {
+    MoodleDownloadProgress? onProgress,
+    MoodleDownloadCancel? cancel,
+  }) => _withActiveSession((token, lease) async {
+    final uri = Uri.tryParse(file.fileUrl);
+    if (uri == null ||
+        !const MoodleProfile().allows(uri) ||
+        uri.hasQuery ||
+        uri.hasFragment ||
+        uri.pathSegments.length < 7 ||
+        uri.pathSegments[0] != 'webservice' ||
+        uri.pathSegments[1] != 'pluginfile.php' ||
+        !RegExp(r'^[1-9][0-9]*$').hasMatch(uri.pathSegments[2]) ||
+        uri.pathSegments[3] != 'mod_forum' ||
+        uri.pathSegments[4] != 'attachment' ||
+        !RegExp(r'^[1-9][0-9]*$').hasMatch(uri.pathSegments[5]) ||
+        uri.pathSegments.last != file.fileName ||
+        uri.pathSegments
+            .skip(6)
+            .any(
+              (part) =>
+                  part.isEmpty ||
+                  part == '.' ||
+                  part == '..' ||
+                  part.contains(RegExp(r'[/\\\x00-\x1f\x7f]')),
+            )) {
+      throw const MoodleFailure(MoodleFailureKind.invalidResponse);
+    }
+    try {
+      final doc = await _downloader.download(
+        token: token.value,
+        fileUrl: file.fileUrl,
+        fileName: file.fileName,
+        declaredMimeType: file.mimeType,
+        declaredSize: file.fileSize,
+        onProgress: onProgress,
+        cancel: cancel,
+      );
+      _ensureCurrent(lease);
+      if (doc.bytes.isEmpty) {
+        throw const MoodleFailure(MoodleFailureKind.invalidResponse);
+      }
+      final result = MoodleCachedDocument(
+        document: doc,
+        fetchedAt: _clock.now(),
+      );
+      await _cache.writeForumAttachment(file, result);
+      _ensureCurrent(lease);
+      return result;
+    } on MoodleFailure catch (error) {
+      if (!{
+        MoodleFailureKind.networkUnavailable,
+        MoodleFailureKind.timeout,
+        MoodleFailureKind.serviceUnavailable,
+      }.contains(error.kind)) {
+        rethrow;
+      }
+      _ensureCurrent(lease);
+      final cached = await _cache.readForumAttachment(file);
+      _ensureCurrent(lease);
+      if (cached == null) rethrow;
+      return MoodleCachedDocument(
+        document: cached.document,
+        fetchedAt: cached.fetchedAt,
+        isOffline: true,
+      );
+    }
+  });
+
+  @override
+  Future<int> replyToForumPost({
+    required int postId,
+    required int discussionId,
+    required String subject,
+    required String message,
+  }) => _withActiveSession((token, lease) async {
+    final id = await _api.replyToForumPost(
+      token: token.value,
+      postId: postId,
+      discussionId: discussionId,
+      subject: subject,
+      message: message,
+    );
+    _ensureCurrent(lease);
+    return id;
+  });
+
+  @override
   Future<MoodlePageContent> loadBookChapter({
     required int courseId,
     required int moduleId,
@@ -144,7 +233,7 @@ class MoodleRepositoryImpl implements MoodleRepository {
         cancel: cancel,
       );
       _ensureCurrent(lease);
-      if (!_isRasterImage(document.bytes)) {
+      if (!_isSafeImage(file, document.bytes)) {
         throw const MoodleFailure(MoodleFailureKind.invalidResponse);
       }
       final image = MoodleCachedImage(
@@ -165,7 +254,7 @@ class MoodleRepositoryImpl implements MoodleRepository {
       _ensureCurrent(lease);
       final cached = await _cache.readEmbeddedImage(file);
       _ensureCurrent(lease);
-      if (cached == null || !_isRasterImage(cached.document.bytes)) rethrow;
+      if (cached == null || !_isSafeImage(file, cached.document.bytes)) rethrow;
       return MoodleCachedImage(
         document: cached.document,
         fetchedAt: cached.fetchedAt,
@@ -174,7 +263,14 @@ class MoodleRepositoryImpl implements MoodleRepository {
     }
   });
 
-  bool _isRasterImage(List<int> data) {
+  bool _isSafeImage(MoodleFile file, List<int> data) {
+    if (file.fileName.toLowerCase().endsWith('.svg')) {
+      try {
+        return isSafeMoodleSvg(utf8.decode(data));
+      } on FormatException {
+        return false;
+      }
+    }
     bool starts(List<int> signature) =>
         data.length >= signature.length &&
         List.generate(
@@ -185,6 +281,7 @@ class MoodleRepositoryImpl implements MoodleRepository {
         starts([255, 216, 255]) ||
         starts([71, 73, 70, 56, 55, 97]) ||
         starts([71, 73, 70, 56, 57, 97]) ||
+        starts([66, 77]) ||
         (starts([82, 73, 70, 70]) &&
             data.length >= 12 &&
             data[8] == 87 &&

@@ -4,8 +4,8 @@
 import 'package:meta/meta.dart';
 import '../../../core/documents/app_document.dart';
 
-class MoodleCachedImage {
-  const MoodleCachedImage({
+class MoodleCachedDocument {
+  const MoodleCachedDocument({
     required this.document,
     required this.fetchedAt,
     this.isOffline = false,
@@ -14,6 +14,8 @@ class MoodleCachedImage {
   final DateTime fetchedAt;
   final bool isOffline;
 }
+
+typedef MoodleCachedImage = MoodleCachedDocument;
 
 @immutable
 class MoodlePageContent {

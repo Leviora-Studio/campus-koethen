@@ -38,7 +38,7 @@ Inhalte erhalten (siehe [`../AGENTS.md`](../AGENTS.md) §2).
 | `mail.hs-anhalt.de`          | IMAP/SMTP + EWS-Kalender (opt-in, nur lesend) | Flutter     | aktiv                                                                                         |
 | `service.ssc.hs-anhalt.de`   | HIS-QIS, HTML (keine JSON-API)                | Flutter     | aktiv                                                                                         |
 | `sscportal.ssc.hs-anhalt.de` | HISinOne, HTML/JSF (keine JSON-API)           | Flutter     | aktiv                                                                                         |
-| `moodle.hs-anhalt.de`        | Moodle-Webservice, nur lesend                 | Flutter     | aktiv                                                                                         |
+| `moodle.hs-anhalt.de`        | Moodle-Webservice, Lesen und Forenantworten   | Flutter     | aktiv                                                                                         |
 | `cloud.hs-anhalt.de`         | Nextcloud Login Flow v2 / OCS / WebDAV        | Flutter     | Lesen, Upload, Löschen und nur lesbare öffentliche Links umgesetzt; reale Geräteabnahme offen |
 | `REQUESTS_BASE_URL`          | Gremiensystem, Finanzanträge (POST)           | Flutter     | aktiv                                                                                         |
 

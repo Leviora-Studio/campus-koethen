@@ -4,6 +4,9 @@
 import 'moodle_content.dart';
 import 'moodle_failure.dart';
 
+/// The endpoint returns a whole discussion without server-side pagination.
+const int kMaxMoodleForumPosts = 50000;
+
 class MoodleForumSnapshot<T> {
   const MoodleForumSnapshot({
     required this.items,
@@ -35,6 +38,7 @@ class MoodleForumPost {
     required this.created,
     this.attachments = const [],
     this.parentId,
+    this.canReply = false,
   });
   final int id;
   final String subject;
@@ -43,6 +47,7 @@ class MoodleForumPost {
   final DateTime? created;
   final List<MoodleFile> attachments;
   final int? parentId;
+  final bool canReply;
   bool get hasAttachments => attachments.isNotEmpty;
 }
 

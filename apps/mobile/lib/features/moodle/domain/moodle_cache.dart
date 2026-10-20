@@ -50,6 +50,11 @@ class MoodleSyncMarks {
 /// on an empty/invalid response — that guard lives in the repository, which only
 /// calls the write methods with validated content.
 abstract interface class MoodleCacheStore {
+  Future<MoodleCachedDocument?> readForumAttachment(MoodleFile file);
+  Future<void> writeForumAttachment(
+    MoodleFile file,
+    MoodleCachedDocument value,
+  );
   Future<MoodleCachedImage?> readEmbeddedImage(MoodleFile file);
   Future<void> writeEmbeddedImage(MoodleFile file, MoodleCachedImage value);
   Future<MoodleForumSnapshot<MoodleForumDiscussion>?> readForumDiscussions(

@@ -220,6 +220,41 @@ void main() {
   );
 
   test(
+    'opened forum attachment is available offline but not after access denial',
+    () async {
+      final downloader = _ImageDownloader();
+      tokens.token = const MoodleToken(value: 'tok', userId: 7);
+      repo = MoodleRepositoryImpl(
+        apiClient: api,
+        tokenStore: tokens,
+        cacheStore: cache,
+        fileDownloader: downloader,
+        clock: clock,
+      );
+      const file = MoodleFile(
+        fileName: 'demo.pdf',
+        fileUrl:
+            'https://moodle.hs-anhalt.de/webservice/pluginfile.php/42/mod_forum/attachment/13/demo.pdf',
+      );
+      final fresh = await repo.loadForumAttachment(file);
+      expect(fresh.isOffline, isFalse);
+      downloader.failure = const MoodleFailure(
+        MoodleFailureKind.networkUnavailable,
+      );
+      expect((await repo.loadForumAttachment(file)).isOffline, isTrue);
+      downloader.failure = const MoodleFailure(
+        MoodleFailureKind.permissionDenied,
+      );
+      await expectLater(
+        repo.loadForumAttachment(file),
+        throwsA(const MoodleFailure(MoodleFailureKind.permissionDenied)),
+      );
+      await repo.disconnect();
+      expect(cache.forumAttachments, isEmpty);
+    },
+  );
+
+  test(
     'book chapter stays available offline but not after permission denial',
     () async {
       final downloader = _BookDownloader();

@@ -814,7 +814,32 @@ class _MoodleForumPostsScreen extends ConsumerWidget {
                                 fallback: '',
                               ),
                               for (final file in post.attachments)
-                                _FileTile(file: file),
+                                _FileTile(file: file, cacheForOffline: true),
+                              if (!snapshot.isOffline && post.canReply)
+                                TextButton.icon(
+                                  onPressed: () async {
+                                    final sent = await showDialog<bool>(
+                                      context: context,
+                                      barrierDismissible: false,
+                                      builder: (_) => _ForumReplyDialog(
+                                        post: post,
+                                        discussionId: discussion.id,
+                                      ),
+                                    );
+                                    if (sent == true && context.mounted) {
+                                      ref.invalidate(_forumPostsProvider(key));
+                                      ScaffoldMessenger.of(
+                                        context,
+                                      ).showSnackBar(
+                                        SnackBar(
+                                          content: Text(l10n.moodleForumSent),
+                                        ),
+                                      );
+                                    }
+                                  },
+                                  icon: const Icon(AppIcons.reply),
+                                  label: Text(l10n.moodleForumCompose),
+                                ),
                             ],
                           ),
                         ),
@@ -824,6 +849,112 @@ class _MoodleForumPostsScreen extends ConsumerWidget {
                 ),
               );
             },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ForumReplyDialog extends ConsumerStatefulWidget {
+  const _ForumReplyDialog({required this.post, required this.discussionId});
+  final MoodleForumPost post;
+  final int discussionId;
+
+  @override
+  ConsumerState<_ForumReplyDialog> createState() => _ForumReplyDialogState();
+}
+
+class _ForumReplyDialogState extends ConsumerState<_ForumReplyDialog> {
+  late final TextEditingController subject;
+  final message = TextEditingController();
+  bool sending = false;
+  bool uncertain = false;
+
+  @override
+  void initState() {
+    super.initState();
+    subject = TextEditingController(text: widget.post.subject);
+    subject.addListener(_changed);
+    message.addListener(_changed);
+  }
+
+  void _changed() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    subject.dispose();
+    message.dispose();
+    super.dispose();
+  }
+
+  Future<void> send() async {
+    setState(() => sending = true);
+    try {
+      await ref
+          .read(moodleRepositoryProvider)
+          .replyToForumPost(
+            postId: widget.post.id,
+            discussionId: widget.discussionId,
+            subject: subject.text,
+            message: message.text,
+          );
+      if (mounted) Navigator.of(context).pop(true);
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          sending = false;
+          uncertain = true;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return PopScope(
+      canPop: !sending,
+      child: AlertDialog(
+        title: Text(l10n.moodleForumCompose),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: subject,
+                enabled: !sending,
+                maxLength: 255,
+                decoration: InputDecoration(labelText: l10n.moodleForumSubject),
+              ),
+              TextField(
+                controller: message,
+                enabled: !sending,
+                maxLines: 6,
+                maxLength: 50000,
+                decoration: InputDecoration(labelText: l10n.moodleForumMessage),
+              ),
+              if (uncertain) Text(l10n.moodleForumSendUncertain),
+              if (sending) const CircularProgressIndicator(),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: sending ? null : () => Navigator.of(context).pop(false),
+            child: Text(l10n.actionClose),
+          ),
+          FilledButton(
+            onPressed:
+                sending ||
+                    uncertain ||
+                    subject.text.trim().isEmpty ||
+                    message.text.trim().isEmpty
+                ? null
+                : send,
+            child: Text(l10n.moodleForumSend),
           ),
         ],
       ),
@@ -1025,9 +1156,10 @@ Future<void> _openExternal(
 /// A single downloadable file. Downloads on tap (never preloaded); a cancel is
 /// fired if the tile leaves the tree mid-download so no partial data is kept.
 class _FileTile extends ConsumerStatefulWidget {
-  const _FileTile({required this.file});
+  const _FileTile({required this.file, this.cacheForOffline = false});
 
   final MoodleFile file;
+  final bool cacheForOffline;
 
   @override
   ConsumerState<_FileTile> createState() => _FileTileState();
@@ -1063,17 +1195,43 @@ class _FileTileState extends ConsumerState<_FileTile> {
       _cancel = cancel;
     });
     try {
-      final AppDocument doc = await repo.downloadFile(
-        widget.file,
+      void progress(double? value) {
         // The downloader reported progress all along; the tile simply never
         // asked for it, so a 25 MB file spun an indeterminate dot for minutes.
-        onProgress: (double? value) {
-          if (mounted && !cancel.token.isCancelled) {
-            setState(() => _progress = value);
-          }
-        },
-        cancel: cancel.token,
-      );
+        if (mounted && !cancel.token.isCancelled) {
+          setState(() => _progress = value);
+        }
+      }
+
+      final AppDocument doc;
+      if (widget.cacheForOffline) {
+        final cached = await repo.loadForumAttachment(
+          widget.file,
+          onProgress: progress,
+          cancel: cancel.token,
+        );
+        doc = cached.document;
+        if (cached.isOffline && mounted && !cancel.token.isCancelled) {
+          messenger.showSnackBar(
+            SnackBar(
+              content: Text(
+                l10n.moodlePageOffline(
+                  AppDateFormats.dateTime(
+                    cached.fetchedAt,
+                    Localizations.localeOf(context).languageCode,
+                  ),
+                ),
+              ),
+            ),
+          );
+        }
+      } else {
+        doc = await repo.downloadFile(
+          widget.file,
+          onProgress: progress,
+          cancel: cancel.token,
+        );
+      }
       if (!mounted || cancel.token.isCancelled) return;
       navigator.push(
         MaterialPageRoute<void>(

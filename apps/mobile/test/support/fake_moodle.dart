@@ -28,6 +28,21 @@ class MutableClock implements Clock {
 /// A fully scriptable [MoodleApiClient]. Each field is either a value to return
 /// or, if the matching `throwOn…` is set, an error to throw.
 class FakeMoodleApiClient implements MoodleApiClient {
+  int forumReplyRequests = 0;
+  Object? forumReplyError;
+  @override
+  Future<int> replyToForumPost({
+    required String token,
+    required int postId,
+    required int discussionId,
+    required String subject,
+    required String message,
+  }) async {
+    forumReplyRequests++;
+    if (forumReplyError != null) throw forumReplyError!;
+    return 999;
+  }
+
   List<MoodleForumDiscussion> forumDiscussions = [];
   List<MoodleForumPost> forumPosts = [];
   int forumDiscussionRequests = 0;
@@ -226,6 +241,18 @@ class InMemoryMoodleTokenStore implements MoodleTokenStore {
 }
 
 class InMemoryMoodleCacheStore implements MoodleCacheStore {
+  final Map<String, MoodleCachedDocument> forumAttachments = {};
+  @override
+  Future<MoodleCachedDocument?> readForumAttachment(MoodleFile file) async =>
+      forumAttachments[file.fileUrl];
+  @override
+  Future<void> writeForumAttachment(
+    MoodleFile file,
+    MoodleCachedDocument value,
+  ) async {
+    forumAttachments[file.fileUrl] = value;
+  }
+
   final Map<String, MoodleCachedImage> images = {};
   @override
   Future<MoodleCachedImage?> readEmbeddedImage(MoodleFile file) async =>
@@ -355,6 +382,7 @@ class InMemoryMoodleCacheStore implements MoodleCacheStore {
     sections.clear();
     pages.clear();
     images.clear();
+    forumAttachments.clear();
     forumPosts.clear();
     forumDiscussions.clear();
     assignments.clear();

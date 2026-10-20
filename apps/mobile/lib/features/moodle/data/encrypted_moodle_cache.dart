@@ -35,13 +35,22 @@ class EncryptedMoodleCache implements MoodleCacheStore {
   final EncryptedBox _box;
   Future<void> _imageWrites = Future.value();
 
-  static const int _imageCacheEncodedLimit = 14 * 1024 * 1024;
-  static const int _imageEntryLimit = 4 * 1024 * 1024;
+  static const int _imageCacheEncodedLimit = 64 * 1024 * 1024;
+  static const int _imageEntryLimit = 25 * 1024 * 1024;
 
   @override
-  Future<MoodleCachedImage?> readEmbeddedImage(MoodleFile file) async {
+  Future<MoodleCachedImage?> readEmbeddedImage(MoodleFile file) =>
+      _readDocument(file, 'embeddedImages');
+  @override
+  Future<MoodleCachedDocument?> readForumAttachment(MoodleFile file) =>
+      _readDocument(file, 'forumAttachments');
+
+  Future<MoodleCachedDocument?> _readDocument(
+    MoodleFile file,
+    String cacheKey,
+  ) async {
     await _imageWrites;
-    final raw = await _box.read('embeddedImages');
+    final raw = await _box.read(cacheKey);
     if (raw == null) return null;
     try {
       final data = jsonDecode(raw) as Map<String, dynamic>;
@@ -66,12 +75,24 @@ class EncryptedMoodleCache implements MoodleCacheStore {
   }
 
   @override
-  Future<void> writeEmbeddedImage(MoodleFile file, MoodleCachedImage value) {
+  Future<void> writeEmbeddedImage(MoodleFile file, MoodleCachedImage value) =>
+      _writeDocument(file, value, 'embeddedImages');
+  @override
+  Future<void> writeForumAttachment(
+    MoodleFile file,
+    MoodleCachedDocument value,
+  ) => _writeDocument(file, value, 'forumAttachments');
+
+  Future<void> _writeDocument(
+    MoodleFile file,
+    MoodleCachedDocument value,
+    String cacheKey,
+  ) {
     if (value.document.bytes.length > _imageEntryLimit) return Future.value();
     final operation = _imageWrites.then((_) async {
       Map<String, dynamic> data;
       try {
-        final raw = await _box.readChecked('embeddedImages');
+        final raw = await _box.readChecked(cacheKey);
         data = raw == null
             ? <String, dynamic>{}
             : Map<String, dynamic>.from(jsonDecode(raw) as Map);
@@ -89,7 +110,7 @@ class EncryptedMoodleCache implements MoodleCacheStore {
         data.remove(data.keys.first);
         encoded = jsonEncode(data);
       }
-      if (!await _box.writeChecked('embeddedImages', encoded)) {
+      if (!await _box.writeChecked(cacheKey, encoded)) {
         throw const MoodleFailure(MoodleFailureKind.cacheUnavailable);
       }
     });

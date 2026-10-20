@@ -26,6 +26,47 @@ MoodleHttpClient clientWith(FakeHtmlAdapter adapter) {
 }
 
 void main() {
+  test('forum reply sends a single plain-text request to Moodle', () async {
+    final adapter = FakeHtmlAdapter(
+      (_) => const FakeHtmlResponse(
+        '{"postid":91,"post":{"id":91,"parentid":12,"discussionid":7},"warnings":[]}',
+      ),
+    );
+    final postId = await clientWith(adapter).replyToForumPost(
+      token: 'demo-token',
+      postId: 12,
+      discussionId: 7,
+      subject: 'Demo',
+      message: '<b>Text</b>',
+    );
+    expect(postId, 91);
+    final request = adapter.requests.single;
+    final body = request.data as Map<String, dynamic>;
+    expect(request.uri.host, 'moodle.hs-anhalt.de');
+    expect(request.uri.query, isEmpty);
+    expect(body['wsfunction'], 'mod_forum_add_discussion_post');
+    expect(body['messageformat'], '2');
+    expect(body['message'], '<b>Text</b>');
+  });
+
+  test('forum reply rejects a success response for another discussion', () async {
+    final adapter = FakeHtmlAdapter(
+      (_) => const FakeHtmlResponse(
+        '{"postid":91,"post":{"id":91,"parentid":12,"discussionid":8},"warnings":[]}',
+      ),
+    );
+    await expectLater(
+      clientWith(adapter).replyToForumPost(
+        token: 'demo',
+        postId: 12,
+        discussionId: 7,
+        subject: 'Demo',
+        message: 'Demo',
+      ),
+      throwsA(const MoodleFailure(MoodleFailureKind.invalidResponse)),
+    );
+    expect(adapter.requests, hasLength(1));
+  });
   test(
     'requestToken posts form fields to token.php and returns the token',
     () async {

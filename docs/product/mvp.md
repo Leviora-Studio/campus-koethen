@@ -192,8 +192,8 @@ dem Katalog, nicht das Bild)
 **Stundenplan:** persönlicher WebUntis-Login · Stundenpläne für Lehrpersonen oder Räume ·
 Raumverfügbarkeit („freie Räume") · Abwesenheiten und Hausaufgaben
 
-**Moodle:** jeder Schreibzugriff — keine Abgaben, keine Forenbeiträge, keine generische
-„beliebige Funktion aufrufen"-Schnittstelle
+**Moodle:** keine Abgaben oder sonstige Schreibzugriffe außer bewusst gesendeten
+Forenantworten; keine generische „beliebige Funktion aufrufen"-Schnittstelle
 
 **Nextcloud:** Umbenennen, Verschieben, beschreibbare oder passwortgeschützte Freigabelinks, frei
 konfigurierbare Server und Hintergrund-Mutationen

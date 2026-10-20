@@ -169,6 +169,8 @@ abstract final class AppIcons {
   static const IconData settings_outlined = TablerIcons.settings;
   static const IconData shield_outlined = TablerIcons.shield;
   static const IconData skip_next_outlined = TablerIcons.player_skip_forward;
+  static const IconData play_outlined = TablerIcons.player_play;
+  static const IconData pause_outlined = TablerIcons.player_pause;
   static const IconData space_dashboard_outlined = TablerIcons.layout_dashboard;
   static const IconData sports_soccer_outlined = TablerIcons.ball_football;
   static const IconData star = TablerIcons.star_filled;

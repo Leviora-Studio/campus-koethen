@@ -9,14 +9,21 @@ import 'moodle_course.dart';
 import 'moodle_deadline.dart';
 import 'moodle_forum.dart';
 
-/// Port: the low-level, read-only Moodle Web Services the app wraps.
+/// Port for the explicitly supported Moodle Web Services.
 ///
 /// Every method talks directly and only to `moodle.hs-anhalt.de`. There are no
-/// write functions and no generic "call any function" escape hatch — only the
-/// specific reads the features need. All calls take the token as an argument;
+/// generic "call any function" escape hatch. A forum reply is the only write.
+/// All calls take the token as an argument;
 /// the concrete client sends it in the POST body, never in a query string, and
 /// never to any other host.
 abstract interface class MoodleApiClient {
+  Future<int> replyToForumPost({
+    required String token,
+    required int postId,
+    required int discussionId,
+    required String subject,
+    required String message,
+  });
   Future<List<MoodleForumDiscussion>> getForumDiscussions({
     required String token,
     required int forumId,

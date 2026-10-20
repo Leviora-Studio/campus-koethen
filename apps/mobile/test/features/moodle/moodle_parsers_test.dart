@@ -19,6 +19,56 @@ import 'package:flutter_test/flutter_test.dart';
 Object? decode(String s) => jsonDecode(s);
 
 void main() {
+  test('supports a discussion with more than ten thousand posts', () {
+    final posts = List.generate(
+      10001,
+      (index) => {
+        'id': index + 1,
+        'discussionid': 12,
+        'subject': 'Demo',
+        'message': '<p>Demo</p>',
+        'messageformat': 1,
+        'author': {'fullname': 'Demo'},
+        'attachments': [],
+      },
+    );
+    expect(
+      parseForumPosts(
+        {'forumid': 6, 'courseid': 7, 'posts': posts},
+        courseId: 7,
+        forumId: 6,
+        discussionId: 12,
+      ),
+      hasLength(10001),
+    );
+  });
+
+  test(
+    'renders plain-text forum replies as text rather than executable HTML',
+    () {
+      final posts = parseForumPosts(
+        {
+          'forumid': 6,
+          'courseid': 7,
+          'posts': [
+            {
+              'id': 13,
+              'discussionid': 12,
+              'subject': 'Demo',
+              'message': '<b>Text</b>\nZeile',
+              'messageformat': 2,
+              'author': {'fullname': 'Demo'},
+              'attachments': [],
+            },
+          ],
+        },
+        courseId: 7,
+        forumId: 6,
+        discussionId: 12,
+      );
+      expect(posts.single.html, '&lt;b&gt;Text&lt;/b&gt;<br>Zeile');
+    },
+  );
   test('recognizes book chapters only from matching Moodle export metadata', () {
     final sections = parseSections([
       {
@@ -108,6 +158,7 @@ void main() {
               'messageformat': 1,
               'timecreated': 1,
               'author': {'fullname': 'Demo'},
+              'capabilities': {'reply': true},
               'attachments': [
                 {
                   'contextid': 42,
@@ -130,6 +181,7 @@ void main() {
       expect(posts.single.html, '<p>Demo text</p>');
       expect(posts.single.author, 'Demo');
       expect(posts.single.hasAttachments, isTrue);
+      expect(posts.single.canReply, isTrue);
     });
 
     test('does not silently treat a warning as a complete response', () {

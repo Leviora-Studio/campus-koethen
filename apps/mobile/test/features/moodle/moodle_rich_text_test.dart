@@ -10,6 +10,8 @@ import 'package:campus_koethen/features/moodle/domain/moodle_account.dart';
 import 'package:campus_koethen/features/moodle/domain/moodle_downloader.dart';
 import 'package:campus_koethen/features/moodle/presentation/moodle_rich_text.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/pump_app.dart';
@@ -28,6 +30,17 @@ class _ImageDownloader implements MoodleFileDownloader {
     MoodleDownloadCancel? cancel,
   }) async {
     urls.add(fileUrl);
+    if (fileName.endsWith('.svg')) {
+      return AppDocument(
+        filename: fileName,
+        mediaType: 'image/svg+xml',
+        bytes: Uint8List.fromList(
+          utf8.encode(
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="M0 0 L10 10" stroke="black"/></svg>',
+          ),
+        ),
+      );
+    }
     return AppDocument(
       filename: fileName,
       mediaType: 'image/png',
@@ -49,6 +62,135 @@ class _Launcher extends SafeLinkLauncher {
 }
 
 void main() {
+  testWidgets(
+    'unsupported embeds remain visible with a deliberate browser link',
+    (tester) async {
+      await pumpScreen(
+        tester,
+        const Scaffold(
+          body: MoodleRichText(
+            fallback: '',
+            htmlSource:
+                '<iframe src="https://example.org/embed/demo"></iframe><video src="https://example.org/video.mp4"></video>',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Einbettung in Moodle im Browser öffnen.'),
+        findsNWidgets(2),
+      );
+      expect(find.text('https://example.org/embed/demo'), findsOneWidget);
+    },
+  );
+  testWidgets('loads a safe SVG from Moodle only on demand', (tester) async {
+    final downloader = _ImageDownloader();
+    await pumpScreen(
+      tester,
+      const Scaffold(
+        body: MoodleRichText(
+          fallback: '',
+          htmlSource:
+              '<img alt="Demo SVG" src="/pluginfile.php/42/mod_page/content/1/demo.svg">',
+        ),
+      ),
+      overrides: [
+        moodleFileDownloaderProvider.overrideWithValue(downloader),
+        moodleTokenStoreProvider.overrideWithValue(
+          InMemoryMoodleTokenStore()
+            ..token = const MoodleToken(value: 'fake', userId: 7),
+        ),
+        moodleCacheStoreProvider.overrideWithValue(InMemoryMoodleCacheStore()),
+      ],
+    );
+    expect(downloader.urls, isEmpty);
+    await tester.tap(find.text('Bild laden'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SvgPicture), findsOneWidget);
+  });
+  testWidgets('offers more than 500 embedded images', (tester) async {
+    final html = List.generate(
+      501,
+      (i) =>
+          '<img alt="Bild $i" src="/pluginfile.php/42/mod_page/content/1/$i.png">',
+    ).join();
+    await pumpScreen(
+      tester,
+      Scaffold(
+        body: SingleChildScrollView(
+          child: MoodleRichText(fallback: '', htmlSource: html),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('Bild 500', skipOffstage: false), findsOneWidget);
+    expect(find.text('Bild laden', skipOffstage: false), findsNWidgets(501));
+  });
+  testWidgets('embedded audio downloads and plays only after a tap', (
+    tester,
+  ) async {
+    const channel = MethodChannel('dev.erikengler.campuskoethen/moodle_audio');
+    final calls = <MethodCall>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+          calls.add(call);
+          return null;
+        });
+    addTearDown(
+      () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null),
+    );
+    final downloader = _ImageDownloader();
+    await pumpScreen(
+      tester,
+      const Scaffold(
+        body: MoodleRichText(
+          fallback: '',
+          htmlSource:
+              '<audio controls src="/pluginfile.php/42/mod_page/content/1/demo.mp3"></audio>',
+        ),
+      ),
+      overrides: [
+        moodleFileDownloaderProvider.overrideWithValue(downloader),
+        moodleTokenStoreProvider.overrideWithValue(
+          InMemoryMoodleTokenStore()
+            ..token = const MoodleToken(value: 'fake', userId: 7),
+        ),
+        moodleCacheStoreProvider.overrideWithValue(InMemoryMoodleCacheStore()),
+      ],
+    );
+    expect(downloader.urls, isEmpty);
+    await tester.tap(find.text('Audio abspielen'));
+    await tester.pumpAndSettle();
+    expect(downloader.urls, hasLength(1));
+    expect(calls.where((call) => call.method == 'play'), hasLength(1));
+    await tester.tap(find.text('Audio pausieren'));
+    await tester.pumpAndSettle();
+    expect(calls.where((call) => call.method == 'pause'), hasLength(1));
+  });
+  testWidgets('renders MathML semantics, limits and matrices as readable text', (
+    tester,
+  ) async {
+    await pumpScreen(
+      tester,
+      const Scaffold(
+        body: MoodleRichText(
+          fallback: '',
+          htmlSource:
+              '<math><semantics><munder><mo>∑</mo><mi>i</mi></munder><annotation>ignored</annotation></semantics>'
+              '<mtable><mtr><mtd><mn>1</mn></mtd><mtd><mn>2</mn></mtd></mtr></mtable></math>',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final text = tester
+        .widgetList<RichText>(find.byType(RichText))
+        .map((e) => e.text.toPlainText())
+        .join();
+    expect(text, contains('(∑)_(i)'));
+    expect(text, contains('[1, 2]'));
+    expect(text, isNot(contains('ignored')));
+  });
   testWidgets(
     'renders combined indices and nth roots without losing operands',
     (tester) async {

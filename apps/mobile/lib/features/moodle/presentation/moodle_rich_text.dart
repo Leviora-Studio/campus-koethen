@@ -1,8 +1,12 @@
 // Campus Köthen App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html;
 
@@ -12,6 +16,7 @@ import '../../../core/theme/app_dimensions.dart';
 import '../../../core/theme/app_icons.dart';
 import '../../../l10n/l10n.dart';
 import '../application/moodle_providers.dart';
+import '../data/moodle_audio_player.dart';
 import '../domain/moodle_content.dart';
 import '../domain/moodle_downloader.dart';
 import '../domain/moodle_embedded_image.dart';
@@ -64,15 +69,43 @@ class MoodleRichText extends ConsumerWidget {
       if (const <String>{
         'script',
         'style',
-        'iframe',
-        'object',
-        'embed',
         'svg',
-        'video',
-        'audio',
         'form',
         'template',
       }.contains(tag)) {
+        return;
+      }
+      if (const {'iframe', 'object', 'embed', 'video'}.contains(tag)) {
+        final raw = node.attributes['src'] ?? node.attributes['data'];
+        final target = raw == null ? null : _safeLink(raw);
+        if (target != null) links.add(target.toString());
+        flushText();
+        blocks.add(Text(context.l10n.moodleEmbedUnsupported));
+        return;
+      }
+      if (tag == 'audio') {
+        final candidates = <String>[
+          if (node.attributes['src'] != null) node.attributes['src']!,
+          for (final child in node.children)
+            if (child.localName == 'source' && child.attributes['src'] != null)
+              child.attributes['src']!,
+        ];
+        Uri? uri;
+        for (final candidate in candidates) {
+          uri = resolveMoodleEmbeddedAudioUri(candidate, base: fileBaseUri);
+          if (uri != null) break;
+        }
+        flushText();
+        if (uri == null) {
+          blocks.add(Text(context.l10n.moodleAudioUnavailable));
+        } else {
+          blocks.add(
+            _MoodleEmbeddedAudio(
+              key: ValueKey((generation, imageIndex++, uri.toString())),
+              uri: uri,
+            ),
+          );
+        }
         return;
       }
       if (tag == 'math') {
@@ -91,7 +124,7 @@ class MoodleRichText extends ConsumerWidget {
         );
         final alt = (node.attributes['alt'] ?? '').trim();
         flushText();
-        if (uri == null || imageIndex >= 500) {
+        if (uri == null || imageIndex >= 5000) {
           if (alt.isNotEmpty) blocks.add(Text(alt));
           blocks.add(Text(context.l10n.moodleImageUnavailable));
         } else {
@@ -209,6 +242,97 @@ class MoodleRichText extends ConsumerWidget {
   }
 }
 
+class _MoodleEmbeddedAudio extends ConsumerStatefulWidget {
+  const _MoodleEmbeddedAudio({required this.uri, super.key});
+  final Uri uri;
+  @override
+  ConsumerState<_MoodleEmbeddedAudio> createState() =>
+      _MoodleEmbeddedAudioState();
+}
+
+class _MoodleEmbeddedAudioState extends ConsumerState<_MoodleEmbeddedAudio> {
+  final _player = MoodleAudioPlayer(sessionId: UniqueKey().toString());
+  MoodleDownloadCancel? _cancel;
+  bool _busy = false;
+  bool _loaded = false;
+  bool _playing = false;
+  bool _failed = false;
+
+  @override
+  void dispose() {
+    _cancel?.cancel();
+    unawaited(_player.stop().catchError((Object _) {}));
+    super.dispose();
+  }
+
+  Future<void> _toggle() async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _failed = false;
+    });
+    try {
+      if (!_loaded) {
+        final cancel = _cancel = MoodleDownloadCancel();
+        final doc = await ref
+            .read(moodleRepositoryProvider)
+            .downloadFile(
+              MoodleFile(
+                fileName: widget.uri.pathSegments.last,
+                fileUrl: widget.uri.toString(),
+              ),
+              cancel: cancel,
+            );
+        if (!mounted || cancel.isCancelled) return;
+        await _player.play(doc.bytes);
+        if (!mounted) {
+          await _player.stop();
+          return;
+        }
+        _loaded = true;
+        _playing = true;
+      } else if (_playing) {
+        await _player.pause();
+        _playing = false;
+      } else {
+        await _player.resume();
+        _playing = true;
+      }
+    } catch (_) {
+      if (mounted) {
+        _failed = true;
+        _loaded = false;
+        _playing = false;
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _cancel = null;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      if (_failed) Text(context.l10n.moodleAudioUnavailable),
+      TextButton.icon(
+        onPressed: _busy ? null : _toggle,
+        icon: Icon(_playing ? AppIcons.pause_outlined : AppIcons.play_outlined),
+        label: Text(
+          _playing
+              ? context.l10n.moodleAudioPause
+              : context.l10n.moodleAudioPlay,
+        ),
+      ),
+      if (_busy) const CircularProgressIndicator(),
+    ],
+  );
+}
+
 class _MoodleEmbeddedImage extends ConsumerStatefulWidget {
   const _MoodleEmbeddedImage({required this.uri, required this.alt, super.key});
   final Uri uri;
@@ -222,6 +346,7 @@ class _MoodleEmbeddedImage extends ConsumerStatefulWidget {
 class _MoodleEmbeddedImageState extends ConsumerState<_MoodleEmbeddedImage> {
   MoodleDownloadCancel? _cancel;
   ImageProvider<Object>? _image;
+  String? _svg;
   DateTime? _offlineAt;
   bool _loading = false;
   bool _failed = false;
@@ -254,12 +379,18 @@ class _MoodleEmbeddedImageState extends ConsumerState<_MoodleEmbeddedImage> {
       if (!mounted || cancel.isCancelled) return;
       setState(() {
         _image?.evict();
-        _image = ResizeImage(
-          MemoryImage(document.document.bytes),
-          width: 1200,
-          height: 1200,
-          policy: ResizeImagePolicy.fit,
-        );
+        if (widget.uri.path.toLowerCase().endsWith('.svg')) {
+          _image = null;
+          _svg = utf8.decode(document.document.bytes);
+        } else {
+          _svg = null;
+          _image = ResizeImage(
+            MemoryImage(document.document.bytes),
+            width: 1200,
+            height: 1200,
+            policy: ResizeImagePolicy.fit,
+          );
+        }
         _offlineAt = document.isOffline ? document.fetchedAt : null;
       });
     } on MoodleFailure catch (error) {
@@ -273,6 +404,7 @@ class _MoodleEmbeddedImageState extends ConsumerState<_MoodleEmbeddedImage> {
           }.contains(error.kind)) {
             _image?.evict();
             _image = null;
+            _svg = null;
             _offlineAt = null;
           }
         });
@@ -293,7 +425,7 @@ class _MoodleEmbeddedImageState extends ConsumerState<_MoodleEmbeddedImage> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final image = _image;
-    if (image != null) {
+    if (image != null || _svg != null) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -315,12 +447,25 @@ class _MoodleEmbeddedImageState extends ConsumerState<_MoodleEmbeddedImage> {
           ],
           ConstrainedBox(
             constraints: const BoxConstraints(maxHeight: 400),
-            child: Image(
-              image: image,
-              fit: BoxFit.contain,
-              semanticLabel: widget.alt.isEmpty ? l10n.moodleImage : widget.alt,
-              errorBuilder: (_, _, _) => Text(l10n.moodleImageUnavailable),
-            ),
+            child: _svg != null
+                ? SvgPicture.string(
+                    _svg!,
+                    fit: BoxFit.contain,
+                    semanticsLabel: widget.alt.isEmpty
+                        ? l10n.moodleImage
+                        : widget.alt,
+                    placeholderBuilder: (_) =>
+                        Text(l10n.moodleImageUnavailable),
+                  )
+                : Image(
+                    image: image!,
+                    fit: BoxFit.contain,
+                    semanticLabel: widget.alt.isEmpty
+                        ? l10n.moodleImage
+                        : widget.alt,
+                    errorBuilder: (_, _, _) =>
+                        Text(l10n.moodleImageUnavailable),
+                  ),
           ),
         ],
       );
@@ -352,11 +497,45 @@ class _MoodleEmbeddedImageState extends ConsumerState<_MoodleEmbeddedImage> {
 String? _mathText(dom.Element node) {
   final String tag = node.localName ?? '';
   final children = node.children;
+  if (tag == 'semantics') {
+    if (children.isEmpty ||
+        children.first.localName == 'annotation' ||
+        children
+            .skip(1)
+            .any(
+              (child) =>
+                  !{'annotation', 'annotation-xml'}.contains(child.localName),
+            )) {
+      return null;
+    }
+    return _mathText(children.first);
+  }
+  if (tag == 'mtable') {
+    if (children.isEmpty || children.any((child) => child.localName != 'mtr')) {
+      return null;
+    }
+    final rows = <String>[];
+    for (final row in children) {
+      if (row.children.isEmpty ||
+          row.children.any((cell) => cell.localName != 'mtd')) {
+        return null;
+      }
+      final values = <String>[];
+      for (final cell in row.children) {
+        if (cell.children.length != 1) return null;
+        final value = _mathText(cell.children.single);
+        if (value == null) return null;
+        values.add(value);
+      }
+      rows.add('[${values.join(', ')}]');
+    }
+    return rows.join('; ');
+  }
   if (<String>{'mi', 'mn', 'mo', 'mtext'}.contains(tag)) {
     if (children.isNotEmpty) return null;
     return node.text.trim();
   }
-  if (<String>{'math', 'mrow'}.contains(tag)) {
+  if (<String>{'math', 'mrow', 'mstyle'}.contains(tag)) {
     if (children.isEmpty) return null;
     final parts = <String>[];
     for (final child in children) {
@@ -366,17 +545,18 @@ String? _mathText(dom.Element node) {
     }
     return parts.join('');
   }
-  if (<String>{'mfrac', 'msup', 'msub'}.contains(tag) && children.length == 2) {
+  if (<String>{'mfrac', 'msup', 'msub', 'munder', 'mover'}.contains(tag) &&
+      children.length == 2) {
     final left = _mathText(children[0]);
     final right = _mathText(children[1]);
     if (left == null || right == null) return null;
     return switch (tag) {
       'mfrac' => '($left)/($right)',
-      'msup' => '($left)^($right)',
+      'msup' || 'mover' => '($left)^($right)',
       _ => '($left)_($right)',
     };
   }
-  if (tag == 'msubsup' && children.length == 3) {
+  if ((tag == 'msubsup' || tag == 'munderover') && children.length == 3) {
     final base = _mathText(children[0]);
     final sub = _mathText(children[1]);
     final sup = _mathText(children[2]);
@@ -389,9 +569,9 @@ String? _mathText(dom.Element node) {
     if (radicand == null || index == null) return null;
     return 'root($index, $radicand)';
   }
-  if (tag == 'msqrt' && children.length == 1) {
-    final value = _mathText(children.single);
-    return value == null ? null : '√($value)';
+  if (tag == 'msqrt' && children.isNotEmpty) {
+    final values = children.map(_mathText).toList();
+    return values.any((value) => value == null) ? null : '√(${values.join()})';
   }
   return null;
 }

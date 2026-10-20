@@ -59,6 +59,17 @@ class MoodleCourseDetail {
 /// destroy the last good cache; a valid empty current-course list is allowed to
 /// clear courses that Moodle no longer classifies as in progress.
 abstract interface class MoodleRepository {
+  Future<MoodleCachedDocument> loadForumAttachment(
+    MoodleFile file, {
+    MoodleDownloadProgress? onProgress,
+    MoodleDownloadCancel? cancel,
+  });
+  Future<int> replyToForumPost({
+    required int postId,
+    required int discussionId,
+    required String subject,
+    required String message,
+  });
   Future<MoodlePageContent> loadBookChapter({
     required int courseId,
     required int moduleId,

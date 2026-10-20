@@ -2,9 +2,119 @@
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
 import 'moodle_profile.dart';
+import 'package:xml/xml.dart';
 
-Uri? resolveMoodleEmbeddedImageUri(String raw, {Uri? base}) {
-  final direct = parseMoodleEmbeddedImageUri(raw);
+/// Restricts SVG to passive geometry. It cannot reference files, CSS, fonts,
+/// scripts, external resources or entity declarations.
+bool isSafeMoodleSvg(String source) {
+  if (source.length > 512 * 1024 ||
+      source.contains('<!') ||
+      source.contains('<?')) {
+    return false;
+  }
+  try {
+    final document = XmlDocument.parse(source);
+    final root = document.rootElement;
+    if (root.name.local != 'svg' ||
+        (root.name.namespaceUri != null &&
+            root.name.namespaceUri != 'http://www.w3.org/2000/svg')) {
+      return false;
+    }
+    const elements = {
+      'svg',
+      'g',
+      'path',
+      'rect',
+      'circle',
+      'ellipse',
+      'line',
+      'polyline',
+      'polygon',
+      'title',
+      'desc',
+    };
+    const attributes = {
+      'xmlns',
+      'viewBox',
+      'width',
+      'height',
+      'x',
+      'y',
+      'x1',
+      'x2',
+      'y1',
+      'y2',
+      'cx',
+      'cy',
+      'r',
+      'rx',
+      'ry',
+      'd',
+      'points',
+      'fill',
+      'fill-opacity',
+      'fill-rule',
+      'stroke',
+      'stroke-width',
+      'stroke-opacity',
+      'stroke-linecap',
+      'stroke-linejoin',
+      'stroke-miterlimit',
+      'stroke-dasharray',
+      'stroke-dashoffset',
+      'opacity',
+      'transform',
+    };
+    final pending = <(XmlElement, int)>[(root, 0)];
+    var count = 0;
+    while (pending.isNotEmpty) {
+      final (element, depth) = pending.removeLast();
+      if (++count > 5000 ||
+          depth > 32 ||
+          !elements.contains(element.name.local) ||
+          element.name.prefix != null) {
+        return false;
+      }
+      for (final attr in element.attributes) {
+        if (attr.name.prefix != null ||
+            !attributes.contains(attr.name.local) ||
+            attr.value.length > 100000 ||
+            RegExp(
+              r'url\s*\(|javascript:|data:',
+              caseSensitive: false,
+            ).hasMatch(attr.value)) {
+          return false;
+        }
+        if (attr.name.local == 'xmlns' &&
+            attr.value != 'http://www.w3.org/2000/svg') {
+          return false;
+        }
+      }
+      for (final child in element.childElements) {
+        pending.add((child, depth + 1));
+      }
+    }
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+Uri? resolveMoodleEmbeddedImageUri(String raw, {Uri? base}) =>
+    _resolveEmbeddedUri(raw, base, _imageExtensions);
+Uri? resolveMoodleEmbeddedAudioUri(String raw, {Uri? base}) =>
+    _resolveEmbeddedUri(raw, base, _audioExtensions);
+final _imageExtensions = RegExp(
+  r'\.(png|jpe?g|webp|gif|bmp|svg)$',
+  caseSensitive: false,
+);
+final _audioExtensions = RegExp(
+  r'\.(mp3|m4a|aac|wav|ogg|opus)$',
+  caseSensitive: false,
+);
+
+Uri? _resolveEmbeddedUri(String raw, Uri? base, RegExp extensions) {
+  final direct = _parseEmbeddedUri(raw, extensions);
   if (direct != null || base == null) return direct;
   if (!const MoodleProfile().allows(base) ||
       base.hasQuery ||
@@ -35,12 +145,15 @@ Uri? resolveMoodleEmbeddedImageUri(String raw, {Uri? base}) {
       RegExp(r'(?:^|/)\.{1,2}(?:/|$)').hasMatch(value)) {
     return null;
   }
-  return parseMoodleEmbeddedImageUri(base.resolveUri(relative).toString());
+  return _parseEmbeddedUri(base.resolveUri(relative).toString(), extensions);
 }
 
 /// Converts a token-free Moodle plugin-file URL to its webservice equivalent.
-/// Unknown origins, URL parameters and non-raster file names are rejected.
-Uri? parseMoodleEmbeddedImageUri(String raw) {
+/// Unknown origins, URL parameters and unsupported file names are rejected.
+Uri? parseMoodleEmbeddedImageUri(String raw) =>
+    _parseEmbeddedUri(raw, _imageExtensions);
+
+Uri? _parseEmbeddedUri(String raw, RegExp extensions) {
   final value = raw.trim();
   if (value.isEmpty ||
       value.length > 2048 ||
@@ -78,10 +191,7 @@ Uri? parseMoodleEmbeddedImageUri(String raw) {
                 part == '..' ||
                 part.contains(RegExp(r'[/\\\x00-\x1f\x7f]')),
           ) ||
-      !RegExp(
-        r'\.(png|jpe?g|webp|gif)$',
-        caseSensitive: false,
-      ).hasMatch(parts.last)) {
+      !extensions.hasMatch(parts.last)) {
     return null;
   }
   if (prefix.startsWith('/webservice/')) return uri;
