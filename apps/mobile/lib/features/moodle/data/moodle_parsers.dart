@@ -9,6 +9,7 @@ import '../domain/moodle_content.dart';
 import '../domain/moodle_course.dart';
 import '../domain/moodle_deadline.dart';
 import '../domain/moodle_failure.dart';
+import '../domain/moodle_forum.dart';
 
 /// Defensive parsers from raw Moodle JSON to domain value objects.
 ///
@@ -70,6 +71,105 @@ String? _plainOrNull(Object? v) {
 
 Never _invalid() =>
     throw const MoodleFailure(MoodleFailureKind.invalidResponse);
+
+int? _forumInt(Object? value) => value is int
+    ? value
+    : value is String
+    ? int.tryParse(value)
+    : null;
+
+Map<String, Object?> _forumMap(Object? value) {
+  if (value is! Map || value.keys.any((key) => key is! String)) _invalid();
+  return value.cast<String, Object?>();
+}
+
+List<MoodleForumDiscussion> parseForumDiscussions(Object? json) {
+  final response = _forumMap(json);
+  if (response.containsKey('warnings') &&
+      _asList(response['warnings']).isNotEmpty) {
+    _invalid();
+  }
+  final items = _asList(response['discussions']);
+  if (items.length > 25) _invalid();
+  final seen = <int>{};
+  return items
+      .map((raw) {
+        final item = _forumMap(raw);
+        final id = _forumInt(item['discussion']);
+        final count = _forumInt(item['numreplies']);
+        final title = item['subject'];
+        if (id == null ||
+            id <= 0 ||
+            !seen.add(id) ||
+            count == null ||
+            count < 0 ||
+            title is! String) {
+          _invalid();
+        }
+        return MoodleForumDiscussion(
+          id: id,
+          title: htmlToSafeText(title),
+          replyCount: count,
+        );
+      })
+      .toList(growable: false);
+}
+
+List<MoodleForumPost> parseForumPosts(
+  Object? json, {
+  required int courseId,
+  required int forumId,
+  required int discussionId,
+}) {
+  if (courseId <= 0 || forumId <= 0 || discussionId <= 0) _invalid();
+  final response = _forumMap(json);
+  if (response.containsKey('warnings') &&
+      _asList(response['warnings']).isNotEmpty) {
+    _invalid();
+  }
+  if (_forumInt(response['courseid']) != courseId ||
+      _forumInt(response['forumid']) != forumId) {
+    _invalid();
+  }
+  final posts = _asList(response['posts']);
+  if (posts.length > 500) _invalid();
+  final seen = <int>{};
+  return posts
+      .map((raw) {
+        final post = _forumMap(raw);
+        final id = _forumInt(post['id']);
+        final subject = post['subject'];
+        final message = post['message'];
+        final author = _forumMap(post['author']);
+        final attachments = _asList(post['attachments']);
+        final name = author['fullname'];
+        final time = post['timecreated'];
+        final timestamp = time == null ? null : _forumInt(time);
+        if (id == null ||
+            id <= 0 ||
+            !seen.add(id) ||
+            _forumInt(post['discussionid']) != discussionId ||
+            subject is! String ||
+            message is! String ||
+            _forumInt(post['messageformat']) != 1 ||
+            (name != null && name is! String) ||
+            (time != null &&
+                (timestamp == null ||
+                    timestamp < 0 ||
+                    timestamp > 8640000000000))) {
+          _invalid();
+        }
+        return MoodleForumPost(
+          id: id,
+          subject: htmlToSafeText(subject),
+          html: message,
+          author: name is String ? htmlToSafeText(name) : null,
+          created: _dateFromUnix(post['timecreated']),
+          hasAttachments: attachments.isNotEmpty,
+        );
+      })
+      .toList(growable: false);
+}
 
 List<Object?> _asList(Object? v) {
   if (v is List) return v;

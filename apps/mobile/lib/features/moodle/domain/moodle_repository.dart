@@ -12,6 +12,7 @@ import 'moodle_content.dart';
 import 'moodle_course.dart';
 import 'moodle_deadline.dart';
 import 'moodle_downloader.dart';
+import 'moodle_forum.dart';
 
 /// The course list plus upcoming deadlines fetched together on a sync.
 @immutable
@@ -58,6 +59,16 @@ class MoodleCourseDetail {
 /// destroy the last good cache; a valid empty current-course list is allowed to
 /// clear courses that Moodle no longer classifies as in progress.
 abstract interface class MoodleRepository {
+  Future<List<MoodleForumDiscussion>> loadForumDiscussions({
+    required int forumId,
+    required int page,
+  });
+  Future<List<MoodleForumPost>> loadForumPosts({
+    required int courseId,
+    required int forumId,
+    required int discussionId,
+  });
+
   /// The current public connection state, or null when not connected. Never
   /// exposes the token.
   Future<MoodleAccount?> currentAccount();

@@ -14,6 +14,7 @@ import '../domain/moodle_course.dart';
 import '../domain/moodle_deadline.dart';
 import '../domain/moodle_downloader.dart';
 import '../domain/moodle_failure.dart';
+import '../domain/moodle_forum.dart';
 import '../domain/moodle_repository.dart';
 import 'moodle_file_downloader.dart';
 
@@ -49,6 +50,36 @@ class MoodleRepositoryImpl implements MoodleRepository {
   final MoodleFileDownloader _downloader;
   final Clock _clock;
   final SessionGuard<int>? _sessions;
+
+  @override
+  Future<List<MoodleForumDiscussion>> loadForumDiscussions({
+    required int forumId,
+    required int page,
+  }) => _withActiveSession((token, lease) async {
+    final result = await _api.getForumDiscussions(
+      token: token.value,
+      forumId: forumId,
+      page: page,
+    );
+    _ensureCurrent(lease);
+    return result;
+  });
+
+  @override
+  Future<List<MoodleForumPost>> loadForumPosts({
+    required int courseId,
+    required int forumId,
+    required int discussionId,
+  }) => _withActiveSession((token, lease) async {
+    final result = await _api.getForumPosts(
+      token: token.value,
+      courseId: courseId,
+      forumId: forumId,
+      discussionId: discussionId,
+    );
+    _ensureCurrent(lease);
+    return result;
+  });
 
   @override
   Future<MoodleAccount?> currentAccount() async {

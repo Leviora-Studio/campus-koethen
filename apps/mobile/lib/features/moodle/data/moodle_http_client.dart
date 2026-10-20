@@ -13,6 +13,7 @@ import '../domain/moodle_content.dart';
 import '../domain/moodle_course.dart';
 import '../domain/moodle_deadline.dart';
 import '../domain/moodle_failure.dart';
+import '../domain/moodle_forum.dart';
 import '../domain/moodle_profile.dart';
 import 'moodle_parsers.dart';
 
@@ -42,6 +43,47 @@ class MoodleHttpClient implements MoodleApiClient {
 
   final Dio _dio;
   final MoodleProfile profile;
+
+  @override
+  Future<List<MoodleForumDiscussion>> getForumDiscussions({
+    required String token,
+    required int forumId,
+    required int page,
+  }) async {
+    if (forumId <= 0 || page < 0) {
+      throw const MoodleFailure(MoodleFailureKind.invalidResponse);
+    }
+    final json = await _rest(token, 'mod_forum_get_forum_discussions', {
+      'forumid': '$forumId',
+      'page': '$page',
+      'perpage': '25',
+    });
+    return parseForumDiscussions(json);
+  }
+
+  @override
+  Future<List<MoodleForumPost>> getForumPosts({
+    required String token,
+    required int courseId,
+    required int forumId,
+    required int discussionId,
+  }) async {
+    if (courseId <= 0 || forumId <= 0 || discussionId <= 0) {
+      throw const MoodleFailure(MoodleFailureKind.invalidResponse);
+    }
+    final json = await _rest(token, 'mod_forum_get_discussion_posts', {
+      'discussionid': '$discussionId',
+      'sortby': 'created',
+      'sortdirection': 'ASC',
+      'includeinlineattachments': '0',
+    });
+    return parseForumPosts(
+      json,
+      courseId: courseId,
+      forumId: forumId,
+      discussionId: discussionId,
+    );
+  }
 
   static Dio _defaultDio() {
     return Dio(

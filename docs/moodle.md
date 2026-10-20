@@ -5,7 +5,7 @@
 Zwei zusammenhängende Funktionen der mobilen App:
 
 - **Moodle** (unter „Mehr → Moodle") — native, **lesende** Ansicht von Kursen, Materialien,
-  Aufgaben mit Abgabestatus und Ankündigungen.
+  Aufgaben mit Abgabestatus, Ankündigungen und Forendiskussionen.
 - **Kalender** (eigenes Modul, ersetzt den bisherigen Stundenplan-Tab) — führt Stundenplan,
   öffentliche Kalender und Moodle-Deadlines **lokal auf dem Gerät** zu einer Ansicht zusammen
   (Tag, Woche **oder** Liste).
@@ -42,9 +42,19 @@ verlassen das Gerät in Richtung eines Dienstes dieser App.
 Nur eine feste, **rein lesende** Whitelist von `wsfunction`s wird angebunden (u. a.
 `core_course_get_enrolled_courses_by_timeline_classification`, `core_course_get_contents`,
 `mod_assign_get_assignments`,
-`mod_assign_get_submission_status`, `mod_forum_*`, `core_calendar_get_action_events_by_timesort`,
+`mod_assign_get_submission_status`, `mod_forum_get_forums_by_courses`,
+`mod_forum_get_forum_discussions`, `mod_forum_get_discussion_posts`,
+`core_calendar_get_action_events_by_timesort`,
 `mod_page_get_pages_by_courses`).
 Es gibt **keine** Schreibfunktion und **keine** generische „beliebige Funktion aufrufen"-Schnittstelle.
+
+Foren werden bei Bedarf lesend geladen: Diskussionen in Seiten zu je 25 Einträgen,
+Beiträge eines gewählten Themas chronologisch. Kurs-, Forum- und Themenkennung der
+Beitragsantwort werden geprüft; unbekannte Formate und Warnungen führen zum Fehler
+mit Browser-Alternative. Die Inhalte bleiben während der Ansicht im Arbeitsspeicher
+und erhalten keinen Offline-Cache. Anhänge, eingebettete Inhalte und Antworten sind
+über Moodle im Browser erreichbar. Die Beitragsansicht akzeptiert höchstens 500
+Einträge pro Thema; größere Themen werden im Browser geöffnet.
 
 ## 3. Zentrale, nicht umgehbare Host-/Token-Policy
 

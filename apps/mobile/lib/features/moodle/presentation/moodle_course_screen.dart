@@ -21,6 +21,7 @@ import '../domain/moodle_assignment.dart';
 import '../domain/moodle_content.dart';
 import '../domain/moodle_downloader.dart';
 import '../domain/moodle_course.dart';
+import '../domain/moodle_forum.dart';
 import '../domain/moodle_course_search.dart';
 import '../domain/moodle_repository.dart';
 import 'moodle_messages.dart';
@@ -404,6 +405,216 @@ class _MoodlePageScreen extends ConsumerWidget {
   }
 }
 
+final _forumDiscussionsProvider = FutureProvider.autoDispose
+    .family<List<MoodleForumDiscussion>, ({int forumId, int page})>((ref, key) {
+      ref.watch(moodleSessionGenerationProvider);
+      return ref
+          .read(moodleRepositoryProvider)
+          .loadForumDiscussions(forumId: key.forumId, page: key.page);
+    });
+
+final _forumPostsProvider = FutureProvider.autoDispose
+    .family<
+      List<MoodleForumPost>,
+      ({int courseId, int forumId, int discussionId})
+    >((ref, key) {
+      ref.watch(moodleSessionGenerationProvider);
+      return ref
+          .read(moodleRepositoryProvider)
+          .loadForumPosts(
+            courseId: key.courseId,
+            forumId: key.forumId,
+            discussionId: key.discussionId,
+          );
+    });
+
+class _MoodleForumScreen extends ConsumerStatefulWidget {
+  const _MoodleForumScreen({required this.courseId, required this.module});
+  final int courseId;
+  final MoodleModule module;
+  @override
+  ConsumerState<_MoodleForumScreen> createState() => _MoodleForumScreenState();
+}
+
+class _MoodleForumScreenState extends ConsumerState<_MoodleForumScreen> {
+  int page = 0;
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final key = (forumId: widget.module.instanceId!, page: page);
+    final discussions = ref.watch(_forumDiscussionsProvider(key));
+    final link = ref
+        .read(moodleProfileProvider)
+        .moduleWebUri(modName: 'forum', cmid: widget.module.id);
+    return ScreenScaffold(
+      title: widget.module.name,
+      body: ListView(
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        children: [
+          Text(l10n.moodleForumNotice),
+          discussions.when(
+            skipLoadingOnRefresh: false,
+            skipLoadingOnReload: false,
+            loading: () => Semantics(
+              liveRegion: true,
+              label: l10n.commonLoadingSemanticLabel,
+              child: const Center(child: CircularProgressIndicator()),
+            ),
+            error: (error, _) => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(moodleFailureMessage(l10n, error)),
+                TextButton.icon(
+                  onPressed: () =>
+                      ref.invalidate(_forumDiscussionsProvider(key)),
+                  icon: const Icon(AppIcons.refresh),
+                  label: Text(l10n.moodleRefresh),
+                ),
+              ],
+            ),
+            data: (items) => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (items.isEmpty) Text(l10n.moodleForumEmpty),
+                for (final discussion in items)
+                  ListTile(
+                    title: Text(discussion.title),
+                    subtitle: Text(
+                      '${l10n.moodleForumReplies}: ${discussion.replyCount}',
+                    ),
+                    trailing: const Icon(AppIcons.chevron_right),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => _MoodleForumPostsScreen(
+                          courseId: widget.courseId,
+                          module: widget.module,
+                          discussion: discussion,
+                        ),
+                      ),
+                    ),
+                  ),
+                Wrap(
+                  spacing: AppSpacing.md,
+                  children: [
+                    if (page > 0)
+                      TextButton(
+                        onPressed: () => setState(() => page--),
+                        child: Text(l10n.moodleForumPrevious),
+                      ),
+                    if (items.length == 25)
+                      TextButton(
+                        onPressed: () => setState(() => page++),
+                        child: Text(l10n.moodleForumNext),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          if (link != null)
+            TextButton.icon(
+              onPressed: () => _openExternal(context, ref, link.toString()),
+              icon: const Icon(AppIcons.open_in_new),
+              label: Text(l10n.moodleOpenInBrowser),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MoodleForumPostsScreen extends ConsumerWidget {
+  const _MoodleForumPostsScreen({
+    required this.courseId,
+    required this.module,
+    required this.discussion,
+  });
+  final int courseId;
+  final MoodleModule module;
+  final MoodleForumDiscussion discussion;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final key = (
+      courseId: courseId,
+      forumId: module.instanceId!,
+      discussionId: discussion.id,
+    );
+    final posts = ref.watch(_forumPostsProvider(key));
+    final link = ref
+        .read(moodleProfileProvider)
+        .moduleWebUri(modName: 'forum', cmid: module.id);
+    return ScreenScaffold(
+      title: discussion.title,
+      body: ListView(
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        children: [
+          Text(l10n.moodleForumNotice),
+          posts.when(
+            skipLoadingOnRefresh: false,
+            skipLoadingOnReload: false,
+            loading: () => Semantics(
+              liveRegion: true,
+              label: l10n.commonLoadingSemanticLabel,
+              child: const Center(child: CircularProgressIndicator()),
+            ),
+            error: (error, _) => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(moodleFailureMessage(l10n, error)),
+                TextButton.icon(
+                  onPressed: () => ref.invalidate(_forumPostsProvider(key)),
+                  icon: const Icon(AppIcons.refresh),
+                  label: Text(l10n.moodleRefresh),
+                ),
+              ],
+            ),
+            data: (items) => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (items.isEmpty) Text(l10n.moodleForumEmpty),
+                for (final post in items)
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(AppSpacing.md),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            post.subject,
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                          if (post.author != null && post.author!.isNotEmpty)
+                            Text(post.author!),
+                          if (post.created != null)
+                            Text(
+                              AppDateFormats.dateTime(
+                                post.created!,
+                                Localizations.localeOf(context).languageCode,
+                              ),
+                            ),
+                          MoodleRichText(htmlSource: post.html, fallback: ''),
+                          if (post.hasAttachments)
+                            Text(l10n.moodleForumAttachments),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          if (link != null)
+            TextButton.icon(
+              onPressed: () => _openExternal(context, ref, link.toString()),
+              icon: const Icon(AppIcons.open_in_new),
+              label: Text(l10n.moodleOpenInBrowser),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 class _ModuleTile extends ConsumerWidget {
   const _ModuleTile({required this.module, required this.courseId});
 
@@ -424,6 +635,25 @@ class _ModuleTile extends ConsumerWidget {
           style: text.bodySmall,
         ),
         enabled: false,
+      );
+    }
+
+    if (module.type == MoodleModuleType.forum &&
+        module.instanceId != null &&
+        module.instanceId! > 0 &&
+        module.id > 0 &&
+        courseId > 0) {
+      return ListTile(
+        leading: Icon(_iconFor(module.type)),
+        title: Text(module.name),
+        subtitle: module.description.isEmpty ? null : Text(module.description),
+        trailing: const Icon(AppIcons.chevron_right),
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) =>
+                _MoodleForumScreen(courseId: courseId, module: module),
+          ),
+        ),
       );
     }
 

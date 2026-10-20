@@ -14,6 +14,7 @@ import 'package:campus_koethen/features/moodle/domain/moodle_cache.dart';
 import 'package:campus_koethen/features/moodle/domain/moodle_content.dart';
 import 'package:campus_koethen/features/moodle/domain/moodle_course.dart';
 import 'package:campus_koethen/features/moodle/domain/moodle_deadline.dart';
+import 'package:campus_koethen/features/moodle/domain/moodle_forum.dart';
 
 class MutableClock implements Clock {
   MutableClock(this._now);
@@ -27,6 +28,33 @@ class MutableClock implements Clock {
 /// A fully scriptable [MoodleApiClient]. Each field is either a value to return
 /// or, if the matching `throwOn…` is set, an error to throw.
 class FakeMoodleApiClient implements MoodleApiClient {
+  List<MoodleForumDiscussion> forumDiscussions = [];
+  List<MoodleForumPost> forumPosts = [];
+  int forumDiscussionRequests = 0;
+  int forumPostRequests = 0;
+  Object? forumDiscussionError;
+  @override
+  Future<List<MoodleForumDiscussion>> getForumDiscussions({
+    required String token,
+    required int forumId,
+    required int page,
+  }) async {
+    forumDiscussionRequests++;
+    if (forumDiscussionError != null) throw forumDiscussionError!;
+    return forumDiscussions;
+  }
+
+  @override
+  Future<List<MoodleForumPost>> getForumPosts({
+    required String token,
+    required int courseId,
+    required int forumId,
+    required int discussionId,
+  }) async {
+    forumPostRequests++;
+    return forumPosts;
+  }
+
   String tokenToReturn = 'tok-fake';
   MoodleSiteInfo siteInfo = const MoodleSiteInfo(userId: 7, username: 'demo');
   List<MoodleCourse> courses = <MoodleCourse>[];

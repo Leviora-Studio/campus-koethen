@@ -141,6 +141,46 @@ void main() {
   );
 
   test(
+    'forum calls use fixed functions and keep the token in the POST body',
+    () async {
+      final adapter = FakeHtmlAdapter((request) {
+        final data = request.data as Map<String, dynamic>;
+        return data['wsfunction'] == 'mod_forum_get_forum_discussions'
+            ? const FakeHtmlResponse('{"discussions":[],"warnings":[]}')
+            : const FakeHtmlResponse(
+                '{"courseid":7,"forumid":6,"posts":[],"warnings":[]}',
+              );
+      });
+      final client = clientWith(adapter);
+      await client.getForumDiscussions(token: 'tok-demo', forumId: 6, page: 2);
+      await client.getForumPosts(
+        token: 'tok-demo',
+        courseId: 7,
+        forumId: 6,
+        discussionId: 12,
+      );
+      final first = adapter.requests[0];
+      final second = adapter.requests[1];
+      for (final request in adapter.requests) {
+        expect(request.method, 'POST');
+        expect(
+          request.uri.toString(),
+          'https://moodle.hs-anhalt.de/webservice/rest/server.php',
+        );
+        expect(request.followRedirects, isFalse);
+        expect((request.data as Map<String, dynamic>)['wstoken'], 'tok-demo');
+      }
+      final listData = first.data as Map<String, dynamic>;
+      expect(listData['wsfunction'], 'mod_forum_get_forum_discussions');
+      expect(listData['page'], '2');
+      expect(listData['perpage'], '25');
+      final postData = second.data as Map<String, dynamic>;
+      expect(postData['wsfunction'], 'mod_forum_get_discussion_posts');
+      expect(postData['discussionid'], '12');
+    },
+  );
+
+  test(
     'a Moodle exception returned as HTTP 200 becomes a classified failure',
     () async {
       final FakeHtmlAdapter adapter = FakeHtmlAdapter(

@@ -19,6 +19,7 @@ import 'package:campus_koethen/features/moodle/domain/moodle_assignment.dart';
 import 'package:campus_koethen/features/moodle/domain/moodle_cache.dart';
 import 'package:campus_koethen/features/moodle/domain/moodle_content.dart';
 import 'package:campus_koethen/features/moodle/domain/moodle_course.dart';
+import 'package:campus_koethen/features/moodle/domain/moodle_forum.dart';
 import 'package:campus_koethen/features/moodle/presentation/moodle_course_screen.dart';
 import 'package:campus_koethen/features/moodle/presentation/moodle_screen.dart';
 import 'package:campus_koethen/features/moodle/presentation/moodle_setup_screen.dart';
@@ -653,6 +654,110 @@ void _courseContentTests() {
     expect(launcher.opened, <String>[
       'https://moodle.hs-anhalt.de/mod/page/view.php?id=42',
     ]);
+  });
+
+  testWidgets('opens forum discussions and posts only on demand', (
+    tester,
+  ) async {
+    final api = FakeMoodleApiClient()
+      ..forumDiscussions = [
+        const MoodleForumDiscussion(id: 12, title: 'Demo-Thema', replyCount: 1),
+      ]
+      ..forumPosts = [
+        const MoodleForumPost(
+          id: 13,
+          subject: 'Demo-Beitrag',
+          html: '<p>Demo-Inhalt</p>',
+          author: 'Demo',
+          created: null,
+          hasAttachments: true,
+        ),
+      ];
+    final cache = InMemoryMoodleCacheStore()
+      ..courses = [const MoodleCourse(id: 1, fullName: 'Beispielkurs')];
+    cache.sections[1] = const [
+      MoodleSection(
+        name: 'Abschnitt',
+        modules: [
+          MoodleModule(
+            id: 42,
+            instanceId: 23,
+            name: 'Beispielforum',
+            type: MoodleModuleType.forum,
+            rawType: 'forum',
+          ),
+        ],
+      ),
+    ];
+    await pumpScreen(
+      tester,
+      const MoodleCourseScreen(courseId: 1),
+      overrides: _overrides(
+        api: api,
+        tokens: InMemoryMoodleTokenStore()
+          ..token = const MoodleToken(value: 'tok', userId: 7),
+        cache: cache,
+        clock: MutableClock(DateTime.utc(2026, 7, 26)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(api.forumDiscussionRequests, 0);
+    await tester.tap(find.text('Beispielforum'));
+    await tester.pumpAndSettle();
+    expect(api.forumDiscussionRequests, 1);
+    expect(api.forumPostRequests, 0);
+    expect(find.text('Demo-Thema'), findsOneWidget);
+    await tester.tap(find.text('Demo-Thema'));
+    await tester.pumpAndSettle();
+    expect(api.forumPostRequests, 1);
+    expect(find.text('Demo-Inhalt'), findsOneWidget);
+    expect(
+      find.textContaining('Dieser Beitrag enthält Anhänge'),
+      findsOneWidget,
+    );
+    expect(find.text('In Moodle im Browser öffnen'), findsOneWidget);
+  });
+
+  testWidgets('forum permission errors retain retry and browser fallback', (
+    tester,
+  ) async {
+    final api = FakeMoodleApiClient()
+      ..forumDiscussionError = const MoodleFailure(
+        MoodleFailureKind.permissionDenied,
+      );
+    final cache = InMemoryMoodleCacheStore()
+      ..courses = [const MoodleCourse(id: 1, fullName: 'Beispielkurs')];
+    cache.sections[1] = const [
+      MoodleSection(
+        name: 'Abschnitt',
+        modules: [
+          MoodleModule(
+            id: 42,
+            instanceId: 23,
+            name: 'Beispielforum',
+            type: MoodleModuleType.forum,
+            rawType: 'forum',
+          ),
+        ],
+      ),
+    ];
+    await pumpScreen(
+      tester,
+      const MoodleCourseScreen(courseId: 1),
+      overrides: _overrides(
+        api: api,
+        tokens: InMemoryMoodleTokenStore()
+          ..token = const MoodleToken(value: 'tok', userId: 7),
+        cache: cache,
+        clock: MutableClock(DateTime.utc(2026, 7, 26)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Beispielforum'));
+    await tester.pumpAndSettle();
+    expect(find.text('In Moodle im Browser öffnen'), findsOneWidget);
+    expect(find.byIcon(AppIcons.refresh), findsOneWidget);
+    expect(api.forumPostRequests, 0);
   });
 
   testWidgets('opens a Moodle page in the app on demand', (

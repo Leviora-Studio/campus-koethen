@@ -19,6 +19,115 @@ import 'package:flutter_test/flutter_test.dart';
 Object? decode(String s) => jsonDecode(s);
 
 void main() {
+  group('forum response validation', () {
+    test('reads a permitted post and detects its attachments', () {
+      final posts = parseForumPosts(
+        {
+          'forumid': 6,
+          'courseid': 7,
+          'warnings': [],
+          'posts': [
+            {
+              'id': 13,
+              'discussionid': 12,
+              'subject': 'Demo',
+              'message': '<p>Demo text</p>',
+              'messageformat': 1,
+              'timecreated': 1,
+              'author': {'fullname': 'Demo'},
+              'attachments': [{}],
+            },
+          ],
+        },
+        courseId: 7,
+        forumId: 6,
+        discussionId: 12,
+      );
+      expect(posts.single.html, '<p>Demo text</p>');
+      expect(posts.single.author, 'Demo');
+      expect(posts.single.hasAttachments, isTrue);
+    });
+
+    test('does not silently treat a warning as a complete response', () {
+      expect(
+        () => parseForumDiscussions({
+          'discussions': [],
+          'warnings': [{}],
+        }),
+        throwsA(const MoodleFailure(MoodleFailureKind.invalidResponse)),
+      );
+    });
+    test('uses discussion id rather than first post id', () {
+      final result = parseForumDiscussions({
+        'discussions': [
+          {'id': 99, 'discussion': 12, 'subject': 'Demo', 'numreplies': 2},
+        ],
+      });
+      expect(result.single.id, 12);
+      expect(result.single.title, 'Demo');
+    });
+
+    test('rejects missing discussion id and mismatched post origin', () {
+      expect(
+        () => parseForumDiscussions({
+          'discussions': [
+            {'id': 99},
+          ],
+        }),
+        throwsA(const MoodleFailure(MoodleFailureKind.invalidResponse)),
+      );
+      expect(
+        () => parseForumPosts(
+          {'forumid': 5, 'courseid': 7, 'posts': []},
+          courseId: 7,
+          forumId: 6,
+          discussionId: 12,
+        ),
+        throwsA(const MoodleFailure(MoodleFailureKind.invalidResponse)),
+      );
+    });
+
+    test('rejects unsupported message formats and foreign discussions', () {
+      final post = {
+        'id': 13,
+        'discussionid': 12,
+        'subject': 'Demo',
+        'message': '<p>Demo</p>',
+        'messageformat': 0,
+        'timecreated': 1,
+        'author': {'fullname': 'Demo'},
+        'attachments': [],
+      };
+      expect(
+        () => parseForumPosts(
+          {
+            'forumid': 6,
+            'courseid': 7,
+            'posts': [post],
+          },
+          courseId: 7,
+          forumId: 6,
+          discussionId: 12,
+        ),
+        throwsA(const MoodleFailure(MoodleFailureKind.invalidResponse)),
+      );
+      post['messageformat'] = 1;
+      post['discussionid'] = 999;
+      expect(
+        () => parseForumPosts(
+          {
+            'forumid': 6,
+            'courseid': 7,
+            'posts': [post],
+          },
+          courseId: 7,
+          forumId: 6,
+          discussionId: 12,
+        ),
+        throwsA(const MoodleFailure(MoodleFailureKind.invalidResponse)),
+      );
+    });
+  });
   group('parseToken', () {
     test('returns the token on success', () {
       expect(

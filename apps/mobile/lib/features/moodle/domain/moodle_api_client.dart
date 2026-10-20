@@ -7,6 +7,7 @@ import 'moodle_assignment.dart';
 import 'moodle_content.dart';
 import 'moodle_course.dart';
 import 'moodle_deadline.dart';
+import 'moodle_forum.dart';
 
 /// Port: the low-level, read-only Moodle Web Services the app wraps.
 ///
@@ -16,6 +17,18 @@ import 'moodle_deadline.dart';
 /// the concrete client sends it in the POST body, never in a query string, and
 /// never to any other host.
 abstract interface class MoodleApiClient {
+  Future<List<MoodleForumDiscussion>> getForumDiscussions({
+    required String token,
+    required int forumId,
+    required int page,
+  });
+  Future<List<MoodleForumPost>> getForumPosts({
+    required String token,
+    required int courseId,
+    required int forumId,
+    required int discussionId,
+  });
+
   /// `POST /login/token.php` — exchanges credentials for a token. The password
   /// is used for this single call and then discarded by the caller.
   Future<String> requestToken({
