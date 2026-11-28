@@ -8,6 +8,7 @@ import "package:campus_koethen/core/theme/app_icons.dart";
 import '../../../core/locale/formatters.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimensions.dart';
+import '../../../core/widgets/sheet_header.dart';
 import '../../../l10n/l10n.dart';
 import '../../campusmap/application/campus_map_providers.dart';
 import '../../campusmap/domain/map_catalog.dart';
@@ -34,9 +35,15 @@ Future<void> showCalendarEntrySheet(
 ) => showModalBottomSheet<void>(
   context: context,
   isScrollControlled: true,
-  showDragHandle: true,
+  showDragHandle: false,
   useSafeArea: true,
-  builder: (BuildContext context) => _CalendarEntryPopup(entry: entry),
+  builder: (BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    children: <Widget>[
+      const SheetHeader(),
+      Flexible(child: _CalendarEntryPopup(entry: entry)),
+    ],
+  ),
 );
 
 /// Selects the richer post popup for an event post — live, or bookmarked.
@@ -91,28 +98,14 @@ class _PostSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SafeArea(
     top: false,
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: <Widget>[
-        const Padding(
-          padding: EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-          child: Align(
-            alignment: AlignmentDirectional.centerEnd,
-            child: CloseButton(),
-          ),
-        ),
-        Flexible(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.lg,
-              0,
-              AppSpacing.lg,
-              AppSpacing.lg,
-            ),
-            child: ArticleBlock(article: article, showFullContent: true),
-          ),
-        ),
-      ],
+    child: SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        0,
+        AppSpacing.lg,
+        AppSpacing.lg,
+      ),
+      child: ArticleBlock(article: article, showFullContent: true),
     ),
   );
 }

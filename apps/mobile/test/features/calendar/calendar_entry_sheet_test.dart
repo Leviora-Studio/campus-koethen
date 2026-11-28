@@ -342,15 +342,19 @@ void main() {
 
     expect(find.text('Der vollständige Beitrag.'), findsOneWidget);
     expect(find.byType(CalendarEntrySheet), findsNothing);
-    await tester.drag(
-      find.byType(SingleChildScrollView).first,
-      const Offset(0, -800),
+    final body = find.byType(SingleChildScrollView).first;
+    expect(
+      tester.getTopLeft(body).dy -
+          tester.getTopLeft(find.byType(BottomSheet)).dy,
+      closeTo(AppSizes.minTouchTarget, 1),
     );
-    await tester.pumpAndSettle();
-    expect(find.text('Der vollständige Beitrag.').hitTestable(), findsNothing);
-
     final close = find.byType(CloseButton).hitTestable();
     expect(close, findsOneWidget);
+    final closePosition = tester.getCenter(close);
+    await tester.drag(body, const Offset(0, -800));
+    await tester.pumpAndSettle();
+    expect(find.text('Der vollständige Beitrag.').hitTestable(), findsNothing);
+    expect(tester.getCenter(close), closePosition);
     await tester.tap(close);
     await tester.pumpAndSettle();
     expect(find.byType(BottomSheet), findsNothing);

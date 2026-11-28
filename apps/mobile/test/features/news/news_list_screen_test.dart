@@ -225,6 +225,26 @@ void main() {
     final RequestOptions last = adapter.requests.last;
     expect(last.path, endsWith('/posts'));
     expect(last.queryParameters['tags'], 'event');
+
+    final close = find.byType(CloseButton).hitTestable();
+    expect(close, findsOneWidget);
+    expect(
+      tester.getCenter(close).dy,
+      closeTo(tester.getCenter(find.text('Filter')).dy, 1),
+    );
+    await tester.tap(close);
+    await tester.pumpAndSettle();
+    expect(find.byType(NewsFilterSheet), findsNothing);
+
+    await tester.tap(find.byTooltip('Filter'));
+    await tester.pumpAndSettle();
+    final sheet = find.byType(BottomSheet);
+    await tester.dragFrom(
+      tester.getRect(sheet).topCenter + const Offset(0, 10),
+      const Offset(0, 500),
+    );
+    await tester.pumpAndSettle();
+    expect(sheet, findsNothing);
   });
 
   testWidgets('the event view has a visibly labelled entry point', (

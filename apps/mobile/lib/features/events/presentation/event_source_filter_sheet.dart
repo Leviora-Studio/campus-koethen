@@ -4,10 +4,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../core/theme/app_dimensions.dart';
 import '../../../core/theme/app_icons.dart';
-import '../../../core/widgets/campus_location_filter.dart';
+import '../../../core/theme/app_dimensions.dart';
 import '../../../core/theme/hex_color.dart';
+import '../../../core/widgets/campus_location_filter.dart';
+import '../../../core/widgets/sheet_header.dart';
 import '../../../l10n/l10n.dart';
 import '../application/event_providers.dart';
 import '../application/event_source_filter.dart';
@@ -20,7 +21,8 @@ Future<void> showEventSourceFilterSheet(BuildContext context) {
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
-    showDragHandle: true,
+    showDragHandle: false,
+    useSafeArea: true,
     builder: (BuildContext context) => const _EventSourceFilterSheet(),
   );
 }
@@ -58,21 +60,7 @@ class _EventSourceFilterSheet extends ConsumerWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.lg,
-                0,
-                AppSpacing.lg,
-                AppSpacing.sm,
-              ),
-              child: Semantics(
-                header: true,
-                child: Text(
-                  l10n.eventSourceFilterTitle,
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-              ),
-            ),
+            SheetHeader(title: l10n.eventSourceFilterTitle),
             CampusLocationFilter(
               locations: options.map((option) => option.location),
               selected: location,
