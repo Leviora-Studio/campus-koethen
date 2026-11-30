@@ -98,13 +98,17 @@ Betreiber: Studentenwerk Halle. Kein Token erforderlich. Antwort ist `applicatio
 | ------------- | ------------------------ | ------------------- | -------------- |
 | `7`           | `koethen-fasanerieallee` | Mensa Köthen        | Fasanerieallee |
 | `22`          | `koethen-lohmannstrasse` | Mensa Lohmannstraße | Lohmannstraße  |
+| `8`           | `bernburg-strenzfeld`    | Mensa Bernburg      | Strenzfeld     |
+| `13`          | `dessau`                 | Mensa Dessau        | Seminarplatz   |
 
 Diese Zuordnung ist **Backend-Konfiguration** (`apps/backend/src/modules/canteen/canteens.config.ts`).
-Flutter kennt keine Location-IDs. Eine weitere Mensa erfordert kein App-Release.
+Der Worker registriert die konfigurierten Mensen beim ersten Sync nach dem Update.
+Für weitere Mensen genügt ein Worker-Update mit der neuen Konfiguration.
 
 ### 3.3 Verifizierte Antwortstruktur
 
-Am 22.07.2026 real gegen beide Standorte geprüft (HTTP 200):
+Die Antworten wurden am 22.07.2026 für beide Köthener Mensen und am 30.11.2026 für
+Bernburg und Dessau gegen das bestehende Schema geprüft (HTTP 200):
 
 ```jsonc
 {

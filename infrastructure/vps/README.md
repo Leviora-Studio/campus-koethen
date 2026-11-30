@@ -67,8 +67,8 @@ container.
 Both concrete templates contain the public source configuration used by the
 worker:
 
-- `https://meine-mensa.de/api/food_plans`, with the two versioned Koethen
-  location IDs 7 (Fasanerieallee) and 22 (Lohmannstrasse);
+- `https://meine-mensa.de/api/food_plans`, with the location IDs for Köthen,
+  Bernburg and Dessau maintained in the [backend registry](../../apps/backend/src/modules/canteen/canteens.config.ts);
 - `https://hsa.webuntis.com/WebUntis/api/rest/view/v1`, with the anonymous
   Hochschule Anhalt school identifier `hsa`;
 - public Google calendar share URLs maintained in Strapi. Their fixed public
@@ -258,8 +258,8 @@ dataset:
 
 The operation is idempotent. Repeating `--seed` moves the menu window to today
 and the timetable window to the current week, updates existing records and
-removes older rows from this seed only. It creates meals for both configured
-Köthen canteens and one selectable timetable group whose room references come
+removes older rows from this seed only. It creates meals for every active
+canteen and one selectable timetable group whose room references come
 from the current canonical fictional building catalogue. It does not create a
 Google calendar; configure the separate public test calendar in Strapi.
 
