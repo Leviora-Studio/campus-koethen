@@ -34,10 +34,15 @@ import 'room_labels.dart';
 /// by search or through a contact deep link — opens the matching floor and
 /// highlights it.
 class CampusMapScreen extends ConsumerStatefulWidget {
-  const CampusMapScreen({this.initialRoomKey, super.key});
+  const CampusMapScreen({
+    this.initialRoomKey,
+    this.initialBuildingKey,
+    super.key,
+  });
 
   /// Set by the in-app deep link from a contact.
   final String? initialRoomKey;
+  final String? initialBuildingKey;
 
   @override
   ConsumerState<CampusMapScreen> createState() => _CampusMapScreenState();
@@ -59,13 +64,20 @@ class _CampusMapScreenState extends ConsumerState<CampusMapScreen> {
   @override
   void initState() {
     super.initState();
-    final String? initial = widget.initialRoomKey;
-    if (initial != null && initial.isNotEmpty) {
-      // Providers must not be written during initState.
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) ref.read(selectedRoomProvider.notifier).select(initial);
-      });
-    }
+    final String? room = widget.initialRoomKey;
+    final String? building = widget.initialBuildingKey;
+    if ((room == null || room.isEmpty) && building == null) return;
+    // Providers must not be written during initState.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (room != null && room.isNotEmpty) {
+        ref.read(selectedRoomProvider.notifier).select(room);
+      } else if (building != null) {
+        ref.read(selectedRoomProvider.notifier).clear();
+        ref.read(visibleBuildingProvider.notifier).show(building);
+        ref.read(visibleFloorProvider.notifier).show(null);
+      }
+    });
   }
 
   @override

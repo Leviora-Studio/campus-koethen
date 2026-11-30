@@ -78,7 +78,7 @@ void openRoomSearch(BuildContext context, {bool closeSheet = false}) {
   final GoRouter router = GoRouter.of(context);
   final NavigatorState navigator = Navigator.of(context);
   if (closeSheet && navigator.canPop()) navigator.pop();
-  router.push(AppRoutes.campusMap);
+  router.push(AppRoutes.campusMapFloors);
 }
 
 class RoomSearchButton extends StatelessWidget {

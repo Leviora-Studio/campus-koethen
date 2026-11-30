@@ -28,7 +28,7 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
-import { findRooms, findUnsafe, walkElements } from './svg-reader.mjs';
+import { findRooms, findUnsafe, parseSvgDocument, walkElements } from './svg-reader.mjs';
 import { PACKAGE_ROOT, loadCanonical, validate } from './validate.mjs';
 
 /** Repository root, derived from this package's location. */
@@ -321,13 +321,116 @@ export function buildOutputs(catalog, documents) {
   return files;
 }
 
+function textContent(node) {
+  if (node.type === 'text') return node.value;
+  return (node.children ?? []).map(textContent).join(' ').trim().replace(/\s+/g, ' ');
+}
+
+/** Flutter draws the stroke over text regardless of SVG's paint-order. */
+function renderTextOutlines(node) {
+  if (node.type !== 'element') return [node];
+  if (node.name === 'text' && node.attrs['paint-order'] === 'stroke') {
+    const outline = { ...node.attrs };
+    delete outline['paint-order'];
+    const ink = Object.fromEntries(
+      Object.entries(outline).filter(([name]) => !name.startsWith('stroke')),
+    );
+    return [
+      { ...node, attrs: outline },
+      { ...node, attrs: ink },
+    ];
+  }
+  return [{ ...node, children: node.children.flatMap(renderTextOutlines) }];
+}
+
+/** Separates the approved diagram and accessible directory from each source SVG. */
+function addCampusOverviews(files, packageRoot, catalog) {
+  const buildingKeys = new Set(catalog.buildings.map(({ buildingKey }) => buildingKey));
+  const elements = (node) => node.children.filter((child) => child.type === 'element');
+
+  for (const campus of ['koethen', 'bernburg', 'dessau']) {
+    const source = join(packageRoot, 'campuses', `${campus}.svg`);
+    const root = parseSvgDocument(readFileSync(source, 'utf8'));
+    const unsafe = findUnsafe(root);
+    if (unsafe.length > 0) throw new Error(`${campus}: ${unsafe.join(', ')}`);
+
+    const findPart = (id) => elements(root).find((part) => part.attrs.id === id);
+    const frame = findPart('campus-frame');
+    const diagram = findPart('site-map');
+    const directory = findPart('campus-directory');
+    if (!frame || !diagram || !directory) {
+      throw new Error(`${campus}: expected a frame, map and directory`);
+    }
+
+    const [x, y, width, height] = ['x', 'y', 'width', 'height'].map((key) =>
+      Number(frame.attrs[key]),
+    );
+    if (![x, y, width, height].every(Number.isFinite) || width <= 0 || height <= 0) {
+      throw new Error(`${campus}: invalid map bounds`);
+    }
+    const sections = elements(directory)
+      .filter((section) => section.attrs['data-campus-section'])
+      .map((section) => {
+        const nameDe = section.attrs['data-campus-section'];
+        const nameEn = section.attrs['data-campus-section-en'];
+        const buildings = elements(section)
+          .filter((entry) => 'data-campus-building' in entry.attrs)
+          .map((entry) => {
+            const fields = Object.fromEntries(
+              elements(entry)
+                .filter((field) => field.attrs['data-campus-field'])
+                .map((field) => [field.attrs['data-campus-field'], textContent(field)]),
+            );
+            const floorBuildingKey = entry.attrs['data-floor-building'];
+            if (
+              !fields.number ||
+              !fields.name ||
+              (floorBuildingKey && !buildingKeys.has(floorBuildingKey))
+            ) {
+              throw new Error(`${campus}: invalid directory entry ${fields.number ?? ''}`);
+            }
+            return { ...fields, floorBuildingKey };
+          });
+        if (!nameEn || buildings.length === 0) {
+          throw new Error(`${campus}: invalid directory section ${nameDe}`);
+        }
+        return { nameDe, nameEn, buildings };
+      });
+    if (sections.length === 0) throw new Error(`${campus}: empty directory`);
+
+    const map = buildMobileSvg({
+      ...root,
+      attrs: {
+        xmlns: root.attrs.xmlns,
+        width,
+        height,
+        viewBox: `0 0 ${width} ${height}`,
+        'font-family': 'AlbertSans',
+      },
+      children: [
+        {
+          type: 'element',
+          name: 'g',
+          attrs: { transform: `translate(${-x} ${-y})` },
+          children: [frame, ...renderTextOutlines(diagram)],
+        },
+      ],
+    });
+    const prefix = `${MOBILE_ASSET_DIR}/campus/${campus}`;
+    files.set(`${prefix}.svg`, map);
+    files.set(`${prefix}.json`, `${JSON.stringify(sections, null, 2)}\n`);
+  }
+}
+
 /** Generates everything from the committed canonical sources. */
 export function buildFromCanonical(packageRoot = PACKAGE_ROOT) {
   const { catalog, documents, problems } = loadCanonical(packageRoot);
   if (problems.length > 0) {
     throw new Error(`Canonical catalogue is invalid:\n${problems.join('\n')}`);
   }
-  return { catalog, files: buildOutputs(catalog, documents) };
+  const files = buildOutputs(catalog, documents);
+  addCampusOverviews(files, packageRoot, catalog);
+  return { catalog, files };
 }
 
 /** Writes the generated files. Only ever called after a fully successful build. */

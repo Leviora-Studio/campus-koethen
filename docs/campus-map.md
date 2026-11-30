@@ -224,7 +224,21 @@ Sprung in den Lageplan, ohne Strapi-ID.
 
 ## 7. App
 
-Der Plan ist **vollflächig**; alles andere schwebt darüber. Die Karte ist der
+„Lageplan“ öffnet die Standortübersicht mit Köthen als Vorauswahl. Bernburg und
+Dessau lassen sich dort auswählen. Die Übersichten sind zoombar und funktionieren
+offline. „Gebäudeverzeichnis“ öffnet die Beschriftungen und Gebäudebeschreibungen
+als Liste, die der Schriftgröße der App folgt. Die Namen und Beschreibungen aus
+den Plänen bleiben in Deutsch. In Köthen führen die Einträge 01, 02, 03 und 23
+direkt zum jeweiligen Gebäude. „Etagenpläne und Raumsuche“ öffnet die bisherige
+Etagenansicht, und Raumlinks öffnen weiterhin den gesuchten Raum direkt.
+
+Die Standortübersichten sind eigene schematische Zeichnungen auf Grundlage der
+Lagepläne der Hochschule Anhalt. Die kanonischen Dateien liegen unter
+`packages/campus-map/campuses/`. `pnpm --filter @campus/map generate` leitet daraus
+die Kartenausschnitte und Gebäudeverzeichnisse im App-Bundle ab. Die Standortdaten
+sind unabhängig vom Raumkatalog der Campus API.
+
+Der Etagenplan ist **vollflächig**; alles andere schwebt darüber. Die Karte ist der
 Inhalt, kein Vorschaubild zwischen Formularfeldern.
 
 - **„Mehr → Lageplan"**, eigener Routenpfad. **Keine** sechste Bottom-Navigation.

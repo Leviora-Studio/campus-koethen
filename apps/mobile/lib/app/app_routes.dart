@@ -61,6 +61,9 @@ abstract final class AppRoutes {
   // Campus map, nested under More.
   static const String campusMapPath = 'campus-map';
   static const String campusMap = '/more/campus-map';
+  static const String campusMapFloorsPath = 'floors';
+  static const String campusMapFloors = '$campusMap/$campusMapFloorsPath';
+  static const String campusMapBuildingParam = 'building';
 
   /// Query parameter carrying the room a deep link should focus.
   static const String campusMapRoomParam = 'room';
@@ -71,6 +74,9 @@ abstract final class AppRoutes {
   /// and the map is a perfectly valid destination without one.
   static String campusMapForRoom(String roomKey) =>
       '$campusMap?$campusMapRoomParam=${Uri.encodeQueryComponent(roomKey)}';
+
+  static String campusMapForBuilding(String buildingKey) =>
+      '$campusMapFloors?$campusMapBuildingParam=${Uri.encodeQueryComponent(buildingKey)}';
 
   // Applications and feedback, nested under More.
   static const String requestsPath = 'requests';

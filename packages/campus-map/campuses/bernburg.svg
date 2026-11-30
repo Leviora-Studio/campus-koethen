@@ -1,0 +1,316 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Campus Köthen App · AGPL-3.0-only -->
+<!-- Copyright © 2026 Leviora Studio and Jona Loreen Sommer -->
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="970" viewBox="0 0 1440 970" role="img" aria-labelledby="map-title map-details" font-family="Arial, Helvetica, sans-serif">
+<title id="map-title">Campus Bernburg · Standortplan</title>
+<desc id="map-details">Übersicht des Campus Strenzfeld an der Strenzfelder Allee mit nummerierten Gebäuden und einem separaten Ausschnitt für die Innenstadt.</desc>
+<metadata>Eigene schematische Standortübersicht. Quelle der Gebäudezuordnung: Hochschule Anhalt, 20230413_lageplan_campus_bernburg.pdf.</metadata>
+<rect x="0" y="0" width="1440" height="970" fill="#f5f3ea"/>
+<rect x="40" y="39" width="34" height="5" rx="2.5" fill="#185a53"/>
+<text x="40" y="94" font-size="51" font-weight="700" fill="#193638" text-anchor="start">Campus Bernburg</text>
+<text x="43" y="125" font-size="18" font-weight="400" fill="#465e5c" text-anchor="start">Strenzfeld und Innenstadt</text>
+<rect id="campus-frame" x="40" y="151" width="949" height="757" rx="22" fill="#f8f7f0" stroke="#d4dcd2" stroke-width="1.4"/>
+<g id="site-map" transform="translate(40 151)">
+<rect x="233" y="67" width="523" height="506" rx="24" fill="#ebefe5"/>
+<rect x="125" y="206" width="139" height="215" rx="24" fill="#ebefe5"/>
+<rect x="63" y="406" width="233" height="146" rx="24" fill="#ebefe5"/>
+<rect x="288" y="89" width="188" height="106" rx="11" fill="#e0e9db" stroke="#d0ddcc"/>
+<rect x="584" y="82" width="154" height="95" rx="11" fill="#e0e9db" stroke="#d0ddcc"/><text x="661.0" y="133.5" font-size="12.5" font-weight="700" fill="#476249" text-anchor="middle">Gärten</text>
+<rect x="465" y="313" width="118" height="107" rx="11" fill="#e0e9db" stroke="#d0ddcc"/>
+<rect x="745" y="308" width="100" height="107" rx="11" fill="#e0e9db" stroke="#d0ddcc"/>
+<rect x="80" y="230" width="61" height="63" rx="11" fill="#e0e9db" stroke="#d0ddcc"/>
+<rect x="350" y="489" width="93" height="50" rx="11" fill="#e0e9db" stroke="#d0ddcc"/>
+<path d="M 895 97 V 566" fill="none" stroke="#d6dacd" stroke-width="29" stroke-linecap="round" stroke-linejoin="round"/><path d="M 126 251 Q 129 207 175 207 H 260 L 280 245 H 737 Q 798 245 801 306 L 803 370 Q 803 408 843 408 H 895" fill="none" stroke="#d6dacd" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/><path d="M 79 484 Q 131 407 219 414 H 757 Q 801 414 801 370 V 332 H 895" fill="none" stroke="#d6dacd" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/><path d="M 264 133 L 308 556" fill="none" stroke="#d6dacd" stroke-width="23" stroke-linecap="round" stroke-linejoin="round"/><path d="M 102 533 Q 168 479 238 479 H 301" fill="none" stroke="#d6dacd" stroke-width="19" stroke-linecap="round" stroke-linejoin="round"/><path d="M 537 248 C 523 321 546 370 621 414" fill="none" stroke="#d6dacd" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/><path d="M 685 248 L 700 413" fill="none" stroke="#d6dacd" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"/><path d="M 307 487 H 447 V 545" fill="none" stroke="#d6dacd" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/><path d="M 895 97 V 566" fill="none" stroke="#fffdf6" stroke-width="26.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M 126 251 Q 129 207 175 207 H 260 L 280 245 H 737 Q 798 245 801 306 L 803 370 Q 803 408 843 408 H 895" fill="none" stroke="#fffdf6" stroke-width="23.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M 79 484 Q 131 407 219 414 H 757 Q 801 414 801 370 V 332 H 895" fill="none" stroke="#fffdf6" stroke-width="23.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M 264 133 L 308 556" fill="none" stroke="#fffdf6" stroke-width="20.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M 102 533 Q 168 479 238 479 H 301" fill="none" stroke="#fffdf6" stroke-width="16.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M 537 248 C 523 321 546 370 621 414" fill="none" stroke="#fffdf6" stroke-width="13.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M 685 248 L 700 413" fill="none" stroke="#fffdf6" stroke-width="12.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M 307 487 H 447 V 545" fill="none" stroke="#fffdf6" stroke-width="11.5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="482" y="581" width="420" height="146" rx="17" fill="#fffdf8" stroke="#c7d4c9" stroke-width="1.3"/><text x="499" y="607" font-size="13" font-weight="700" fill="#185a53" text-anchor="start" letter-spacing="0.8">INNENSTADT</text>
+<path d="M 504 622 H 721" fill="none" stroke="#d6dacd" stroke-width="17" stroke-linecap="round" stroke-linejoin="round"/><path d="M 504 710 H 721" fill="none" stroke="#d6dacd" stroke-width="17" stroke-linecap="round" stroke-linejoin="round"/><path d="M 721 614 V 707" fill="none" stroke="#d6dacd" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/><path d="M 504 622 H 721" fill="none" stroke="#fffdf6" stroke-width="14.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M 504 710 H 721" fill="none" stroke="#fffdf6" stroke-width="14.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M 721 614 V 707" fill="none" stroke="#fffdf6" stroke-width="13.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 625 536 V 568" fill="none" stroke="#70857a" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4 5"/><path d="M 619 560 L 625 568 L 631 560" fill="none" stroke="#70857a" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/>
+<g id="buildings">
+<g id="building-01">
+<title>30 · Feldschlösschen</title>
+<rect x="161.5" y="154.5" width="63" height="45" rx="9" fill="#cfe3d9" stroke="#9fbdb1" stroke-width="1.25"/>
+<rect x="177.0" y="164" width="32" height="26" rx="6" fill="#185a53"/>
+<text x="193" y="182" font-size="14" font-weight="700" fill="#ffffff" text-anchor="middle">30</text>
+</g>
+<g id="building-02">
+<title>37 · Gebäude 37</title>
+<rect x="291.5" y="165.5" width="45" height="45" rx="9" fill="#cfe3d9" stroke="#9fbdb1" stroke-width="1.25"/>
+<rect x="298.0" y="175" width="32" height="26" rx="6" fill="#185a53"/>
+<text x="314" y="193" font-size="14" font-weight="700" fill="#ffffff" text-anchor="middle">37</text>
+</g>
+<g id="building-03">
+<title>21 · Gebäude 21</title>
+<rect x="487.0" y="128.0" width="54" height="62" rx="9" fill="#cfe3d9" stroke="#9fbdb1" stroke-width="1.25"/>
+<rect x="498.0" y="146" width="32" height="26" rx="6" fill="#185a53"/>
+<text x="514" y="164" font-size="14" font-weight="700" fill="#ffffff" text-anchor="middle">21</text>
+</g>
+<g id="building-04">
+<title>20 · Neues Laborgebäude</title>
+<rect x="495.0" y="192.0" width="72" height="36" rx="9" fill="#cfe3d9" stroke="#9fbdb1" stroke-width="1.25"/>
+<rect x="515.0" y="197" width="32" height="26" rx="6" fill="#185a53"/>
+<text x="531" y="215" font-size="14" font-weight="700" fill="#ffffff" text-anchor="middle">20</text>
+</g>
+<g id="building-05">
+<title>29 · Biotechnikum</title>
+<rect x="819.5" y="274.5" width="67" height="45" rx="9" fill="#cfe3d9" stroke="#9fbdb1" stroke-width="1.25"/>
+<rect x="837.0" y="284" width="32" height="26" rx="6" fill="#185a53"/>
+<text x="853" y="302" font-size="14" font-weight="700" fill="#ffffff" text-anchor="middle">29</text>
+</g>
+<g id="building-06">
+<title>13 · Sprachlabor</title>
+<rect x="147.5" y="285.5" width="43" height="45" rx="9" fill="#cfe3d9" stroke="#9fbdb1" stroke-width="1.25"/>
+<rect x="153.0" y="295" width="32" height="26" rx="6" fill="#185a53"/>
+<text x="169" y="313" font-size="14" font-weight="700" fill="#ffffff" text-anchor="middle">13</text>
+</g>
+<g id="building-07">
+<title>12 · Oberdorf-Halle</title>
+<rect x="169.0" y="333.5" width="74" height="45" rx="9" fill="#cfe3d9" stroke="#9fbdb1" stroke-width="1.25"/>
+<rect x="190.0" y="343" width="32" height="26" rx="6" fill="#185a53"/>
+<text x="206" y="361" font-size="14" font-weight="700" fill="#ffffff" text-anchor="middle">12</text>
+</g>
+<g id="building-08">
+<title>14 · Roemer-Haus</title>
+<rect x="189.5" y="426.0" width="47" height="40" rx="9" fill="#cfe3d9" stroke="#9fbdb1" stroke-width="1.25"/>
+<rect x="197.0" y="433" width="32" height="26" rx="6" fill="#185a53"/>
+<text x="213" y="451" font-size="14" font-weight="700" fill="#ffffff" text-anchor="middle">14</text>
+</g>
+<g id="building-09">
+<title>W · Wohnheime</title>
+<rect x="80.0" y="456.5" width="32" height="35" rx="9" fill="#e7eae1" stroke="#b6c3b7" stroke-width="1.25"/>
+<rect x="82.0" y="461" width="28" height="26" rx="6" fill="#475e56"/>
+<text x="96" y="479" font-size="14" font-weight="700" fill="#ffffff" text-anchor="middle">W</text>
+</g>
+<g id="building-10">
+<title>W · Wohnheime</title>
+<rect x="115.0" y="439.5" width="32" height="35" rx="9" fill="#e7eae1" stroke="#b6c3b7" stroke-width="1.25"/>
+<rect x="117.0" y="444" width="28" height="26" rx="6" fill="#475e56"/>
+<text x="131" y="462" font-size="14" font-weight="700" fill="#ffffff" text-anchor="middle">W</text>
+</g>
+<g id="building-11">
+<title>W · Wohnheime</title>
+<rect x="152.0" y="426.5" width="32" height="35" rx="9" fill="#e7eae1" stroke="#b6c3b7" stroke-width="1.25"/>
+<rect x="154.0" y="431" width="28" height="26" rx="6" fill="#475e56"/>
+<text x="168" y="449" font-size="14" font-weight="700" fill="#ffffff" text-anchor="middle">W</text>
+</g>
+<g id="building-12">
+<title>11 · Putz-Haus</title>
+<rect x="330.5" y="343.5" width="47" height="45" rx="9" fill="#cfe3d9" stroke="#9fbdb1" stroke-width="1.25"/>
+<rect x="338.0" y="353" width="32" height="26" rx="6" fill="#185a53"/>
+<text x="354" y="371" font-size="14" font-weight="700" fill="#ffffff" text-anchor="middle">11</text>
+</g>
+<g id="building-13">
+<title>01 · Hauptgebäude</title>
+<desc>Bibliothek · Dekanate FB 1 und FB 2 · Sprachenzentrum</desc>
+<rect x="422.5" y="345.5" width="75" height="45" rx="9" fill="#cfe3d9" stroke="#9fbdb1" stroke-width="1.25"/>
+<rect x="444.0" y="355" width="32" height="26" rx="6" fill="#185a53"/>
+<text x="460" y="373" font-size="14" font-weight="700" fill="#ffffff" text-anchor="middle">01</text>
+</g>
+<g id="building-14">
+<title>IW · Innovationswerkstatt</title>
+<rect x="566.0" y="322.5" width="46" height="45" rx="9" fill="#cfe3d9" stroke="#9fbdb1" stroke-width="1.25"/>
+<rect x="573.0" y="332" width="32" height="26" rx="6" fill="#185a53"/>
+<text x="589" y="350" font-size="14" font-weight="700" fill="#ffffff" text-anchor="middle">IW</text>
+</g>
+<g id="building-15">
+<title>17 · Hörsaal 1</title>
+<rect x="368.5" y="530.5" width="57" height="45" rx="9" fill="#cfe3d9" stroke="#9fbdb1" stroke-width="1.25"/>
+<rect x="381.0" y="540" width="32" height="26" rx="6" fill="#185a53"/>
+<text x="397" y="558" font-size="14" font-weight="700" fill="#ffffff" text-anchor="middle">17</text>
+</g>
+<g id="building-16">
+<title>10 · Verwaltungsgebäude</title>
+<rect x="437.5" y="444.5" width="49" height="49" rx="9" fill="#cfe3d9" stroke="#9fbdb1" stroke-width="1.25"/>
+<rect x="446.0" y="456" width="32" height="26" rx="6" fill="#185a53"/>
+<text x="462" y="474" font-size="14" font-weight="700" fill="#ffffff" text-anchor="middle">10</text>
+</g>
+<g id="building-17">
+<title>09 · Marx-Haus</title>
+<rect x="489.0" y="503.5" width="54" height="39" rx="9" fill="#cfe3d9" stroke="#9fbdb1" stroke-width="1.25"/>
+<rect x="500.0" y="510" width="32" height="26" rx="6" fill="#185a53"/>
+<text x="516" y="528" font-size="14" font-weight="700" fill="#ffffff" text-anchor="middle">09</text>
+</g>
+<g id="building-18">
+<title>08 · Thünen-Haus</title>
+<desc>Gaststätte „U-Boot“</desc>
+<rect x="497.5" y="451.0" width="49" height="38" rx="9" fill="#cfe3d9" stroke="#9fbdb1" stroke-width="1.25"/>
+<rect x="506.0" y="457" width="32" height="26" rx="6" fill="#185a53"/>
+<text x="522" y="475" font-size="14" font-weight="700" fill="#ffffff" text-anchor="middle">08</text>
+</g>
+<g id="building-19">
+<title>07 · Hellriegel-Haus</title>
+<rect x="554.0" y="447.0" width="50" height="42" rx="9" fill="#cfe3d9" stroke="#9fbdb1" stroke-width="1.25"/>
+<rect x="563.0" y="455" width="32" height="26" rx="6" fill="#185a53"/>
+<text x="579" y="473" font-size="14" font-weight="700" fill="#ffffff" text-anchor="middle">07</text>
+</g>
+<g id="building-20">
+<title>06 · Müntzer-Haus</title>
+<rect x="610.5" y="446.0" width="51" height="42" rx="9" fill="#cfe3d9" stroke="#9fbdb1" stroke-width="1.25"/>
+<rect x="620.0" y="454" width="32" height="26" rx="6" fill="#185a53"/>
+<text x="636" y="472" font-size="14" font-weight="700" fill="#ffffff" text-anchor="middle">06</text>
+</g>
+<g id="building-21">
+<title>05 · Ratssaal</title>
+<desc>Gaststätte „Zum Krug“</desc>
+<rect x="670.0" y="443.5" width="48" height="45" rx="9" fill="#cfe3d9" stroke="#9fbdb1" stroke-width="1.25"/>
+<rect x="678.0" y="453" width="32" height="26" rx="6" fill="#185a53"/>
+<text x="694" y="471" font-size="14" font-weight="700" fill="#ffffff" text-anchor="middle">05</text>
+</g>
+<g id="building-22">
+<title>M · Mensa</title>
+<rect x="727.0" y="443.5" width="62" height="45" rx="9" fill="#f7ead0" stroke="#e2c585" stroke-width="1.25"/>
+<rect x="744.0" y="453" width="28" height="26" rx="6" fill="#f3d894"/>
+<text x="758" y="471" font-size="14" font-weight="700" fill="#503917" text-anchor="middle">M</text>
+</g>
+<g id="building-23">
+<title>27 · Kloster</title>
+<rect x="543.5" y="633.0" width="57" height="34" rx="9" fill="#cfe3d9" stroke="#9fbdb1" stroke-width="1.25"/>
+<rect x="556.0" y="637" width="32" height="26" rx="6" fill="#185a53"/>
+<text x="572" y="655" font-size="14" font-weight="700" fill="#ffffff" text-anchor="middle">27</text>
+</g>
+<g id="building-24">
+<title>40 · indigo (ZWT)</title>
+<rect x="545.5" y="670.5" width="53" height="33" rx="9" fill="#cfe3d9" stroke="#9fbdb1" stroke-width="1.25"/>
+<rect x="556.0" y="674" width="32" height="26" rx="6" fill="#185a53"/>
+<text x="572" y="692" font-size="14" font-weight="700" fill="#ffffff" text-anchor="middle">40</text>
+</g>
+<g id="building-25">
+<title>28 · Altes Rathaus</title>
+<rect x="774.0" y="677.0" width="56" height="34" rx="9" fill="#cfe3d9" stroke="#9fbdb1" stroke-width="1.25"/>
+<rect x="786.0" y="681" width="32" height="26" rx="6" fill="#185a53"/>
+<text x="802" y="699" font-size="14" font-weight="700" fill="#ffffff" text-anchor="middle">28</text>
+</g>
+</g>
+<text x="434" y="250" font-size="14" font-weight="700" fill="#495751" text-anchor="middle" paint-order="stroke" stroke-width="3.6" stroke="#fffdf6" stroke-linejoin="round">Strenzfelder Allee</text>
+<text x="439" y="419" font-size="14" font-weight="700" fill="#495751" text-anchor="middle" paint-order="stroke" stroke-width="3.6" stroke="#fffdf6" stroke-linejoin="round">Strenzfelder Allee</text>
+<text x="288" y="377" font-size="14" font-weight="700" fill="#495751" text-anchor="middle" transform="rotate(84 288 377)" paint-order="stroke" stroke-width="3.6" stroke="#fffdf6" stroke-linejoin="round">Kastanienweg</text>
+<text x="161" y="503" font-size="14" font-weight="700" fill="#495751" text-anchor="middle" transform="rotate(-27 161 503)" paint-order="stroke" stroke-width="3.6" stroke="#fffdf6" stroke-linejoin="round">Theodor-Roemer-Straße</text>
+<text x="899" y="341" font-size="14" font-weight="700" fill="#495751" text-anchor="middle" transform="rotate(90 899 341)" paint-order="stroke" stroke-width="3.6" stroke="#fffdf6" stroke-linejoin="round">B71 / E49</text>
+<text x="612" y="627" font-size="14" font-weight="700" fill="#495751" text-anchor="middle" paint-order="stroke" stroke-width="3.6" stroke="#fffdf6" stroke-linejoin="round">Klostergasse</text>
+<text x="610" y="715" font-size="14" font-weight="700" fill="#495751" text-anchor="middle" paint-order="stroke" stroke-width="3.6" stroke="#fffdf6" stroke-linejoin="round">Korngasse</text>
+<text x="726" y="665" font-size="14" font-weight="700" fill="#495751" text-anchor="middle" transform="rotate(90 726 665)" paint-order="stroke" stroke-width="3.6" stroke="#fffdf6" stroke-linejoin="round">Breite Straße</text>
+<text x="637" y="557" font-size="12.5" font-weight="700" fill="#465e5c" text-anchor="start">Richtung Innenstadt</text>
+<path d="M 468 346 L 481 328" fill="none" stroke="#185a53" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/><text x="490" y="331" font-size="14" font-weight="700" fill="#185a53" text-anchor="start">Bibliothek</text>
+<text x="755" y="505" font-size="12.5" font-weight="700" fill="#503917" text-anchor="middle">Mensa</text>
+</g>
+<g id="campus-directory">
+<rect x="1011" y="151" width="389" height="757" rx="22" fill="#fffdf8" stroke="#d4dcd2" stroke-width="1.4"/>
+<text x="1038" y="193" font-size="24" font-weight="700" fill="#193638" text-anchor="start">Gebäudeverzeichnis</text>
+<path d="M 1038 209 H 1371" fill="none" stroke="#d4dcd2" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<g data-campus-section="Strenzfeld" data-campus-section-en="Strenzfeld">
+<text x="1038" y="238" font-size="12" font-weight="700" fill="#185a53" text-anchor="start" letter-spacing="1.35">STRENZFELD</text>
+<g data-campus-building="">
+<rect x="1038" y="248" width="41" height="22" rx="5" fill="#e4eee8"/>
+<text data-campus-field="number" x="1058.5" y="264" font-size="12" font-weight="700" fill="#185a53" text-anchor="middle">01</text>
+<text data-campus-field="name" x="1090" y="264" font-size="15" font-weight="700" fill="#193638" text-anchor="start">Hauptgebäude</text>
+<text data-campus-field="details" x="1090" y="281" font-size="13" font-weight="400" fill="#465e5c" text-anchor="start"><tspan x="1090">Bibliothek · Dekanate FB 1 und FB 2</tspan><tspan x="1090" dy="15">Sprachenzentrum</tspan></text>
+</g>
+<g data-campus-building="">
+<rect x="1038" y="305" width="41" height="22" rx="5" fill="#e4eee8"/>
+<text data-campus-field="number" x="1058.5" y="321" font-size="12" font-weight="700" fill="#185a53" text-anchor="middle">05</text>
+<text data-campus-field="name" x="1090" y="321" font-size="15" font-weight="700" fill="#193638" text-anchor="start">Ratssaal</text>
+<text data-campus-field="details" x="1090" y="338" font-size="13" font-weight="400" fill="#465e5c" text-anchor="start"><tspan x="1090">Gaststätte „Zum Krug“</tspan></text>
+</g>
+<g data-campus-building="">
+<rect x="1038" y="346" width="41" height="22" rx="5" fill="#e4eee8"/>
+<text data-campus-field="number" x="1058.5" y="362" font-size="12" font-weight="700" fill="#185a53" text-anchor="middle">06</text>
+<text data-campus-field="name" x="1090" y="362" font-size="15" font-weight="700" fill="#193638" text-anchor="start">Müntzer-Haus</text>
+</g>
+<g data-campus-building="">
+<rect x="1038" y="371" width="41" height="22" rx="5" fill="#e4eee8"/>
+<text data-campus-field="number" x="1058.5" y="387" font-size="12" font-weight="700" fill="#185a53" text-anchor="middle">07</text>
+<text data-campus-field="name" x="1090" y="387" font-size="15" font-weight="700" fill="#193638" text-anchor="start">Hellriegel-Haus</text>
+</g>
+<g data-campus-building="">
+<rect x="1038" y="396" width="41" height="22" rx="5" fill="#e4eee8"/>
+<text data-campus-field="number" x="1058.5" y="412" font-size="12" font-weight="700" fill="#185a53" text-anchor="middle">08</text>
+<text data-campus-field="name" x="1090" y="412" font-size="15" font-weight="700" fill="#193638" text-anchor="start">Thünen-Haus</text>
+<text data-campus-field="details" x="1090" y="429" font-size="13" font-weight="400" fill="#465e5c" text-anchor="start"><tspan x="1090">Gaststätte „U-Boot“</tspan></text>
+</g>
+<g data-campus-building="">
+<rect x="1038" y="437" width="41" height="22" rx="5" fill="#e4eee8"/>
+<text data-campus-field="number" x="1058.5" y="453" font-size="12" font-weight="700" fill="#185a53" text-anchor="middle">09</text>
+<text data-campus-field="name" x="1090" y="453" font-size="15" font-weight="700" fill="#193638" text-anchor="start">Marx-Haus</text>
+</g>
+<g data-campus-building="">
+<rect x="1038" y="462" width="41" height="22" rx="5" fill="#e4eee8"/>
+<text data-campus-field="number" x="1058.5" y="478" font-size="12" font-weight="700" fill="#185a53" text-anchor="middle">10</text>
+<text data-campus-field="name" x="1090" y="478" font-size="15" font-weight="700" fill="#193638" text-anchor="start">Verwaltungsgebäude</text>
+</g>
+<g data-campus-building="">
+<rect x="1038" y="487" width="41" height="22" rx="5" fill="#e4eee8"/>
+<text data-campus-field="number" x="1058.5" y="503" font-size="12" font-weight="700" fill="#185a53" text-anchor="middle">11</text>
+<text data-campus-field="name" x="1090" y="503" font-size="15" font-weight="700" fill="#193638" text-anchor="start">Putz-Haus</text>
+</g>
+<g data-campus-building="">
+<rect x="1038" y="512" width="41" height="22" rx="5" fill="#e4eee8"/>
+<text data-campus-field="number" x="1058.5" y="528" font-size="12" font-weight="700" fill="#185a53" text-anchor="middle">12</text>
+<text data-campus-field="name" x="1090" y="528" font-size="15" font-weight="700" fill="#193638" text-anchor="start">Oberdorf-Halle</text>
+</g>
+<g data-campus-building="">
+<rect x="1038" y="537" width="41" height="22" rx="5" fill="#e4eee8"/>
+<text data-campus-field="number" x="1058.5" y="553" font-size="12" font-weight="700" fill="#185a53" text-anchor="middle">13</text>
+<text data-campus-field="name" x="1090" y="553" font-size="15" font-weight="700" fill="#193638" text-anchor="start">Sprachlabor</text>
+</g>
+<g data-campus-building="">
+<rect x="1038" y="562" width="41" height="22" rx="5" fill="#e4eee8"/>
+<text data-campus-field="number" x="1058.5" y="578" font-size="12" font-weight="700" fill="#185a53" text-anchor="middle">14</text>
+<text data-campus-field="name" x="1090" y="578" font-size="15" font-weight="700" fill="#193638" text-anchor="start">Roemer-Haus</text>
+</g>
+<g data-campus-building="">
+<rect x="1038" y="587" width="41" height="22" rx="5" fill="#e4eee8"/>
+<text data-campus-field="number" x="1058.5" y="603" font-size="12" font-weight="700" fill="#185a53" text-anchor="middle">17</text>
+<text data-campus-field="name" x="1090" y="603" font-size="15" font-weight="700" fill="#193638" text-anchor="start">Hörsaal 1</text>
+</g>
+<g data-campus-building="">
+<rect x="1038" y="612" width="41" height="22" rx="5" fill="#e4eee8"/>
+<text data-campus-field="number" x="1058.5" y="628" font-size="12" font-weight="700" fill="#185a53" text-anchor="middle">20</text>
+<text data-campus-field="name" x="1090" y="628" font-size="15" font-weight="700" fill="#193638" text-anchor="start">Neues Laborgebäude</text>
+</g>
+<g data-campus-building="">
+<rect x="1038" y="637" width="41" height="22" rx="5" fill="#e4eee8"/>
+<text data-campus-field="number" x="1058.5" y="653" font-size="12" font-weight="700" fill="#185a53" text-anchor="middle">29</text>
+<text data-campus-field="name" x="1090" y="653" font-size="15" font-weight="700" fill="#193638" text-anchor="start">Biotechnikum</text>
+</g>
+<g data-campus-building="">
+<rect x="1038" y="662" width="41" height="22" rx="5" fill="#e4eee8"/>
+<text data-campus-field="number" x="1058.5" y="678" font-size="12" font-weight="700" fill="#185a53" text-anchor="middle">30</text>
+<text data-campus-field="name" x="1090" y="678" font-size="15" font-weight="700" fill="#193638" text-anchor="start">Feldschlösschen</text>
+</g>
+<g data-campus-building="">
+<rect x="1038" y="687" width="41" height="22" rx="5" fill="#e4eee8"/>
+<text data-campus-field="number" x="1058.5" y="703" font-size="12" font-weight="700" fill="#185a53" text-anchor="middle">IW</text>
+<text data-campus-field="name" x="1090" y="703" font-size="15" font-weight="700" fill="#193638" text-anchor="start">Innovationswerkstatt</text>
+</g>
+<g data-campus-building="">
+<rect x="1038" y="712" width="41" height="22" rx="5" fill="#f3d894"/>
+<text data-campus-field="number" x="1058.5" y="728" font-size="12" font-weight="700" fill="#503917" text-anchor="middle">M</text>
+<text data-campus-field="name" x="1090" y="728" font-size="15" font-weight="700" fill="#193638" text-anchor="start">Mensa</text>
+</g>
+<g data-campus-building="">
+<rect x="1038" y="737" width="41" height="22" rx="5" fill="#e4eee8"/>
+<text data-campus-field="number" x="1058.5" y="753" font-size="12" font-weight="700" fill="#185a53" text-anchor="middle">W</text>
+<text data-campus-field="name" x="1090" y="753" font-size="15" font-weight="700" fill="#193638" text-anchor="start">Wohnheime</text>
+</g>
+</g>
+<g data-campus-section="Innenstadt" data-campus-section-en="City centre">
+<text x="1038" y="787" font-size="12" font-weight="700" fill="#185a53" text-anchor="start" letter-spacing="1.35">INNENSTADT</text>
+<g data-campus-building="">
+<rect x="1038" y="797" width="41" height="22" rx="5" fill="#e4eee8"/>
+<text data-campus-field="number" x="1058.5" y="813" font-size="12" font-weight="700" fill="#185a53" text-anchor="middle">27</text>
+<text data-campus-field="name" x="1090" y="813" font-size="15" font-weight="700" fill="#193638" text-anchor="start">Kloster</text>
+</g>
+<g data-campus-building="">
+<rect x="1038" y="822" width="41" height="22" rx="5" fill="#e4eee8"/>
+<text data-campus-field="number" x="1058.5" y="838" font-size="12" font-weight="700" fill="#185a53" text-anchor="middle">28</text>
+<text data-campus-field="name" x="1090" y="838" font-size="15" font-weight="700" fill="#193638" text-anchor="start">Altes Rathaus</text>
+</g>
+<g data-campus-building="">
+<rect x="1038" y="847" width="41" height="22" rx="5" fill="#e4eee8"/>
+<text data-campus-field="number" x="1058.5" y="863" font-size="12" font-weight="700" fill="#185a53" text-anchor="middle">40</text>
+<text data-campus-field="name" x="1090" y="863" font-size="15" font-weight="700" fill="#193638" text-anchor="start">indigo (ZWT)</text>
+</g>
+</g>
+</g>
+<path d="M 40 930 H 1400" fill="none" stroke="#d4dcd2" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="40" y="951" font-size="13" font-weight="700" fill="#465e5c" text-anchor="start">Schematische Darstellung · ohne Maßstab</text>
+<text x="1400" y="951" font-size="13" font-weight="400" fill="#465e5c" text-anchor="end">Gebäudezuordnung nach Lageplan der Hochschule Anhalt</text>
+</svg>

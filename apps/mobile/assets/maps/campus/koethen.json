@@ -1,0 +1,98 @@
+[
+  {
+    "nameDe": "Bernburger Straße und Fasanerieallee",
+    "nameEn": "Bernburger Straße and Fasanerieallee",
+    "buildings": [
+      {
+        "number": "01",
+        "name": "Rotes Gebäude",
+        "address": "Bernburger Straße 57",
+        "details": "Lehr-, Büro- und Laborgebäude: Dekanat FB-EMW, Hochschulbibliothek, Institut für klinische Hygiene und Qualitätssicherung e.V., Institut für Medizin & Technik e.V.",
+        "floorBuildingKey": "koethen-01"
+      },
+      {
+        "number": "02",
+        "name": "Grünes Gebäude",
+        "address": "Bernburger Straße 56",
+        "details": "Lehr-, Büro- und Laborgebäude: Dekanat FB-BWP, Institut für Energie- und Umwelttechnik Köthen e.V.",
+        "floorBuildingKey": "koethen-02"
+      },
+      {
+        "number": "03",
+        "name": "Weißes Gebäude",
+        "address": "Bernburger Straße 55",
+        "details": "Lehr- und Verwaltungsgebäude: Präsidium, Verwaltung, SSC, IO, ISC, MUK, Poststelle, zentrale Wache",
+        "floorBuildingKey": "koethen-03"
+      },
+      {
+        "number": "07–09",
+        "name": "Graues Gebäude",
+        "details": "Technische Verwaltung, Weiterbildungszentrum (WZA)"
+      },
+      {
+        "number": "13",
+        "name": "Maschinenhaus"
+      },
+      {
+        "number": "34",
+        "name": "Sporthalle"
+      },
+      {
+        "number": "M",
+        "name": "Mensa Fasanerieallee"
+      },
+      {
+        "number": "W",
+        "name": "Wohnheime"
+      }
+    ]
+  },
+  {
+    "nameDe": "Hubertus",
+    "nameEn": "Hubertus",
+    "buildings": [
+      {
+        "number": "61",
+        "name": "Praktikums- und Forschungshalle"
+      },
+      {
+        "number": "62",
+        "name": "Praktikums- und Forschungshalle"
+      },
+      {
+        "number": "63",
+        "name": "Praktikums- und Forschungshalle"
+      },
+      {
+        "number": "73",
+        "name": "Hugo-Junkers-Gebäude",
+        "details": "Lehr-, Büro- und Laborgebäude: FB-EMW, FB-BWP, Computerpools, Verein für Technik, Innovation und Management e.V. (TIM e.V.)"
+      },
+      {
+        "number": "G1",
+        "name": "Gewächshaus 1"
+      },
+      {
+        "number": "G2",
+        "name": "Gewächshaus 2"
+      },
+      {
+        "number": "TZK",
+        "name": "Technologiezentrum Köthen"
+      }
+    ]
+  },
+  {
+    "nameDe": "Lohmannstraße",
+    "nameEn": "Lohmannstraße",
+    "buildings": [
+      {
+        "number": "23",
+        "name": "Ratke-Gebäude",
+        "address": "Lohmannstraße 23",
+        "details": "Lehr-, Büro- und Laborgebäude: Dekanat FB INS, Computerpools, Sprachenzentrum, Landesstudienkolleg, Gründerzentrum, Fachschaft, Institut für angewandte Informatik e.V.",
+        "floorBuildingKey": "ratke-gebaeude"
+      }
+    ]
+  }
+]

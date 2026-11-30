@@ -857,7 +857,7 @@
   "@moreCampusMap": {
     "description": "Eintrag „Lageplan\" im Mehr-Bereich."
   },
-  "moreCampusMapSubtitle": "Building plans with interactive room search",
+  "moreCampusMapSubtitle": "Campus overviews, floor plans and room search",
   "moreContactsSubtitle": "Points of contact and advisory services",
   "@moreCampusMapSubtitle": {
     "description": "Untertitel des Lageplan-Eintrags im Mehr-Bereich."
@@ -1033,6 +1033,17 @@
     "description": "Leerzustand, wenn die API keine Räume liefert."
   },
   "campusMapSemanticMap": "Floor plan, zoomable and pannable",
+  "campusMapSelectCampus": "Select campus",
+  "campusMapCampusKoethen": "Köthen",
+  "campusMapCampusBernburg": "Bernburg",
+  "campusMapCampusDessau": "Dessau",
+  "campusMapOverviewSemantic": "Campus {campus}, zoomable overview",
+  "campusMapOverviewInfo": "Map information",
+  "campusMapOverviewSource": "Schematic map, not to scale. Building locations are based on the Anhalt University of Applied Sciences site plan.",
+  "campusMapBuildingDirectory": "Building directory",
+  "campusMapFloorPlans": "Floor plans and room search",
+  "campusMapZoomIn": "Zoom in",
+  "campusMapZoomOut": "Zoom out",
   "@campusMapSemanticMap": {
     "description": "Screenreader-Beschreibung der Karte."
   },
