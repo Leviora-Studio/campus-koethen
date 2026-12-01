@@ -107,6 +107,7 @@ class _CampusOverviewScreenState extends State<CampusOverviewScreen> {
                   const SizedBox(height: AppSpacing.sm),
                   Wrap(
                     spacing: AppSpacing.sm,
+                    runSpacing: AppSpacing.sm,
                     children: <Widget>[
                       OutlinedButton.icon(
                         onPressed: _openDirectory,
