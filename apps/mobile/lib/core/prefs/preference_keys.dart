@@ -225,6 +225,17 @@ abstract final class PreferenceKeys {
       'notifications.eventReminder.overrides.v1';
 
   /// Bounded `styleKey=ARGB` overrides for calendar content colours.
+  /// `1` after the developer option on the disabled HSA-GPT entry (ten quick
+  /// taps) switched the module on for this installation. A tester's own
+  /// switch, never set by the app.
+  static const String hsaKiDeveloperUnlock = 'dev.hsaKi.unlocked.v1';
+
+  /// `1` after the developer option in the grades area (ten quick taps)
+  /// switched the legacy HIS-QIS portal back on for this installation. A
+  /// tester's own switch, never set by the app.
+  static const String gradesLegacyQisDeveloperUnlock =
+      'dev.grades.legacyQis.unlocked.v1';
+
   static const String calendarColorOverrides = 'calendar.colorOverrides.v1';
 
   /// `1` once the reader has answered "not now" to the in-app pre-permission

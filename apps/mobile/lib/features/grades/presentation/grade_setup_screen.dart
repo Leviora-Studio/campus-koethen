@@ -1,11 +1,14 @@
 // Campus Köthen App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import "package:campus_koethen/core/theme/app_icons.dart";
 
+import '../../../core/dev/tap_streak.dart';
 import '../../../core/links/safe_link_launcher.dart';
 import '../../../core/theme/app_metrics.dart';
 import '../../../core/theme/app_dimensions.dart';
@@ -45,6 +48,22 @@ class _GradeSetupScreenState extends ConsumerState<GradeSetupScreen> {
   bool _consentMissing = false;
   bool _busy = false;
   bool _reuseForOtherServices = false;
+
+  /// Ten quick taps on the headline switch the legacy HIS-QIS portal back on
+  /// for this installation (developer option), so setup tries it again.
+  final TapStreak _legacyQisUnlockTaps = TapStreak();
+
+  void _countLegacyQisUnlockTap() {
+    if (!_legacyQisUnlockTaps.tap()) return;
+    unawaited(
+      ref.read(gradesLegacyQisDeveloperUnlockProvider.notifier).unlock(),
+    );
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(context.l10n.gradesLegacyQisDeveloperOptionUnlocked),
+      ),
+    );
+  }
 
   @override
   void initState() {
@@ -159,7 +178,14 @@ class _GradeSetupScreenState extends ConsumerState<GradeSetupScreen> {
               child: ListView(
                 padding: EdgeInsets.all(context.metrics.screenPadding),
                 children: <Widget>[
-                  Text(l10n.gradeSetupHeadline, style: text.titleLarge),
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: _countLegacyQisUnlockTap,
+                    child: Text(
+                      l10n.gradeSetupHeadline,
+                      style: text.titleLarge,
+                    ),
+                  ),
                   const SizedBox(height: AppSpacing.md),
                   _InfoCard(
                     icon: AppIcons.lock_outline,

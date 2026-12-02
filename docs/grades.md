@@ -15,10 +15,19 @@ zeigt einen gesperrten Zustand: Es werden weder der lokale HIS-QIS-Cache geöffn
 Zugangsdaten oder Anfragen an `service.ssc.hs-anhalt.de` gesendet. Die Verbindung kann dort
 gelöscht werden; das Bestandsportal lässt sich bewusst im externen Browser öffnen.
 
+**Entwickleroption:** Zehn schnelle Taps auf die Überschrift der Einrichtung oder auf den
+Sperrhinweis eines gespeicherten HIS-QIS-Kontos schalten HIS-QIS auf **diesem Gerät** wieder
+frei (`dev.grades.legacyQis.unlocked.v1`), damit das Bestandsportal auf einem echten Gerät
+geprüft werden kann. Freigeschaltet gilt wieder die Portalwahl „HISinOne zuerst, dann HIS-QIS“
+mit je einem Anmeldeversuch, der Abgleich folgt dem aktiven Portal, und die Übersicht bietet den
+Portalwechsel an. Ohne Freischaltung bleibt es bei der Sperre oben. Dieselbe Mechanik gibt es für
+HSA-GPT (zehn Taps auf den ausgegrauten Eintrag in „Mehr“).
+
 ## Direkter Datenfluss — nicht verhandelbar
 
 - Die aktive native Anbindung spricht ausschließlich und direkt mit HISinOne. HIS-QIS bleibt mit
-  eigener, enger Host-Policy im Code erhalten, wird aber nicht ausgewählt oder aufgerufen.
+  eigener, enger Host-Policy im Code erhalten und wird nur nach der Entwickleroption ausgewählt
+  oder aufgerufen.
 - Der HISinOne-Login nutzt einen `application/x-www-form-urlencoded`-POST mit den Feldern
   `asdf` (Benutzername) und `fdsa` (Passwort).
 - **Kein** Umweg über Campus API, Strapi, CMS, Campus-Backend, Proxy, Analytics- oder
@@ -30,8 +39,8 @@ gelöscht werden; das Bestandsportal lässt sich bewusst im externen Browser öf
 
 ## Ablauf HIS-QIS (Bestandsportal, `LegacyQisGradesGateway`, nicht aktiv)
 
-Die frühere Parser-Implementierung bleibt ausschließlich als abgeschalteter, getesteter Code
-erhalten. Produktiv wird sie weder bei einer Anmeldung noch beim Aktualisieren oder bei einem
+Die frühere Parser-Implementierung bleibt als abgeschalteter, getesteter Code erhalten. Ohne
+die Entwickleroption wird sie weder bei einer Anmeldung noch beim Aktualisieren oder bei einem
 bereits gespeicherten Konto aufgerufen.
 
 ## Ablauf HISinOne (`HisInOneGradesGateway`) — höchstens vier Requests

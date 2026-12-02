@@ -107,16 +107,15 @@ void main() {
       expect(config.isValid, isTrue);
     });
 
-    test('available HSA-GPT can be pinned as a tab', () {
-      // The legacy HSA-GPT API is supported natively, so an existing or new
-      // preference must not silently strand it in More.
+    test('a temporarily unavailable module is refused as a tab', () {
+      // HSA-GPT is greyed out in More; a tab must not bypass that.
       final NavigationConfig config = NavigationConfig.fromStorage(<String>[
         'hsaKi',
         'news',
         'calendar',
         'canteen',
       ]);
-      expect(config.tabs, contains(AppModule.hsaKi));
+      expect(config.tabs, isNot(contains(AppModule.hsaKi)));
       expect(config.tabs, hasLength(NavigationConfig.tabCount));
       expect(config.isValid, isTrue);
     });

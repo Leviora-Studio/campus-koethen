@@ -148,7 +148,7 @@ Diese Datei ist für automatisierte und menschliche Beiträge gleichermaßen ver
      echten Gerät bestätigt (2026-12-02), aber HAWKI 2.4.0 auf `ki.hs-anhalt.de` beantwortet jedes
      `POST /api/ai-req` serverseitig mit einem Fehler (der Controller reicht nur `model` und
      `messages` weiter, die Provider-Konverter lesen `payload.stream` ungeprüft). Freigabe erst nach
-     einem Update der Instanz auf HAWKI ≥ 2.5 oder einem entsprechenden Patch durch die Hochschule. HSA-GPT bekommt einen eigenen, expliziten Zustimmungsbildschirm
+     einem Update der Instanz auf HAWKI ≥ 2.5 oder einem entsprechenden Patch durch die Hochschule. Zehn schnelle Taps auf den ausgegrauten Eintrag schalten HSA-GPT auf einem einzelnen Gerät zum Testen frei. HSA-GPT bekommt einen eigenen, expliziten Zustimmungsbildschirm
      statt einer Checkbox im allgemeinen Ersteinrichtungs-Assistenten, da die Verbindung direkt vom Gerät
      erfolgt und die Antworten HAWKIs eigene sind, nicht die von Campus Köthen.
 

@@ -175,6 +175,9 @@ void main() {
       ),
     );
     addTearDown(c.dispose);
+    // HIS-QIS is switched off by default; the developer option is the only
+    // way a switch to it can happen at all.
+    await c.read(gradesLegacyQisDeveloperUnlockProvider.notifier).unlock();
     await c.read(gradeAccountControllerProvider.future);
     // The wallet screen was opened earlier in this session.
     c.listen(documentWalletControllerProvider, (_, _) {});

@@ -176,9 +176,8 @@ class _UniversityAccountCardState extends ConsumerState<UniversityAccountCard> {
     final AsyncValue<NextcloudAccount?> nextcloudAccount = ref.watch(
       nextcloudAccountControllerProvider,
     );
-    // HSA-GPT uses the dedicated native consent/token flow. The availability
-    // flag remains an explicit safety switch; an existing connection
-    // still shows its row so `−` stays reachable.
+    // While HSA-GPT is switched off, `+` would only mint an unusable token;
+    // an existing connection still shows its row so `−` stays reachable.
     final bool hsaKiUnavailable = ref.watch(
       hsaKiTemporarilyUnavailableProvider,
     );

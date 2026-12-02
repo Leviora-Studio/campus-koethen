@@ -3,6 +3,8 @@
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/prefs/preference_keys.dart';
+import '../../../core/prefs/settings_controller.dart';
 import '../../../core/security/session_guard.dart';
 import '../data/encrypted_grade_cache.dart';
 import '../data/his_in_one_grades_gateway.dart';
@@ -18,6 +20,7 @@ import '../domain/grade_portal_store.dart';
 import '../domain/grades_gateway.dart';
 import '../domain/his_in_one_profile.dart';
 import '../domain/legacy_qis_profile.dart';
+import 'grade_account_controller.dart';
 
 /// One personal-data store whose lifetime is tied to the grades account.
 ///
@@ -70,13 +73,57 @@ final Provider<ExamReportGateway> examReportGatewayProvider =
       (Ref ref) => HisInOneGradesGateway(ref.watch(hisInOneProfileProvider)),
     );
 
-/// The gateway for the only currently enabled native exam portal. Existing
-/// HIS-QIS accounts are stopped by [GradesScreen] before a sync can start.
-/// A single Riverpod override on this provider (as tests do) replaces the
-/// whole resolution, so existing gateway fakes keep working unchanged.
-final Provider<GradesGateway> gradesGatewayProvider = Provider<GradesGateway>(
-  (Ref ref) => ref.watch(hisInOneGatewayProvider),
+/// The developer option that switches the legacy HIS-QIS portal back on for
+/// one installation (ten quick taps in the grades area), so it can be
+/// validated on a real device without enabling it for every user.
+class GradesLegacyQisDeveloperUnlock extends Notifier<bool> {
+  @override
+  bool build() =>
+      ref
+          .watch(keyValueStoreProvider)
+          .getInt(PreferenceKeys.gradesLegacyQisDeveloperUnlock) ==
+      1;
+
+  Future<void> unlock() async {
+    state = true;
+    await ref
+        .read(keyValueStoreProvider)
+        .setInt(PreferenceKeys.gradesLegacyQisDeveloperUnlock, 1);
+  }
+}
+
+final NotifierProvider<GradesLegacyQisDeveloperUnlock, bool>
+gradesLegacyQisDeveloperUnlockProvider =
+    NotifierProvider<GradesLegacyQisDeveloperUnlock, bool>(
+      GradesLegacyQisDeveloperUnlock.new,
+    );
+
+/// Whether [GradePortal] is switched off on this installation: switched off
+/// by default ([GradePortalAvailability.isTemporarilyUnavailable]) and not
+/// unlocked by the developer option.
+final gradePortalUnavailableProvider = Provider.family<bool, GradePortal>(
+  (Ref ref, GradePortal portal) =>
+      portal.isTemporarilyUnavailable &&
+      !(portal == GradePortal.hisQisLegacy &&
+          ref.watch(gradesLegacyQisDeveloperUnlockProvider)),
 );
+
+/// The gateway for the account's ACTIVE portal (HISinOne, the standard
+/// portal, while no choice is known or while the active portal is switched
+/// off — a switched-off account is stopped by [GradesScreen] before a sync
+/// can start). A single Riverpod override on this provider (as tests do)
+/// replaces the whole resolution, so existing gateway fakes keep working.
+final Provider<GradesGateway> gradesGatewayProvider = Provider<GradesGateway>((
+  Ref ref,
+) {
+  final GradePortal portal =
+      ref.watch(gradeAccountControllerProvider).value?.activePortal ??
+      GradePortal.hisInOne;
+  return portal == GradePortal.hisQisLegacy &&
+          !ref.watch(gradePortalUnavailableProvider(portal))
+      ? ref.watch(legacyQisGatewayProvider)
+      : ref.watch(hisInOneGatewayProvider);
+});
 
 /// The encrypted local grade cache. Overridden in tests.
 final Provider<GradeCacheStore> gradeCacheStoreProvider =

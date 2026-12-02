@@ -281,9 +281,17 @@ enum AppModule {
     _ => false,
   };
 
-  /// Modules may opt into the unavailable presentation in the "More" hub.
-  /// HSA-GPT supports the currently deployed legacy API natively.
-  bool get isTemporarilyUnavailable => false;
+  /// Greyed out and not navigable in the "More" hub, with the reason shown
+  /// instead of the usual subtitle.
+  ///
+  /// HSA-GPT specifically: `ki.hs-anhalt.de` runs HAWKI 2.4.0. The model list
+  /// is read from `/profile` when connecting (confirmed on a device
+  /// 2026-12-02), but HAWKI 2.4.0 answers every `POST /api/ai-req` with a
+  /// server error: its controller forwards only `model` and `messages`, and
+  /// the provider converters read `payload.stream` unchecked. Remove this
+  /// once the instance runs HAWKI ≥ 2.5 (or is patched) and a chat answers.
+  /// Ten quick taps on the entry unlock it on one device for testing.
+  bool get isTemporarilyUnavailable => this == AppModule.hsaKi;
 
   static AppModule? fromStorage(String? value) {
     for (final AppModule module in AppModule.values) {

@@ -43,12 +43,57 @@ class GradesOverviewScreen extends ConsumerStatefulWidget {
 }
 
 class _GradesOverviewScreenState extends ConsumerState<GradesOverviewScreen> {
-  String? _hostOf(GradePortal portal) => switch (portal) {
+  // A switched-off legacy account is intercepted by GradesScreen before this
+  // overview can read a cache or initiate a sync; the host is only needed
+  // once the developer option switched HIS-QIS back on.
+  String _hostOf(GradePortal portal) => switch (portal) {
     GradePortal.hisInOne => ref.read(hisInOneProfileProvider).host,
-    // A stored legacy account is intercepted by GradesScreen before this
-    // overview can read a cache or initiate a sync.
-    GradePortal.hisQisLegacy => null,
+    GradePortal.hisQisLegacy => ref.read(legacyQisProfileProvider).host,
   };
+
+  static GradePortal _otherPortal(GradePortal current) =>
+      current == GradePortal.hisInOne
+      ? GradePortal.hisQisLegacy
+      : GradePortal.hisInOne;
+
+  Future<void> _switchPortal(GradePortal current) async {
+    final AppLocalizations l10n = context.l10n;
+    final GradePortal other = _otherPortal(current);
+    final bool? confirmed = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext context) => AlertDialog(
+        title: Text(l10n.gradesSwitchPortalTitle),
+        content: Text(l10n.gradesSwitchPortalBody(_hostOf(other))),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(l10n.gradesCancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(l10n.gradesSwitchPortalConfirm),
+          ),
+        ],
+      ),
+    );
+    if (!(confirmed ?? false) || !mounted) return;
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    try {
+      await ref
+          .read(gradeAccountControllerProvider.notifier)
+          .switchPortal(other);
+    } catch (_) {
+      // The switch is abandoned rather than half-applied: leaving the old
+      // portal's report in place under the new portal's header is worse than
+      // staying where we were.
+      messenger.showSnackBar(
+        SnackBar(content: Text(l10n.gradesPortalSwitchFailed)),
+      );
+      return;
+    }
+    if (!mounted) return;
+    await ref.read(gradesControllerProvider.notifier).refresh();
+  }
 
   @override
   void initState() {
@@ -187,12 +232,26 @@ class _GradesOverviewScreenState extends ConsumerState<GradesOverviewScreen> {
             if (value == 'openPortal' && activePortal != null) {
               _openPortal(activePortal);
             }
+            if (value == 'switchPortal' && activePortal != null) {
+              _switchPortal(activePortal);
+            }
           },
           itemBuilder: (BuildContext context) => <PopupMenuEntry<String>>[
-            if (activePortal != null && !activePortal.isTemporarilyUnavailable)
+            if (activePortal != null &&
+                !ref.read(gradePortalUnavailableProvider(activePortal)))
               PopupMenuItem<String>(
                 value: 'openPortal',
                 child: Text(l10n.gradesOpenPortalLink),
+              ),
+            // Only while both portals are on: by default HIS-QIS is switched
+            // off, so there is nothing to switch to.
+            if (activePortal != null &&
+                !ref.read(
+                  gradePortalUnavailableProvider(_otherPortal(activePortal)),
+                ))
+              PopupMenuItem<String>(
+                value: 'switchPortal',
+                child: Text(l10n.gradesSwitchPortalAction),
               ),
             PopupMenuItem<String>(
               value: 'delete',
