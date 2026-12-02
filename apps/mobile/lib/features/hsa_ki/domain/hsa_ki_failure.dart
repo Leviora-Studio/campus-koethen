@@ -24,6 +24,11 @@ enum HsaKiFailureKind {
   /// The instance's own `ExtAppConfig` has external-app/API-token access
   /// turned off — an organisational setting on HSA's side, not a bug here.
   externalAccessDisabled,
+
+  /// The instance offers no model-list route and no model list was kept
+  /// from connecting (e.g. a token minted by an older app version). A model
+  /// id is never guessed; reconnecting reads the list again.
+  modelsUnavailable,
   secureStorageUnavailable,
   notConnected,
 

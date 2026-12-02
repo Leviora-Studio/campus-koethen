@@ -89,7 +89,9 @@ Diese Datei ist für automatisierte und menschliche Beiträge gleichermaßen ver
    - die **Moodle-Integration** (Kurse, Materialien, Aufgaben, Ankündigungen, Deadlines) →
      direkt und **nur** zu `https://moodle.hs-anhalt.de`. Kein Moodle-Token, keine Kurs-,
      Aufgaben-, Abgabe-, Ankündigungs- oder Deadline-Daten dürfen ein Campus-Köthen-Backend
-     erreichen. Der quellenübergreifende Kalender führt Stundenplan (Campus API),
+     erreichen. Die Integration ist lesend; der **einzige** Schreibaufruf ist
+     `mod_forum_add_discussion_post` für eine vom Nutzer bewusst gesendete Forenantwort
+     (Klartext, nur wenn Moodle die Antwortberechtigung meldet; Details `docs/moodle.md`). Der quellenübergreifende Kalender führt Stundenplan (Campus API),
      Moodle-Deadlines und optional Exchange-Termine **ausschließlich lokal auf dem Gerät**
      zusammen.
    - der **Nextcloud-Dateiexplorer** → direkt und **nur** zur exakten Origin
@@ -130,12 +132,17 @@ Diese Datei ist für automatisierte und menschliche Beiträge gleichermaßen ver
    - der **HSA-GPT-Chat** (HAWKI, der KI-Dienst der Hochschule Anhalt) → direkt und **nur** zu
      `https://ki.hs-anhalt.de`. Anmeldung erfolgt mit denselben, bereits hinterlegten
      Hochschulzugangsdaten über HAWKIs Web-Login (`GET /login`, `POST /req/login`, danach
-     `/logout`; zwischen Login und Logout zusätzlich `GET /profile` ausschließlich als Quelle des
-     nach dem Login erneuerten CSRF-Tokens); das Passwort wird dabei einmalig verwendet, um über HAWKIs eigene
+     `/logout`; zwischen Login und Logout zusätzlich genau ein `GET /profile` ausschließlich als
+     Quelle des nach dem Login erneuerten CSRF-Tokens und der von HAWKI 2.4 in genau dieser Seite
+     eingebetteten Modellliste `modelsList` samt Standardmodell); das Passwort wird dabei einmalig verwendet, um über HAWKIs eigene
      Profilfunktion (`POST /req/profile/create-token`) ein persönliches, jederzeit über
      `POST /req/profile/revoke-token` widerrufbares Sanctum-API-Token zu erzeugen. Gespeichert wird
-     ausschließlich dieses Token, **niemals** das Passwort. Jede weitere Aktion — Modell-Liste
-     (`GET /api/hawki/v1/ai-models`) und Chat-Anfrage (`POST /api/ai-req`; HAWKI registriert diese
+     ausschließlich dieses Token und die dabei gelesene, nicht geheime Modellliste (Modell-ID,
+     Bezeichnung, aktiv; nur im Keychain/Keystore neben dem Token, aktualisiert nur durch erneutes
+     Verbinden), **niemals** das Passwort. Fehlt die Modellliste und auch die Modell-Route, wird
+     **keine** Modell-ID geraten, sondern ein klassifizierter Fehler mit Hinweis auf erneutes
+     Verbinden angezeigt. Jede weitere Aktion — Modell-Liste
+     (`GET /api/hawki/v1/ai-models`, bevorzugt, sobald der Server sie anbietet) und Chat-Anfrage (`POST /api/ai-req`; HAWKI registriert diese
      Route ohne `/hawki/v1`-Präfix, am 2026-10-06 gegen die Live-Instanz bestätigt) — läuft
      ausschließlich mit diesem Bearer-Token gegen HAWKIs eigene, zustandslose externe API; der
      Chatverlauf besteht nur im Arbeitsspeicher der App, solange die Ansicht offen ist, und wird
@@ -144,8 +151,11 @@ Diese Datei ist für automatisierte und menschliche Beiträge gleichermaßen ver
      Antwortinhalte in Logs. Das im Quellbaum liegende Modul
      `apps/mobile/lib/features/hsa_ki/crypto/` (HAWKIs E2EE-Schema, mit Tests) ist von keinem
      Produktionscode importiert und wird nicht angebunden, solange diese Regel gilt. HSA-GPT ist
-     derzeit in „Mehr“ vorübergehend deaktiviert, weil `ki.hs-anhalt.de` noch HAWKI 2.4.0 ohne die
-     benötigte Modell-API betreibt. HSA-GPT bekommt einen eigenen, expliziten Zustimmungsbildschirm
+     derzeit in „Mehr“ vorübergehend deaktiviert: Die Modellübernahme aus `/profile` ist auf einem
+     echten Gerät bestätigt (2026-12-02), aber HAWKI 2.4.0 auf `ki.hs-anhalt.de` beantwortet jedes
+     `POST /api/ai-req` serverseitig mit einem Fehler (der Controller reicht nur `model` und
+     `messages` weiter, die Provider-Konverter lesen `payload.stream` ungeprüft). Freigabe erst nach
+     einem Update der Instanz auf HAWKI ≥ 2.5 oder einem entsprechenden Patch durch die Hochschule. HSA-GPT bekommt einen eigenen, expliziten Zustimmungsbildschirm
      statt einer Checkbox im allgemeinen Ersteinrichtungs-Assistenten, da die Verbindung direkt vom Gerät
      erfolgt und die Antworten HAWKIs eigene sind, nicht die von Campus Köthen.
 

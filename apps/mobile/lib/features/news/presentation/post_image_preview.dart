@@ -1,6 +1,8 @@
 // Campus Köthen App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
+import 'dart:ui' show ImageFilter;
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
@@ -8,12 +10,13 @@ import '../../../core/network/api_config.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimensions.dart';
 import '../../../core/theme/app_icons.dart';
-import '../../../core/widgets/remote_image.dart';
 import '../../../l10n/l10n.dart';
 import '../data/news_models.dart';
 
-/// Square post preview. The full view fetches the same original media URL
-/// without the preview's reduced in-memory decode size.
+/// Square post preview that never crops: the picture keeps its own format
+/// (`BoxFit.contain`), and where it leaves the square empty a blurred, covering
+/// copy of the same picture fills it. The full view fetches the same original
+/// media URL without the preview's reduced in-memory decode size.
 class PostImagePreview extends StatelessWidget {
   const PostImagePreview({required this.image, super.key});
 
@@ -46,10 +49,10 @@ class PostImagePreview extends StatelessWidget {
         excludeSemantics: true,
         child: Stack(
           children: <Widget>[
-            RemoteImage(
-              url: image.url,
+            _ContainedPicture(
+              url: url,
+              aspectRatio: image.aspectRatio,
               alternativeText: description,
-              aspectRatio: 1,
             ),
             PositionedDirectional(
               end: AppSpacing.sm,
@@ -79,6 +82,104 @@ class PostImagePreview extends StatelessWidget {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The square itself: a blurred fill (only where the picture leaves room)
+/// beneath the whole, uncropped picture.
+class _ContainedPicture extends StatelessWidget {
+  const _ContainedPicture({
+    required this.url,
+    required this.aspectRatio,
+    required this.alternativeText,
+  });
+
+  final String url;
+
+  /// Width / height as the API reported it; `null` when unknown.
+  final double? aspectRatio;
+  final String? alternativeText;
+
+  /// A blur hides all detail, so a thumbnail-sized decode is enough.
+  static const int _fillDecodeWidth = 64;
+  static const double _fillBlurSigma = 24;
+
+  /// Within this distance from 1 a picture fills the square on its own.
+  static const double _squareTolerance = 0.01;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppColors colors = context.colors;
+    final double devicePixelRatio = MediaQuery.devicePixelRatioOf(context);
+    final double? ratio = aspectRatio;
+    final bool needsFill =
+        ratio == null || (ratio - 1).abs() > _squareTolerance;
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(AppRadius.card),
+      child: AspectRatio(
+        aspectRatio: 1,
+        child: LayoutBuilder(
+          builder: (BuildContext _, BoxConstraints constraints) {
+            final int? side = constraints.maxWidth.isFinite
+                ? (constraints.maxWidth * devicePixelRatio).round()
+                : null;
+            // Decode the picture at the size it is painted at: its longer
+            // edge spans the square. A portrait picture is bounded by its
+            // height, everything else (including an unknown size) by width.
+            final bool portrait = ratio != null && ratio < 1;
+
+            final Widget picture = CachedNetworkImage(
+              imageUrl: url,
+              fit: BoxFit.contain,
+              width: double.infinity,
+              height: double.infinity,
+              memCacheWidth: portrait ? null : side,
+              memCacheHeight: portrait ? side : null,
+              fadeInDuration: Duration.zero,
+              placeholder: (BuildContext _, String _) =>
+                  const SizedBox.shrink(),
+              errorWidget: (BuildContext _, String _, Object _) =>
+                  const SizedBox.shrink(),
+            );
+            final String? alt = alternativeText;
+
+            return ColoredBox(
+              color: colors.surfaceVariant,
+              child: Stack(
+                fit: StackFit.expand,
+                children: <Widget>[
+                  if (needsFill)
+                    ExcludeSemantics(
+                      child: ImageFiltered(
+                        imageFilter: ImageFilter.blur(
+                          sigmaX: _fillBlurSigma,
+                          sigmaY: _fillBlurSigma,
+                        ),
+                        child: CachedNetworkImage(
+                          imageUrl: url,
+                          fit: BoxFit.cover,
+                          memCacheWidth: _fillDecodeWidth,
+                          fadeInDuration: Duration.zero,
+                          placeholder: (BuildContext _, String _) =>
+                              const SizedBox.shrink(),
+                          errorWidget: (BuildContext _, String _, Object _) =>
+                              const SizedBox.shrink(),
+                        ),
+                      ),
+                    ),
+                  // Without an alternative text the picture is decoration.
+                  if (alt == null || alt.isEmpty)
+                    ExcludeSemantics(child: picture)
+                  else
+                    Semantics(image: true, label: alt, child: picture),
+                ],
+              ),
+            );
+          },
         ),
       ),
     );

@@ -110,6 +110,106 @@ void main() {
       );
     },
   );
+  group('downloaded file storage', () {
+    String url(String name) =>
+        'https://moodle.hs-anhalt.de/webservice/pluginfile.php/1/mod_page/content/1/$name';
+    MoodleFile fileOf(String name) =>
+        MoodleFile(fileName: name, fileUrl: url(name));
+    MoodleCachedImage imageOf(String name, int size) => MoodleCachedImage(
+      document: AppDocument(
+        filename: name,
+        mediaType: 'image/png',
+        bytes: Uint8List(size)..fillRange(0, size, 7),
+      ),
+      fetchedAt: DateTime.utc(2026),
+    );
+
+    test(
+      'keeps one box entry per file instead of one shared document',
+      () async {
+        final box = _MemoryBox();
+        final cache = EncryptedMoodleCache(box);
+        await cache.writeEmbeddedImage(fileOf('a.png'), imageOf('a.png', 10));
+        await cache.writeEmbeddedImage(fileOf('b.png'), imageOf('b.png', 10));
+
+        expect(
+          box.values.keys.where((k) => k.startsWith('blob.img.')).length,
+          3,
+        );
+        expect(box.values.containsKey('embeddedImages'), isFalse);
+        expect(
+          (await cache.readEmbeddedImage(fileOf('b.png')))?.document.bytes,
+          hasLength(10),
+        );
+        expect(await cache.readEmbeddedImage(fileOf('missing.png')), isNull);
+      },
+    );
+
+    test('images and attachments do not see each other', () async {
+      final cache = EncryptedMoodleCache(_MemoryBox());
+      await cache.writeEmbeddedImage(fileOf('a.png'), imageOf('a.png', 4));
+
+      expect(await cache.readForumAttachment(fileOf('a.png')), isNull);
+    });
+
+    test('a large file survives the isolate round trip', () async {
+      final cache = EncryptedMoodleCache(_MemoryBox());
+      await cache.writeForumAttachment(
+        fileOf('big.png'),
+        imageOf('big.png', 600 * 1024),
+      );
+
+      final read = await cache.readForumAttachment(fileOf('big.png'));
+
+      expect(read!.document.bytes, hasLength(600 * 1024));
+      expect(read.document.bytes.first, 7);
+      expect(read.fetchedAt.toUtc(), DateTime.utc(2026));
+    });
+
+    test(
+      'evicts the least recently used file when the budget is exceeded',
+      () async {
+        final cache = EncryptedMoodleCache(_MemoryBox(), 3000);
+        await cache.writeEmbeddedImage(fileOf('a.png'), imageOf('a.png', 900));
+        await cache.writeEmbeddedImage(fileOf('b.png'), imageOf('b.png', 900));
+        expect(await cache.readEmbeddedImage(fileOf('a.png')), isNotNull);
+
+        await cache.writeEmbeddedImage(fileOf('c.png'), imageOf('c.png', 900));
+
+        expect(await cache.readEmbeddedImage(fileOf('a.png')), isNotNull);
+        expect(await cache.readEmbeddedImage(fileOf('b.png')), isNull);
+        expect(await cache.readEmbeddedImage(fileOf('c.png')), isNotNull);
+      },
+    );
+
+    test(
+      'carries an old single-document store over before it is dropped',
+      () async {
+        final box = _MemoryBox();
+        box.values['forumAttachments'] =
+            '{"${url('old.pdf')}":{"bytes":"AQID","mediaType":"application/pdf","fetchedAt":1000}}';
+        final cache = EncryptedMoodleCache(box);
+
+        final read = await cache.readForumAttachment(fileOf('old.pdf'));
+
+        expect(read!.document.bytes, [1, 2, 3]);
+        expect(read.document.mediaType, 'application/pdf');
+        expect(box.values.containsKey('forumAttachments'), isFalse);
+      },
+    );
+
+    test('an entry whose stored URL differs reads as a miss', () async {
+      final box = _MemoryBox();
+      final cache = EncryptedMoodleCache(box);
+      await cache.writeEmbeddedImage(fileOf('a.png'), imageOf('a.png', 4));
+      final key = box.values.keys.firstWhere(
+        (k) => k.startsWith('blob.img.') && !k.endsWith('index'),
+      );
+      box.values[key] = box.values[key]!.replaceFirst('a.png', 'z.png');
+
+      expect(await cache.readEmbeddedImage(fileOf('a.png')), isNull);
+    });
+  });
   test('token write rejects a silently retained older token', () async {
     final _ControlledStorage storage = _ControlledStorage(
       values: <String, String>{
@@ -258,6 +358,11 @@ class _MemoryBox extends EncryptedBox {
   Future<bool> writeChecked(String key, String value) async {
     values[key] = value;
     return true;
+  }
+
+  @override
+  Future<void> delete(String key) async {
+    values.remove(key);
   }
 }
 

@@ -26,9 +26,10 @@ import '../features/student_service/application/student_service_providers.dart';
 /// same stores, and neither may grow a second, slightly different wiring.
 Future<List<Override>> createAppOverrides() async {
   // Every store fails soft: a broken cache or preferences backend degrades the
-  // app to "network only", it never prevents the app from starting. None of
-  // these three stores depends on another's result, so their I/O runs
-  // concurrently instead of serially to shorten the delay before first frame.
+  // app to "network only", it never prevents the app from starting. The two
+  // stores needed by the initial frame open concurrently. Mail recovery is
+  // intentionally lazy in [MailLocalDataCoordinator]: it is completed before
+  // the first mail credential access, not before the whole app can draw.
   final secureStorage = EncryptedBox.deviceSecureStorage();
   final MailCredentialStore mailCredentials = SecureMailCredentialStore(
     secureStorage,
@@ -49,10 +50,9 @@ Future<List<Override>> createAppOverrides() async {
     wipeIntent: wipeIntent,
   );
 
-  final (KeyValueStore keyValueStore, ContentCache contentCache, _) = await (
+  final (KeyValueStore keyValueStore, ContentCache contentCache) = await (
     _openKeyValueStore(),
     HiveContentCache.open(),
-    mailLocalData.initialize(),
   ).wait;
 
   return <Override>[

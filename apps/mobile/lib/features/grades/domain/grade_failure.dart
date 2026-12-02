@@ -24,6 +24,7 @@ enum GradeFailureKind {
 
   /// The portal answered with a server error / is down.
   portalUnavailable,
+  temporarilyUnavailable,
 
   /// The expected HTML structure (login form, navigation, grade table) was not
   /// recognised — the portal likely changed.

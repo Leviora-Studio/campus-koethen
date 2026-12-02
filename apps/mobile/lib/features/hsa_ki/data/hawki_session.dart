@@ -176,6 +176,17 @@ class HawkiSession {
     required Map<String, dynamic> body,
   }) async {
     final String pageHtml = await fetchHtml(_validated(csrfSourcePage));
+    return postJsonWithCsrfFrom(pageHtml, target, body: body);
+  }
+
+  /// Same as [postJsonWithFreshCsrf] for a caller that has just fetched the
+  /// CSRF source page itself because it reads more from that one response
+  /// (the model list on `/profile`) — no second page load.
+  Future<Map<String, dynamic>> postJsonWithCsrfFrom(
+    String pageHtml,
+    Uri target, {
+    required Map<String, dynamic> body,
+  }) async {
     final String? csrfToken = HawkiHtmlParser.pageMetaToken(pageHtml);
     if (csrfToken == null) {
       throw const HsaKiFailure(HsaKiFailureKind.portalStructureChanged);
@@ -194,6 +205,12 @@ class HawkiSession {
     if (response.statusCode == 401) {
       throw const HsaKiFailure(HsaKiFailureKind.notConnected);
     }
+    // HAWKI's `token_creation` middleware answers 403 while HSA has
+    // `ALLOW_USER_TOKEN_CREATION` turned off — an organisational setting,
+    // not a changed page.
+    if (response.statusCode == 403) {
+      throw const HsaKiFailure(HsaKiFailureKind.externalAccessDisabled);
+    }
     _requireOk(response);
     final dynamic json = response.data;
     if (json is! Map<String, dynamic> || json['success'] != true) {
@@ -202,9 +219,10 @@ class HawkiSession {
     return json;
   }
 
-  /// A bearer-token call against `/api/hawki/v1/*` — no cookies, no CSRF,
-  /// just `Authorization: Bearer <token>`, confirmed from the real
-  /// `StreamController::handleExternalRequest`/JSON:API route contract.
+  /// A bearer-token call against one of HAWKI's explicitly allowed external
+  /// API routes. For the deployed legacy service, that target is
+  /// `/api/ai-req`.
+  /// It has no cookies or CSRF, only `Authorization: Bearer <token>`.
   Future<Map<String, dynamic>> postBearerJson(
     Uri target, {
     required String token,
@@ -235,6 +253,30 @@ class HawkiSession {
     Uri target, {
     required String token,
   }) async {
+    final Map<String, dynamic>? body = await _getBearerJson(
+      target,
+      token: token,
+    );
+    if (body == null) {
+      throw const HsaKiFailure(HsaKiFailureKind.portalUnavailable);
+    }
+    return body;
+  }
+
+  /// Same constrained bearer request as [getBearerJson], but recognises the
+  /// one legacy capability gap that HSA-GPT 2.4 has: its model-list route is
+  /// simply not registered. Callers must opt in explicitly, so a missing
+  /// route can never be mistaken for an empty response elsewhere.
+  Future<Map<String, dynamic>?> getBearerJsonOrNullOnNotFound(
+    Uri target, {
+    required String token,
+  }) => _getBearerJson(target, token: token, nullOnNotFound: true);
+
+  Future<Map<String, dynamic>?> _getBearerJson(
+    Uri target, {
+    required String token,
+    bool nullOnNotFound = false,
+  }) async {
     final Response<dynamic> response = await _dio.getUri<dynamic>(
       _validated(target),
       options: Options(
@@ -244,6 +286,7 @@ class HawkiSession {
         },
       ),
     );
+    if (nullOnNotFound && response.statusCode == 404) return null;
     _mapBearerStatus(response.statusCode);
     final dynamic json = response.data;
     if (json is! Map<String, dynamic>) {

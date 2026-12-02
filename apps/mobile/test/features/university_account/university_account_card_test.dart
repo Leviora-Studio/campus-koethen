@@ -121,9 +121,9 @@ void main() {
     expect(find.text('Hochschulzugang'), findsOneWidget);
     expect(find.textContaining('student@hs-anhalt.de'), findsOneWidget);
     expect(find.text('Verbunden'), findsOneWidget);
-    // HSA-GPT is temporarily unavailable and therefore not offered.
-    expect(find.text('Nicht verbunden'), findsNWidgets(3));
-    expect(find.byTooltip('HSA-GPT verbinden'), findsNothing);
+    // HSA-GPT is available through its own consent/token flow.
+    expect(find.text('Nicht verbunden'), findsNWidgets(4));
+    expect(find.byTooltip('HSA-GPT verbinden'), findsOneWidget);
     expect(find.byTooltip('Studentische E-Mail trennen'), findsOneWidget);
     expect(find.byTooltip('Moodle verbinden'), findsOneWidget);
 
@@ -133,8 +133,9 @@ void main() {
     expect(store.value, _identity);
   });
 
-  testWidgets('a temporarily unavailable HSA-GPT keeps only its minus while '
-      'an old connection still exists', (WidgetTester tester) async {
+  testWidgets('a connected HSA-GPT offers its disconnect action', (
+    WidgetTester tester,
+  ) async {
     final _MemoryIdentityStore store = _MemoryIdentityStore()
       ..value = _identity;
     final Map<DirectService, _Adapter> adapters = <DirectService, _Adapter>{

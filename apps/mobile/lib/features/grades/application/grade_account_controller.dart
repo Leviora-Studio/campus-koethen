@@ -33,13 +33,13 @@ class GradeAccountState {
       'GradeAccountState(signedIn: $isSignedIn, portal: ${activePortal?.name})';
 }
 
-/// The order setup tries the two portals in, and the hard cap on login
-/// attempts per setup — see `docs/grades.md` "Portalwahl".
+/// HISinOne is the only native grade portal currently enabled. HIS-QIS is kept
+/// out of this list on purpose: it is a legacy HTML integration and must not
+/// receive new credentials while it is temporarily unavailable.
 const List<GradePortal> kGradePortalTryOrder = <GradePortal>[
   GradePortal.hisInOne,
-  GradePortal.hisQisLegacy,
 ];
-const int kMaxSetupLoginAttempts = 2;
+const int kMaxSetupLoginAttempts = 1;
 
 /// Owns setup, portal selection and removal of the exam-portal account.
 ///
@@ -69,10 +69,12 @@ class GradeAccountController extends AsyncNotifier<GradeAccountState> {
     }
   }
 
-  GradesGateway _gatewayFor(GradePortal portal) =>
-      portal == GradePortal.hisInOne
-      ? ref.read(hisInOneGatewayProvider)
-      : ref.read(legacyQisGatewayProvider);
+  GradesGateway _gatewayFor(GradePortal portal) {
+    if (portal.isTemporarilyUnavailable) {
+      throw const GradeFailure(GradeFailureKind.temporarilyUnavailable);
+    }
+    return ref.read(hisInOneGatewayProvider);
+  }
 
   @override
   Future<GradeAccountState> build() async {
@@ -92,7 +94,9 @@ class GradeAccountController extends AsyncNotifier<GradeAccountState> {
     }
     final GradePortal portal =
         await _portalStore.read() ?? await _adoptStandardPortal();
-    _sessions.activate((username: stored.username, portal: portal));
+    if (!portal.isTemporarilyUnavailable) {
+      _sessions.activate((username: stored.username, portal: portal));
+    }
     return GradeAccountState(username: stored.username, activePortal: portal);
   }
 
@@ -122,25 +126,14 @@ class GradeAccountController extends AsyncNotifier<GradeAccountState> {
   }
 
   /// Sets up the account. Students do not know which portal their programme
-  /// uses, so setup tries [kGradePortalTryOrder] in order and keeps the FIRST
-  /// portal that both logs in AND returns a non-empty Notenspiegel. A portal
-  /// that logs in but returns an empty report is remembered and the next
-  /// portal is tried; if every portal is empty, the first one that logged in
-  /// stays active (the existing "no grades yet" message covers that case).
+  /// uses, so setup tries the enabled portal in [kGradePortalTryOrder]. A
+  /// successful empty report is still a valid account and uses the existing
+  /// "no grades yet" state.
   ///
   /// At most [kMaxSetupLoginAttempts] login attempts happen — this method
   /// NEVER retries automatically beyond that. A failure that is specific to
-  /// ONE portal (`invalidCredentials`, `portalStructureChanged`,
-  /// `portalUnavailable`, `sessionExpired`) lets the NEXT portal be tried; the
-  /// failure is remembered and only rethrown if no portal works. A failure of
-  /// the DEVICE side (`networkUnavailable`, `timeout`, `tlsOrHostRejected`,
-  /// `secureStorageUnavailable`) aborts immediately — trying the second portal
-  /// over the same broken connection can only fail the same way.
-  ///
-  /// The fall-through matters in practice: Hochschule Anhalt's HISinOne
-  /// accepts the credentials of accounts whose results still live in HIS-QIS
-  /// and answers with an empty Leistungen page. Aborting on the first portal
-  /// left those accounts unable to see any grades at all.
+  /// No fallback to HIS-QIS is made. A failure is surfaced directly rather than
+  /// trying the disabled legacy host with the student's credentials.
   ///
   /// Verifies before persisting: wrong credentials are never written. Returns
   /// the fetched report. Throws [GradeFailure] on any problem.
@@ -157,57 +150,12 @@ class GradeAccountController extends AsyncNotifier<GradeAccountState> {
       password: password,
     );
 
-    GradePortal? emptyButLoggedInPortal;
-    GradeReport? emptyButLoggedInReport;
-    GradeFailure? lastPortalFailure;
-    int attempts = 0;
-
-    for (final GradePortal portal in kGradePortalTryOrder) {
-      if (attempts >= kMaxSetupLoginAttempts) break;
-      attempts++;
-      try {
-        final GradeReport report = await _gatewayFor(
-          portal,
-        ).fetchGrades(credentials);
-        if (!report.isEmpty) {
-          return await _persist(portal, credentials, report);
-        }
-        emptyButLoggedInPortal ??= portal;
-        emptyButLoggedInReport ??= report;
-      } on GradeFailure catch (e) {
-        if (!_isPortalSpecific(e.kind)) {
-          rethrow; // a device-side failure aborts setup immediately
-        }
-        lastPortalFailure = e;
-        continue; // try the next portal, still bounded by the attempt cap
-      }
-    }
-
-    if (emptyButLoggedInPortal != null) {
-      return _persist(
-        emptyButLoggedInPortal,
-        credentials,
-        emptyButLoggedInReport!,
-      );
-    }
-    throw lastPortalFailure ??
-        const GradeFailure(GradeFailureKind.invalidCredentials);
+    const GradePortal portal = GradePortal.hisInOne;
+    final GradeReport report = await _gatewayFor(
+      portal,
+    ).fetchGrades(credentials);
+    return _persist(portal, credentials, report);
   }
-
-  /// Whether a failure says something about ONE portal (so the other one is
-  /// still worth a try) rather than about the device/connection.
-  static bool _isPortalSpecific(GradeFailureKind kind) => switch (kind) {
-    GradeFailureKind.invalidCredentials ||
-    GradeFailureKind.portalStructureChanged ||
-    GradeFailureKind.portalUnavailable ||
-    GradeFailureKind.sessionExpired => true,
-    GradeFailureKind.networkUnavailable ||
-    GradeFailureKind.timeout ||
-    GradeFailureKind.tlsOrHostRejected ||
-    GradeFailureKind.secureStorageUnavailable ||
-    GradeFailureKind.cacheUnavailable ||
-    GradeFailureKind.unknown => false,
-  };
 
   Future<GradeReport> _persist(
     GradePortal portal,
@@ -317,6 +265,9 @@ class GradeAccountController extends AsyncNotifier<GradeAccountState> {
   /// were current) and leaves it to the caller to trigger a fresh sync (e.g.
   /// `gradesControllerProvider.notifier.refresh()`).
   Future<void> switchPortal(GradePortal target) async {
+    if (target.isTemporarilyUnavailable) {
+      throw const GradeFailure(GradeFailureKind.temporarilyUnavailable);
+    }
     final GradeAccountState current = state.value ?? const GradeAccountState();
     if (!current.isSignedIn) return;
     final String username = current.username!;

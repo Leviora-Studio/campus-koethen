@@ -109,6 +109,10 @@ When you connect Moodle, the app communicates directly and securely with moodle.
 
 When you connect Nextcloud, the app starts the official Login Flow v2 for `cloud.hs-anhalt.de` in the system browser. Your university password is entered only there and is not received by Campus Köthen. Nextcloud issues the app with a revocable app password; it, the login name and user ID remain exclusively in the device-bound secure keystore. The app reads folders and files you select directly over encrypted WebDAV below your own user root. After your deliberate action, it can upload a local file there without silently overwriting an existing file with the same name, or permanently delete a selected file or folder after confirmation; deleting a folder also deletes its contents. After a separate warning, the app can ask Nextcloud to create a public, read-only link. Anyone with that link can read the selected resource without signing in. The link remains active on the server until you revoke it in Nextcloud; the app neither stores nor logs it and passes it immediately to the operating system's share sheet. Folder listings, file metadata, downloaded files and share links are not cached permanently and are held only temporarily in memory. A downloaded file is passed to the operating system only after an explicit share/save action. When disconnecting, the app attempts to revoke the app password in Nextcloud and removes the local credential even if the server fails. The Campus backend, Strapi and Hostinger do not receive these data. Hochschule Anhalt is responsible for server-side processing in Nextcloud.
 
+## HSA-GPT
+
+When you connect HSA-GPT, the app communicates directly and securely with `ki.hs-anhalt.de`. Your university password is used once to obtain a personal, revocable HAWKI access token and is never retained by this feature. Only that token is stored in the device-bound secure keystore. Messages and responses are held only in memory while the chat view is open; they are neither logged nor stored by Campus Köthen and never reach its backend. Hochschule Anhalt is responsible for processing on HSA-GPT.
+
 ## Funding applications and feedback
 
 When you submit a funding application or feedback, the app sends the information directly and securely to the student body's application portal at https://antrag.sturahsa.de. Funding applications include in particular the location, title, applicant's name, application document, a copy of the student ID and optional attachments; feedback includes the selected area, the text and—only if supplied—the name. The Campus API is not involved in this transfer and does not receive this data. Drafts, attachments, idempotency data and secret status and document links are encrypted on the device. Local draft attachments are removed after a successful submission; submitted cases remain locally until you delete them. The portal's privacy information governs the processing, server-side retention and deletion of submitted data. The student body is responsible for that processing.
@@ -119,9 +123,13 @@ Notifications are scheduled entirely on this device. The app asks for the operat
 
 ## Direct services and external links
 
+HSA-GPT is a direct connection to Hochschule Anhalt as well: its token, messages and replies do not reach the Campus Köthen backend.
+
 For student email, grades, Moodle and Nextcloud, the app only establishes the direct connection to Hochschule Anhalt systems; Hochschule Anhalt is responsible for server-side processing there. External websites, telephone links or email links are passed to the operating system only after you select them. The respective provider's information applies to its processing. The app contains no analytics, advertising or crash-reporting SDKs. Apple and Google may process data on their own responsibility when you download the app or use their app stores.
 
 ## Whether data is required
+
+Credentials for HSA-GPT are voluntary on the same basis as the other direct services.
 
 No registration is required for public content. Technical connection data is unavoidable for an online request. You provide credentials and other information for email, grades, Moodle, Nextcloud, funding applications or feedback voluntarily; without it, the selected feature cannot be used or can be used only to a limited extent. There is no automated decision-making or profiling.
 

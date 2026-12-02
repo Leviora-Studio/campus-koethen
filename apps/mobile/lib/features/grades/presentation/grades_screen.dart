@@ -6,8 +6,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import "package:campus_koethen/core/theme/app_icons.dart";
 
 import '../../../core/widgets/state_views.dart';
+import '../../../core/links/safe_link_launcher.dart';
+import '../../../core/theme/app_dimensions.dart';
+import '../../../core/widgets/screen_scaffold.dart';
 import '../../../l10n/l10n.dart';
 import '../application/grade_account_controller.dart';
+import '../application/grades_providers.dart';
+import '../domain/grade_portal.dart';
+import '../../settings/domain/direct_service.dart';
+import '../../university_account/application/university_service_connector.dart';
 import 'grade_messages.dart';
 import 'grade_setup_screen.dart';
 import 'grades_overview_screen.dart';
@@ -46,9 +53,101 @@ class GradesScreen extends ConsumerWidget {
           ),
         ),
       ),
-      data: (GradeAccountState state) => state.isSignedIn
-          ? const GradesOverviewScreen()
-          : const GradeSetupScreen(),
+      data: (GradeAccountState state) {
+        final bool legacyQisIsBlocked =
+            state.activePortal?.isTemporarilyUnavailable ?? false;
+        if (legacyQisIsBlocked) return const _LegacyQisUnavailableScreen();
+        return state.isSignedIn
+            ? const GradesOverviewScreen()
+            : const GradeSetupScreen();
+      },
+    );
+  }
+}
+
+/// Existing HIS-QIS accounts are kept solely so the user can delete their
+/// encrypted local state. This screen never reads the cache or sends a request
+/// to the legacy host.
+class _LegacyQisUnavailableScreen extends ConsumerWidget {
+  const _LegacyQisUnavailableScreen();
+
+  Future<void> _openBrowser(BuildContext context, WidgetRef ref) async {
+    final LinkLaunchResult result = await ref
+        .read(linkLauncherProvider)
+        .open(ref.read(legacyQisProfileProvider).portalUrl);
+    if (result != LinkLaunchResult.opened && context.mounted) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(context.l10n.errorLinkNotOpened)));
+    }
+  }
+
+  Future<void> _delete(BuildContext context, WidgetRef ref) async {
+    try {
+      await ref
+          .read(universityServiceConnectorProvider)
+          .disconnect(DirectService.grades);
+    } catch (_) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.l10n.gradesDeleteIncomplete)),
+      );
+    }
+  }
+
+  Future<void> _confirmDelete(BuildContext context, WidgetRef ref) async {
+    final AppLocalizations l10n = context.l10n;
+    final bool? confirmed = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext context) => AlertDialog(
+        title: Text(l10n.gradesDeleteConfirmTitle),
+        content: Text(l10n.gradesDeleteConfirmBody),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(l10n.gradesCancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(l10n.gradesDeleteConfirm),
+          ),
+        ],
+      ),
+    );
+    if (!(confirmed ?? false) || !context.mounted) return;
+    await _delete(context, ref);
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AppLocalizations l10n = context.l10n;
+    return ScreenScaffold(
+      title: l10n.gradesTitle,
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.lg),
+          child: EmptyView(
+            icon: AppIcons.error_outline,
+            title: l10n.gradesLegacyQisUnavailableTitle,
+            message: l10n.gradesLegacyQisUnavailableBody,
+            action: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                FilledButton.icon(
+                  onPressed: () => _openBrowser(context, ref),
+                  icon: const Icon(AppIcons.open_in_new),
+                  label: Text(l10n.gradesLegacyQisOpenBrowser),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                TextButton(
+                  onPressed: () => _confirmDelete(context, ref),
+                  child: Text(l10n.gradesDeleteAction),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

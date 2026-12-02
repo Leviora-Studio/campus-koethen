@@ -9,6 +9,7 @@ import "package:campus_koethen/core/theme/app_icons.dart";
 
 import '../../../app/app_routes.dart';
 import '../../../core/locale/formatters.dart';
+import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimensions.dart';
 import '../../../l10n/l10n.dart';
 import '../domain/mail_message.dart';
@@ -60,6 +61,9 @@ class MailHeaderTile extends ConsumerWidget {
           label: states.join(', '),
           child: Icon(
             header.isSeen ? AppIcons.mail_outline : AppIcons.markunread,
+            // Unread takes the user's chosen accent; read keeps the default
+            // (grey) icon colour. Glyph and weight still carry the state too.
+            color: header.isSeen ? null : context.colors.accent,
           ),
         ),
         title: Text(

@@ -12,3 +12,11 @@ enum GradePortal {
   /// hierarchical exam tree).
   hisInOne,
 }
+
+extension GradePortalAvailability on GradePortal {
+  /// HIS-QIS has no stable machine-readable API. Its HTML parser is therefore
+  /// deliberately switched off until the legacy portal can be supported
+  /// reliably again. Existing credentials remain available solely for the
+  /// canonical local wipe; no request may be sent to the legacy host.
+  bool get isTemporarilyUnavailable => this == GradePortal.hisQisLegacy;
+}

@@ -754,6 +754,11 @@ void _courseContentTests() {
           .onPressed,
       isNull,
     );
+    // Closing after an unclear send reloads the thread: the reply may exist.
+    final postRequestsBefore = api.forumPostRequests;
+    await tester.tap(find.text('Schließen'));
+    await tester.pumpAndSettle();
+    expect(api.forumPostRequests, postRequestsBefore + 1);
   });
 
   testWidgets('forum permission errors retain retry and browser fallback', (
@@ -1116,6 +1121,66 @@ void _openInBrowserTests() {
       findsNothing,
     );
     expect(launcher.opened, isEmpty);
+  });
+
+  testWidgets('an assign module opens the task with its files in the app', (
+    WidgetTester tester,
+  ) async {
+    final _RecordingLinkLauncher launcher = await pumpCourse(
+      tester,
+      sections: <MoodleSection>[
+        const MoodleSection(
+          name: 'Woche 1',
+          modules: <MoodleModule>[
+            MoodleModule(
+              id: 815,
+              instanceId: 50,
+              name: 'Skript zur Vorlesung',
+              type: MoodleModuleType.assign,
+              rawType: 'assign',
+            ),
+          ],
+        ),
+      ],
+      assignments: <MoodleAssignment>[
+        const MoodleAssignment(
+          id: 50,
+          courseId: 1,
+          name: 'Skript zur Vorlesung',
+          cmid: 815,
+          intro: 'Bitte lesen',
+          introHtml: '<p>Bitte lesen</p>',
+          requiresSubmission: false,
+          attachments: <MoodleFile>[
+            MoodleFile(
+              fileName: 'Skript.pdf',
+              fileUrl:
+                  'https://moodle.hs-anhalt.de/webservice/pluginfile.php/42/mod_assign/introattachment/0/Skript.pdf',
+            ),
+          ],
+        ),
+      ],
+    );
+
+    expect(
+      find.text('Dieser Inhaltstyp wird in der App nicht unterstützt.'),
+      findsNothing,
+    );
+    await tester.tap(find.text('Skript zur Vorlesung'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Für diese Aufgabe ist keine Online-Abgabe nötig.'),
+      findsOneWidget,
+    );
+    expect(find.text('Bitte lesen'), findsOneWidget);
+    expect(find.text('Skript.pdf'), findsOneWidget);
+    expect(find.text('Nicht abgegeben'), findsNothing);
+    await tester.tap(find.text('In Moodle im Browser öffnen'));
+    await tester.pumpAndSettle();
+    expect(launcher.opened, <String>[
+      'https://moodle.hs-anhalt.de/mod/assign/view.php?id=815',
+    ]);
   });
 
   testWidgets('an assignment opens its Moodle page for handing in', (

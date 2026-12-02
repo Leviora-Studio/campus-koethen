@@ -114,8 +114,9 @@ damit die App das Hochschulpasswort nie erhält und nur ein widerrufbares App-Pa
   Server-Ordner, serverseitige Suche über IMAP SEARCH, Anhänge anzeigen und in der App öffnen,
   optional lesender Exchange-Standardkalender ohne persistenten Termincache,
   Verfassen, Antworten und Allen antworten — reiner Text
-- **Notenspiegel** (HIS-QIS **und** HISinOne): Notenübersicht mit Detailansicht, verschlüsselter
-  lokaler Cache, 24-Stunden-Regel mit manueller Übersteuerung. Auf HISinOne zusätzlich **nur
+- **Notenspiegel** (HISinOne; HIS-QIS nativ gesperrt): Notenübersicht mit Detailansicht,
+  verschlüsselter lokaler Cache, 24-Stunden-Regel mit manueller Übersteuerung. Ein bestehendes
+  HIS-QIS-Konto kann nur gelöscht oder bewusst im Browser geöffnet werden. Auf HISinOne zusätzlich **nur
   lesend**: die drei festen Bescheinigungs-Druck-Buttons direkt auf der Notenübersichtsseite
   (volle Formularabgabe, kein AJAX) sowie eine Seite „Studienservice" mit mehreren per Voll-POST
   gewechselten Tabs: Bescheinigungsübersicht, Personendaten (inkl. Hörerstatus) und Kontaktdaten,
@@ -499,8 +500,8 @@ werden:
    Test-Templates. Vor jedem Rollout wird zusätzlich der effektive, nicht versionierte Wert auf
    dem Zielsystem geprüft und `GET /v1/timetable/status` muss in Produktion
    `featureEnabled: false` melden. Ein Template allein belegt den realen Deploymentwert nicht.
-6. **Abstimmung über die Prüfungsportale** — automatisierte Nutzung von HIS-QIS und HISinOne mit der
-   Hochschule Anhalt klären; das schließt die lesenden HISinOne-Funktionen auf der Seite
+6. **Abstimmung über das Prüfungsportal** — automatisierte Nutzung von HISinOne mit der
+   Hochschule Anhalt klären; HIS-QIS bleibt bis zu einer neuen Entscheidung nativ gesperrt. Das schließt die lesenden HISinOne-Funktionen auf der Seite
    „Studienservice" (Bescheinigungen, Personen-/Kontaktdaten, Studiengangsübersicht) ausdrücklich
    ein.
 7. **Veröffentlichungsrechte je öffentlichem Kalender** — Zustimmung des Inhabers, zulässiger

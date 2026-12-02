@@ -130,6 +130,57 @@ void main() {
     expect(stats.entryCount, lessThan(8));
   });
 
+  test('byte accounting matches the real UTF-8 size of every entry', () async {
+    await cache.write('mixed', <String, dynamic>{
+      'text': 'Grüße 日本語 😀 \u{1F680} ü',
+    });
+    await cache.write('ascii', <String, dynamic>{'text': 'plain'});
+
+    final ContentCacheStats stats = await cache.stats();
+
+    expect(
+      stats.byteCount,
+      utf8.encode(box.get('mixed')!).length +
+          utf8.encode(box.get('ascii')!).length,
+    );
+    expect(stats.entryCount, 2);
+  });
+
+  test(
+    'size accounting follows overwrites, deletes and corrupt drops',
+    () async {
+      await cache.write('a', <String, dynamic>{'v': 'x' * 100});
+      await cache.write('a', <String, dynamic>{'v': 'y'});
+      await cache.write('b', <String, dynamic>{'v': 'z' * 50});
+      await cache.delete('b');
+      await box.put('bare', jsonEncode(<String, dynamic>{'payload': null}));
+      expect(await cache.read('bare'), isNull);
+
+      final ContentCacheStats stats = await cache.stats();
+
+      expect(stats.entryCount, 1);
+      expect(stats.byteCount, utf8.encode(box.get('a')!).length);
+    },
+  );
+
+  test(
+    'a read inside the flush interval does not rewrite the access times',
+    () async {
+      DateTime now = DateTime.utc(2026, 10, 1, 12);
+      final HiveContentCache timed = HiveContentCache(box, now: () => now);
+      await timed.write('a', <String, dynamic>{'v': 1});
+      final String? persisted = box.get('__access.v1');
+
+      now = now.add(const Duration(seconds: 5));
+      expect(await timed.read('a'), isNotNull);
+      expect(box.get('__access.v1'), persisted);
+
+      now = now.add(const Duration(minutes: 1));
+      expect(await timed.read('a'), isNotNull);
+      expect(box.get('__access.v1'), isNot(persisted));
+    },
+  );
+
   test('a write within budget does not decode the whole box again', () async {
     // Every write used to run the full prune, which JSON-decodes every entry
     // (up to 128 of them, up to 20 MB). Observable here through the corrupt

@@ -209,6 +209,12 @@ die Offline-Nutzung zwischengespeichert und nicht als abgeschlossen markiert. Re
 Bildverweise werden nur innerhalb des jeweiligen Moodle-Kapitelverzeichnisses aufgelöst.
 Unbekannte oder fehlende Kapitelinformationen führen zu Moodle Web.
 
+**Aufgaben** öffnen als eigene Seite in der App: Beschreibung, Frist, die vom Lehrenden an die
+Aufgabe angehängten Dateien (Download wie bei Materialien, nur vom gepinnten Moodle-Host,
+`introattachments` aus `mod_assign_get_assignments`) und der lesende Abgabestatus. Meldet Moodle
+`nosubmissions`, steht dort „Für diese Aufgabe ist keine Online-Abgabe nötig." und es erscheinen
+weder „Nicht abgegeben“ noch „Überfällig“. Die Abgabe selbst bleibt in Moodle Web.
+
 Was die App nicht selbst darstellt — etwa Tests und unbekannte Aktivitäten —, kennzeichnet die
 Kursansicht mit „Dieser Inhaltstyp wird in der
 App nicht unterstützt." und öffnet es per Tap in Moodle Web. Jede Aufgabe bietet denselben Weg

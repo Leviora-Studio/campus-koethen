@@ -83,6 +83,32 @@ void main() {
       expect(find.text('https://example.org/embed/demo'), findsOneWidget);
     },
   );
+  testWidgets('numbers ordered lists and ignores an exported document head', (
+    tester,
+  ) async {
+    await pumpScreen(
+      tester,
+      const Scaffold(
+        body: MoodleRichText(
+          fallback: '',
+          htmlSource:
+              '<html><head><title>Kapitelkopf</title></head><body>'
+              '<ol><li>Eins</li><li>Zwei</li></ol>'
+              '<ul><li>Punkt</li></ul>'
+              '<pre>a\n  b</pre></body></html>',
+        ),
+      ),
+    );
+    final text = tester
+        .widgetList<RichText>(find.byType(RichText))
+        .map((widget) => widget.text.toPlainText())
+        .join('|');
+    expect(text, isNot(contains('Kapitelkopf')));
+    expect(text, contains('1. Eins'));
+    expect(text, contains('2. Zwei'));
+    expect(text, contains('• Punkt'));
+    expect(text, contains('a\n  b'));
+  });
   testWidgets('loads a safe SVG from Moodle only on demand', (tester) async {
     final downloader = _ImageDownloader();
     await pumpScreen(

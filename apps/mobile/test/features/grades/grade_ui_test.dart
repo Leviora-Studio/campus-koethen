@@ -150,6 +150,42 @@ void main() {
     expect(find.text('Benutzername'), findsOneWidget);
   });
 
+  testWidgets(
+    'a stored HIS-QIS account is blocked without reading its cache or syncing',
+    (WidgetTester tester) async {
+      _tall(tester);
+      final FakeGradesGateway gateway = FakeGradesGateway(
+        report: sampleReport('Alte HIS-QIS-Note'),
+      );
+      final InMemoryGradeCredentialStore store = InMemoryGradeCredentialStore()
+        ..write(_creds);
+      final InMemoryGradeCacheStore cache = InMemoryGradeCacheStore();
+      await cache.writeReport(sampleReport('Alte HIS-QIS-Note'));
+      final InMemoryGradePortalStore portalStore = InMemoryGradePortalStore()
+        ..write(GradePortal.hisQisLegacy);
+
+      await pumpScreen(
+        tester,
+        const GradesScreen(),
+        overrides: _grades(
+          gateway: gateway,
+          store: store,
+          cache: cache,
+          portalStore: portalStore,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('HIS-QIS ist vorübergehend gesperrt'), findsOneWidget);
+      expect(find.text('Alte HIS-QIS-Note'), findsNothing);
+      expect(gateway.fetchCalls, 0);
+
+      await tester.tap(find.text('Noten-Verbindung und lokale Noten löschen'));
+      await tester.pumpAndSettle();
+      expect(find.text('Wirklich löschen?'), findsOneWidget);
+    },
+  );
+
   testWidgets('setup requires consent before contacting the portal', (
     WidgetTester tester,
   ) async {

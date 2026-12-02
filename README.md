@@ -36,7 +36,7 @@ Dieses Projekt verwendet **keine** Logos, Wappen, Markenassets oder Designsystem
 | Mensapläne und lokaler NFC-Guthabencheck (Android/iOS)                                                                                                       | Analytics, Tracking, Crash-Reporting                       |
 | Kontakte und Kontaktbereiche                                                                                                                                 | Redis, SMTP                                                |
 | Studenten-E-Mail (IMAP/SMTP und optional lesender Exchange-Kalender, direkt vom Gerät)                                                                       | Automatisches Deployment                                   |
-| Notenspiegel HIS-QIS **und** HISinOne, auf HISinOne zusätzlich nur lesend: Bescheinigungen, Personen-/Kontaktdaten, Studiengangsübersicht (direkt vom Gerät) | Globale Volltextsuche                                      |
+| Notenspiegel HISinOne, zusätzlich nur lesend: Bescheinigungen, Personen-/Kontaktdaten, Studiengangsübersicht (direkt vom Gerät); HIS-QIS ist in der App vorübergehend gesperrt | Globale Volltextsuche                                      |
 | Moodle: Kurse, Materialien, Aufgaben, Ankündigungen                                                                                                          | Schreibzugriffe auf Moodle                                 |
 | Nextcloud-Dateiexplorer: Browser-Login, Ordner, Download, Upload, Löschen und nur lesbare öffentliche Freigabelinks                                          | Umbenennen, Verschieben oder Hintergrund-Sync in Nextcloud |
 | Optionaler zentraler Hochschulzugang, nur lokal                                                                                                              | Gemeinsame SSO-Sitzung oder App-Konto                      |
@@ -78,7 +78,6 @@ Flutter ──/v1──► Campus API (NestJS) ──► campus_app_* (PostgreSQ
 
 ```text
                  ┌──► mail.hs-anhalt.de           IMAPS 993 / SMTP 587 + STARTTLS / EWS (lesend)
-                 ├──► service.ssc.hs-anhalt.de    HIS-QIS-Notenspiegel (Bestandsportal)
 Flutter ─────────┼──► sscportal.ssc.hs-anhalt.de  HISinOne-Notenspiegel (neueres Portal);
                  │       Bescheinigungs-Druck-Buttons (Notenübersicht + Studienservice) per
                  │       Formular-POST, Abruf eng begrenzt auf
@@ -89,8 +88,9 @@ Flutter ─────────┼──► sscportal.ssc.hs-anhalt.de  HISi
                  └──► REQUESTS_BASE_URL           Anträge und Feedback (HTTPS)
 ```
 
-Ein Konto spricht **immer nur eines** der beiden Notenportale — welches, wird einmalig bei der
-Einrichtung ermittelt (`docs/grades.md`).
+Die App richtet neue Notenverbindungen ausschließlich über HISinOne ein. Bereits gespeicherte
+HIS-QIS-Verbindungen bleiben in der App gesperrt und können dort nur gelöscht werden; der
+Zugriff auf das Bestandsportal erfolgt bei Bedarf im Browser (`docs/grades.md`).
 
 Damit erhalten weder Campus API, Strapi noch Worker jemals Zugangsdaten oder persönliche Inhalte.
 Zugangsdaten liegen ausschließlich im Keychain/Keystore, zwischengespeicherte Inhalte nur

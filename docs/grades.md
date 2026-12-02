@@ -1,25 +1,26 @@
-# Noten (HIS-QIS- und HISinOne-Notenspiegel)
+# Noten (HISinOne; HIS-QIS vorübergehend gesperrt)
 
 Ein mobiler Bereich unter **Mehr → Noten**, der den persönlichen Notenspiegel **direkt vom
 Gerät** abruft. Es gibt bewusst **keine** Backend-Beteiligung.
 
 Die Hochschule Anhalt betreibt zwei Prüfungsportale parallel:
 
-- **HIS-QIS** (Bestandsportal) — `service.ssc.hs-anhalt.de`, flache HTML-Tabelle.
+- **HIS-QIS** (Bestandsportal) — `service.ssc.hs-anhalt.de`, flache HTML-Tabelle. Die native
+  Anbindung ist vorübergehend gesperrt.
 - **HISinOne** (neueres Portal) — `sscportal.ssc.hs-anhalt.de`, JSF-MyFaces, hierarchischer
   Prüfungsbaum.
 
-Ein Konto spricht **immer nur eines** der beiden Portale. Welches, wird bei der Einrichtung
-einmalig ermittelt (siehe „Portalwahl" unten) und danach persistiert — jede weitere
-Synchronisation spricht nur noch dieses eine Portal an.
+Neue Verbindungen verwenden ausschließlich HISinOne. Ein bereits gespeichertes HIS-QIS-Konto
+zeigt einen gesperrten Zustand: Es werden weder der lokale HIS-QIS-Cache geöffnet noch
+Zugangsdaten oder Anfragen an `service.ssc.hs-anhalt.de` gesendet. Die Verbindung kann dort
+gelöscht werden; das Bestandsportal lässt sich bewusst im externen Browser öffnen.
 
 ## Direkter Datenfluss — nicht verhandelbar
 
-- Die App spricht **ausschließlich** und **direkt** mit dem Host des aktiven Portals. Beide
-  Portale haben eine **eigene, getrennte** Host-Allowlist — es gibt **keine** gemeinsame Liste,
-  damit ein Fehler im einen Profil nie das andere aufweitet.
-- Login bei **beiden** Portalen identisch: `application/x-www-form-urlencoded`-POST mit den
-  Feldern `asdf` (Benutzername) und `fdsa` (Passwort).
+- Die aktive native Anbindung spricht ausschließlich und direkt mit HISinOne. HIS-QIS bleibt mit
+  eigener, enger Host-Policy im Code erhalten, wird aber nicht ausgewählt oder aufgerufen.
+- Der HISinOne-Login nutzt einen `application/x-www-form-urlencoded`-POST mit den Feldern
+  `asdf` (Benutzername) und `fdsa` (Passwort).
 - **Kein** Umweg über Campus API, Strapi, CMS, Campus-Backend, Proxy, Analytics- oder
   Logging-Dienst. Weder Zugangsdaten noch Sitzungscookies, `asi`/`authenticity_token`/
   `ViewState`, Noten oder Prüfungsnamen verlassen das Gerät — außer über die direkte
@@ -27,10 +28,11 @@ Synchronisation spricht nur noch dieses eine Portal an.
 - Dies ist eine **ausdrücklich beschlossene, eng begrenzte Ausnahme** von der Regel „Flutter
   spricht nur mit der Campus API" (siehe `AGENTS.md`, § 2.1).
 
-## Ablauf HIS-QIS (Bestandsportal, `LegacyQisGradesGateway`)
+## Ablauf HIS-QIS (Bestandsportal, `LegacyQisGradesGateway`, nicht aktiv)
 
-Unverändert gegenüber der bisherigen Fassung: Login → Prüfungsverwaltung → Notenspiegel →
-Logout, mit dem dynamischen `asi`-Parameter aus den Links der jeweils aktuellen Sitzung.
+Die frühere Parser-Implementierung bleibt ausschließlich als abgeschalteter, getesteter Code
+erhalten. Produktiv wird sie weder bei einer Anmeldung noch beim Aktualisieren oder bei einem
+bereits gespeicherten Konto aufgerufen.
 
 ## Ablauf HISinOne (`HisInOneGradesGateway`) — höchstens vier Requests
 
@@ -65,10 +67,8 @@ Logout, mit dem dynamischen `asi`-Parameter aus den Links der jeweils aktuellen 
    | `unrecognised`         | weder Formular `examsReadonly` noch Abschnitt „Leistungsdaten"                                | `portalStructureChanged`        |
 
    Der am 24.08.2026 an der Hochschule Anhalt ausgelieferte Stand liefert für ein Konto ohne
-   HISinOne-Leistungen `empty`. Vorher meldete der Gateway dafür `portalStructureChanged`; das
-   brach die Einrichtung ab, bevor HIS-QIS — wo die Leistungen dieses Kontos tatsächlich liegen
-   — überhaupt probiert wurde. Ergebnis: gültige Zugangsdaten, aber keine einzige Note in der
-   App.
+   HISinOne-Leistungen `empty`. Ein leerer Bericht ist deshalb ein gültiges Einrichtungsergebnis,
+   nicht `portalStructureChanged`. Seit der HIS-QIS-Sperre wird kein zweites Portal probiert.
 
 3. Nur bei `expandable`: ein Form-POST auf die `action` des Formulars `id="examsReadonly"`
    klappt den Baum auf. Mitgesendet werden **alle** Hidden-Felder dieser Seite — insbesondere
@@ -306,44 +306,22 @@ gelieferten Link; ein direkter Sprung auf den `untrust-`-Host wird abgelehnt.
 
 ## Portalwahl
 
-Studierende wissen nicht, welches Portal ihr Studiengang nutzt.
+Die Einrichtung probiert ausschließlich `hisInOne` (`kGradePortalTryOrder`) und führt höchstens
+einen Loginversuch aus. Ein erfolgreicher leerer Bericht ist ein gültiges Ergebnis; jeder Fehler
+wird direkt angezeigt. Es gibt keinen automatischen Rückfall auf HIS-QIS.
 
-- Bei der Einrichtung probiert die App **`hisInOne`, dann `hisQisLegacy`**
-  (`kGradePortalTryOrder`). Sie nimmt das erste Portal, das Login **und** einen nicht leeren
-  Notenspiegel liefert.
-- Liefert das erste Portal einen Login, aber eine leere Liste, wird das zweite probiert. Sind
-  beide leer, bleibt das erste erfolgreiche Portal aktiv (bestehende Meldung „Es wurden noch
-  keine Noten gefunden.").
-- **Höchstens zwei Loginversuche** pro Einrichtung (`kMaxSetupLoginAttempts`) — nie automatisch
-  erneut probiert.
-- Ein Fehler, der **ein Portal** betrifft (`invalidCredentials`, `portalStructureChanged`,
-  `portalUnavailable`, `sessionExpired`), lässt Portal 2 genau einmal probieren. Der Fehler wird
-  gemerkt und nur dann gemeldet, wenn **kein** Portal funktioniert.
-- Ein Fehler der **Geräteseite** (`networkUnavailable`, `timeout`, `tlsOrHostRejected`,
-  `secureStorageUnavailable`) bricht sofort ab — über dieselbe kaputte Verbindung kann das
-  zweite Portal nur genauso scheitern.
-- Grund für die Durchreichung: HISinOne akzeptiert die Zugangsdaten von Konten, deren
-  Leistungen noch in HIS-QIS liegen. Ein harter Abbruch beim ersten Portal ließ diese Konten
-  ohne jede Note zurück.
-- Das Ergebnis wird persistiert (`GradePortalStore`, **dieselbe** sichere Ablage wie die
-  Zugangsdaten) — jede weitere Synchronisation spricht nur noch dieses eine Portal an.
-- **HISinOne ist das Standardportal.** Ein **bestätigt fehlender** Portalwert (Altkonto aus der
-  Zeit vor der Portalwahl) wird einmalig auf `hisInOne` umgestellt und gespeichert. Wie bei jedem
-  Portalwechsel wird dabei zuerst der lokale Notencache des bisherigen Portals verworfen: Dessen
-  Noten erscheinen nie unter HISinOne, und der erste HISinOne-Sync meldet keine fremden Noten als
-  „neu“. Scheitert das Verwerfen, bleibt der Fehler sichtbar und der nächste Start versucht es
-  erneut. Vor der ersten Anmeldung zeigen auch der Gateway-Rückfall und der Link „Notenportal im
-  Browser öffnen" der Einrichtung auf HISinOne. Der Umschalter
-  „Prüfungsportal wechseln“ bleibt für Konten, deren Leistungen noch in HIS-QIS liegen. Ein
-  Lesefehler des Keychain/Keystore oder ein unbekannter gespeicherter
-  Wert ergibt dagegen den klassifizierten Fehler `secureStorageUnavailable` mit „Erneut
-  versuchen“ — nie „abgemeldet“, nie einen stillen Portalwechsel und nie den Nachhol-Wipe von
-  Wallet und Studienservice-Cache, der nur bei bestätigt fehlenden Zugangsdaten läuft.
-- Im Notenbereich gibt es einen sichtbaren, faktischen Umschalter „Prüfungsportal wechseln" mit
-  Anzeige des aktiven Hosts. Ein Wechsel verwirft den lokalen Cache und synchronisiert neu.
+Das Ergebnis wird im `GradePortalStore` zusammen mit den dienstbezogenen Zugangsdaten sicher
+gespeichert. Ein bestätigt fehlender Portalwert eines Altkontos wird weiterhin einmalig auf
+HISinOne umgestellt; dabei wird der fremde Cache zuerst verworfen.
+
+- Ein gespeichertes HIS-QIS-Konto wird nicht still auf HISinOne umgestellt. Es bleibt gesperrt,
+  bis die Person die Verbindung löscht und HISinOne bewusst neu einrichtet. Ein Lesefehler des
+  Keychain/Keystore bleibt ein klassifizierter Fehler `secureStorageUnavailable`, nie ein stiller
+  Portalwechsel.
+- Der Umschalter zu HIS-QIS ist entfernt. Ein direkter Aufruf von `switchPortal(hisQisLegacy)`
+  wird vor jedem Cache-Zugriff mit `temporarilyUnavailable` abgelehnt.
 - „Noten-Verbindung und lokale Noten löschen" entfernt auch die Portalwahl in **einem** Schritt,
   behält aber einen optionalen zentralen Hochschulzugang für andere Dienste.
-
 ## Lokaler, verschlüsselter Notencache
 
 - Die Noten werden in einer **verschlüsselten** Hive-CE-Box gespeichert
@@ -515,14 +493,12 @@ flutter test test/features/grades/
   **Regressionstest:** eine authentifizierte Landing-Page mit sichtbarem `sessionTimeoutLoginForm`
   gilt als erfolgreicher Login (nicht als `invalidCredentials`) — der Bug, der jeden Login,
   auch mit korrekten Zugangsdaten, scheitern ließ.
-- `grade_portal_selection_test.dart` — Reihenfolge `hisInOne` → `hisQisLegacy`, „Login ok aber
-  leer" → zweites Portal, maximal zwei Loginversuche, Persistenz, Wechsel verwirft Cache,
-  Löschen entfernt auch die Portalwahl, Altkonten ohne gespeicherte Portalwahl wechseln einmalig
-  auf `hisInOne` (der Cache des bisherigen Portals wird zuerst verworfen), ein bereits gewähltes
-  Portal wird nie verschoben; scheitert das Speichern der Portalwahl, werden die eben
-  gespeicherten Zugangsdaten verifiziert zurückgerollt; `portalStructureChanged`/`portalUnavailable` auf Portal 1 lassen
-  Portal 2 probieren, beide strukturell defekt → Fehler wird gemeldet und **nichts**
-  persistiert, `tlsOrHostRejected` bricht weiterhin sofort ab.
+- `grade_portal_selection_test.dart` und `grade_portal_lock_test.dart` — Einrichtung ausschließlich
+  über `hisInOne`, erfolgreicher leerer Bericht bleibt gültig, maximal ein Loginversuch,
+  Persistenz und kanonisches Löschen. Ein gespeichertes HIS-QIS-Konto bleibt gesperrt; ein
+  direkter Wechsel zu `hisQisLegacy` wird vor Cache- oder Netz-Zugriff mit
+  `temporarilyUnavailable` abgelehnt. Altkonten ohne gespeicherte Portalwahl wechseln einmalig
+  auf `hisInOne` (der Cache des bisherigen Portals wird zuerst verworfen).
 - `grade_cache_migration_test.dart` — `v1`-Boxinhalte werden nie gelesen; das Öffnen der
   `v2`-Box schlägt dadurch nie fehl.
 - `grade_controller_test.dart` — Setup speichert erst nach Erfolg, kein Passwort im State,

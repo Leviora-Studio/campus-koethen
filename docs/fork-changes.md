@@ -16,8 +16,10 @@ Gerät, kein Backend-Proxy, kein Tracking, Zugangsdaten nur im Keychain/Keystore
 - **Nextcloud-Dateiexplorer** — Browser-Login (Flow v2), Ordner/Download, Upload, Löschen,
   öffentliche Read-only-Links, Suche, Sortierung, Favoriten.
 - **HSA-GPT (HAWKI)** — KI-Chat direkt zu `ki.hs-anhalt.de` mit widerrufbarem Token, das nur im
-  Keychain/Keystore liegt, und eigenem Zustimmungsbildschirm. **Derzeit vorübergehend deaktiviert:**
-  `ki.hs-anhalt.de` läuft noch mit HAWKI 2.4.0 ohne die benötigte Modell-API.
+  Keychain/Keystore liegt, und eigenem Zustimmungsbildschirm. **Derzeit vorübergehend deaktiviert:** Die
+  Modellliste wird beim Verbinden aus der `/profile`-Seite übernommen (auf dem Gerät bestätigt), aber
+  HAWKI 2.4.0 auf `ki.hs-anhalt.de` scheitert serverseitig an jeder externen Chat-Anfrage
+  (`/api/ai-req`). Freigabe nach Update auf HAWKI ≥ 2.5.
 - **Dokumenten-Wallet** — Immatrikulations-, Gebühren- und Leistungs-/Studienfortschritts-PDFs
   verschlüsselt offline auf dem Gerät.
 - **Studienservice (HISinOne)** — zusätzlich zum bestehenden Notenspiegel, **nur lesend**:

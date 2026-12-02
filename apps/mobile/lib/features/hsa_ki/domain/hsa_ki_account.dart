@@ -1,6 +1,8 @@
 // Campus Köthen App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
+import 'hsa_ki_chat.dart';
+
 /// The bearer credential this feature actually keeps: a personal, revocable
 /// Sanctum access token minted once via HAWKI's own self-service "Access
 /// Tokens" profile feature — never the central university password itself,
@@ -10,6 +12,7 @@ class HsaKiCredential {
     required this.token,
     required this.tokenId,
     required this.username,
+    this.models = const <HsaKiModel>[],
   });
 
   /// The literal `Authorization: Bearer <token>` value.
@@ -22,6 +25,12 @@ class HsaKiCredential {
   /// The HSA account identifier the token was minted for, kept only for
   /// display (e.g. "Verbunden als …") — never the password.
   final String username;
+
+  /// The instance's own model list as the signed-in `/profile` page embedded
+  /// it during [tokenId]'s creation, default model first. HAWKI 2.4 offers no
+  /// bearer-token route for it, and `ai-req` only accepts these exact ids.
+  /// Not secret, but kept beside the token and refreshed only by reconnecting.
+  final List<HsaKiModel> models;
 
   HsaKiAccount toAccount() => HsaKiAccount(username: username);
 

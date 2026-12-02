@@ -3,8 +3,10 @@
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:html/dom.dart' as dom;
@@ -54,11 +56,18 @@ class MoodleRichText extends ConsumerWidget {
       spans.clear();
     }
 
+    // Open list levels: the next item number of an ordered list, null for a
+    // bulleted one.
+    final List<int?> listCounters = <int?>[];
+    int preDepth = 0;
+
     void visit(dom.Node node, TextStyle style) {
       if (node is dom.Text) {
         spans.add(
           TextSpan(
-            text: node.text.replaceAll(RegExp(r'[\t\r\n ]+'), ' '),
+            text: preDepth > 0
+                ? node.text
+                : node.text.replaceAll(RegExp(r'[\t\r\n ]+'), ' '),
             style: style,
           ),
         );
@@ -66,12 +75,16 @@ class MoodleRichText extends ConsumerWidget {
       }
       if (node is! dom.Element) return;
       final String tag = node.localName ?? '';
+      // `title` and `head` appear when a whole exported document (a book
+      // chapter) is parsed as a fragment; their text is not page content.
       if (const <String>{
         'script',
         'style',
         'svg',
         'form',
         'template',
+        'title',
+        'head',
       }.contains(tag)) {
         return;
       }
@@ -166,7 +179,11 @@ class MoodleRichText extends ConsumerWidget {
         'pre',
       }.contains(tag);
       if (block && spans.isNotEmpty) spans.add(const TextSpan(text: '\n'));
-      if (tag == 'li') spans.add(const TextSpan(text: '• '));
+      if (tag == 'li') {
+        final int? number = listCounters.isEmpty ? null : listCounters.last;
+        if (number != null) listCounters[listCounters.length - 1] = number + 1;
+        spans.add(TextSpan(text: number == null ? '• ' : '$number. '));
+      }
       if (tag == 'tr') {
         bool first = true;
         for (final dom.Node child in node.nodes) {
@@ -192,9 +209,20 @@ class MoodleRichText extends ConsumerWidget {
       if (tag == 'em' || tag == 'i') {
         next = next.copyWith(fontStyle: FontStyle.italic);
       }
+      final bool isList = tag == 'ol' || tag == 'ul';
+      if (isList) {
+        listCounters.add(
+          tag == 'ol'
+              ? (int.tryParse(node.attributes['start'] ?? '') ?? 1)
+              : null,
+        );
+      }
+      if (tag == 'pre') preDepth++;
       for (final dom.Node child in node.nodes) {
         visit(child, next);
       }
+      if (tag == 'pre') preDepth--;
+      if (isList) listCounters.removeLast();
     }
 
     for (final dom.Node node in fragment.nodes) {
@@ -253,6 +281,7 @@ class _MoodleEmbeddedAudio extends ConsumerStatefulWidget {
 class _MoodleEmbeddedAudioState extends ConsumerState<_MoodleEmbeddedAudio> {
   final _player = MoodleAudioPlayer(sessionId: UniqueKey().toString());
   MoodleDownloadCancel? _cancel;
+  Uint8List? _bytes;
   bool _busy = false;
   bool _loaded = false;
   bool _playing = false;
@@ -263,6 +292,26 @@ class _MoodleEmbeddedAudioState extends ConsumerState<_MoodleEmbeddedAudio> {
     _cancel?.cancel();
     unawaited(_player.stop().catchError((Object _) {}));
     super.dispose();
+  }
+
+  /// The native player holds one audio at a time and reports no end of
+  /// playback. When it no longer knows this widget's session — another audio
+  /// took over, or this one has finished — a pause or resume fails. The bytes
+  /// are still in memory, so the audio starts again from the beginning instead
+  /// of showing an error and downloading the file a second time.
+  Future<void> _controlOrReplay(
+    Future<void> Function() control, {
+    required bool playing,
+  }) async {
+    try {
+      await control();
+      _playing = playing;
+    } on PlatformException {
+      final bytes = _bytes;
+      if (bytes == null) rethrow;
+      await _player.play(bytes);
+      _playing = true;
+    }
   }
 
   Future<void> _toggle() async {
@@ -284,6 +333,7 @@ class _MoodleEmbeddedAudioState extends ConsumerState<_MoodleEmbeddedAudio> {
               cancel: cancel,
             );
         if (!mounted || cancel.isCancelled) return;
+        _bytes = doc.bytes;
         await _player.play(doc.bytes);
         if (!mounted) {
           await _player.stop();
@@ -292,11 +342,9 @@ class _MoodleEmbeddedAudioState extends ConsumerState<_MoodleEmbeddedAudio> {
         _loaded = true;
         _playing = true;
       } else if (_playing) {
-        await _player.pause();
-        _playing = false;
+        await _controlOrReplay(_player.pause, playing: false);
       } else {
-        await _player.resume();
-        _playing = true;
+        await _controlOrReplay(_player.resume, playing: true);
       }
     } catch (_) {
       if (mounted) {

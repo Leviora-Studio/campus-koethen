@@ -229,7 +229,7 @@ void main() {
         'discussionid': 12,
         'subject': 'Demo',
         'message': '<p>Demo</p>',
-        'messageformat': 0,
+        'messageformat': 3,
         'timecreated': 1,
         'author': {'fullname': 'Demo'},
         'attachments': [],
@@ -262,6 +262,46 @@ void main() {
         ),
         throwsA(const MoodleFailure(MoodleFailureKind.invalidResponse)),
       );
+    });
+  });
+  group('parseForumPosts message formats', () {
+    Map<String, Object?> response(int format) => {
+      'forumid': 6,
+      'courseid': 7,
+      'posts': [
+        {
+          'id': 13,
+          'discussionid': 12,
+          'subject': 'Demo',
+          'message': '<b>x</b>\ny',
+          'messageformat': format,
+          'timecreated': 1,
+          'author': {'fullname': 'Demo'},
+          'attachments': [],
+        },
+      ],
+    };
+
+    for (final format in [0, 2, 4]) {
+      test('shows format $format as literal text, not markup', () {
+        final posts = parseForumPosts(
+          response(format),
+          courseId: 7,
+          forumId: 6,
+          discussionId: 12,
+        );
+        expect(posts.single.html, '&lt;b&gt;x&lt;/b&gt;<br>y');
+      });
+    }
+
+    test('keeps HTML format as markup', () {
+      final posts = parseForumPosts(
+        response(1),
+        courseId: 7,
+        forumId: 6,
+        discussionId: 12,
+      );
+      expect(posts.single.html, '<b>x</b>\ny');
     });
   });
   group('parseToken', () {
@@ -554,6 +594,35 @@ void main() {
       expect(a.first.cutOffDate, isNull);
     });
 
+    test('keeps the description, attached files and the no-hand-in flag', () {
+      final List<MoodleAssignment> a = parseAssignments(
+        decode('''
+{"courses":[{"id":101,"assignments":[
+  {"id":9002,"cmid":5004,"course":101,"name":"Skript","nosubmissions":1,
+   "intro":"<p>Siehe <b>Datei</b></p>","duedate":0,
+   "introattachments":[
+     {"filename":"Skript.pdf","filepath":"/","filesize":2048,
+      "fileurl":"https://moodle.hs-anhalt.de/webservice/pluginfile.php/42/mod_assign/introattachment/0/Skript.pdf",
+      "timemodified":1704672000,"mimetype":"application/pdf"},
+     {"filename":"fremd.pdf","fileurl":"https://example.org/webservice/pluginfile.php/1/x/fremd.pdf"},
+     {"filename":"../boese.pdf","fileurl":"https://moodle.hs-anhalt.de/webservice/pluginfile.php/42/mod_assign/introattachment/0/x.pdf"},
+     {"filename":"ohne-url.pdf"}
+   ]},
+  {"id":9003,"cmid":5005,"course":101,"name":"Abgabe","nosubmissions":0,"intro":""}
+]}]}'''),
+      );
+
+      expect(a[0].requiresSubmission, isFalse);
+      expect(a[0].introHtml, '<p>Siehe <b>Datei</b></p>');
+      expect(a[0].attachments, hasLength(1));
+      expect(a[0].attachments.single.fileName, 'Skript.pdf');
+      expect(a[0].attachments.single.mimeType, 'application/pdf');
+      expect(a[0].attachments.single.fileSize, 2048);
+      expect(a[1].requiresSubmission, isTrue);
+      expect(a[1].introHtml, isNull);
+      expect(a[1].attachments, isEmpty);
+    });
+
     // AGENTS §4: a structurally wrong answer must never read as "no
     // assignments", or the next write replaces the cached list with nothing.
     test('throws invalidResponse when the course list is missing', () {
@@ -619,6 +688,20 @@ void main() {
       expect(d.first.moduleName, 'assign');
       // 1704672000 s = 2024-01-08T00:00:00Z
       expect(d.first.dueAt.toUtc(), DateTime.utc(2024, 1, 8, 0, 0, 0));
+    });
+
+    test('a valid empty event list is an empty result', () {
+      expect(parseDeadlines(decode('{"events":[]}')), isEmpty);
+    });
+
+    test('a missing or mistyped event list is an invalid response', () {
+      for (final body in ['{}', '{"events":"x"}', '"x"', 'null']) {
+        expect(
+          () => parseDeadlines(decode(body)),
+          throwsA(const MoodleFailure(MoodleFailureKind.invalidResponse)),
+          reason: body,
+        );
+      }
     });
   });
 

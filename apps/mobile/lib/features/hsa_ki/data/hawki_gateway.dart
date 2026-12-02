@@ -8,6 +8,7 @@ import '../domain/hsa_ki_chat.dart';
 import '../domain/hsa_ki_failure.dart';
 import '../domain/hsa_ki_gateway.dart';
 import '../domain/hsa_ki_profile.dart';
+import 'hawki_html_parser.dart';
 import 'hawki_session.dart';
 
 /// Talks to the Hochschule Anhalt KI agent (HAWKI, "HSA-GPT") over HTTPS,
@@ -37,9 +38,17 @@ class HawkiGateway implements HsaKiGateway {
     try {
       await session.login(username: username, password: password);
       loggedIn = true;
-      final Map<String, dynamic> created = await session.postJsonWithFreshCsrf(
+      // One `/profile` load serves both the fresh CSRF token and the model
+      // list HAWKI 2.4 embeds there (AGENTS.md §2). A missing list does not
+      // block the token: a newer server offers the model-list route instead.
+      final String profileHtml = await session.fetchHtml(
+        _profile.profilePageUri,
+      );
+      final List<HsaKiModel> models =
+          HawkiHtmlParser.modelCatalog(profileHtml) ?? const <HsaKiModel>[];
+      final Map<String, dynamic> created = await session.postJsonWithCsrfFrom(
+        profileHtml,
         _profile.createTokenUri,
-        csrfSourcePage: _profile.profilePageUri,
         body: <String, dynamic>{'name': _tokenName},
       );
       final Object? token = created['token'];
@@ -51,6 +60,7 @@ class HawkiGateway implements HsaKiGateway {
         token: token,
         tokenId: id.toString(),
         username: username,
+        models: models,
       );
     } on HsaKiFailure {
       rethrow;
@@ -101,10 +111,21 @@ class HawkiGateway implements HsaKiGateway {
   Future<List<HsaKiModel>> listModels(HsaKiCredential credential) async {
     final HawkiSession session = HawkiSession(adapter: _adapter);
     try {
-      final Map<String, dynamic> body = await session.getBearerJson(
-        _profile.aiModelsUri,
-        token: credential.token,
-      );
+      final Map<String, dynamic>? body = await session
+          .getBearerJsonOrNullOnNotFound(
+            _profile.aiModelsUri,
+            token: credential.token,
+          );
+      // HSA's deployed HAWKI 2.4 does not register the later JSON:API route.
+      // `ai-req` then accepts exactly the ids its `/profile` page listed when
+      // the token was minted; a model id is never guessed. A 401/403/5xx is
+      // not that signal and remains a classified error.
+      if (body == null) {
+        if (credential.models.isEmpty) {
+          throw const HsaKiFailure(HsaKiFailureKind.modelsUnavailable);
+        }
+        return credential.models;
+      }
       final Object? data = body['data'];
       if (data is! List) {
         throw const HsaKiFailure(HsaKiFailureKind.portalStructureChanged);
@@ -167,11 +188,15 @@ class HawkiGateway implements HsaKiGateway {
       if (body['success'] != true) {
         throw const HsaKiFailure(HsaKiFailureKind.portalStructureChanged);
       }
+      // HAWKI 2.5+ answers `content` as the reply string; 2.4 passes its
+      // internal `AiResponse::$content` array through as `{"text": …}`.
       final Object? content = body['content'];
-      if (content is! String) {
-        throw const HsaKiFailure(HsaKiFailureKind.portalStructureChanged);
+      if (content is String) return content;
+      if (content is Map<String, dynamic>) {
+        final Object? text = content['text'];
+        if (text is String) return text;
       }
-      return content;
+      throw const HsaKiFailure(HsaKiFailureKind.portalStructureChanged);
     } on HsaKiFailure {
       rethrow;
     } on DioException catch (e) {

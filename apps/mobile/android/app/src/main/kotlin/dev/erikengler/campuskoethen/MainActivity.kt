@@ -246,8 +246,26 @@ class MainActivity : FlutterActivity(), MethodChannel.MethodCallHandler {
         sessionGeneration: Int,
         fallbackCode: String,
     ) {
-        val code = synchronized(stateLock) {
-            if (generation == sessionGeneration) fallbackCode else "cancelled"
+        val code: String
+        val isoDep: IsoDep?
+        synchronized(stateLock) {
+            if (generation != sessionGeneration) {
+                code = "cancelled"
+                isoDep = null
+            } else {
+                // The transport has already failed. Release the native session
+                // before notifying Dart: relying on its later `finish` call
+                // leaves this activity permanently busy if that call cannot be
+                // delivered while an NFC launch intent is being unwound.
+                generation += 1
+                code = fallbackCode
+                isoDep = activeIsoDep
+                activeIsoDep = null
+            }
+        }
+        if (isoDep != null) {
+            disableReaderMode()
+            closeQuietly(isoDep)
         }
         runOnUiThread { result.error(code, "NFC communication ended.", null) }
     }

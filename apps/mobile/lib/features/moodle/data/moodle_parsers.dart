@@ -211,7 +211,7 @@ List<MoodleForumPost> parseForumPosts(
             _forumInt(post['discussionid']) != discussionId ||
             subject is! String ||
             message is! String ||
-            !{1, 2}.contains(_forumInt(post['messageformat'])) ||
+            !{0, 1, 2, 4}.contains(_forumInt(post['messageformat'])) ||
             (parent != null &&
                 (_forumInt(parent) == null ||
                     _forumInt(parent)! <= 0 ||
@@ -226,11 +226,14 @@ List<MoodleForumPost> parseForumPosts(
         return MoodleForumPost(
           id: id,
           subject: htmlToSafeText(subject),
-          html: _forumInt(post['messageformat']) == 2
-              ? const HtmlEscape(
+          // Only HTML is markup. Plain text, Moodle auto-format and Markdown
+          // are shown as literal text rather than guessed at — one post in an
+          // unexpected format must not make the whole thread unreadable.
+          html: _forumInt(post['messageformat']) == 1
+              ? message
+              : const HtmlEscape(
                   HtmlEscapeMode.element,
-                ).convert(message).replaceAll('\n', '<br>')
-              : message,
+                ).convert(message).replaceAll('\n', '<br>'),
           author: name is String ? htmlToSafeText(name) : null,
           created: _dateFromUnix(post['timecreated']),
           attachments: attachments
@@ -568,6 +571,12 @@ List<MoodleAssignment> parseAssignments(Object? json) {
           name: _asString(a['name'], fallback: ''),
           cmid: _asIntOrNull(a['cmid']),
           intro: _plain(a['intro']),
+          introHtml: a['intro'] is String && (a['intro'] as String).isNotEmpty
+              ? a['intro'] as String
+              : null,
+          attachments: _parseAssignmentAttachments(a['introattachments']),
+          // `nosubmissions` is Moodle's "nothing to hand in online" switch.
+          requiresSubmission: !_asBool(a['nosubmissions']),
           dueDate: _dateFromUnix(a['duedate']),
           cutOffDate: _dateFromUnix(a['cutoffdate']),
         ),
@@ -575,6 +584,37 @@ List<MoodleAssignment> parseAssignments(Object? json) {
     }
   }
   return out;
+}
+
+/// The files attached to the task itself. An entry that is not a plain file on
+/// the pinned Moodle host is dropped rather than failing the whole assignment
+/// list: the task stays readable, only that file is missing.
+List<MoodleFile> _parseAssignmentAttachments(Object? json) {
+  if (json is! List) return const <MoodleFile>[];
+  final List<MoodleFile> files = <MoodleFile>[];
+  for (final Object? raw in json) {
+    if (raw is! Map) continue;
+    final String? name = _asStringOrNull(raw['filename']);
+    final String? url = _asStringOrNull(raw['fileurl']);
+    final Uri? uri = url == null ? null : Uri.tryParse(url);
+    if (name == null ||
+        uri == null ||
+        !const MoodleProfile().allows(uri) ||
+        !uri.path.startsWith('/webservice/pluginfile.php/') ||
+        name.contains(RegExp(r'[/\\\x00-\x1f\x7f]'))) {
+      continue;
+    }
+    files.add(
+      MoodleFile(
+        fileName: name,
+        fileUrl: url!,
+        mimeType: _asStringOrNull(raw['mimetype']),
+        fileSize: _asIntOrNull(raw['filesize']),
+        timeModified: _dateFromUnix(raw['timemodified']),
+      ),
+    );
+  }
+  return files;
 }
 
 MoodleSubmissionStatus parseSubmissionStatus(Object? json) {
@@ -685,7 +725,10 @@ List<MoodleDeadline> parseDeadlines(Object? json) {
   } else if (json is List) {
     events = json;
   }
-  if (events is! List) return const <MoodleDeadline>[];
+  // A missing or mistyped event list is a broken answer, not "no deadlines":
+  // reading it as empty would mark the kept list unconfirmed and silence the
+  // reminders for work that is still open.
+  if (events is! List) _invalid();
   final List<MoodleDeadline> out = <MoodleDeadline>[];
   for (final Object? raw in events) {
     if (raw is! Map) continue;

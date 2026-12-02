@@ -190,6 +190,9 @@ Map<String, dynamic> _assignmentToJson(MoodleAssignment a) => <String, dynamic>{
   'dueDate': _ms(a.dueDate),
   'cutOffDate': _ms(a.cutOffDate),
   'status': a.status == null ? null : _statusToJson(a.status!),
+  'introHtml': a.introHtml,
+  'attachments': a.attachments.map(_fileToJson).toList(),
+  'requiresSubmission': a.requiresSubmission,
 };
 
 MoodleAssignment _assignmentFromJson(Map<String, dynamic> m) =>
@@ -204,6 +207,15 @@ MoodleAssignment _assignmentFromJson(Map<String, dynamic> m) =>
       status: m['status'] == null
           ? null
           : _statusFromJson(m['status'] as Map<String, dynamic>),
+      // Absent in bundles written before tasks kept their description and
+      // files: those decode as a task with neither.
+      introHtml: m['introHtml'] as String?,
+      attachments: <MoodleFile>[
+        for (final Object? file
+            in (m['attachments'] as List<dynamic>?) ?? const <Object?>[])
+          if (file is Map<String, dynamic>) _fileFromJson(file),
+      ],
+      requiresSubmission: m['requiresSubmission'] != false,
     );
 
 Map<String, dynamic> _statusToJson(MoodleSubmissionStatus s) =>

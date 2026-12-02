@@ -25,6 +25,15 @@ const String _profilePageHtml = '''
   <body></body></html>
 ''';
 
+/// `/profile` as HAWKI 2.4 renders it for a signed-in user: the CSRF meta tag
+/// plus the instance's own model list in the home layout's inline script.
+const String _profilePageWithModelsHtml = '''
+  <html><head><meta name="csrf-token" content="profile-csrf"></head>
+  <body><script>
+    const modelsList = {"models":[{"active":true,"id":"gpt-4.1","label":"OpenAI GPT 4.1","status":"online"},{"id":"qwen3","label":"Qwen 3","status":"online"}],"defaultModels":{"default_model":"qwen3"},"systemModels":{}}.models;
+  </script></body></html>
+''';
+
 FakeHtmlResponse _json(Object body, {int statusCode = 200}) => FakeHtmlResponse(
   jsonEncode(body),
   statusCode: statusCode,
@@ -35,6 +44,8 @@ FakeHtmlResponse _json(Object body, {int statusCode = 200}) => FakeHtmlResponse(
 FakeHtmlResponse _connectScript(
   RequestOptions o, {
   Object? createTokenResponse,
+  int createTokenStatus = 200,
+  String profileHtml = _profilePageWithModelsHtml,
 }) {
   final String path = o.uri.path;
   if (path == '/login' && o.method == 'GET') {
@@ -47,10 +58,11 @@ FakeHtmlResponse _connectScript(
     });
   }
   if (path == '/profile' && o.method == 'GET') {
-    return const FakeHtmlResponse(_profilePageHtml);
+    return FakeHtmlResponse(profileHtml);
   }
   if (path == '/req/profile/create-token' && o.method == 'POST') {
     return _json(
+      statusCode: createTokenStatus,
       createTokenResponse ??
           <String, dynamic>{
             'success': true,
@@ -229,6 +241,65 @@ void main() {
       },
     );
 
+    test(
+      "keeps the instance's own model list from the /profile page it already "
+      'loads for the CSRF token, default model first',
+      () async {
+        final FakeHtmlAdapter adapter = FakeHtmlAdapter(_connectScript);
+
+        final HsaKiCredential credential = await HawkiGateway(
+          adapter,
+        ).connect(username: 'x', password: 'y');
+
+        expect(
+          credential.models.map((HsaKiModel m) => m.modelId).toList(),
+          <String>['qwen3', 'gpt-4.1'],
+        );
+        // No extra request: the list comes from the one CSRF page load.
+        expect(
+          adapter.requests.where(
+            (RequestOptions o) => o.uri.path == '/profile',
+          ),
+          hasLength(1),
+        );
+      },
+    );
+
+    test('still mints the token when /profile embeds no model list', () async {
+      final FakeHtmlAdapter adapter = FakeHtmlAdapter(
+        (RequestOptions o) => _connectScript(o, profileHtml: _profilePageHtml),
+      );
+
+      final HsaKiCredential credential = await HawkiGateway(
+        adapter,
+      ).connect(username: 'x', password: 'y');
+
+      expect(credential.token, 'plain-text-token');
+      expect(credential.models, isEmpty);
+    });
+
+    test('maps a 403 from create-token (user tokens disabled by HSA) to '
+        'externalAccessDisabled', () async {
+      final FakeHtmlAdapter adapter = FakeHtmlAdapter(
+        (RequestOptions o) => _connectScript(
+          o,
+          createTokenStatus: 403,
+          createTokenResponse: <String, dynamic>{'success': false},
+        ),
+      );
+
+      await expectLater(
+        HawkiGateway(adapter).connect(username: 'x', password: 'y'),
+        throwsA(
+          isA<HsaKiFailure>().having(
+            (HsaKiFailure e) => e.kind,
+            'kind',
+            HsaKiFailureKind.externalAccessDisabled,
+          ),
+        ),
+      );
+    });
+
     test('maps a connection error to networkUnavailable', () async {
       final FakeHtmlAdapter adapter = FakeHtmlAdapter((RequestOptions o) {
         if (o.uri.path == '/login') {
@@ -355,6 +426,75 @@ void main() {
       },
     );
 
+    test(
+      'uses the model list kept from connect when the model-list endpoint is '
+      'absent (HAWKI 2.4)',
+      () async {
+        final FakeHtmlAdapter adapter = FakeHtmlAdapter(
+          (RequestOptions o) => _json(<String, dynamic>{}, statusCode: 404),
+        );
+        const HsaKiCredential withCatalog = HsaKiCredential(
+          token: 'bearer-tok',
+          tokenId: '7',
+          username: 'mmustermann',
+          models: <HsaKiModel>[
+            HsaKiModel(modelId: 'qwen3', label: 'Qwen 3', active: true),
+            HsaKiModel(modelId: 'gpt-4.1', label: 'GPT 4.1', active: true),
+          ],
+        );
+
+        final List<HsaKiModel> models = await HawkiGateway(
+          adapter,
+        ).listModels(withCatalog);
+
+        expect(models.map((HsaKiModel m) => m.modelId).toList(), <String>[
+          'qwen3',
+          'gpt-4.1',
+        ]);
+      },
+    );
+
+    test(
+      'never guesses a model id when the endpoint is absent and connect kept '
+      'no list',
+      () async {
+        final FakeHtmlAdapter adapter = FakeHtmlAdapter(
+          (RequestOptions o) => _json(<String, dynamic>{}, statusCode: 404),
+        );
+
+        await expectLater(
+          HawkiGateway(adapter).listModels(credential),
+          throwsA(
+            isA<HsaKiFailure>().having(
+              (HsaKiFailure e) => e.kind,
+              'kind',
+              HsaKiFailureKind.modelsUnavailable,
+            ),
+          ),
+        );
+      },
+    );
+
+    test(
+      'does not treat a server failure as a legacy model-list response',
+      () async {
+        final FakeHtmlAdapter adapter = FakeHtmlAdapter(
+          (RequestOptions o) => _json(<String, dynamic>{}, statusCode: 503),
+        );
+
+        await expectLater(
+          HawkiGateway(adapter).listModels(credential),
+          throwsA(
+            isA<HsaKiFailure>().having(
+              (HsaKiFailure e) => e.kind,
+              'kind',
+              HsaKiFailureKind.portalUnavailable,
+            ),
+          ),
+        );
+      },
+    );
+
     test('maps a 401 to notConnected', () async {
       final FakeHtmlAdapter adapter = FakeHtmlAdapter(
         (RequestOptions o) => _json(<String, dynamic>{}, statusCode: 401),
@@ -430,6 +570,54 @@ void main() {
         );
       },
     );
+
+    test(
+      'reads HAWKI 2.4\'s reply shape, where content is {"text": …}',
+      () async {
+        final FakeHtmlAdapter adapter = FakeHtmlAdapter(
+          (RequestOptions o) => _json(<String, dynamic>{
+            'success': true,
+            'content': <String, dynamic>{'text': 'Antwort'},
+          }),
+        );
+
+        final String reply = await HawkiGateway(adapter).sendMessage(
+          credential,
+          modelId: 'qwen3',
+          messages: const <HsaKiMessage>[
+            HsaKiMessage(role: HsaKiMessageRole.user, text: 'Hallo'),
+          ],
+        );
+
+        expect(reply, 'Antwort');
+      },
+    );
+
+    test('rejects a content object without a text string', () async {
+      final FakeHtmlAdapter adapter = FakeHtmlAdapter(
+        (RequestOptions o) => _json(<String, dynamic>{
+          'success': true,
+          'content': <String, dynamic>{'text': 42},
+        }),
+      );
+
+      await expectLater(
+        HawkiGateway(adapter).sendMessage(
+          credential,
+          modelId: 'qwen3',
+          messages: const <HsaKiMessage>[
+            HsaKiMessage(role: HsaKiMessageRole.user, text: 'Hallo'),
+          ],
+        ),
+        throwsA(
+          isA<HsaKiFailure>().having(
+            (HsaKiFailure e) => e.kind,
+            'kind',
+            HsaKiFailureKind.portalStructureChanged,
+          ),
+        ),
+      );
+    });
 
     test(
       'posts the stateless payload shape and returns the reply text',

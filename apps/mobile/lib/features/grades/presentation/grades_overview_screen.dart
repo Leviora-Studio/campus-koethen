@@ -43,6 +43,13 @@ class GradesOverviewScreen extends ConsumerStatefulWidget {
 }
 
 class _GradesOverviewScreenState extends ConsumerState<GradesOverviewScreen> {
+  String? _hostOf(GradePortal portal) => switch (portal) {
+    GradePortal.hisInOne => ref.read(hisInOneProfileProvider).host,
+    // A stored legacy account is intercepted by GradesScreen before this
+    // overview can read a cache or initiate a sync.
+    GradePortal.hisQisLegacy => null,
+  };
+
   @override
   void initState() {
     super.initState();
@@ -89,10 +96,6 @@ class _GradesOverviewScreenState extends ConsumerState<GradesOverviewScreen> {
     }
   }
 
-  String _hostOf(GradePortal portal) => portal == GradePortal.hisInOne
-      ? ref.read(hisInOneProfileProvider).host
-      : ref.read(legacyQisProfileProvider).host;
-
   /// Opens the portal this account actually uses.
   ///
   /// The setup screen cannot know which one that is — the portal is detected
@@ -109,49 +112,6 @@ class _GradesOverviewScreenState extends ConsumerState<GradesOverviewScreen> {
         .open(url);
     if (result != LinkLaunchResult.opened) {
       messenger.showSnackBar(SnackBar(content: Text(l10n.errorLinkNotOpened)));
-    }
-  }
-
-  Future<void> _switchPortal(GradePortal current) async {
-    final AppLocalizations l10n = context.l10n;
-    final GradePortal other = current == GradePortal.hisInOne
-        ? GradePortal.hisQisLegacy
-        : GradePortal.hisInOne;
-    final bool? confirmed = await showDialog<bool>(
-      context: context,
-      builder: (BuildContext context) => AlertDialog(
-        title: Text(l10n.gradesSwitchPortalTitle),
-        content: Text(l10n.gradesSwitchPortalBody(_hostOf(other))),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: Text(l10n.gradesCancel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: Text(l10n.gradesSwitchPortalConfirm),
-          ),
-        ],
-      ),
-    );
-    if (!(confirmed ?? false) || !mounted) return;
-    {
-      final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
-      try {
-        await ref
-            .read(gradeAccountControllerProvider.notifier)
-            .switchPortal(other);
-      } catch (_) {
-        // The switch is abandoned rather than half-applied: leaving the old
-        // portal's report in place under the new portal's header is worse
-        // than staying where we were.
-        messenger.showSnackBar(
-          SnackBar(content: Text(l10n.gradesPortalSwitchFailed)),
-        );
-        return;
-      }
-      if (!mounted) return;
-      await ref.read(gradesControllerProvider.notifier).refresh();
     }
   }
 
@@ -224,23 +184,15 @@ class _GradesOverviewScreenState extends ConsumerState<GradesOverviewScreen> {
         PopupMenuButton<String>(
           onSelected: (String value) {
             if (value == 'delete') _confirmDelete();
-            if (value == 'switchPortal' && activePortal != null) {
-              _switchPortal(activePortal);
-            }
             if (value == 'openPortal' && activePortal != null) {
               _openPortal(activePortal);
             }
           },
           itemBuilder: (BuildContext context) => <PopupMenuEntry<String>>[
-            if (activePortal != null)
+            if (activePortal != null && !activePortal.isTemporarilyUnavailable)
               PopupMenuItem<String>(
                 value: 'openPortal',
                 child: Text(l10n.gradesOpenPortalLink),
-              ),
-            if (activePortal != null)
-              PopupMenuItem<String>(
-                value: 'switchPortal',
-                child: Text(l10n.gradesSwitchPortalAction),
               ),
             PopupMenuItem<String>(
               value: 'delete',

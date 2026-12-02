@@ -14,8 +14,9 @@ class HsaKiMessage {
   final String text;
 }
 
-/// One AI model HSA's instance currently offers, as read from
-/// `GET /api/hawki/v1/ai-models`.
+/// One AI model HSA's instance offers, from `GET /api/hawki/v1/ai-models` or,
+/// where that route does not exist (HAWKI 2.4), from the model list the
+/// signed-in `/profile` page embedded when the token was minted.
 class HsaKiModel {
   const HsaKiModel({
     required this.modelId,

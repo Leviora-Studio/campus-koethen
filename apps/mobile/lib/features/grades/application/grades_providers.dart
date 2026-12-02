@@ -18,7 +18,6 @@ import '../domain/grade_portal_store.dart';
 import '../domain/grades_gateway.dart';
 import '../domain/his_in_one_profile.dart';
 import '../domain/legacy_qis_profile.dart';
-import 'grade_account_controller.dart';
 
 /// One personal-data store whose lifetime is tied to the grades account.
 ///
@@ -71,20 +70,13 @@ final Provider<ExamReportGateway> examReportGatewayProvider =
       (Ref ref) => HisInOneGradesGateway(ref.watch(hisInOneProfileProvider)),
     );
 
-/// The gateway for the account's ACTIVE portal (falls back to HISinOne, the
-/// standard portal, while no choice is known, e.g. before the first sign-in).
+/// The gateway for the only currently enabled native exam portal. Existing
+/// HIS-QIS accounts are stopped by [GradesScreen] before a sync can start.
 /// A single Riverpod override on this provider (as tests do) replaces the
 /// whole resolution, so existing gateway fakes keep working unchanged.
-final Provider<GradesGateway> gradesGatewayProvider = Provider<GradesGateway>((
-  Ref ref,
-) {
-  final GradePortal portal =
-      ref.watch(gradeAccountControllerProvider).value?.activePortal ??
-      GradePortal.hisInOne;
-  return portal == GradePortal.hisInOne
-      ? ref.watch(hisInOneGatewayProvider)
-      : ref.watch(legacyQisGatewayProvider);
-});
+final Provider<GradesGateway> gradesGatewayProvider = Provider<GradesGateway>(
+  (Ref ref) => ref.watch(hisInOneGatewayProvider),
+);
 
 /// The encrypted local grade cache. Overridden in tests.
 final Provider<GradeCacheStore> gradeCacheStoreProvider =

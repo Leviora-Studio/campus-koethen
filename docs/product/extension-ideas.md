@@ -14,18 +14,18 @@ Diese Ideen brauchen **keine neue Schnittstelle**, nur Oberfläche.
 
 | Idee                                          | Wo die Daten schon liegen                                                     | Nutzen                                                                                                                   | Aufwand |
 | --------------------------------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ------- |
-| **Lernstand und Notenschnitt**                | Notenspiegel (HIS-QIS und HISinOne) liegt lokal vor                           | Gewichteter Durchschnitt, Credits gesamt gegen Studiengang, „noch offen“-Liste, Fortschrittsbalken. Rein lokale Rechnung | M       |
-| **Modul-Deadlines im Wochenplan**             | Moodle-Fristen und Stundenplan sind schon im Kalender vereinigt               | Wochenansicht „diese Woche fällig“ mit Lernzeitfenstern zwischen den Vorlesungen                                         | S       |
-| **Stundenplanwechsel erklären**               | Änderungen werden erkannt (`timetableChangeController`), aber nur als Hinweis | Verlauf „was hat sich geändert“ pro Woche, mit Raum- und Zeitvergleich                                                   | S       |
-| **Freie Zeit zwischen Vorlesungen**           | Stundenplan plus Mensa plus Lageplan                                          | „Du hast 70 Minuten: Mensa öffnet, Weg ca. 5 Minuten“ als lokaler Vorschlag in der Tagesübersicht                        | M       |
-| **Mensa: Zusatzstoffe, Allergene, Vorlieben** | Marker und Allergene werden geliefert und im Filter genutzt                   | Dauerhafte Ernährungsprofile („vegan, ohne Nüsse“) beim ersten Start, nicht nur als Filter                               | S       |
-| **Mensa-Guthaben im Verlauf**                 | NFC-Check liest den Saldo                                                     | Lokaler Verlauf der letzten Werte („reicht für noch 6 Essen“); bleibt auf dem Gerät                                      | S       |
+| 
+|
+|
+|
+| 
+| 
 | **Termine in den Systemkalender exportieren** | ICS-Export existiert                                                          | Ein Tipp auf einen Stundenplan- oder Event-Eintrag fügt ihn dem Systemkalender hinzu, nicht nur der Gesamtexport         | S       |
 | **Mail: Entwürfe und Vorlagen**               | Mailclient mit Senden vorhanden                                               | Textbausteine für Standardanfragen (Prüfungsamt, Praktikumsamt, Bescheinigung), lokal gespeichert                        | S       |
 | **Mail: Anhänge direkt in Nextcloud/Wallet**  | Beide Module bestehen                                                         | „Speichern in Nextcloud“ aus einem Anhang, „In Wallet“ für Bescheinigungen                                               | M       |
 | **Wallet: Ablauf und Erinnerungen**           | Wallet speichert Bescheinigungen verschlüsselt                                | Erinnerung vor Ablauf einer Immatrikulationsbescheinigung (z. B. BAföG, Krankenkasse)                                    | S       |
-| **Aufgabenliste verknüpfen**                  | Lokale Aufgabenliste, Moodle-Fristen, Kalender                                | Moodle-Aufgabe oder Mail mit einem Tipp als To-do übernehmen                                                             | S       |
-| **Suche über alles (lokal)**                  | Nicht-Ziel „globale Volltextsuche“, aber alle Daten liegen lokal              | Eine Suche über Kontakte, Räume, Kurse, Mails und Aufgaben **auf dem Gerät**; mit dem Nicht-Ziel abzustimmen             | L       |
+| 
+|
 | **Feedback-Status im Überblick**              | Anträge speichern Statuslinks verschlüsselt                                   | Statusliste aller eigenen Anträge mit Hinweis bei Statusänderung beim nächsten Öffnen                                    | S       |
 
 ## 2. Neue oder übersehene Services der Hochschule und der Studierendenschaft
@@ -61,7 +61,7 @@ Heute ist die App nach **Standort** gegliedert. Der naheliegende nächste Schrit
 | **Studiengangsprofil**             | Beim Einrichten Fachbereich und Studiengang wählen; daraus Stundenplangruppe, News-Kanäle, Kontakte und Fachschaft vorbelegen | M       |
 | **Labor- und Werkstattzeiten**     | Fachbereichsspezifische Öffnungszeiten und Einweisungen (Labore, Werkstätten, Rechnerräume)                                   | S       |
 | **Projekt- und Abschlussarbeiten** | Fristenleiste für Anmeldung, Abgabe und Kolloquium; Vorlagen und Betreuungsbereiche als Links                                 | M       |
-| **Fachbereichs-Mensa-Hinweise**    | Standortspezifische Angebote (z. B. Aktionstage in Dessau oder Bernburg) als News-Kanal                                       | S       |
+| 
 | **Fachwörterbuch und Kürzel**      | Kürzel aus dem Stundenplan („PMedAnw“, „AIN1“) mit ausgeschriebenem Namen, aus der Redaktion                                  | S       |
 
 ## 4. Verbesserungen an Bedienung und Zugänglichkeit

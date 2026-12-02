@@ -52,6 +52,12 @@ Umgesetzt (jeweils TDD, vorher real roter Test):
 - Hochschulzugang: Ein Kontowechsel verbindet nur den prüfenden Dienst; alle anderen (HSA-GPT über seinen
   Zustimmungsbildschirm) erst nach `+`. Reine Passwortänderung erhält die Verknüpfungen.
 - Noten: HISinOne ist Standard; Konten ohne Portalwahl wechseln einmalig (Cache wird dabei verworfen).
+- Noten: HIS-QIS ist seit 2026-12-01 nativ gesperrt. Bestehende HIS-QIS-Konten öffnen weder Cache
+  noch Portal und können nur gelöscht oder bewusst im externen Browser geöffnet werden.
+- HSA-GPT: Das aktuell erreichbare ältere HSA-GPT-System wird seit 2026-12-01 wieder nativ angebunden:
+  Web-Login nur zur Ausgabe eines widerrufbaren Tokens, danach ausschließlich die zustandslose
+  Bearer-API. Da die Altversion die Modellliste noch nicht bereitstellt, wird nur bei deren 404 das
+  dokumentierte externe Standardmodell verwendet; Chatdaten bleiben flüchtig im Arbeitsspeicher.
 - About: Quellcode-Links auf Originalprojekt und Fork (G-08, Release-Gate geschlossen).
 - Backend: Aufbewahrung vergangener Termine öffentlicher Kalender ein Jahr; „heute“ nach Berliner Tag
   auch in Posts, Kalendern und Mensa-Sync; `timetable_sync_runs.groupsUnconfirmed` (Migration
@@ -111,8 +117,8 @@ Release-Stand entspricht; die Matrix-Arbeit lässt sich aus dem Backup-Branch zu
       im Vordergrund), G-07 (Store-Kennungen). PROD-Domains in AGENTS §10 und `mvp.md` als geklärt eingetragen.
 - [x] 2026-10-11 Sicherheits-Patches, Folgefixes, G-08 und Maintainer-Entscheidungen umgesetzt (siehe „Stand
       2026-10-11“). Bestätigt: B-10 `.invalid`-Kalender bleiben aktiv; D-06 jetzt mit HISinOne als Standard.
-- [ ] Optional: HIS-QIS ganz entfernen, falls HISinOne alle Konten abdeckt (heute nur noch über „Prüfungsportal
-      wechseln“ erreichbar).
+- [x] 2026-12-01: HIS-QIS nativ gesperrt; neue Verbindungen verwenden ausschließlich HISinOne.
+      Bestehende HIS-QIS-Konten bieten ausschließlich Löschen oder einen bewussten Browser-Link.
 - [ ] Live/real zu verifizieren: F-06 (EWS-Ganztag), C-02 (Teilabruf ohne Anhänge, echtes Postfach), D-08 (Overlay-IDs
       HISinOne), E-12 (Moodle-`wsaccessuser*`-Codes), F-08 (Gerätematrix #20), B-05/B-08 (Strapi `channels.isActive`,
       `documentId` in Relationen), B-06 (nginx-Laufzeitverhalten auf dem VPS; Syntax geprüft), B-02/VB-N02
@@ -122,4 +128,4 @@ Release-Stand entspricht; die Matrix-Arbeit lässt sich aus dem Backup-Branch zu
       `20261009120000_…` und `20261011120000_…` ab; geänderte Edge-Confs (`proxy_ignore_headers`) separat auf dem
       VPS einspielen, `nginx -t`, reload.
 - [ ] Release: signierte Android-Version braucht den Release-Keystore (`CAMPUS_ANDROID_KEYSTORE_*`); iOS nur
-      unter macOS. HSA-GPT bleibt deaktiviert, bis HSA HAWKI aktualisiert.
+      unter macOS. HSA-GPT-Altversionspfad gegen ein echtes, eigens dafür eingerichtetes Testkonto prüfen.

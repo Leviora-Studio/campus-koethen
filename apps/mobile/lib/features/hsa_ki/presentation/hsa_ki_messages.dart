@@ -19,6 +19,7 @@ String hsaKiFailureMessage(AppLocalizations l10n, Object error) {
     HsaKiFailureKind.networkUnavailable => l10n.hsaKiErrorNetwork,
     HsaKiFailureKind.externalAccessDisabled =>
       l10n.hsaKiErrorExternalAccessDisabled,
+    HsaKiFailureKind.modelsUnavailable => l10n.hsaKiErrorModelsUnavailable,
     HsaKiFailureKind.secureStorageUnavailable => l10n.hsaKiErrorSecureStorage,
     HsaKiFailureKind.notConnected => l10n.hsaKiErrorNotConnected,
     HsaKiFailureKind.consentRequired => l10n.hsaKiErrorConsentRequired,

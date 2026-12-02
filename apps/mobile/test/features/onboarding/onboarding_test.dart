@@ -580,7 +580,12 @@ void main() {
     'a temporarily unavailable HSA-GPT is not offered in the wizard, so no '
     'useless HAWKI token is minted',
     (WidgetTester tester) async {
-      await pumpApp(tester);
+      await pumpApp(
+        tester,
+        additionalOverrides: <Override>[
+          hsaKiTemporarilyUnavailableProvider.overrideWithValue(true),
+        ],
+      );
 
       for (int i = 0; i < 6; i++) {
         await tester.tap(find.text('Weiter'));

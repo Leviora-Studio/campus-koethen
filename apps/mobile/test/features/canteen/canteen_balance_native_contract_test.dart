@@ -60,6 +60,15 @@ void main() {
             'executor after onDestroy instead of crashing',
       );
       expect(activity, contains('catch (_: RejectedExecutionException)'));
+      // A transport failure must release the native session itself before the
+      // asynchronous Flutter error is delivered. Otherwise a lost tag leaves
+      // activeIsoDep set and every later start is permanently reported busy.
+      final String transceiveFailureHandler = RegExp(
+        r'private fun completeTransceiveError\([\s\S]*?\n    }\n\n    private fun completeStartError',
+      ).firstMatch(activity)!.group(0)!;
+      expect(transceiveFailureHandler, contains('activeIsoDep = null'));
+      expect(transceiveFailureHandler, contains('disableReaderMode()'));
+      expect(transceiveFailureHandler, contains('closeQuietly(isoDep)'));
       // A card removed before the read finished: the stale tag throws
       // SecurityException/IllegalStateException on the I/O thread, where an
       // uncaught exception ends the process. connect, transceive and close

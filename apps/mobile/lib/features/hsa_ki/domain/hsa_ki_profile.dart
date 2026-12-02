@@ -13,23 +13,22 @@ class HsaKiProfile {
   const HsaKiProfile();
 
   static const String host = 'ki.hs-anhalt.de';
+
   static final Uri server = Uri.parse('https://$host');
 
   Uri get loginPageUri => server.resolve('/login');
   Uri get loginUri => server.resolve('/req/login');
   // Only read after login, as the source of the CSRF token Laravel
-  // regenerates on sign-in (allowed by AGENTS.md §2).
+  // regenerates on sign-in and of the model list HAWKI 2.4 embeds there
+  // (allowed by AGENTS.md §2).
   Uri get profilePageUri => server.resolve('/profile');
   Uri get createTokenUri => server.resolve('/req/profile/create-token');
   Uri get revokeTokenUri => server.resolve('/req/profile/revoke-token');
   Uri get logoutUri => server.resolve('/logout');
-  // Confirmed 2026-10-06 against the real, currently deployed instance:
-  // unlike `ai-models` (a JSON:API resource, genuinely under `/hawki/v1`),
-  // `ai-req` is registered without that prefix — `/api/hawki/v1/ai-req`
-  // 404s for real (Laravel's own "route … could not be found"), while
-  // `/api/ai-req` answers 401 Unauthenticated, proving the route exists
-  // there. Source: `routes/api.php`, the `ai-req` group has no `->prefix()`
-  // call, only the framework's automatic `/api` prefix applies.
+  // `ai-req` is registered without the later JSON:API `/hawki/v1` prefix.
+  // The published 2.4 `routes/api.php` registers it directly in Laravel's
+  // `/api` group. The model URI serves a newer compatible server; HSA's 2.4
+  // answers 404 there, and the model list kept from `/profile` is used.
   Uri get aiRequestUri => server.resolve('/api/ai-req');
   Uri get aiModelsUri => server.resolve('/api/hawki/v1/ai-models');
 

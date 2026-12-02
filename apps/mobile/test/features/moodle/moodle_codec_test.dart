@@ -101,6 +101,37 @@ void main() {
     expect(decodeAssignments(encodeAssignments(items)), items);
   });
 
+  test('assignment description, files and hand-in flag round-trip', () {
+    const List<MoodleAssignment> items = <MoodleAssignment>[
+      MoodleAssignment(
+        id: 9002,
+        courseId: 101,
+        name: 'Skript',
+        introHtml: '<p>Siehe Datei</p>',
+        requiresSubmission: false,
+        attachments: <MoodleFile>[
+          MoodleFile(
+            fileName: 'Skript.pdf',
+            fileUrl:
+                'https://moodle.hs-anhalt.de/webservice/pluginfile.php/42/mod_assign/introattachment/0/Skript.pdf',
+            mimeType: 'application/pdf',
+            fileSize: 2048,
+          ),
+        ],
+      ),
+    ];
+    expect(decodeAssignments(encodeAssignments(items)), items);
+  });
+
+  test('an assignment cached before files were kept still decodes', () {
+    final List<MoodleAssignment> items = decodeAssignments(
+      '[{"id":1,"courseId":2,"name":"Alt"}]',
+    );
+    expect(items.single.attachments, isEmpty);
+    expect(items.single.introHtml, isNull);
+    expect(items.single.requiresSubmission, isTrue);
+  });
+
   test('announcements round-trip', () {
     final List<MoodleAnnouncement> items = <MoodleAnnouncement>[
       MoodleAnnouncement(

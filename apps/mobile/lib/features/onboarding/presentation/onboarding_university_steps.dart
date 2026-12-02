@@ -459,8 +459,8 @@ class _OnboardingUniversityServicesStepState
           ),
         ],
         const SizedBox(height: AppSpacing.md),
-        // While HSA-GPT is switched off, offering it would only mint an
-        // unusable HAWKI token.
+        // HSA-GPT has its own consent entry instead of a generic service
+        // checkbox; the availability flag remains a future safety switch.
         if (!ref.watch(hsaKiTemporarilyUnavailableProvider) ||
             alreadyConnected.contains(DirectService.hsaKi))
           _HsaKiConsentEntry(

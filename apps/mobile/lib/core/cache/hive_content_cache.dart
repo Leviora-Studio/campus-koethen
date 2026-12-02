@@ -1,6 +1,7 @@
 // Campus Köthen App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart' show compute, visibleForTesting;
@@ -38,18 +39,57 @@ class HiveContentCache implements ContentCache {
   static const Duration _pruneInterval = Duration(days: 1);
   DateTime? _lastPrunedAt;
 
+  /// How long access times may stay in memory before they are written back.
+  ///
+  /// The access map is one JSON document holding every key. Rewriting it on
+  /// every read meant a disk write — and a re-encode of all keys — for each
+  /// cache hit. A hint for eviction order may be a little stale (and lose the
+  /// last seconds in a crash); the document is flushed with the next write or
+  /// prune, or by a read once this interval has passed.
+  static const Duration _accessFlushInterval = Duration(seconds: 30);
+
+  /// Encoded size of every entry, kept in step with the box.
+  ///
+  /// Budget checks used to re-read and UTF-8-encode every entry (up to the
+  /// whole 20 MB budget) on each write. They now work from this index; it is
+  /// rebuilt from the box whenever the box's own entry count disagrees with it.
+  Map<String, int>? _sizes;
+  int _totalBytes = 0;
+
+  Map<String, String>? _access;
+  bool _accessDirty = false;
+  DateTime? _accessFlushedAt;
+
   /// Opens the cache box. Returns a [MemoryContentCache] when Hive is not
   /// usable on this device, so the app keeps working without persistence.
+  ///
+  /// Only opening the box belongs to the first-frame path. The maintenance
+  /// pass can decode every cached document (up to the whole cache budget), so
+  /// it starts after this method returns rather than keeping Android's launch
+  /// screen visible for seconds on a full cache. Reads remain valid while it
+  /// runs; writes still enforce the same budget immediately.
   static Future<ContentCache> open() async {
     try {
       await Hive.initFlutter();
       final Box<String> box = await Hive.openBox<String>(boxName);
-      await _deleteLegacyNewsKeys(box);
       final HiveContentCache cache = HiveContentCache(box);
-      await cache.prune();
+      unawaited(_maintainAfterOpen(cache, box));
       return SafeContentCache(cache);
     } catch (_) {
       return SafeContentCache(MemoryContentCache());
+    }
+  }
+
+  static Future<void> _maintainAfterOpen(
+    HiveContentCache cache,
+    Box<String> box,
+  ) async {
+    try {
+      await _deleteLegacyNewsKeys(box);
+      await cache.prune();
+    } catch (_) {
+      // A cache cleanup is an optimisation. A later write will make another
+      // bounded prune attempt; neither outcome may affect app availability.
     }
   }
 
@@ -78,6 +118,7 @@ class HiveContentCache implements ContentCache {
     final DateTime? cachedAt = asDateTime(envelope[_cachedAtKey]);
     if (payload == null || cachedAt == null) {
       await _box.delete(key);
+      _forget(key);
       return null;
     }
     await _touch(key, _now().toUtc());
@@ -95,9 +136,12 @@ class HiveContentCache implements ContentCache {
     });
     // An entry that cannot fit must not evict a previously useful successful
     // response only to be deleted itself by the same budget pass.
-    if (_byteLength(raw) > budget.maxBytes) return;
+    final int size = _byteLength(raw);
+    if (size > budget.maxBytes) return;
+    _ensureSizes();
     await _box.put(key, raw);
-    await _touch(key, now);
+    _remember(key, size);
+    await _touch(key, now, force: true);
     if (_needsPrune(now)) await prune();
   }
 
@@ -111,43 +155,73 @@ class HiveContentCache implements ContentCache {
   bool _needsPrune(DateTime now) {
     final DateTime? last = _lastPrunedAt;
     if (last == null || now.difference(last) >= _pruneInterval) return true;
-    int entries = 0;
+    final Map<String, int> sizes = _ensureSizes();
     int ranges = 0;
-    int bytes = 0;
+    for (final String key in sizes.keys) {
+      if (CacheKeys.isRangeNamespace(CacheKeys.namespaceOf(key))) ranges++;
+    }
+    return sizes.length > budget.maxEntries ||
+        ranges > budget.maxRangeEntries ||
+        _totalBytes > budget.maxBytes;
+  }
+
+  /// The size index, rebuilt from the box when it no longer matches it.
+  ///
+  /// The box's entry count is the cheap consistency check: anything written
+  /// to it behind this object's back changes the count.
+  Map<String, int> _ensureSizes() {
+    final Map<String, int>? sizes = _sizes;
+    final int expected =
+        (sizes?.length ?? 0) + (_box.containsKey(_accessMetadataKey) ? 1 : 0);
+    if (sizes != null && _box.length == expected) return sizes;
+    final Map<String, int> rebuilt = <String, int>{};
+    int total = 0;
     for (final String key in _box.keys.whereType<String>()) {
       if (key == _accessMetadataKey) continue;
-      entries++;
-      if (CacheKeys.isRangeNamespace(CacheKeys.namespaceOf(key))) ranges++;
       final String? raw = _box.get(key);
-      if (raw != null) bytes += _byteLength(raw);
+      if (raw == null) continue;
+      final int size = _byteLength(raw);
+      rebuilt[key] = size;
+      total += size;
     }
-    return entries > budget.maxEntries ||
-        ranges > budget.maxRangeEntries ||
-        bytes > budget.maxBytes;
+    _totalBytes = total;
+    return _sizes = rebuilt;
+  }
+
+  /// Records a put that [_ensureSizes] already accounted for: calling it again
+  /// here would see the new key as a mismatch and rebuild the whole index.
+  void _remember(String key, int size) {
+    final Map<String, int>? sizes = _sizes;
+    if (sizes == null) return;
+    _totalBytes += size - (sizes[key] ?? 0);
+    sizes[key] = size;
+  }
+
+  void _forget(String key) {
+    final int? size = _sizes?.remove(key);
+    if (size != null) _totalBytes -= size;
   }
 
   @override
   Future<void> delete(String key) async {
+    _ensureSizes();
     await _box.delete(key);
-    final Map<String, String> access = _readAccessMetadata();
-    if (access.remove(key) != null) await _writeAccessMetadata(access);
+    _forget(key);
+    if (_accessMap().remove(key) != null) {
+      _accessDirty = true;
+      await _flushAccess(_now().toUtc(), force: true);
+    }
   }
 
   Future<ContentCacheStats> stats() async {
-    int bytes = 0;
-    int entries = 0;
-    for (final MapEntry<dynamic, String> entry in _box.toMap().entries) {
-      if (entry.key == _accessMetadataKey) continue;
-      entries++;
-      bytes += _byteLength(entry.value);
-    }
-    return ContentCacheStats(entryCount: entries, byteCount: bytes);
+    final Map<String, int> sizes = _ensureSizes();
+    return ContentCacheStats(entryCount: sizes.length, byteCount: _totalBytes);
   }
 
   Future<void> prune() async {
     final DateTime now = _now().toUtc();
     _lastPrunedAt = now;
-    final Map<String, String> access = _readAccessMetadata();
+    final Map<String, String> access = _accessMap();
     final List<_CacheRecord> records = <_CacheRecord>[];
     final List<String> invalid = <String>[];
     for (final String key in _box.keys.whereType<String>()) {
@@ -187,6 +261,7 @@ class HiveContentCache implements ContentCache {
       for (final String key in invalid) {
         access.remove(key);
       }
+      _accessDirty = true;
     }
 
     final Set<String> remove = <String>{};
@@ -242,14 +317,41 @@ class HiveContentCache implements ContentCache {
       for (final String key in remove) {
         access.remove(key);
       }
+      _accessDirty = true;
     }
-    await _writeAccessMetadata(access);
+    // The pass has just measured every surviving entry; keep that as the index.
+    final Map<String, int> sizes = <String, int>{
+      for (final _CacheRecord record in records)
+        if (!remove.contains(record.key)) record.key: record.byteCount,
+    };
+    _sizes = sizes;
+    _totalBytes = sizes.values.fold<int>(0, (int a, int b) => a + b);
+    await _flushAccess(now, force: true);
   }
 
-  Future<void> _touch(String key, DateTime at) async {
-    final Map<String, String> access = _readAccessMetadata();
-    access[key] = at.toUtc().toIso8601String();
-    await _writeAccessMetadata(access);
+  Future<void> _touch(String key, DateTime at, {bool force = false}) async {
+    _accessMap()[key] = at.toUtc().toIso8601String();
+    _accessDirty = true;
+    await _flushAccess(at, force: force);
+  }
+
+  /// The access times, loaded from the box once and kept in memory.
+  Map<String, String> _accessMap() => _access ??= _readAccessMetadata();
+
+  /// Writes the access times back when they changed — at most once per
+  /// [_accessFlushInterval] unless [force]d (writes and prunes already touch
+  /// the disk, so they carry the document along).
+  Future<void> _flushAccess(DateTime now, {bool force = false}) async {
+    if (!_accessDirty) return;
+    final DateTime? flushed = _accessFlushedAt;
+    if (!force &&
+        flushed != null &&
+        now.difference(flushed) < _accessFlushInterval) {
+      return;
+    }
+    _accessDirty = false;
+    _accessFlushedAt = now;
+    await _writeAccessMetadata(_accessMap());
   }
 
   Map<String, String> _readAccessMetadata() {
@@ -276,7 +378,28 @@ class HiveContentCache implements ContentCache {
     }
   }
 
-  static int _byteLength(String value) => utf8.encode(value).length;
+  /// The UTF-8 length of [value], counted without allocating the encoding.
+  static int _byteLength(String value) {
+    int bytes = 0;
+    final int length = value.length;
+    for (int i = 0; i < length; i++) {
+      final int unit = value.codeUnitAt(i);
+      if (unit < 0x80) {
+        bytes += 1;
+      } else if (unit < 0x800) {
+        bytes += 2;
+      } else if (unit >= 0xD800 &&
+          unit < 0xDC00 &&
+          i + 1 < length &&
+          (value.codeUnitAt(i + 1) & 0xFC00) == 0xDC00) {
+        bytes += 4;
+        i++;
+      } else {
+        bytes += 3;
+      }
+    }
+    return bytes;
+  }
 
   static int _leastRecentlyUsedFirst(_CacheRecord a, _CacheRecord b) {
     final int access = a.accessedAt.compareTo(b.accessedAt);

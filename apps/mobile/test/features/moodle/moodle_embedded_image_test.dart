@@ -41,7 +41,17 @@ void main() {
       ),
       isTrue,
     );
+    // Editors write a plain XML declaration; it is inert and must not make an
+    // otherwise passive graphic unusable.
+    expect(
+      isSafeMoodleSvg(
+        '<?xml version="1.0" encoding="UTF-8" standalone="no"?>\n<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0"/></svg>',
+      ),
+      isTrue,
+    );
     for (final svg in [
+      '<?xml version="1.0"?><?xml-stylesheet href="https://example.org/x.css"?><svg xmlns="http://www.w3.org/2000/svg"/>',
+      '<?xml version="1.0"?><!DOCTYPE svg [<!ENTITY a "b">]><svg xmlns="http://www.w3.org/2000/svg"/>',
       '<!DOCTYPE svg [<!ENTITY xxe SYSTEM "https://example.org/x">]><svg>&xxe;</svg>',
       '<svg xmlns="http://www.w3.org/2000/svg"><image href="https://example.org/x"/></svg>',
       '<svg xmlns="http://www.w3.org/2000/svg"><path onload="alert(1)" d="M0 0"/></svg>',

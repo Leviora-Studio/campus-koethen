@@ -810,7 +810,7 @@ void main() {
     );
 
     test(
-      'switchPortal aborts when the old portal cache cannot be cleared',
+      'switchPortal rejects the unavailable HIS-QIS target before cache access',
       () async {
         // Writing the new portal over a cache that still holds the old
         // portal's report showed those grades under the new portal's host —
@@ -843,7 +843,7 @@ void main() {
         cache.clearError = StateError('cache locked');
         await expectLater(
           c.read(gradeAccountControllerProvider.notifier).switchPortal(target),
-          throwsA(isA<StateError>()),
+          throwsA(const GradeFailure(GradeFailureKind.temporarilyUnavailable)),
         );
 
         // Neither the stored choice nor the published state moved.
@@ -857,125 +857,30 @@ void main() {
 
     // R3-2-N02: an abandoned switch must not leave the grades session
     // deactivated — refresh used to do nothing at all until an app restart.
-    test(
-      'an aborted switchPortal (cache clear failed) leaves refresh working on '
-      'the unchanged portal',
-      () async {
-        final FakeGradesGateway gateway = FakeGradesGateway(
-          report: sampleReport(),
-        );
-        final InMemoryGradeCacheStore cache = InMemoryGradeCacheStore();
-        final ProviderContainer c = _container(
-          gateway: gateway,
-          store: InMemoryGradeCredentialStore(),
-          cache: cache,
-          clock: MutableClock(t0),
-        );
-        await c.read(gradeAccountControllerProvider.future);
-        await c
-            .read(gradeAccountControllerProvider.notifier)
-            .signIn(username: _creds.username, password: _creds.password);
-        c.listen(gradesControllerProvider, (_, _) {});
-        await c.read(gradesControllerProvider.future);
-        final GradePortal before = c
-            .read(gradeAccountControllerProvider)
-            .requireValue
-            .activePortal!;
-
-        cache.clearError = StateError('cache locked');
-        await expectLater(
-          c
-              .read(gradeAccountControllerProvider.notifier)
-              .switchPortal(
-                before == GradePortal.hisInOne
-                    ? GradePortal.hisQisLegacy
-                    : GradePortal.hisInOne,
-              ),
-          throwsA(isA<StateError>()),
-        );
-        cache.clearError = null;
-        final int callsBefore = gateway.fetchCalls;
-
-        await c.read(gradesControllerProvider.notifier).refresh();
-
-        expect(gateway.fetchCalls, callsBefore + 1);
-        expect(c.read(gradesControllerProvider).requireValue.error, isNull);
-      },
-    );
-
-    test(
-      'an aborted switchPortal (linked wipe failed) re-activates the session '
-      'and keeps the stored portal choice',
-      () async {
-        final FakeGradesGateway gateway = FakeGradesGateway(
-          report: sampleReport(),
-        );
-        final InMemoryGradePortalStore portalStore = InMemoryGradePortalStore();
-        bool failWipe = false;
-        final ProviderContainer c = _container(
-          gateway: gateway,
-          store: InMemoryGradeCredentialStore(),
-          cache: InMemoryGradeCacheStore(),
-          clock: MutableClock(t0),
-          portalStore: portalStore,
-          wipers: <GradeLinkedPersonalDataWiper>[
-            () async {
-              if (failWipe) throw StateError('wallet locked');
-            },
-          ],
-        );
-        await c.read(gradeAccountControllerProvider.future);
-        await c
-            .read(gradeAccountControllerProvider.notifier)
-            .signIn(username: _creds.username, password: _creds.password);
-        c.listen(gradesControllerProvider, (_, _) {});
-        await c.read(gradesControllerProvider.future);
-        final GradePortal before = portalStore.lastWritten!;
-        final int writesBefore = portalStore.writes;
-
-        failWipe = true;
-        await expectLater(
-          c
-              .read(gradeAccountControllerProvider.notifier)
-              .switchPortal(
-                before == GradePortal.hisInOne
-                    ? GradePortal.hisQisLegacy
-                    : GradePortal.hisInOne,
-              ),
-          throwsA(const GradeFailure(GradeFailureKind.cacheUnavailable)),
-        );
-        final int callsBefore = gateway.fetchCalls;
-
-        await c.read(gradesControllerProvider.notifier).refresh();
-
-        expect(portalStore.writes, writesBefore);
-        expect(
-          c.read(gradeAccountControllerProvider).requireValue.activePortal,
-          before,
-        );
-        expect(gateway.fetchCalls, callsBefore + 1);
-      },
-    );
-
-    test('a switchPortal whose portal-choice write fails is surfaced as an '
-        'account error instead of a silently dead session', () async {
-      final InMemoryGradePortalStore portalStore = InMemoryGradePortalStore();
+    test('a rejected HIS-QIS switch leaves refresh working on the unchanged '
+        'HISinOne portal', () async {
+      final FakeGradesGateway gateway = FakeGradesGateway(
+        report: sampleReport(),
+      );
+      final InMemoryGradeCacheStore cache = InMemoryGradeCacheStore();
       final ProviderContainer c = _container(
-        gateway: FakeGradesGateway(report: sampleReport()),
+        gateway: gateway,
         store: InMemoryGradeCredentialStore(),
-        cache: InMemoryGradeCacheStore(),
+        cache: cache,
         clock: MutableClock(t0),
-        portalStore: portalStore,
       );
       await c.read(gradeAccountControllerProvider.future);
       await c
           .read(gradeAccountControllerProvider.notifier)
           .signIn(username: _creds.username, password: _creds.password);
-      final GradePortal before = portalStore.lastWritten!;
+      c.listen(gradesControllerProvider, (_, _) {});
+      await c.read(gradesControllerProvider.future);
+      final GradePortal before = c
+          .read(gradeAccountControllerProvider)
+          .requireValue
+          .activePortal!;
 
-      portalStore.writeError = const GradeFailure(
-        GradeFailureKind.secureStorageUnavailable,
-      );
+      cache.clearError = StateError('cache locked');
       await expectLater(
         c
             .read(gradeAccountControllerProvider.notifier)
@@ -984,13 +889,106 @@ void main() {
                   ? GradePortal.hisQisLegacy
                   : GradePortal.hisInOne,
             ),
-        throwsA(const GradeFailure(GradeFailureKind.secureStorageUnavailable)),
+        throwsA(const GradeFailure(GradeFailureKind.temporarilyUnavailable)),
       );
+      cache.clearError = null;
+      final int callsBefore = gateway.fetchCalls;
 
-      // The stored choice is now unknown; the screen's retry re-reads it
-      // from secure storage instead of trusting either portal.
-      expect(c.read(gradeAccountControllerProvider).hasError, isTrue);
+      await c.read(gradesControllerProvider.notifier).refresh();
+
+      expect(gateway.fetchCalls, callsBefore + 1);
+      expect(c.read(gradesControllerProvider).requireValue.error, isNull);
     });
+
+    test('a rejected HIS-QIS switch keeps the active session and stored portal '
+        'choice', () async {
+      final FakeGradesGateway gateway = FakeGradesGateway(
+        report: sampleReport(),
+      );
+      final InMemoryGradePortalStore portalStore = InMemoryGradePortalStore();
+      bool failWipe = false;
+      final ProviderContainer c = _container(
+        gateway: gateway,
+        store: InMemoryGradeCredentialStore(),
+        cache: InMemoryGradeCacheStore(),
+        clock: MutableClock(t0),
+        portalStore: portalStore,
+        wipers: <GradeLinkedPersonalDataWiper>[
+          () async {
+            if (failWipe) throw StateError('wallet locked');
+          },
+        ],
+      );
+      await c.read(gradeAccountControllerProvider.future);
+      await c
+          .read(gradeAccountControllerProvider.notifier)
+          .signIn(username: _creds.username, password: _creds.password);
+      c.listen(gradesControllerProvider, (_, _) {});
+      await c.read(gradesControllerProvider.future);
+      final GradePortal before = portalStore.lastWritten!;
+      final int writesBefore = portalStore.writes;
+
+      failWipe = true;
+      await expectLater(
+        c
+            .read(gradeAccountControllerProvider.notifier)
+            .switchPortal(
+              before == GradePortal.hisInOne
+                  ? GradePortal.hisQisLegacy
+                  : GradePortal.hisInOne,
+            ),
+        throwsA(const GradeFailure(GradeFailureKind.temporarilyUnavailable)),
+      );
+      final int callsBefore = gateway.fetchCalls;
+
+      await c.read(gradesControllerProvider.notifier).refresh();
+
+      expect(portalStore.writes, writesBefore);
+      expect(
+        c.read(gradeAccountControllerProvider).requireValue.activePortal,
+        before,
+      );
+      expect(gateway.fetchCalls, callsBefore + 1);
+    });
+
+    test(
+      'a rejected HIS-QIS switch does not write or invalidate the account',
+      () async {
+        final InMemoryGradePortalStore portalStore = InMemoryGradePortalStore();
+        final ProviderContainer c = _container(
+          gateway: FakeGradesGateway(report: sampleReport()),
+          store: InMemoryGradeCredentialStore(),
+          cache: InMemoryGradeCacheStore(),
+          clock: MutableClock(t0),
+          portalStore: portalStore,
+        );
+        await c.read(gradeAccountControllerProvider.future);
+        await c
+            .read(gradeAccountControllerProvider.notifier)
+            .signIn(username: _creds.username, password: _creds.password);
+        final GradePortal before = portalStore.lastWritten!;
+
+        portalStore.writeError = const GradeFailure(
+          GradeFailureKind.secureStorageUnavailable,
+        );
+        await expectLater(
+          c
+              .read(gradeAccountControllerProvider.notifier)
+              .switchPortal(
+                before == GradePortal.hisInOne
+                    ? GradePortal.hisQisLegacy
+                    : GradePortal.hisInOne,
+              ),
+          throwsA(const GradeFailure(GradeFailureKind.temporarilyUnavailable)),
+        );
+
+        expect(c.read(gradeAccountControllerProvider).hasError, isFalse);
+        expect(
+          c.read(gradeAccountControllerProvider).requireValue.activePortal,
+          GradePortal.hisInOne,
+        );
+      },
+    );
   });
 
   // D-01: the "new grade" diff and the empty-report guard compare against the
@@ -1065,8 +1063,8 @@ void main() {
       expect(notifications.shown, hasLength(1));
     });
 
-    test('after a portal switch an empty first report becomes the new baseline '
-        'instead of being reported as a structure change', () async {
+    test('after reconfiguring HISinOne an empty first report becomes the new '
+        'baseline instead of being reported as a structure change', () async {
       final FakeGradesGateway gateway = FakeGradesGateway(
         report: sampleReport('Altes Portal'),
       );
@@ -1085,20 +1083,12 @@ void main() {
           .signIn(username: _creds.username, password: _creds.password);
       c.listen(gradesControllerProvider, (_, _) {});
       await c.read(gradesControllerProvider.future);
-      final GradePortal before = c
-          .read(gradeAccountControllerProvider)
-          .requireValue
-          .activePortal!;
-
+      await c.read(gradeAccountControllerProvider.notifier).deleteEverything();
+      gateway.report = const GradeReport(<GradeEntry>[]);
       await c
           .read(gradeAccountControllerProvider.notifier)
-          .switchPortal(
-            before == GradePortal.hisInOne
-                ? GradePortal.hisQisLegacy
-                : GradePortal.hisInOne,
-          );
-      gateway.report = const GradeReport(<GradeEntry>[]);
-      // Exactly what the overview screen does right after the switch.
+          .signIn(username: _creds.username, password: _creds.password);
+      // Exactly what the overview screen does after a new connection.
       await c.read(gradesControllerProvider.notifier).refresh();
 
       final GradesViewState s = c.read(gradesControllerProvider).requireValue;
@@ -1108,51 +1098,40 @@ void main() {
       expect((await cache.readReport())!.isEmpty, isTrue);
     });
 
-    test(
-      'after a portal switch the previous portal report is never the baseline '
-      'for "new grade" notices',
-      () async {
-        final FakeNotificationGateway notifications = FakeNotificationGateway();
-        final FakeGradesGateway gateway = FakeGradesGateway(
-          report: pendingReport(),
-        );
-        final InMemoryGradeCacheStore cache = InMemoryGradeCacheStore();
-        final ProviderContainer c = _container(
-          gateway: gateway,
-          store: InMemoryGradeCredentialStore(),
-          cache: cache,
-          clock: MutableClock(t0),
-          gradeChangeNotification: notificationService(notifications),
-        );
-        await c.read(gradeAccountControllerProvider.future);
-        await c
-            .read(gradeAccountControllerProvider.notifier)
-            .signIn(username: _creds.username, password: _creds.password);
-        c.listen(gradesControllerProvider, (_, _) {});
-        await c.read(gradesControllerProvider.future);
-        final GradePortal before = c
-            .read(gradeAccountControllerProvider)
-            .requireValue
-            .activePortal!;
+    test('a reconfigured HISinOne account establishes its own notification '
+        'baseline', () async {
+      final FakeNotificationGateway notifications = FakeNotificationGateway();
+      final FakeGradesGateway gateway = FakeGradesGateway(
+        report: pendingReport(),
+      );
+      final InMemoryGradeCacheStore cache = InMemoryGradeCacheStore();
+      final ProviderContainer c = _container(
+        gateway: gateway,
+        store: InMemoryGradeCredentialStore(),
+        cache: cache,
+        clock: MutableClock(t0),
+        gradeChangeNotification: notificationService(notifications),
+      );
+      await c.read(gradeAccountControllerProvider.future);
+      await c
+          .read(gradeAccountControllerProvider.notifier)
+          .signIn(username: _creds.username, password: _creds.password);
+      c.listen(gradesControllerProvider, (_, _) {});
+      await c.read(gradesControllerProvider.future);
+      await c.read(gradeAccountControllerProvider.notifier).deleteEverything();
+      gateway.report = sampleReport();
+      await c
+          .read(gradeAccountControllerProvider.notifier)
+          .signIn(username: _creds.username, password: _creds.password);
+      await c.read(gradesControllerProvider.notifier).refresh();
 
-        await c
-            .read(gradeAccountControllerProvider.notifier)
-            .switchPortal(
-              before == GradePortal.hisInOne
-                  ? GradePortal.hisQisLegacy
-                  : GradePortal.hisInOne,
-            );
-        gateway.report = sampleReport();
-        await c.read(gradesControllerProvider.notifier).refresh();
-
-        expect(
-          notifications.shown,
-          isEmpty,
-          reason: 'the first report of the new portal is only a baseline',
-        );
-        expect((await cache.readReport())!.entries.single.grade.isEmpty, false);
-      },
-    );
+      expect(
+        notifications.shown,
+        isEmpty,
+        reason: 'the first report of a new connection is only a baseline',
+      );
+      expect((await cache.readReport())!.entries.single.grade.isEmpty, false);
+    });
   });
 
   group('re-authentication after a password change', () {

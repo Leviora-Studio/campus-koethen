@@ -17,6 +17,8 @@ String gradeFailureMessage(AppLocalizations l10n, Object? error) {
       GradeFailureKind.timeout => l10n.gradeErrorTimeout,
       GradeFailureKind.tlsOrHostRejected => l10n.gradeErrorTls,
       GradeFailureKind.portalUnavailable => l10n.gradeErrorPortalUnavailable,
+      GradeFailureKind.temporarilyUnavailable =>
+        l10n.gradeErrorTemporarilyUnavailable,
       GradeFailureKind.portalStructureChanged =>
         l10n.gradeErrorStructureChanged,
       GradeFailureKind.secureStorageUnavailable => l10n.gradeErrorSecureStorage,

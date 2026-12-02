@@ -1,7 +1,8 @@
 // Campus Köthen App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
-/// Post images use a square preview and open the original media file in-app.
+/// Post images use a square preview that shows the whole picture in its own
+/// format over a blurred fill, and open the original media file in-app.
 library;
 
 import 'package:cached_network_image/cached_network_image.dart';
@@ -40,6 +41,27 @@ NewsArticle article({int? width, int? height}) =>
 /// The ratio the banner is actually drawn at.
 double bannerRatio(WidgetTester tester) =>
     tester.widget<AspectRatio>(find.byType(AspectRatio).first).aspectRatio;
+
+/// The preview's images inside the card (not the full-screen view).
+List<CachedNetworkImage> previewImages(WidgetTester tester) => tester
+    .widgetList<CachedNetworkImage>(
+      find.descendant(
+        of: find.byType(PostImagePreview),
+        matching: find.byType(CachedNetworkImage),
+      ),
+    )
+    .toList();
+
+/// The blurred fill behind a picture that does not fill the square.
+Finder blurredBackdrop() => find.descendant(
+  of: find.byType(PostImagePreview),
+  matching: find.byType(ImageFiltered),
+);
+
+/// The sharp picture in its own format, never cropped.
+CachedNetworkImage foreground(WidgetTester tester) => previewImages(
+  tester,
+).singleWhere((CachedNetworkImage image) => image.fit == BoxFit.contain);
 
 Future<void> pumpCard(WidgetTester tester, NewsArticle value) async {
   tester.view.physicalSize = const Size(390, 1600);
@@ -100,6 +122,62 @@ void main() {
     expect(bannerRatio(tester), 1);
   });
 
+  testWidgets('a portrait photo keeps its own format over a blurred fill', (
+    WidgetTester tester,
+  ) async {
+    await pumpCard(tester, article(width: 900, height: 1600));
+
+    expect(foreground(tester).fit, BoxFit.contain);
+    // Decoded at the painted height, not at the square's full width.
+    expect(foreground(tester).memCacheHeight, 358);
+    expect(foreground(tester).memCacheWidth, isNull);
+    expect(blurredBackdrop(), findsOneWidget);
+    final CachedNetworkImage fill = previewImages(
+      tester,
+    ).singleWhere((CachedNetworkImage image) => image.fit == BoxFit.cover);
+    expect(fill.imageUrl, foreground(tester).imageUrl);
+    // Only a blur: a tiny decode is enough.
+    expect(fill.memCacheWidth, lessThanOrEqualTo(64));
+    // The fill is decoration; only the picture itself is announced.
+    expect(
+      find.descendant(
+        of: find.byType(ExcludeSemantics),
+        matching: find.byType(ImageFiltered),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('a wide photo keeps its own format over a blurred fill', (
+    WidgetTester tester,
+  ) async {
+    await pumpCard(tester, article(width: 2100, height: 900));
+
+    expect(foreground(tester).fit, BoxFit.contain);
+    expect(foreground(tester).memCacheWidth, 358);
+    expect(foreground(tester).memCacheHeight, isNull);
+    expect(blurredBackdrop(), findsOneWidget);
+  });
+
+  testWidgets('a square photo fills the square and needs no fill', (
+    WidgetTester tester,
+  ) async {
+    await pumpCard(tester, article(width: 800, height: 800));
+
+    expect(foreground(tester).fit, BoxFit.contain);
+    expect(blurredBackdrop(), findsNothing);
+    expect(previewImages(tester), hasLength(1));
+  });
+
+  testWidgets('an image of unknown size is shown whole over a blurred fill', (
+    WidgetTester tester,
+  ) async {
+    await pumpCard(tester, article());
+
+    expect(foreground(tester).fit, BoxFit.contain);
+    expect(blurredBackdrop(), findsOneWidget);
+  });
+
   testWidgets('the preview announces its action and alternative text', (
     WidgetTester tester,
   ) async {
@@ -129,7 +207,8 @@ void main() {
     final List<CachedNetworkImage> images = tester
         .widgetList<CachedNetworkImage>(find.byType(CachedNetworkImage))
         .toList();
-    expect(images, hasLength(2));
+    // Blurred fill + preview picture + the full-screen original.
+    expect(images, hasLength(3));
     expect(
       images.last.imageUrl,
       ApiConfig.resolveMediaUrl('/v1/media/uploads/banner.jpg'),

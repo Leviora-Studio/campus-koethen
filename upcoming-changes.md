@@ -153,7 +153,7 @@ Backend, zeigt dann aber weder Dessau noch Bernburg noch die Standortgruppen.
 2. **Mensen anlegen:** nach dem Deployment `seed:canteens` ausführen (legt Dessau und Bernburg an und
    setzt den Standort aller Mensen), danach `sync:canteens` oder den nächsten Worker-Lauf abwarten.
    Lokal geprüft: Dessau 29, Bernburg 18 Gerichte, keine abgelehnten Einträge.
-3. **Preisgruppe:** Die Bezeichnung „Bedienstete“ heißt jetzt „Mitarbeiter“. Das ist ein API-eigener Text.
+3. **Preisgruppe:** Die Bezeichnung „Bedienstete“ heißt jetzt „HSA-Angehörige“ (en: „HSA members“). Das ist ein API-eigener Text.
 4. **CMS:** Das Schema von „Contact Area“ erhält das Pflichtfeld `site` (Köthen, Bernburg, Dessau;
    Standard Köthen). Nach dem Deployment des CMS-Images bestehende Bereiche prüfen; ohne Angabe gelten sie
    als Köthen. Bereiche für Bernburg und Dessau legt die Redaktion an.

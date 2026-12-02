@@ -4,16 +4,21 @@
 import 'moodle_profile.dart';
 import 'package:xml/xml.dart';
 
+final _xmlDeclaration = RegExp(
+  r'^﻿?\s*<\?xml version="1\.[01]"(?: encoding="[A-Za-z0-9._-]{1,40}")?(?: standalone="(?:yes|no)")?\s*\?>',
+);
+
 /// Restricts SVG to passive geometry. It cannot reference files, CSS, fonts,
 /// scripts, external resources or entity declarations.
 bool isSafeMoodleSvg(String source) {
-  if (source.length > 512 * 1024 ||
-      source.contains('<!') ||
-      source.contains('<?')) {
-    return false;
-  }
+  if (source.length > 512 * 1024) return false;
+  // Only a plain leading XML declaration is inert; every other processing
+  // instruction (stylesheets) and any declaration (DOCTYPE, entities, CDATA,
+  // comments) stays refused.
+  final body = source.replaceFirst(_xmlDeclaration, '');
+  if (body.contains('<!') || body.contains('<?')) return false;
   try {
-    final document = XmlDocument.parse(source);
+    final document = XmlDocument.parse(body);
     final root = document.rootElement;
     if (root.name.local != 'svg' ||
         (root.name.namespaceUri != null &&
