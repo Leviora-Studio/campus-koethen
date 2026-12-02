@@ -27,13 +27,13 @@ function strapiEntry(overrides: Record<string, unknown> = {}): Record<string, un
     name: 'Beispielkalender A',
     description: 'Öffentliche Veranstaltungen',
     googleShareUrl: SHARE,
-    colorHex: '#5B3FD0',
     iconKey: 'calendar',
     sortOrder: 1,
     isActive: true,
     defaultSubscribed: true,
     includeEventDescription: true,
     includeEventLocation: true,
+    channel: { slug: 'campus-events', colorHex: '#5B3FD0' },
     ...overrides,
   };
 }
@@ -143,30 +143,74 @@ describe('PublicCalendarSyncService (integration)', () => {
       expect(count).toBe(1);
     });
 
-    it('mirrors channelSlug from Strapi and resolves duplicates deterministically', async () => {
+    it('mirrors channel and colour from Strapi and drops a second calendar of a channel', async () => {
       strapi.de = [
-        strapiEntry({ slug: 'cal-1', channel: { slug: 'shared-channel' } }),
-        strapiEntry({ slug: 'cal-2', channel: { slug: 'shared-channel' } }),
+        strapiEntry({ slug: 'cal-1', channel: { slug: 'shared-channel', colorHex: '#c2185b' } }),
+        strapiEntry({ slug: 'cal-2', channel: { slug: 'shared-channel', colorHex: '#c2185b' } }),
       ];
       const outcome = await sync.syncCatalog();
       expect(outcome.status).toBe('success');
+      expect(outcome.accepted).toBe(1);
+      expect(outcome.rejected).toBe(1);
 
       const cal1 = await prisma.publicCalendar.findUnique({ where: { slug: 'cal-1' } });
       const cal2 = await prisma.publicCalendar.findUnique({ where: { slug: 'cal-2' } });
 
       expect(cal1?.channelSlug).toBe('shared-channel');
-      expect(cal2?.channelSlug).toBeNull(); // cleared on duplicate
+      expect(cal1?.colorHex).toBe('#C2185B');
+      expect(cal2).toBeNull();
+    });
+
+    it('keeps an independent calendar available for the website', async () => {
+      strapi.de = [
+        strapiEntry(),
+        strapiEntry({ slug: 'cal-2', channel: { slug: 'other', colorHex: '#5B3FD0' } }),
+      ];
+      await sync.syncCatalog();
+      strapi.de = [
+        strapiEntry({ channel: null }),
+        strapiEntry({ slug: 'cal-2', channel: { slug: 'other', colorHex: '#5B3FD0' } }),
+      ];
+      const outcome = await sync.syncCatalog();
+
+      expect(outcome.status).toBe('success');
+      const row = await prisma.publicCalendar.findUnique({ where: { slug: 'beispielkalender-a' } });
+      expect(row?.isActive).toBe(true);
+      expect(row?.channelSlug).toBeNull();
+    });
+
+    it('never serves a calendar that has no channel', async () => {
+      await seedReadyCalendar();
+      const before = await read.listCalendars({ requestedLocale: 'de', resolvedLocale: 'de' });
+      expect(before.data).toHaveLength(1);
+      await prisma.publicCalendar.update({
+        where: { slug: 'beispielkalender-a' },
+        data: { channelSlug: null },
+      });
+
+      const listed = await read.listCalendars({ requestedLocale: 'de', resolvedLocale: 'de' });
+      expect(listed.data).toHaveLength(0);
     });
 
     it('moves a channel to another calendar despite the unique constraint', async () => {
       strapi.de = [
         strapiEntry({ slug: 'cal-1', sortOrder: 1 }),
-        strapiEntry({ slug: 'cal-2', sortOrder: 2, channel: { slug: 'stura' } }),
+        strapiEntry({
+          slug: 'cal-2',
+          sortOrder: 2,
+          channel: { slug: 'stura', colorHex: '#5B3FD0' },
+        }),
       ];
       await sync.syncCatalog();
       // The channel now belongs to the calendar listed first, and a calendar
       // that is about to be retired still holds the other one.
-      strapi.de = [strapiEntry({ slug: 'cal-1', sortOrder: 1, channel: { slug: 'stura' } })];
+      strapi.de = [
+        strapiEntry({
+          slug: 'cal-1',
+          sortOrder: 1,
+          channel: { slug: 'stura', colorHex: '#5B3FD0' },
+        }),
+      ];
 
       const outcome = await sync.syncCatalog();
 
@@ -374,6 +418,148 @@ describe('PublicCalendarSyncService (integration)', () => {
         .sort();
       expect(keys).not.toContain('vor-400-tagen');
       expect(keys).toContain('vor-300-tagen');
+    });
+  });
+
+  describe('review regressions', () => {
+    it('stops importing an explicitly detached Google source while retaining stored events', async () => {
+      await seedReadyCalendar();
+      strapi.de = [strapiEntry({ googleShareUrl: null })];
+      await sync.syncCatalog();
+      expect((await prisma.publicCalendar.findFirstOrThrow()).isActive).toBe(false);
+      expect(await prisma.publicCalendarEvent.count()).toBe(1);
+      expect(await sync.syncEvents()).toEqual([]);
+    });
+    it('invalidates Google cache validators and readiness after a source change', async () => {
+      await seedReadyCalendar();
+      await prisma.publicCalendar.updateMany({
+        data: { lastEtag: 'demo-etag', lastModified: 'demo-modified' },
+      });
+      const other = Buffer.from('other-demo@group.calendar.google.com').toString('base64url');
+      strapi.de = [
+        strapiEntry({ googleShareUrl: `https://calendar.google.com/calendar/u/0?cid=${other}` }),
+      ];
+      await sync.syncCatalog();
+      const row = await prisma.publicCalendar.findFirstOrThrow();
+      expect(row).toMatchObject({
+        operationalStatus: 'pending',
+        lastEtag: null,
+        lastModified: null,
+        lastContentHash: null,
+        lastSuccessfulSyncAt: null,
+      });
+      expect(
+        (
+          await read.getAggregatedEvents(
+            ['beispielkalender-a'],
+            new Date(0),
+            new Date('2030-01-01'),
+          )
+        ).events,
+      ).toEqual([]);
+    });
+    it('forces a fresh import when description/location consent changes', async () => {
+      await seedReadyCalendar();
+      strapi.de = [strapiEntry({ includeEventDescription: false, includeEventLocation: false })];
+      await sync.syncCatalog();
+      // The validators go, so the next run imports afresh. The calendar stays
+      // servable meanwhile: every read applies the new flags itself, so no
+      // withdrawn description or location is served in between.
+      expect(await prisma.publicCalendar.findFirstOrThrow()).toMatchObject({
+        lastContentHash: null,
+        lastEtag: null,
+        lastModified: null,
+        operationalStatus: 'ready',
+      });
+    });
+    it('does not retire the last good calendar on a partially invalid catalogue', async () => {
+      strapi.de = [strapiEntry(), strapiEntry({ slug: 'other-demo', channel: null })];
+      await sync.syncCatalog();
+      strapi.de = [
+        strapiEntry({ channel: { slug: 'demo', colorHex: 'invalid' } }),
+        strapiEntry({ slug: 'other-demo', channel: null }),
+      ];
+      await sync.syncCatalog();
+      expect(
+        (await prisma.publicCalendar.findUniqueOrThrow({ where: { slug: 'beispielkalender-a' } }))
+          .isActive,
+      ).toBe(true);
+    });
+
+    it('never deletes the last successful event stock on an empty feed', async () => {
+      await seedReadyCalendar();
+      ics.next = okBody(icsWith([]));
+      await sync.syncCalendarEvents('beispielkalender-a');
+      expect(await prisma.publicCalendarEvent.count()).toBe(1);
+      expect((await prisma.publicCalendar.findFirstOrThrow()).operationalStatus).toBe('stale');
+    });
+    it('reconciles a valid feed whose events all lie before the window', async () => {
+      // A calendar with nothing coming up is a normal state, not a broken feed:
+      // the feed still carries events, they have only aged out of the window.
+      await seedReadyCalendar();
+      ics.next = okBody(
+        icsWith([
+          {
+            uid: 'past',
+            dayOffset: -(env.PUBLIC_CALENDAR_LOOKBACK_DAYS + 30),
+            summary: 'Vergangener Beispieltermin',
+          },
+        ]),
+      );
+      const outcome = await sync.syncCalendarEvents('beispielkalender-a');
+      expect(outcome.status).toBe('empty');
+      expect(outcome.removed).toBe(1);
+      expect(await prisma.publicCalendarEvent.count()).toBe(0);
+      expect((await prisma.publicCalendar.findFirstOrThrow()).operationalStatus).toBe('ready');
+    });
+    it('does not publish a response fetched before a concurrent source change', async () => {
+      await seedReadyCalendar();
+      ics.fetchCalendar = async () => {
+        strapi.de = [
+          strapiEntry({
+            googleShareUrl: `https://calendar.google.com/calendar/render?cid=${Buffer.from('changed-demo@group.calendar.google.com').toString('base64url')}`,
+          }),
+        ];
+        await sync.syncCatalog();
+        return okBody(
+          icsWith([{ uid: 'obsolete', dayOffset: 3, summary: 'Obsolete demo response' }]),
+        );
+      };
+      expect((await sync.syncCalendarEvents('beispielkalender-a')).errorCode).toBe(
+        'definitionChanged',
+      );
+      expect((await prisma.publicCalendar.findFirstOrThrow()).operationalStatus).toBe('pending');
+      expect(
+        await prisma.publicCalendarEvent.count({ where: { title: 'Obsolete demo response' } }),
+      ).toBe(0);
+    });
+    it('does not delete retained events on an old request failing after a source change', async () => {
+      await seedReadyCalendar();
+      ics.fetchCalendar = async () => {
+        strapi.de = [
+          strapiEntry({
+            googleShareUrl: `https://calendar.google.com/calendar/render?cid=${Buffer.from('changed-demo@group.calendar.google.com').toString('base64url')}`,
+          }),
+        ];
+        await sync.syncCatalog();
+        throw new IcsClientError('permissionRevoked', 'Demo revoked source');
+      };
+      const outcome = await sync.syncCalendarEvents('beispielkalender-a');
+      // The run belongs to the old source: it records nothing over the reset.
+      // The old feed's events went with the source change itself (catalogue
+      // sync), not with this failing request.
+      expect(outcome.errorCode).toBe('definitionChanged');
+      expect(await prisma.publicCalendarEvent.count()).toBe(0);
+      expect((await prisma.publicCalendar.findFirstOrThrow()).operationalStatus).toBe('pending');
+    });
+    it('refreshes an unchanged feed after the expansion window moves to a new day', async () => {
+      const body = icsWith([{ uid: 'demo', dayOffset: 2, summary: 'Demo event' }]);
+      await seedReadyCalendar(body);
+      await prisma.publicCalendar.updateMany({
+        data: { lastSuccessfulSyncAt: new Date(Date.now() - 86400000) },
+      });
+      ics.next = okBody(body);
+      expect((await sync.syncCalendarEvents('beispielkalender-a')).status).toBe('success');
     });
   });
 

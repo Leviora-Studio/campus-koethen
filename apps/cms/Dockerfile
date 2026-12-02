@@ -22,7 +22,8 @@ WORKDIR /repo
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY .node-version ./
 COPY scripts/check-node-version.mjs scripts/
-COPY patches/braces@3.0.3.patch patches/
+# All patches are part of the locked dependency graph, including future additions.
+COPY patches/ patches/
 COPY apps/cms/package.json apps/cms/
 COPY apps/backend/package.json apps/backend/
 COPY packages/openapi/package.json packages/openapi/
@@ -68,12 +69,9 @@ RUN pnpm --filter @campus/cms deploy --prod --legacy /opt/deploy
 FROM node:24.21.0-slim AS runtime
 
 # tini gives correct signal handling so Strapi shuts down cleanly.
-#
-# perl-base is part of the Debian base and cannot be removed. The node image
-# shipped 5.36.0-7+deb12u3 with three critical and four high CVEs that Debian
-# fixed in deb12u4, so the blocking Trivy scan refused to publish the image.
-# Upgrading only this package keeps the rest of the base unchanged.
+# Apply available security fixes to packages inherited from the pinned Node image.
 RUN apt-get update \
+ && apt-get upgrade -y --no-install-recommends \
  && apt-get install -y --no-install-recommends tini \
  && apt-get install -y --no-install-recommends --only-upgrade perl-base \
  && rm -rf /var/lib/apt/lists/*

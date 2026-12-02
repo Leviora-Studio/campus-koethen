@@ -322,6 +322,7 @@ HISinOne umgestellt; dabei wird der fremde Cache zuerst verworfen.
   wird vor jedem Cache-Zugriff mit `temporarilyUnavailable` abgelehnt.
 - „Noten-Verbindung und lokale Noten löschen" entfernt auch die Portalwahl in **einem** Schritt,
   behält aber einen optionalen zentralen Hochschulzugang für andere Dienste.
+
 ## Lokaler, verschlüsselter Notencache
 
 - Die Noten werden in einer **verschlüsselten** Hive-CE-Box gespeichert

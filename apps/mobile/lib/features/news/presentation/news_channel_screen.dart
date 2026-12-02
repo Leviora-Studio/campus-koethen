@@ -290,6 +290,7 @@ class _ChannelArticles extends ConsumerWidget {
     }
 
     final bool showToggle = arrangement.endedCount > 0;
+    final locationNames = ref.watch(newsChannelLocationNamesProvider);
 
     return ListView.separated(
       physics: const AlwaysScrollableScrollPhysics(),
@@ -331,6 +332,7 @@ class _ChannelArticles extends ConsumerWidget {
             key: ValueKey<String>(article.slug),
             article: article,
             eventEnded: arrangement.isEnded(article),
+            channelLocationNames: locationNames,
           ),
         );
       },

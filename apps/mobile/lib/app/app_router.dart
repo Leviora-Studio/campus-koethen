@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 
 import '../features/about/presentation/about_screen.dart';
 import '../features/campusmap/presentation/campus_map_screen.dart';
+import '../features/campusmap/presentation/campus_overview_screen.dart';
 import '../features/canteen/presentation/canteen_favourites_screen.dart';
 import '../features/canteen/presentation/canteen_screen.dart';
 import '../features/contacts/presentation/contact_area_screen.dart';
@@ -32,7 +33,6 @@ import '../features/news/presentation/news_channel_screen.dart';
 import '../features/events/presentation/event_overview_screen.dart';
 import '../features/news/presentation/news_list_screen.dart';
 import '../features/library/presentation/library_screen.dart';
-import '../features/requests/presentation/application_form_screen.dart';
 import '../features/requests/presentation/feedback_form_screen.dart';
 import '../features/requests/presentation/requests_screen.dart';
 import '../features/requests/presentation/submission_detail_screen.dart';
@@ -295,12 +295,30 @@ GoRouter createAppRouter({
             routes: <RouteBase>[
               GoRoute(
                 path: AppRoutes.campusMap,
-                builder: (BuildContext _, GoRouterState state) =>
-                    CampusMapScreen(
-                      initialRoomKey: state
+                builder: (BuildContext _, GoRouterState state) {
+                  final String? room =
+                      state.uri.queryParameters[AppRoutes.campusMapRoomParam];
+                  return room == null || room.isEmpty
+                      ? const CampusOverviewScreen()
+                      : CampusMapScreen(
+                          key: ValueKey<String>(room),
+                          initialRoomKey: room,
+                        );
+                },
+                routes: <RouteBase>[
+                  GoRoute(
+                    path: AppRoutes.campusMapFloorsPath,
+                    builder: (BuildContext _, GoRouterState state) {
+                      final String? building = state
                           .uri
-                          .queryParameters[AppRoutes.campusMapRoomParam],
-                    ),
+                          .queryParameters[AppRoutes.campusMapBuildingParam];
+                      return CampusMapScreen(
+                        key: ValueKey<String?>(building),
+                        initialBuildingKey: building,
+                      );
+                    },
+                  ),
+                ],
               ),
             ],
           ),
@@ -332,14 +350,6 @@ GoRouter createAppRouter({
                 builder: (BuildContext _, GoRouterState _) =>
                     const RequestsScreen(),
                 routes: <RouteBase>[
-                  GoRoute(
-                    path: AppRoutes.requestApplicationPath,
-                    name: AppRoutes.requestApplicationName,
-                    builder: (BuildContext _, GoRouterState state) =>
-                        ApplicationFormScreen(
-                          draftId: state.uri.queryParameters['draft'],
-                        ),
-                  ),
                   GoRoute(
                     path: AppRoutes.requestFeedbackPath,
                     name: AppRoutes.requestFeedbackName,

@@ -73,6 +73,12 @@ void main() {
     );
     expect(campus.value, isTrue);
     expect(stura.value, isFalse);
+
+    final close = find.byType(CloseButton).hitTestable();
+    expect(close, findsOneWidget);
+    await tester.tap(close);
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsNothing);
   });
 
   testWidgets('Alle abwählen clears every checkbox', (

@@ -503,7 +503,7 @@ describe('PublicCalendarSyncService lifecycle', () => {
       const raced = await sync.syncCalendarEvents(SLUG);
 
       expect(raced.status).toBe('failed');
-      expect(raced.errorCode).toBe('calendarChanged');
+      expect(raced.errorCode).toBe('definitionChanged');
       expect(store.calendar(SLUG)['lastEtag']).toBeNull();
       expect(store.calendar(SLUG)['lastContentHash']).toBeNull();
       // Nothing parsed under the old flags was written.
@@ -700,7 +700,7 @@ describe('PublicCalendarSyncService lifecycle', () => {
   });
 
   describe('channel assignments (channelSlug is unique)', () => {
-    const channel = (slug: string) => ({ channel: { slug } });
+    const channel = (slug: string) => ({ channel: { slug, colorHex: '#5B3FD0' } });
 
     it('hands a channel from a retired calendar to the calendar that now claims it', async () => {
       strapi.de = [strapiEntry({ slug: 'alter-kalender', ...channel('stura') })];

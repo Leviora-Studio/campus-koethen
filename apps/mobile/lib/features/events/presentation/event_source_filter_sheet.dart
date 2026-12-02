@@ -4,7 +4,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/theme/app_icons.dart';
 import '../../../core/theme/app_dimensions.dart';
+import '../../../core/theme/hex_color.dart';
+import '../../../core/widgets/campus_location_filter.dart';
+import '../../../core/widgets/sheet_header.dart';
 import '../../../l10n/l10n.dart';
 import '../application/event_providers.dart';
 import '../application/event_sort_order.dart';
@@ -21,7 +25,8 @@ Future<void> showEventSourceFilterSheet(BuildContext context) {
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
-    showDragHandle: true,
+    showDragHandle: false,
+    useSafeArea: true,
     builder: (BuildContext context) => const _EventSourceFilterSheet(),
   );
 }
@@ -35,6 +40,8 @@ class _EventSourceFilterSheet extends ConsumerWidget {
     final List<EventSourceOption> options =
         ref.watch(eventSourceOptionsProvider).value ??
         const <EventSourceOption>[];
+    final location = ref.watch(eventLocationFilterProvider);
+    final visible = eventOptionsAtLocation(options, location);
     final EventSourceFilterState filter = ref.watch(eventSourceFilterProvider);
     final EventSortOrder sortOrder = ref.watch(eventSortOrderProvider);
     final Set<String> selected = EventSourceFilterRules.effectiveSelection(
@@ -46,7 +53,7 @@ class _EventSourceFilterSheet extends ConsumerWidget {
       final EventSourceFilterController notifier = ref.read(
         eventSourceFilterProvider.notifier,
       );
-      for (final EventSourceOption option in options) {
+      for (final EventSourceOption option in visible) {
         await notifier.setSelected(option.key, selected: value);
       }
     }
@@ -58,20 +65,11 @@ class _EventSourceFilterSheet extends ConsumerWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.lg,
-                0,
-                AppSpacing.lg,
-                AppSpacing.sm,
-              ),
-              child: Semantics(
-                header: true,
-                child: Text(
-                  l10n.eventSourceFilterTitle,
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-              ),
+            SheetHeader(title: l10n.eventSourceFilterTitle),
+            CampusLocationFilter(
+              locations: options.map((option) => option.location),
+              selected: location,
+              onChanged: ref.read(eventLocationFilterProvider.notifier).select,
             ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
@@ -93,10 +91,21 @@ class _EventSourceFilterSheet extends ConsumerWidget {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: <Widget>[
-                    for (final EventSourceOption option in options)
+                    for (final EventSourceOption option in visible)
                       CheckboxListTile(
                         value: selected.contains(option.key),
                         title: Text(option.label),
+                        subtitle: option.location == null
+                            ? null
+                            : Text(option.location!.name),
+                        secondary: switch (parseHexColor(option.colorHex)) {
+                          final Color color => Icon(
+                            AppIcons.circle_outlined,
+                            color: color,
+                            size: AppSizes.iconSmall,
+                          ),
+                          null => null,
+                        },
                         controlAffinity: ListTileControlAffinity.leading,
                         onChanged: (bool? value) => ref
                             .read(eventSourceFilterProvider.notifier)

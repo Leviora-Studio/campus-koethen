@@ -20,10 +20,13 @@ import '../../support/news_harness.dart';
 import '../../support/pump_app.dart';
 import '../../support/throwing_content_cache.dart';
 
-FakeHttpAdapter workingApi({List<Map<String, dynamic>>? articles}) {
+FakeHttpAdapter workingApi({
+  List<Map<String, dynamic>>? articles,
+  List<Map<String, dynamic>>? channels,
+}) {
   return FakeHttpAdapter((RequestOptions options) {
     if (options.path.endsWith('/posts/channels')) {
-      return FakeHttpResponse(envelope(channelsFixture));
+      return FakeHttpResponse(envelope(channels ?? channelsFixture));
     }
     if (options.path.endsWith('/posts/tags')) {
       return FakeHttpResponse(envelope(tagsFixture));
@@ -144,9 +147,34 @@ void main() {
     expect(find.text('Campus News'), findsNWidgets(2));
     expect(find.text('Semesterstart 2026'), findsOneWidget);
     // Exactly one action at the top, and no search.
-    expect(find.byType(IconButton), findsOneWidget);
+    expect(find.byTooltip('Filter'), findsOneWidget);
     expect(find.byTooltip('Filter'), findsOneWidget);
     expect(find.byType(AppBar), findsNothing);
+  });
+
+  testWidgets('shows the location after each channel name in the feed', (
+    WidgetTester tester,
+  ) async {
+    final List<Map<String, dynamic>> channels = channelsFixture;
+    channels[0]['location'] = {'slug': 'koethen', 'name': 'Köthen'};
+    channels[1]['location'] = {'slug': 'dessau', 'name': 'Dessau'};
+    final Map<String, dynamic> article = articlesFixture.single;
+    article['channels'] = [
+      ...(article['channels'] as List<Object>),
+      {'slug': 'fb5-news', 'name': 'FB5 News'},
+    ];
+
+    await _pumpFeed(
+      tester,
+      adapter: workingApi(articles: [article], channels: channels),
+    );
+
+    expect(find.text('Campus News · Köthen'), findsOneWidget);
+    expect(find.text('FB5 News · Dessau'), findsOneWidget);
+    expect(
+      find.bySemanticsLabel('Kanal Campus News · Köthen öffnen'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('the filter sheet offers "Alle" plus every active tag', (
@@ -178,8 +206,8 @@ void main() {
     expect(channelRows, findsNWidgets(2));
     expect(
       find.descendant(of: channelRows, matching: find.byType(Icon)),
-      findsNothing,
-      reason: 'news channels are identified by name, not by an icon',
+      findsOneWidget,
+      reason: 'the channel colour marks the entry alongside its name',
     );
   });
 
@@ -197,6 +225,26 @@ void main() {
     final RequestOptions last = adapter.requests.last;
     expect(last.path, endsWith('/posts'));
     expect(last.queryParameters['tags'], 'event');
+
+    final close = find.byType(CloseButton).hitTestable();
+    expect(close, findsOneWidget);
+    expect(
+      tester.getCenter(close).dy,
+      closeTo(tester.getCenter(find.text('Filter')).dy, 1),
+    );
+    await tester.tap(close);
+    await tester.pumpAndSettle();
+    expect(find.byType(NewsFilterSheet), findsNothing);
+
+    await tester.tap(find.byTooltip('Filter'));
+    await tester.pumpAndSettle();
+    final sheet = find.byType(BottomSheet);
+    await tester.dragFrom(
+      tester.getRect(sheet).topCenter + const Offset(0, 10),
+      const Offset(0, 500),
+    );
+    await tester.pumpAndSettle();
+    expect(sheet, findsNothing);
   });
 
   testWidgets('a screen reader can pick a tag in the filter sheet', (

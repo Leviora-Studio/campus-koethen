@@ -13,6 +13,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimensions.dart';
 import '../../../core/theme/app_metrics.dart';
 import '../../../core/theme/app_typography.dart';
+import '../../../core/theme/hex_color.dart';
 import '../../../core/widgets/content_blocks_view.dart';
 import '../../../core/widgets/marker.dart';
 import '../../../core/widgets/panel.dart';
@@ -26,6 +27,7 @@ import '../domain/article_age.dart';
 import '../domain/news_preview.dart';
 import 'news_age_text.dart';
 import 'post_image_preview.dart';
+import 'post_engagement_panel.dart';
 
 /// One article in the feed, drawn as its own card.
 ///
@@ -45,12 +47,14 @@ import 'post_image_preview.dart';
 class ArticleBlock extends ConsumerWidget {
   const ArticleBlock({
     required this.article,
+    this.channelLocationNames = const {},
     this.showFullContent = false,
     this.eventEnded = false,
     super.key,
   });
 
   final NewsArticle article;
+  final Map<String, String> channelLocationNames;
 
   /// The event this post announces is already over. Only set by the feeds
   /// when the reader chose to reveal older events; drawn as a text label so
@@ -104,6 +108,7 @@ class ArticleBlock extends ConsumerWidget {
             // the block.
             _Byline(
               channels: article.channels,
+              channelLocationNames: channelLocationNames,
               age: age,
               locale: locale,
               l10n: l10n,
@@ -154,6 +159,8 @@ class ArticleBlock extends ConsumerWidget {
               expanded: expanded,
               onToggle: showFullContent ? null : onToggle,
             ),
+            if (!showFullContent)
+              PostEngagementPanel(slug: article.slug, poll: article.poll),
           ],
         ),
       ),
@@ -245,12 +252,14 @@ class _EventWhen extends StatelessWidget {
 class _Byline extends StatelessWidget {
   const _Byline({
     required this.channels,
+    required this.channelLocationNames,
     required this.age,
     required this.locale,
     required this.l10n,
   });
 
   final List<NewsChannelRef> channels;
+  final Map<String, String> channelLocationNames;
   final ArticleAge? age;
   final String locale;
   final AppLocalizations l10n;
@@ -266,9 +275,14 @@ class _Byline extends StatelessWidget {
           Expanded(
             child: Wrap(
               crossAxisAlignment: WrapCrossAlignment.start,
+              spacing: AppSpacing.md,
               children: <Widget>[
                 for (final NewsChannelRef channel in channels)
-                  _ChannelLink(channel: channel, l10n: l10n),
+                  _ChannelLink(
+                    channel: channel,
+                    locationName: channelLocationNames[channel.slug],
+                    l10n: l10n,
+                  ),
               ],
             ),
           )
@@ -291,20 +305,29 @@ class _Byline extends StatelessWidget {
 
 /// One channel handle, as a real link to that channel's profile screen.
 ///
-/// Shows the editorial channel name exactly as supplied by the API.
+/// Shows the channel name followed by its assigned campus location.
 class _ChannelLink extends StatelessWidget {
-  const _ChannelLink({required this.channel, required this.l10n});
+  const _ChannelLink({
+    required this.channel,
+    required this.locationName,
+    required this.l10n,
+  });
 
   final NewsChannelRef channel;
+  final String? locationName;
   final AppLocalizations l10n;
 
   @override
   Widget build(BuildContext context) {
     final AppColors colors = context.colors;
 
+    final String label = locationName == null
+        ? channel.name
+        : '${channel.name} · $locationName';
+
     return Semantics(
       link: true,
-      label: l10n.newsChannelLinkSemanticLabel(channel.name),
+      label: l10n.newsChannelLinkSemanticLabel(label),
       excludeSemantics: true,
       child: TextButton(
         onPressed: () => context.pushNamed(
@@ -317,11 +340,22 @@ class _ChannelLink extends StatelessWidget {
           alignment: AlignmentDirectional.topStart,
           tapTargetSize: MaterialTapTargetSize.padded,
         ),
-        child: Text(
-          channel.name,
-          style: Theme.of(
-            context,
-          ).textTheme.labelMedium?.copyWith(color: colors.primary),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (parseHexColor(channel.colorHex) case final Color color) ...[
+              Icon(AppIcons.circle_outlined, size: AppSpacing.sm, color: color),
+              const SizedBox(width: AppSpacing.xs),
+            ],
+            Flexible(
+              child: Text(
+                label,
+                style: Theme.of(
+                  context,
+                ).textTheme.labelMedium?.copyWith(color: colors.primary),
+              ),
+            ),
+          ],
         ),
       ),
     );

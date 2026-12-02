@@ -1,6 +1,7 @@
 // Campus Köthen App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
+import 'package:campus_koethen/core/network/loaded.dart';
 import 'package:campus_koethen/core/cache/cache_providers.dart';
 import 'package:campus_koethen/core/cache/content_cache.dart';
 import 'package:campus_koethen/core/network/network_providers.dart';
@@ -9,6 +10,7 @@ import 'package:campus_koethen/core/prefs/preference_keys.dart';
 import 'package:campus_koethen/core/prefs/settings_controller.dart';
 import 'package:campus_koethen/core/time/clock.dart';
 import 'package:campus_koethen/features/canteen/application/canteen_providers.dart';
+import 'package:campus_koethen/features/calendar/application/calendar_event_providers.dart';
 import 'package:campus_koethen/features/calendar/application/calendar_providers.dart';
 import 'package:campus_koethen/features/calendar/application/public_calendar_providers.dart';
 import 'package:campus_koethen/features/calendar/domain/calendar_entry.dart';
@@ -30,6 +32,7 @@ import '../../support/fake_http_adapter.dart';
 Map<String, dynamic> get _calendar => <String, dynamic>{
   'id': 'cal-1',
   'slug': 'campus',
+  'channelSlug': 'campus-kanal',
   'name': 'Campus',
   'colorHex': '#5B3FD0',
   'sortOrder': 0,
@@ -57,7 +60,20 @@ void main() {
     requests = <RequestOptions>[];
     final FakeHttpAdapter adapter = FakeHttpAdapter((RequestOptions options) {
       requests.add(options);
-      if (options.path == '/calendars') {
+      if (options.path == '/posts/channels') {
+        return FakeHttpResponse(
+          envelope(<Object>[
+            <String, dynamic>{
+              'slug': 'campus-kanal',
+              'name': 'Campus (Demo)',
+              'colorHex': '#5B3FD0',
+              'sortOrder': 0,
+              'defaultSubscribed': true,
+            },
+          ]),
+        );
+      }
+      if (options.path == '/calendars/all') {
         if (catalogueFails) {
           return const FakeHttpResponse(<String, dynamic>{}, statusCode: 500);
         }
@@ -246,10 +262,10 @@ void main() {
     await loadCatalogue(c);
 
     await c.read(
-      publicCalendarMonthEntriesProvider(DateTime(2026, 5, 4)).future,
+      calendarEventMonthEntriesProvider(DateTime(2026, 5, 4)).future,
     );
     await c.read(
-      publicCalendarMonthEntriesProvider(DateTime(2026, 5, 27)).future,
+      calendarEventMonthEntriesProvider(DateTime(2026, 5, 27)).future,
     );
 
     expect(
@@ -265,7 +281,7 @@ void main() {
       final ProviderContainer c = container();
 
       await c.read(
-        publicCalendarMonthEntriesProvider(DateTime(2026, 5, 4)).future,
+        calendarEventMonthEntriesProvider(DateTime(2026, 5, 4)).future,
       );
 
       expect(eventRequests(), hasLength(1));
@@ -273,14 +289,15 @@ void main() {
   );
 
   test(
-    'a failed catalogue surfaces as a month error, not as no events',
+    'a failed catalogue marks the month as incomplete, not as no events',
     () async {
       final ProviderContainer c = container(catalogueFails: true);
 
-      await expectLater(
-        c.read(publicCalendarMonthEntriesProvider(DateTime(2026, 5, 4)).future),
-        throwsA(anything),
+      final Loaded<List<CalendarEntry>> month = await c.read(
+        calendarEventMonthEntriesProvider(DateTime(2026, 5, 4)).future,
       );
+      // The posts half still loads; the missing calendar half is flagged.
+      expect(month.meta.dataStale, isTrue);
     },
   );
 
@@ -290,9 +307,9 @@ void main() {
       final ProviderContainer c = container(truncatedMonth: true);
       await loadCatalogue(c);
 
-      final List<CalendarEntry> entries = await c.read(
-        publicCalendarMonthEntriesProvider(DateTime(2026, 9, 15)).future,
-      );
+      final List<CalendarEntry> entries = (await c.read(
+        calendarEventMonthEntriesProvider(DateTime(2026, 9, 15)).future,
+      )).value;
 
       expect(
         entries.map((CalendarEntry entry) => entry.title),
@@ -306,10 +323,10 @@ void main() {
     await loadCatalogue(c);
 
     await c.read(
-      publicCalendarMonthEntriesProvider(DateTime(2026, 5, 4)).future,
+      calendarEventMonthEntriesProvider(DateTime(2026, 5, 4)).future,
     );
     await c.read(
-      publicCalendarMonthEntriesProvider(DateTime(2026, 6, 4)).future,
+      calendarEventMonthEntriesProvider(DateTime(2026, 6, 4)).future,
     );
 
     expect(eventRequests(), hasLength(2));
@@ -326,9 +343,9 @@ void main() {
     );
     await loadCatalogue(c);
 
-    final List<CalendarEntry> entries = await c.read(
-      publicCalendarListEntriesProvider(DateTime(2026, 9, 24, 18)).future,
-    );
+    final List<CalendarEntry> entries = (await c.read(
+      calendarEventListEntriesProvider(DateTime(2026, 9, 24, 18)).future,
+    )).value;
 
     final List<RequestOptions> chunks = requests
         .where(
@@ -357,14 +374,14 @@ void main() {
     );
     await loadCatalogue(c);
 
-    await c.read(
-      publicCalendarRangeEntriesProvider(
-        CalendarDateWindow(
-          from: DateTime(2026, 1, 1),
-          to: DateTime(2026, 12, 31),
-        ),
-      ).future,
+    final CalendarDateWindow window = CalendarDateWindow(
+      from: DateTime(2026, 1, 1),
+      to: DateTime(2026, 12, 31),
     );
+    // Watched, exactly like the export does; an unwatched auto-dispose
+    // provider would be dropped while it is still loading.
+    c.listen(calendarEventRangeEntriesProvider(window), (_, _) {});
+    await c.read(calendarEventRangeEntriesProvider(window).future);
 
     final RequestOptions request = requests.lastWhere(
       (RequestOptions value) => value.path.contains('/calendars/events'),
@@ -386,9 +403,9 @@ void main() {
       );
       await loadCatalogue(c);
 
-      final List<CalendarEntry> entries = await c.read(
-        publicCalendarListEntriesProvider(DateTime(2026, 9, 24)).future,
-      );
+      final List<CalendarEntry> entries = (await c.read(
+        calendarEventListEntriesProvider(DateTime(2026, 9, 24)).future,
+      )).value;
 
       expect(
         entries.map((CalendarEntry entry) => entry.title),
@@ -645,7 +662,7 @@ void main() {
     );
     first.read();
     await c.read(
-      publicCalendarMonthEntriesProvider(DateTime(2026, 5, 4)).future,
+      calendarEventMonthEntriesProvider(DateTime(2026, 5, 4)).future,
     );
     final int before = eventRequests().length;
     expect(before, 1);

@@ -50,6 +50,7 @@
     "colorHex": {
       "type": "string",
       "required": true,
+      "description": "Colour of the channel in the app: its posts and the events of its public calendar.",
       "default": "#5B3FD0",
       "minLength": 7,
       "maxLength": 7,
@@ -101,6 +102,17 @@
       "relation": "oneToOne",
       "target": "api::public-calendar.public-calendar",
       "inversedBy": "channel",
+      "pluginOptions": {
+        "i18n": {
+          "localized": false
+        }
+      }
+    },
+    "location": {
+      "type": "relation",
+      "relation": "manyToOne",
+      "target": "api::location.location",
+      "inversedBy": "channels",
       "pluginOptions": {
         "i18n": {
           "localized": false

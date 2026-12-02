@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { ResponseMetaDto } from '../../common/dto/meta.dto';
+import { LocationDto } from '../locations/locations.types';
 
 /**
  * A fully-validated public-calendar definition, as mirrored from Strapi into
@@ -9,9 +10,11 @@ import { ResponseMetaDto } from '../../common/dto/meta.dto';
 export interface CalendarDefinition {
   slug: string;
   googleCalendarId: string;
+  /** Independent calendars can also be embedded on websites. */
   channelSlug: string | null;
   nameDe: string;
   nameEn: string | null;
+  /** The effective colour of the calendar. */
   colorHex: string;
   sortOrder: number;
   defaultSubscribed: boolean;
@@ -24,9 +27,13 @@ export interface CalendarDefinition {
 export class PublicCalendarDto {
   @ApiProperty() id!: string;
   @ApiProperty() slug!: string;
-  @ApiPropertyOptional({ nullable: true, type: String }) channelSlug!: string | null;
+  @ApiProperty({ description: 'The channel this calendar belongs to.' }) channelSlug!: string;
   @ApiProperty() name!: string;
-  @ApiProperty({ example: '#5B3FD0' }) colorHex!: string;
+  @ApiProperty({
+    example: '#5B3FD0',
+    description: 'The linked channel’s colour, or the calendar’s own colour.',
+  })
+  colorHex!: string;
   @ApiProperty() sortOrder!: number;
   @ApiProperty() defaultSubscribed!: boolean;
   @ApiProperty({ description: 'ready | stale', example: 'ready' }) dataState!: string;
@@ -35,9 +42,31 @@ export class PublicCalendarDto {
   @ApiProperty() dataStale!: boolean;
   @ApiProperty({ description: 'Safe HTTPS link to open this calendar in Google Calendar.' })
   googleOpenUrl!: string;
+  @ApiProperty({
+    type: LocationDto,
+    nullable: true,
+    description:
+      "Campus location of the calendar, or null while none (or an inactive one) is set. Always the same as its channel's.",
+  })
+  location!: LocationDto | null;
 }
 
+export class CalendarLinkDto {
+  @ApiProperty() label!: string;
+  @ApiProperty() url!: string;
+}
+export class CalendarAttachmentDto {
+  @ApiProperty() url!: string;
+  @ApiProperty() name!: string;
+  @ApiProperty() mimeType!: string;
+}
 export class PublicCalendarEventDto {
+  @ApiPropertyOptional({ enum: ['editorial', 'post', 'google'] }) source?:
+    'editorial' | 'post' | 'google';
+  @ApiPropertyOptional({ nullable: true, type: String }) timeZone?: string | null;
+  @ApiPropertyOptional({ nullable: true, type: String }) imageUrl?: string | null;
+  @ApiPropertyOptional({ type: [CalendarLinkDto] }) links?: CalendarLinkDto[];
+  @ApiPropertyOptional({ type: [CalendarAttachmentDto] }) attachments?: CalendarAttachmentDto[];
   @ApiProperty({
     description:
       'Stable, non-invertible eventKey = base64url(sha256(calendarSlug + "\\0" + occurrenceKey))[0..21].',

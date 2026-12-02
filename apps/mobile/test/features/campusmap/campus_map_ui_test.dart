@@ -19,6 +19,7 @@ import 'package:campus_koethen/features/campusmap/application/campus_map_provide
 import 'package:campus_koethen/features/campusmap/domain/map_catalog.dart';
 import 'package:campus_koethen/features/campusmap/data/map_asset_loader.dart';
 import 'package:campus_koethen/features/campusmap/presentation/campus_map_screen.dart';
+import 'package:campus_koethen/features/campusmap/presentation/campus_overview_screen.dart';
 import 'package:campus_koethen/features/campusmap/presentation/floor_map_view.dart';
 import 'package:campus_koethen/features/campusmap/presentation/room_link.dart';
 import 'package:campus_koethen/features/contacts/data/contact_models.dart';
@@ -264,7 +265,7 @@ void main() {
               const Scaffold(body: RoomSearchButton()),
         ),
         GoRoute(
-          path: AppRoutes.campusMap,
+          path: AppRoutes.campusMapFloors,
           builder: (BuildContext context, GoRouterState state) {
             openedUri = state.uri;
             return const Scaffold(body: Text('Map search opened'));
@@ -286,7 +287,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Map search opened'), findsOneWidget);
-    expect(openedUri?.path, AppRoutes.campusMap);
+    expect(openedUri?.path, AppRoutes.campusMapFloors);
     expect(openedUri?.queryParameters, isEmpty);
   });
 
@@ -316,41 +317,94 @@ void main() {
     );
     expect(find.text('Lageplan & Räume'), findsOneWidget);
     expect(
-      find.text('Gebäudepläne mit interaktiver Raumsuche'),
+      find.text('Standortübersichten, Etagenpläne und Raumsuche'),
       findsOneWidget,
     );
   });
 
-  testWidgets('the route under More renders the map screen', (
+  testWidgets(
+    'the map route switches campus and shows its building directory',
+    (WidgetTester tester) async {
+      final SemanticsHandle semantics = tester.ensureSemantics();
+      useTallSurface(tester);
+      final ProviderContainer container = ProviderContainer(
+        overrides: <Override>[
+          keyValueStoreProvider.overrideWithValue(InMemoryKeyValueStore()),
+          contentCacheProvider.overrideWithValue(
+            SafeContentCache(MemoryContentCache()),
+          ),
+          ...mapOverrides(roomsFixture),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp.router(
+            theme: AppTheme.light(),
+            locale: AppLocales.german,
+            supportedLocales: AppLocales.supported,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            routerConfig: createAppRouter(initialLocation: AppRoutes.campusMap),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(CampusMapScreen), findsNothing);
+      expect(find.text('Köthen'), findsOneWidget);
+      expect(find.text('Dessau'), findsOneWidget);
+      await tester.tap(find.text('Dessau'));
+      await tester.pumpAndSettle();
+      expect(
+        find.bySemanticsLabel('Campus Dessau, zoombare Übersicht'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Bernburg'));
+      await tester.pumpAndSettle();
+      expect(
+        find.bySemanticsLabel('Campus Bernburg, zoombare Übersicht'),
+        findsOneWidget,
+      );
+      semantics.dispose();
+      expect(find.text('Etagenpläne und Raumsuche'), findsNothing);
+      await tester.tap(find.text('Gebäudeverzeichnis'));
+      await tester.pumpAndSettle();
+      expect(find.text('Hauptgebäude'), findsOneWidget);
+      expect(find.textContaining('Sprachenzentrum'), findsOneWidget);
+    },
+  );
+
+  testWidgets('campus zoom resets when changing site on a narrow screen', (
     WidgetTester tester,
   ) async {
-    useTallSurface(tester);
-    final ProviderContainer container = ProviderContainer(
-      overrides: <Override>[
-        keyValueStoreProvider.overrideWithValue(InMemoryKeyValueStore()),
-        contentCacheProvider.overrideWithValue(
-          SafeContentCache(MemoryContentCache()),
-        ),
-        ...mapOverrides(roomsFixture),
-      ],
-    );
-    addTearDown(container.dispose);
-
-    await tester.pumpWidget(
-      UncontrolledProviderScope(
-        container: container,
-        child: MaterialApp.router(
-          theme: AppTheme.light(),
-          locale: AppLocales.german,
-          supportedLocales: AppLocales.supported,
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          routerConfig: createAppRouter(initialLocation: AppRoutes.campusMap),
-        ),
-      ),
+    useSurface(tester, const Size(320, 640));
+    await pumpScreen(
+      tester,
+      const CampusOverviewScreen(),
+      textScaler: const TextScaler.linear(2),
     );
     await tester.pumpAndSettle();
+    final Finder viewer = find.byType(InteractiveViewer);
+    double zoom() => tester
+        .widget<InteractiveViewer>(viewer)
+        .transformationController!
+        .value
+        .getMaxScaleOnAxis();
 
-    expect(find.byType(CampusMapScreen), findsOneWidget);
+    await tester.tap(find.byTooltip('Vergrößern'));
+    await tester.pumpAndSettle();
+    expect(zoom(), greaterThan(1));
+    await tester.tap(find.byTooltip('Ansicht zurücksetzen'));
+    await tester.pumpAndSettle();
+    expect(zoom(), 1);
+    await tester.tap(find.byTooltip('Vergrößern'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Dessau'));
+    await tester.pumpAndSettle();
+    expect(zoom(), 1);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('does not overlay a schematic-plan badge', (
@@ -813,41 +867,60 @@ void main() {
       );
     });
 
-    testWidgets('tapping a room row opens the campus map on that room', (
-      WidgetTester tester,
-    ) async {
-      useTallSurface(tester);
-      final ProviderContainer container = ProviderContainer(
-        overrides: <Override>[
-          keyValueStoreProvider.overrideWithValue(InMemoryKeyValueStore()),
-          contentCacheProvider.overrideWithValue(
-            SafeContentCache(MemoryContentCache()),
-          ),
-          ...mapOverrides(roomsFixture),
-        ],
-      );
-      addTearDown(container.dispose);
+    testWidgets(
+      'More opens the overview and the directory opens the right building',
+      (WidgetTester tester) async {
+        useTallSurface(tester);
+        final ProviderContainer container = ProviderContainer(
+          overrides: <Override>[
+            keyValueStoreProvider.overrideWithValue(InMemoryKeyValueStore()),
+            contentCacheProvider.overrideWithValue(
+              SafeContentCache(MemoryContentCache()),
+            ),
+            ...mapOverrides(roomsFixture),
+          ],
+        );
+        addTearDown(container.dispose);
 
-      await tester.pumpWidget(
-        UncontrolledProviderScope(
-          container: container,
-          child: MaterialApp.router(
-            theme: AppTheme.light(),
-            locale: AppLocales.german,
-            supportedLocales: AppLocales.supported,
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
-            routerConfig: createAppRouter(initialLocation: AppRoutes.more),
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp.router(
+              theme: AppTheme.light(),
+              locale: AppLocales.german,
+              supportedLocales: AppLocales.supported,
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              routerConfig: createAppRouter(initialLocation: AppRoutes.more),
+            ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      // Reaching the map through the real route table, exactly as the contact
-      // row does, rather than asserting on a string.
-      await tester.tap(find.text('Lageplan & Räume'));
-      await tester.pumpAndSettle();
-      expect(find.byType(CampusMapScreen), findsOneWidget);
-    });
+        await tester.tap(find.text('Lageplan & Räume'));
+        await tester.pumpAndSettle();
+        expect(find.byType(CampusOverviewScreen), findsOneWidget);
+        await tester.tap(find.text('Gebäudeverzeichnis'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Grünes Gebäude'));
+        await tester.pumpAndSettle();
+        expect(find.byType(CampusMapScreen), findsOneWidget);
+        expect(
+          tester.widget<FloorMapView>(find.byType(FloorMapView)).floor.floorKey,
+          'koethen-02-basement',
+        );
+        final String back = MaterialLocalizations.of(
+          tester.element(find.byType(CampusMapScreen)),
+        ).backButtonTooltip;
+        await tester.tap(find.byTooltip(back));
+        await tester.pumpAndSettle();
+        expect(find.byType(CampusOverviewScreen), findsOneWidget);
+        GoRouter.of(
+          tester.element(find.byType(CampusOverviewScreen)),
+        ).push(AppRoutes.campusMapForRoom('ratke-gebaeude-first-floor-216'));
+        await tester.pumpAndSettle();
+        expect(find.text('Ausgewählt: Hörsaal'), findsOneWidget);
+      },
+    );
 
     testWidgets('a room outside the bundled map is not tappable', (
       WidgetTester tester,

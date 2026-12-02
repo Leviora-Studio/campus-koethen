@@ -62,9 +62,9 @@ Hochschule Anhalt verbindet. Es gibt bewusst **keinen** serverseitigen Mail-Prox
   idempotent entfernt. Seine Inhalte werden weder gelesen noch in die neue Box migriert. Kann
   seine Abwesenheit nicht bestätigt werden oder ist der sichere Speicher nicht verfügbar, bleibt
   Mail für diese Sitzung ohne persistente Mailablage; es gibt keinen Klartext-Fallback.
-- HTML-Mails werden zu **reinem Text** reduziert. Kein WebView, kein JavaScript, **keine**
-  automatische Nachladung entfernter Bilder. Links laufen nur über den bestehenden
-  sicheren URL-Launcher (`https`/`mailto`/`tel`).
+- HTML-Mails werden lokal mit Flutter-Text und Bildern aus der Nachricht dargestellt. Links und
+  extern gehostete HTTPS-Bilder lassen sich bewusst im Browser öffnen. Die App führt keinen
+  Nachrichtencode aus und lädt keine externen Bildquellen.
 - Verbindungen werden je Aufruf geöffnet und geschlossen. „E-Mail-Verbindung und lokale Daten
   löschen“ sperrt zuerst die laufende Mailsitzung und entfernt dann logisch die dienstbezogene
   Adresse und Passwortkopie, alten und neuen Cache,
@@ -319,7 +319,7 @@ Posteingang / Detail
       Möglichkeit bricht die App ab, statt fremde als gelöscht markierte Nachrichten zu expungen.
 - [ ] Während die App sichtbar ist, erscheint „Live-Synchronisierung aktiv“; eine neue Testmail
       taucht ohne manuelles Aktualisieren auf. Nach Pause/Resume wird die Verbindung neu aufgebaut.
-- [ ] HTML-Mail wird als Text dargestellt; entfernte Bilder werden **nicht** geladen.
+- [ ] HTML-Mail zeigt eingebettete Bilder und Links. Externe Bildadressen öffnen auf Wunsch im Browser.
 - [ ] Mail mit Anhang zeigt die Anhänge; empfangene Bild-Anhänge (mit lokalen Bytes)
       erscheinen unabhängig vom Absender automatisch inline; fehlerhafte Bilddaten
       zeigen einen Platzhalter.

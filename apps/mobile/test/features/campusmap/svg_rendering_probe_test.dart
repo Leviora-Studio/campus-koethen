@@ -47,10 +47,13 @@ void expectNoUnhandled(WidgetTester tester, List<String> messages) {
 }
 
 void main() {
-  testWidgets('all real floor plans render without unsupported constructs', (
+  testWidgets('all bundled maps render without unsupported constructs', (
     WidgetTester tester,
   ) async {
     for (final String asset in <String>[
+      'assets/maps/campus/koethen.svg',
+      'assets/maps/campus/bernburg.svg',
+      'assets/maps/campus/dessau.svg',
       'assets/maps/ratke-gebaeude/ground-floor.svg',
       'assets/maps/ratke-gebaeude/first-floor.svg',
       'assets/maps/koethen-01/basement.svg',

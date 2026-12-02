@@ -89,17 +89,13 @@ DateTime? _parseWindowEndExclusive(String? isoDate) {
   return start?.add(const Duration(days: 1));
 }
 
-/// All public-calendar events across every calendar in the catalogue (not
-/// only the reader's own calendar-screen selection — the event overview
-/// aggregates every source, and the event-source filter is what narrows it
-/// down from there), for the server's own default window.
+/// All public-calendar events in the server's default window.
 final FutureProvider<Loaded<List<PublicCalendarEvent>>>
 eventCalendarsOverviewProvider =
     FutureProvider<Loaded<List<PublicCalendarEvent>>>((Ref ref) async {
       final String locale = ref.watch(localeCodeProvider);
-      final List<PublicCalendar> catalog = (await ref.watch(
-        publicCalendarsCatalogProvider.future,
-      )).value;
+      final catalogue = await ref.watch(publicCalendarsCatalogProvider.future);
+      final List<PublicCalendar> catalog = catalogue.value;
       final List<String> slugs = catalog
           .map((PublicCalendar c) => c.slug)
           .toList(growable: false);
@@ -111,7 +107,11 @@ eventCalendarsOverviewProvider =
       }
       final Loaded<List<PublicCalendarEvent>> loaded = await ref
           .watch(publicCalendarsRepositoryProvider)
-          .fetchEventsDefaultWindow(locale: locale, slugs: slugs);
+          .fetchEventsDefaultWindow(
+            locale: locale,
+            slugs: slugs,
+            maxCalendars: catalogue.meta.maxCalendars ?? 1,
+          );
       // Same rule as for the posts: a list the server cut at its event
       // ceiling (`meta.truncated`) is incomplete and proves no removal.
       if (!loaded.fromCache && !loaded.meta.truncated) {
@@ -202,9 +202,10 @@ eventPastCalendarsProvider = FutureProvider<Loaded<List<PublicCalendarEvent>>>((
   Ref ref,
 ) async {
   final String locale = ref.watch(localeCodeProvider);
-  final List<PublicCalendar> catalog = (await ref.watch(
+  final Loaded<List<PublicCalendar>> catalogue = await ref.watch(
     publicCalendarsCatalogProvider.future,
-  )).value;
+  );
+  final List<PublicCalendar> catalog = catalogue.value;
   final List<String> slugs = catalog
       .map((PublicCalendar c) => c.slug)
       .toList(growable: false);
@@ -222,22 +223,22 @@ eventPastCalendarsProvider = FutureProvider<Loaded<List<PublicCalendarEvent>>>((
         slugs: slugs,
         from: window.from,
         to: window.to,
+        maxCalendars: catalogue.meta.maxCalendars ?? 1,
       );
 }, retry: (_, _) => null);
 
-/// Every event-source filter option, built from the channel and public
-/// calendar catalogues, folding a channel and its mapped calendar into one
-/// option — "Filteroptionen bilden zugeordneten Channel plus Kalender genau
-/// einmal ab, nicht zugeordnete Kalender einzeln". Also the single place a
-/// freshly seen option is folded into the persisted filter selection.
+/// One filter option per channel or standalone calendar, shared by both views.
 final FutureProvider<List<EventSourceOption>> eventSourceOptionsProvider =
     FutureProvider<List<EventSourceOption>>((Ref ref) async {
-      final List<NewsChannel> channels = (await ref.watch(
-        newsChannelsProvider.future,
-      )).value;
-      final List<PublicCalendar> calendars = (await ref.watch(
-        publicCalendarsCatalogProvider.future,
-      )).value;
+      final filter = ref.read(eventSourceFilterProvider.notifier);
+      final channelsFuture = ref.watch(newsChannelsProvider.future);
+      final calendarsFuture = ref.watch(publicCalendarsCatalogProvider.future);
+      final (channelsLoad, calendarsLoad) = await (
+        channelsFuture,
+        calendarsFuture,
+      ).wait;
+      final channels = channelsLoad.value;
+      final calendars = calendarsLoad.value;
 
       final List<EventSourceOption> options = <EventSourceOption>[];
       final Set<String> seenKeys = <String>{};
@@ -246,6 +247,8 @@ final FutureProvider<List<EventSourceOption>> eventSourceOptionsProvider =
           options.add(
             EventSourceOption(
               key: channel.slug,
+              location: channel.location,
+              colorHex: channel.colorHex,
               label: eventSourceDisplayLabel(
                 channel.name,
                 isChannelSource: true,
@@ -254,18 +257,21 @@ final FutureProvider<List<EventSourceOption>> eventSourceOptionsProvider =
           );
         }
       }
-      for (final PublicCalendar calendar in calendars) {
-        if (calendar.channelSlug != null) continue; // folded into its channel
-        if (seenKeys.add(calendar.slug)) {
+      for (final calendar in calendars) {
+        if (seenKeys.add(calendar.filterSourceKey)) {
           options.add(
-            EventSourceOption(key: calendar.slug, label: calendar.name),
+            EventSourceOption(
+              key: calendar.filterSourceKey,
+              label: calendar.name,
+              location: calendar.location,
+              colorHex: calendar.colorHex,
+            ),
           );
         }
       }
-
-      await ref.read(eventSourceFilterProvider.notifier).reconcile(options);
+      if (ref.mounted) await filter.reconcile(options);
       return options;
-    });
+    }, retry: (_, _) => null);
 
 /// The loaded event posts, indexed by slug.
 ///
@@ -287,12 +293,7 @@ final Provider<Map<String, NewsArticle>> eventArticlesBySlugProvider =
       };
     });
 
-/// Maps loaded event posts/calendar events to [UnifiedEvent]s, merges +
-/// dedupes them with the one reusable function, and returns the RAW merged
-/// set — before the event-source filter and the visibility rules are
-/// applied. Kept separate from [eventOverviewProvider] so the calendar merge
-/// (Stage 4) can reuse this exact aggregation without the overview's
-/// filter/visibility narrowing.
+/// Source-neutral appointments before applying the selected sources and deduplication.
 final Provider<List<UnifiedEvent>> rawUnifiedEventsProvider =
     Provider<List<UnifiedEvent>>(
       (Ref ref) => _mergeLoaded(
@@ -339,22 +340,21 @@ List<UnifiedEvent> _mergeLoaded(
       .where((NewsArticle a) => a.isEventPost)
       .map(postToUnifiedEvent)
       .toList();
-  final List<UnifiedEvent> mappedCalendarEvents = calendarEvents.map((
-    PublicCalendarEvent e,
-  ) {
-    final PublicCalendar? calendar = bySlug[e.calendarSlug];
-    return calendarToUnifiedEvent(
-      e,
-      channelSlug: calendar?.channelSlug,
-      calendarName: calendar?.name,
-      colorHex: calendar?.colorHex,
-    );
-  }).toList();
+  // A calendar the catalogue no longer lists has no channel to belong to.
+  final List<UnifiedEvent> mappedCalendarEvents = <UnifiedEvent>[
+    for (final PublicCalendarEvent e in calendarEvents)
+      if (bySlug[e.calendarSlug] case final PublicCalendar calendar)
+        calendarToUnifiedEvent(
+          e,
+          channelSlug: calendar.channelSlug,
+          calendarName: calendar.name,
+          colorHex: calendar.colorHex,
+        ),
+  ];
 
-  return mergeEventSources(
-    postEvents: postEvents,
-    calendarEvents: mappedCalendarEvents,
-  );
+  // Not deduplicated here: the duplicate rule applies to the selected sources
+  // only (see [selectAndMergeEvents]).
+  return <UnifiedEvent>[...postEvents, ...mappedCalendarEvents];
 }
 
 /// Ticks whenever the event overview's visible set must be re-evaluated —
@@ -484,18 +484,20 @@ eventOverviewProvider = Provider<EventOverviewData>((Ref ref) {
     eventSourceFilterProvider,
   );
   final Set<String> selectedKeys = EventSourceFilterRules.effectiveSelection(
-    available: options,
+    available: eventOptionsAtLocation(
+      options,
+      ref.watch(eventLocationFilterProvider),
+    ),
     selected: filterState.selectedKeys,
   );
+  // The catalogue has not resolved yet: show everything rather than an empty
+  // list that would look like "no events" while the real filter is loading.
+  final Set<String>? sourceKeys = options.isEmpty ? null : selectedKeys;
 
-  bool matchesFilter(UnifiedEvent e) =>
-      // The catalogue has not resolved yet: show everything rather than an
-      // empty list that would look like "no events" while the real filter is
-      // still loading.
-      options.isEmpty || selectedKeys.contains(e.filterSourceKey);
-
+  // Raw, i.e. not yet deduplicated: the duplicate rule only compares entries
+  // of the selected sources.
   final List<UnifiedEvent> merged = ref.watch(rawUnifiedEventsProvider);
-  final List<UnifiedEvent> filtered = merged.where(matchesFilter).toList();
+  final List<UnifiedEvent> filtered = selectAndMergeEvents(merged, sourceKeys);
 
   final DateTime now = ref.watch(eventOverviewClockProvider);
   final EventSortOrder sortOrder = ref.watch(eventSortOrderProvider);
@@ -526,10 +528,10 @@ eventOverviewProvider = Provider<EventOverviewData>((Ref ref) {
               !currentPosts.hasCounterpartOf(e),
         )
         .toList();
-    final List<UnifiedEvent> candidates = unionEventsByRef(
-      primary: merged,
-      secondary: pastOnly,
-    ).where(matchesFilter).toList();
+    final List<UnifiedEvent> candidates = selectAndMergeEvents(
+      unionEventsByRef(primary: merged, secondary: pastOnly),
+      sourceKeys,
+    );
     pastSorted = sortPastEvents(
       pastEventsInOverview(candidates, now: now),
       sortOrder,

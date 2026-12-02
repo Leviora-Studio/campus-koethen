@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
+  buildFromCanonical,
   buildOutputs,
   generatedAssetLayoutProblems,
   generatedFileDrift,
@@ -67,6 +68,46 @@ test('generation is deterministic', () => {
   for (const [path, content] of a) {
     assert.equal(content, b.get(path), `${path} is not reproducible`);
   }
+});
+
+test('bundles each campus diagram with its directory and valid floor links', () => {
+  const { files, catalog } = buildFromCanonical();
+  const overviews = new Map();
+  for (const campus of ['koethen', 'bernburg', 'dessau']) {
+    const prefix = `apps/mobile/assets/maps/campus/${campus}`;
+    const root = parseSvgDocument(files.get(`${prefix}.svg`));
+    assert.deepEqual(findUnsafe(root), []);
+    assert.match(root.attrs.viewBox, /^0 0 \d+ \d+$/);
+    assert.equal(root.attrs['font-family'], 'AlbertSans');
+    assert.ok(![...walkElements(root)].some((node) => node.attrs?.id === 'campus-directory'));
+    if (campus === 'koethen') {
+      const labels = [...walkElements(root)].filter(
+        (node) =>
+          node.name === 'text' &&
+          node.children.some((child) => child.value === 'Bernburger Straße'),
+      );
+      assert.equal(labels.length, 2);
+      assert.ok(labels[0].attrs.stroke);
+      assert.equal(labels[1].attrs.stroke, undefined);
+    }
+    const entries = JSON.parse(files.get(`${prefix}.json`)).flatMap(({ buildings }) => buildings);
+    for (const { floorBuildingKey } of entries) {
+      if (floorBuildingKey) {
+        assert.ok(catalog.buildings.some(({ buildingKey }) => buildingKey === floorBuildingKey));
+      }
+    }
+    overviews.set(campus, entries);
+  }
+  const linked = overviews.get('koethen').filter(({ floorBuildingKey }) => floorBuildingKey);
+  assert.deepEqual(
+    linked.map(({ number }) => number),
+    ['01', '02', '03', '23'],
+  );
+  assert.match(overviews.get('bernburg').find(({ number }) => number === '08').details, /U-Boot/);
+  assert.equal(
+    overviews.get('dessau').find(({ number }) => number === '09').name,
+    'Marx-Haus / Bibliothek',
+  );
 });
 
 test('the mobile catalogue carries the mapping Flutter needs', () => {
@@ -370,7 +411,8 @@ test('drift check passes for the committed generated assets', () => {
 });
 
 test('drift check ignores checkout-only CRLF conversion', () => {
-  const { files } = outputs();
+  // Every generated file, campus overviews included — what the drift check compares.
+  const { files } = buildFromCanonical();
   const drift = generatedFileDrift({
     readFile: (path) => files.get(path)?.replaceAll('\n', '\r\n'),
   });
@@ -390,6 +432,7 @@ const PUBSPEC_MAP_ASSETS = `
 flutter:
   assets:
     - assets/fonts/AlbertSans-OFL.txt
+    - assets/maps/campus/
     - assets/maps/map_catalog.json
     - assets/maps/ratke-gebaeude/
     - assets/maps/koethen-01/

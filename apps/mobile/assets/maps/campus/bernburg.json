@@ -1,0 +1,101 @@
+[
+  {
+    "nameDe": "Strenzfeld",
+    "nameEn": "Strenzfeld",
+    "buildings": [
+      {
+        "number": "01",
+        "name": "Hauptgebäude",
+        "details": "Bibliothek · Dekanate FB 1 und FB 2 Sprachenzentrum"
+      },
+      {
+        "number": "05",
+        "name": "Ratssaal",
+        "details": "Gaststätte „Zum Krug“"
+      },
+      {
+        "number": "06",
+        "name": "Müntzer-Haus"
+      },
+      {
+        "number": "07",
+        "name": "Hellriegel-Haus"
+      },
+      {
+        "number": "08",
+        "name": "Thünen-Haus",
+        "details": "Gaststätte „U-Boot“"
+      },
+      {
+        "number": "09",
+        "name": "Marx-Haus"
+      },
+      {
+        "number": "10",
+        "name": "Verwaltungsgebäude"
+      },
+      {
+        "number": "11",
+        "name": "Putz-Haus"
+      },
+      {
+        "number": "12",
+        "name": "Oberdorf-Halle"
+      },
+      {
+        "number": "13",
+        "name": "Sprachlabor"
+      },
+      {
+        "number": "14",
+        "name": "Roemer-Haus"
+      },
+      {
+        "number": "17",
+        "name": "Hörsaal 1"
+      },
+      {
+        "number": "20",
+        "name": "Neues Laborgebäude"
+      },
+      {
+        "number": "29",
+        "name": "Biotechnikum"
+      },
+      {
+        "number": "30",
+        "name": "Feldschlösschen"
+      },
+      {
+        "number": "IW",
+        "name": "Innovationswerkstatt"
+      },
+      {
+        "number": "M",
+        "name": "Mensa"
+      },
+      {
+        "number": "W",
+        "name": "Wohnheime"
+      }
+    ]
+  },
+  {
+    "nameDe": "Innenstadt",
+    "nameEn": "City centre",
+    "buildings": [
+      {
+        "number": "27",
+        "name": "Kloster"
+      },
+      {
+        "number": "28",
+        "name": "Altes Rathaus"
+      },
+      {
+        "number": "40",
+        "name": "indigo (ZWT)"
+      }
+    ]
+  }
+]

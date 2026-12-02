@@ -13,7 +13,7 @@ describe('canteen registry', () => {
     expect(siteOf('koethen-fasanerieallee')).toBe('koethen');
     expect(siteOf('koethen-lohmannstrasse')).toBe('koethen');
     expect(siteOf('dessau')).toBe('dessau');
-    expect(siteOf('bernburg')).toBe('bernburg');
+    expect(siteOf('bernburg-strenzfeld')).toBe('bernburg');
   });
 
   it('keeps slugs and upstream locations unique', () => {

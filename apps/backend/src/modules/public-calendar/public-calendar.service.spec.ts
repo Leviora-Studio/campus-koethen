@@ -102,6 +102,25 @@ describe('PublicCalendarService', () => {
       });
     });
 
+    it('serves only active synchronised Google data in every read path', async () => {
+      const { service, calendarFindMany, calendarFindFirst } = serviceWith(row);
+      await service.listCalendars(en);
+      await service.getCalendarEvents('events', new Date(), new Date());
+      await service.getAggregatedEvents(['events'], new Date(), new Date());
+      await service.buildGoogleViewUrl(['events'], 'de');
+
+      const whereOf = (call: unknown[]): Record<string, unknown> =>
+        (call[0] as { where: Record<string, unknown> }).where;
+      const wheres = [
+        ...calendarFindMany.mock.calls.map(whereOf),
+        ...calendarFindFirst.mock.calls.map(whereOf),
+      ];
+      expect(wheres).toHaveLength(4);
+      for (const where of wheres) {
+        expect(where.isActive).toBe(true);
+      }
+    });
+
     it('flags a fallback when the English name is missing', async () => {
       const { service } = serviceWith({ ...row, nameEn: null });
       const result = await service.listCalendars(en);
@@ -449,6 +468,27 @@ describe('PublicCalendarService', () => {
       service.onModuleInit();
 
       expect(warnSpy).not.toHaveBeenCalled();
+    });
+  });
+});
+
+describe('event key cache eviction', () => {
+  it('keeps an actively used calendar attached when its last old key is evicted', () => {
+    jest.isolateModules(() => {
+      const fresh = jest.requireActual<typeof import('./public-calendar.service')>(
+        './public-calendar.service',
+      );
+      const crypto = jest.requireActual<typeof import('node:crypto')>('node:crypto');
+      fresh.computeEventKey('oldest-demo', 'first');
+      for (let i = 0; i < 9999; i++) fresh.computeEventKey(`demo-${i}`, 'first');
+      const hash = jest.spyOn(crypto, 'createHash');
+      try {
+        fresh.computeEventKey('oldest-demo', 'second');
+        fresh.computeEventKey('oldest-demo', 'second');
+        expect(hash).toHaveBeenCalledTimes(1);
+      } finally {
+        hash.mockRestore();
+      }
     });
   });
 });

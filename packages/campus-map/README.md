@@ -27,6 +27,7 @@ buildings/koethen-01/              Rotes Gebäude, Keller, 1.–3. OG, Dach
 buildings/koethen-02/              Grünes Gebäude, Keller, EG, 1.–2. OG
 buildings/koethen-03/              Weißes Gebäude, EG, 1.–2. OG
 catalog/campus-map.catalog.json   kanonische strukturierte Quelle
+campuses/                        schematische Standortübersichten mit Gebäudeverzeichnissen
 src/
   svg-reader.mjs                  strikter Allowlist-Parser für den genutzten XML-Ausschnitt
   validate.mjs                    Querprüfung Katalog ↔ SVG
@@ -34,7 +35,11 @@ src/
   cli.mjs                         validate | generate | check
 ```
 
-Erzeugt wird nach `apps/mobile/assets/maps/`: `map_catalog.json` und das bereinigte Etagen-SVG.
+Erzeugt wird nach `apps/mobile/assets/maps/`: `map_catalog.json` und die bereinigten Etagen-SVGs.
+Für jede Standortübersicht entstehen unter `campus/` ein SVG des Kartenbereichs und ein
+JSON-Gebäudeverzeichnis aus demselben Quell-SVG. Die markierten Gebäudefelder werden in der
+App als Liste angezeigt. `data-floor-building` verweist, falls gesetzt, auf ein Gebäude des
+Etagenkatalogs.
 
 ## Kommandos
 

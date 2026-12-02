@@ -11,6 +11,7 @@ import '../core/locale/locale_providers.dart';
 import '../core/prefs/preference_keys.dart';
 import '../core/prefs/settings_controller.dart';
 import '../features/calendar/application/public_calendar_providers.dart';
+import '../features/calendar/application/calendar_event_providers.dart';
 import '../features/canteen/application/canteen_providers.dart';
 import '../features/events/application/saved_events_controller.dart';
 import '../features/mail/application/mail_account_controller.dart';
@@ -151,7 +152,7 @@ class BackgroundSyncSteps {
     );
     container
       ..invalidate(publicCalendarsCatalogProvider)
-      ..invalidate(publicCalendarMonthEntriesProvider);
+      ..invalidate(calendarEventMonthEntriesProvider);
     await _attempt(() => container.read(timetableForegroundRefreshProvider)());
   }
 
@@ -192,7 +193,7 @@ class BackgroundSyncSteps {
     for (int i = 0; i < 2; i++) {
       final DateTime month = DateTime(today.year, today.month + i);
       await _attempt(
-        () => container.read(publicCalendarMonthEntriesProvider(month).future),
+        () => container.read(calendarEventMonthEntriesProvider(month).future),
       );
     }
     final List<String> groups = container.read(

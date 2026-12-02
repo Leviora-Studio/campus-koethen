@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { createHash } from 'node:crypto';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ENV } from '../../config/app-config.module';
@@ -5,7 +6,7 @@ import { Env } from '../../config/env.schema';
 import { PrismaService } from '../../prisma/prisma.service';
 import { StrapiClient, StrapiListResponse } from '../strapi/strapi.client';
 import { GooglePublicIcsClient, IcsClientError } from './google-public-ics.client';
-import { IcsParseError, ParsedEvent, parseIcs } from './ics-parser';
+import { IcsParseError, ParsedEvent, parseIcsFeed } from './ics-parser';
 import { CalendarDefinition } from './public-calendar.types';
 import { validateCatalog } from './public-calendar.strapi';
 
@@ -103,12 +104,39 @@ export class PublicCalendarSyncService {
     try {
       const [de, en] = await Promise.all([this.fetchAll('de'), this.fetchAll('en')]);
       failure = 'databaseError';
-      const { definitions, received, rejected, rejectedSlugs, rejectedWithoutSlug } =
-        validateCatalog(de, en);
+      const {
+        definitions,
+        received,
+        rejected,
+        rejectedSlugs,
+        rejectedWithoutSlug,
+        editorialOnlySlugs,
+      } = validateCatalog(de, en);
 
       // An empty (or fully-rejected) catalogue is treated as suspect: it keeps
       // the last good read-model instead of deactivating every calendar.
       if (definitions.length === 0) {
+        // A catalogue made up only of editorial calendars is not suspect: those
+        // calendars simply have no Google feed, so their feed rows retire.
+        if (editorialOnlySlugs.length && !rejected) {
+          const stopped = await this.prisma.publicCalendar.updateMany({
+            where: { slug: { in: editorialOnlySlugs }, isActive: true, source: STRAPI_SOURCE },
+            data: { isActive: false },
+          });
+          await this.finishRun(run.id, {
+            status: 'success',
+            eventsReceived: received,
+            recordsRemoved: stopped.count,
+          });
+          return {
+            status: 'success',
+            received,
+            accepted: 0,
+            rejected: 0,
+            written: 0,
+            deactivated: stopped.count,
+          };
+        }
         await this.finishRun(run.id, {
           status: 'empty',
           eventsReceived: received,
@@ -119,29 +147,31 @@ export class PublicCalendarSyncService {
         return { status: 'empty', received, accepted: 0, rejected, written: 0, deactivated: 0 };
       }
 
-      // Resolve duplicate channelSlug assignments deterministically (keep first, clear duplicate)
+      // A channel has at most one calendar. Keep the first (Strapi's own sort
+      // order) and drop duplicates; a calendar without a channel is not served
+      // to the app, so clearing the channel would only hide it differently.
       const seenChannelSlugs = new Set<string>();
-      for (const def of definitions) {
-        if (def.channelSlug) {
-          if (seenChannelSlugs.has(def.channelSlug)) {
-            this.logger.warn({
-              message: `Duplicate channelSlug "${def.channelSlug}" on calendar "${def.slug}". Keeping earlier assignment; clearing on this calendar.`,
-              channelSlug: def.channelSlug,
-              calendarSlug: def.slug,
-            });
-            def.channelSlug = null;
-          } else {
-            seenChannelSlugs.add(def.channelSlug);
-          }
+      const accepted = definitions.filter((def) => {
+        if (def.channelSlug === null) return true;
+        if (!seenChannelSlugs.has(def.channelSlug)) {
+          seenChannelSlugs.add(def.channelSlug);
+          return true;
         }
-      }
+        this.logger.warn({
+          message: `Duplicate channelSlug "${def.channelSlug}" on calendar "${def.slug}". Keeping earlier assignment; dropping this calendar.`,
+          channelSlug: def.channelSlug,
+          calendarSlug: def.slug,
+        });
+        return false;
+      });
+      const duplicates = definitions.length - accepted.length;
 
       const now = new Date();
       await this.prisma.$transaction(async (tx) => {
         const previous = new Map(
           (
             await tx.publicCalendar.findMany({
-              where: { slug: { in: definitions.map((d) => d.slug) } },
+              where: { slug: { in: accepted.map((d) => d.slug) } },
               select: {
                 id: true,
                 slug: true,
@@ -159,7 +189,7 @@ export class PublicCalendarSyncService {
         // collide with the row that still holds it and fail the whole run,
         // every run. Release every claimed channel first; the upserts then
         // assign each one to exactly the calendar Strapi names.
-        const claimedChannels = definitions
+        const claimedChannels = accepted
           .map((d) => d.channelSlug)
           .filter((channel): channel is string => channel !== null);
         if (claimedChannels.length > 0) {
@@ -169,7 +199,7 @@ export class PublicCalendarSyncService {
           });
         }
 
-        for (const def of definitions) {
+        for (const def of accepted) {
           const before = previous.get(def.slug);
           // A 304 or an unchanged hash would otherwise keep serving what the
           // OLD settings parsed: a description the editor switched off stays
@@ -210,7 +240,7 @@ export class PublicCalendarSyncService {
             where: {
               isActive: true,
               source: STRAPI_SOURCE,
-              slug: { notIn: [...definitions.map((d) => d.slug), ...rejectedSlugs] },
+              slug: { notIn: [...accepted.map((d) => d.slug), ...rejectedSlugs] },
             },
             data: { isActive: false },
           });
@@ -218,20 +248,20 @@ export class PublicCalendarSyncService {
       await this.finishRun(run.id, {
         status: 'success',
         eventsReceived: received,
-        recordsAccepted: definitions.length,
-        recordsRejected: rejected,
-        recordsWritten: definitions.length,
+        recordsAccepted: accepted.length,
+        recordsRejected: rejected + duplicates,
+        recordsWritten: accepted.length,
         recordsRemoved: retired.count,
       });
       this.logger.log(
-        `Public-calendar catalogue: ${definitions.length} upserted, ${retired.count} retired, ${rejected} rejected`,
+        `Public-calendar catalogue: ${accepted.length} upserted, ${retired.count} retired, ${rejected + duplicates} rejected`,
       );
       return {
         status: 'success',
         received,
-        accepted: definitions.length,
-        rejected,
-        written: definitions.length,
+        accepted: accepted.length,
+        rejected: rejected + duplicates,
+        written: accepted.length,
         deactivated: retired.count,
       };
     } catch (error) {
@@ -277,19 +307,26 @@ export class PublicCalendarSyncService {
   private async fetchAll(locale: 'de' | 'en'): Promise<unknown[]> {
     const collected: unknown[] = [];
     let page = 1;
-    for (;;) {
+    for (; page <= 100;) {
       const response = await this.strapi.get<StrapiListResponse<unknown>>('/api/public-calendars', {
         filters: { isActive: { $eq: true } },
         sort: ['sortOrder:asc', 'slug:asc'],
         pagination: { page, pageSize: 100 },
-        populate: { channel: { fields: ['slug'] } },
+        populate: { channel: { fields: ['slug', 'colorHex'] } },
         locale,
       });
-      collected.push(...response.data);
-      const pageCount = response.meta?.pagination?.pageCount ?? 1;
+      const parsed = z
+        .object({
+          data: z.array(z.unknown()),
+          meta: z.object({ pagination: z.object({ pageCount: z.number().int().min(0).max(100) }) }),
+        })
+        .parse(response);
+      collected.push(...parsed.data);
+      const pageCount = parsed.meta.pagination.pageCount;
       if (page >= pageCount) break;
       page += 1;
     }
+    if (page > 100) throw new Error('Calendar catalogue page limit exceeded');
     return collected;
   }
 
@@ -300,8 +337,15 @@ export class PublicCalendarSyncService {
   window(now = new Date()): { from: Date; to: Date } {
     const day = 86_400_000;
     return {
-      from: new Date(now.getTime() - this.env.PUBLIC_CALENDAR_LOOKBACK_DAYS * day),
-      to: new Date(now.getTime() + this.env.PUBLIC_CALENDAR_LOOKAHEAD_DAYS * day),
+      from: new Date(
+        Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) -
+          this.env.PUBLIC_CALENDAR_LOOKBACK_DAYS * day,
+      ),
+      to: new Date(
+        Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) +
+          (this.env.PUBLIC_CALENDAR_LOOKAHEAD_DAYS + 1) * day -
+          1,
+      ),
     };
   }
 
@@ -432,8 +476,15 @@ export class PublicCalendarSyncService {
       calendar.operationalStatus === 'ready' || calendar.operationalStatus === 'stale';
     const expandedFarEnough =
       calendar.lastExpandedTo !== null &&
-      win.to.getTime() - calendar.lastExpandedTo.getTime() <= DAY_MS;
-    const mayShortCut = servable && expandedFarEnough;
+      // The window is day-aligned: on the next UTC day its end has moved by a
+      // full day, and the feed is parsed again so series reach the new edge.
+      win.to.getTime() - calendar.lastExpandedTo.getTime() < DAY_MS;
+    // At least once per UTC day the feed is processed in full, even unchanged.
+    const syncedToday =
+      calendar.lastSuccessfulSyncAt !== null &&
+      calendar.lastSuccessfulSyncAt.toISOString().slice(0, 10) ===
+        new Date().toISOString().slice(0, 10);
+    const mayShortCut = servable && expandedFarEnough && syncedToday;
     const shape = PublicCalendarSyncService.parseShape(calendar);
 
     const run = await this.prisma.publicCalendarSyncRun.create({
@@ -476,7 +527,7 @@ export class PublicCalendarSyncService {
         );
       }
 
-      const events = parseIcs(fetched.body, {
+      const { events, sourceEventCount } = parseIcsFeed(fetched.body, {
         windowStart: win.from,
         windowEnd: win.to,
         fallbackTimeZone: this.env.PUBLIC_CALENDAR_FALLBACK_TIME_ZONE,
@@ -489,6 +540,19 @@ export class PublicCalendarSyncService {
         maxTextLength: this.env.PUBLIC_CALENDAR_MAX_TEXT_LENGTH,
       });
 
+      // Only a feed without a single event is suspect. One whose events all lie
+      // outside the window is valid: the calendar just has nothing coming up,
+      // and refusing it would leave the calendar stale until someone adds an
+      // appointment — while serving occurrences the source no longer has.
+      if (
+        !sourceEventCount &&
+        (await this.prisma.publicCalendarEvent.count({ where: { calendarId: calendar.id } }))
+      ) {
+        throw new IcsParseError(
+          'invalidCalendar',
+          'Empty feed cannot replace the last successful event stock',
+        );
+      }
       const removed = await this.reconcile(shape, win, events, {
         operationalStatus: 'ready',
         lastEtag: fetched.etag,
@@ -591,10 +655,17 @@ export class PublicCalendarSyncService {
     await this.finishRun(runId, {
       status: 'failed',
       feedBytes: responseBytes,
-      errorCode: 'calendarChanged',
+      errorCode: 'definitionChanged',
     });
     return this.recordEventMetric(
-      { slug, status: 'failed', received: 0, written: 0, removed: 0, errorCode: 'calendarChanged' },
+      {
+        slug,
+        status: 'failed',
+        received: 0,
+        written: 0,
+        removed: 0,
+        errorCode: 'definitionChanged',
+      },
       responseBytes,
       startedAt,
     );
@@ -819,15 +890,29 @@ export class PublicCalendarSyncService {
         // with no events at all.
         nextStatus = error.kind === 'feedNotFound' ? 'unavailable' : 'revoked';
         runStatus = 'revoked';
-        await this.prisma.$transaction(async (tx) => {
-          const claimed = await tx.publicCalendar.updateMany({
+        const claimed = await this.prisma.$transaction(async (tx) => {
+          const updated = await tx.publicCalendar.updateMany({
             where: shape,
             data: { operationalStatus: nextStatus, ...VALIDATOR_RESET, lastExpandedTo: null },
           });
-          if (claimed.count > 0) {
+          if (updated.count > 0) {
             await tx.publicCalendarEvent.deleteMany({ where: { calendarId: shape.id } });
           }
+          return updated.count;
         });
+        if (claimed === 0) {
+          // The catalogue moved the calendar to another source meanwhile: this
+          // answer is about the old one and must not touch the new state.
+          await this.finishRun(runId, { status: 'failed', errorCode: 'definitionChanged' });
+          return {
+            slug,
+            status: 'failed',
+            received: 0,
+            written: 0,
+            removed: 0,
+            errorCode: 'definitionChanged',
+          };
+        }
         await this.finishRun(runId, {
           status: runStatus,
           errorCode,

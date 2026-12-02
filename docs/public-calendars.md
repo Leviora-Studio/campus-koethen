@@ -1,8 +1,9 @@
 <!-- Campus Köthen App · AGPL-3.0-only · Copyright © 2026 Leviora Studio and Jona Loreen Sommer -->
 
-# Öffentliche Google-Kalender (ICS)
+# Redaktionelle Kalender und öffentliche Google-Kalender (ICS)
 
-Redakteur:innen legen in Strapi **öffentliche** Google-Kalender an. Der Campus-Worker
+Redakteur:innen legen in Strapi Kalender und eigene Termine an. Optional wird ein
+**öffentlicher** Google-Kalender verknüpft. Der Campus-Worker
 synchronisiert sie über den **öffentlichen ICS-Feed**, die Campus API liefert Katalog und Termine,
 und die App führt sie – lokal – mit Stundenplan und Moodle-Deadlines im Kalender-Tab zusammen. Nach
 der einmaligen Implementierung braucht ein weiterer Kalender **weder App- noch Backend-Änderung**.
@@ -82,11 +83,15 @@ verwendet** – ihm wird nur der bereits geladene, größenbegrenzte Text überg
 ## 5. Strapi = Quelle, PostgreSQL = resilientes Read-Model
 
 Strapi ist die kanonische redaktionelle Quelle. Der Worker spiegelt **validierte** Definitionen in
-ein minimales operatives Read-Model (`PublicCalendar`), damit ein Kalender erst nach Validierung
-**und** erstem erfolgreichen ICS-Sync erscheint und ein Strapi-Ausfall die öffentliche API nicht
-lahmlegt. Eine fehlerhafte/leere/unvollständige Strapi-Antwort **löscht den letzten gültigen Katalog
-nie**; erst ein vollständig erfolgreicher Abruf fügt hinzu/aktualisiert/deaktiviert. Roh-ICS wird
-**nie** gespeichert.
+ein minimales operatives Read-Model (`PublicCalendar`) für Google-Importe. Google-Termine erscheinen
+erst nach Validierung und erfolgreichem ICS-Sync der aktuell verknüpften Quelle. Eigene Termine und
+der öffentliche Kalenderkatalog werden über die Strapi-REST-API mit einem kurzen Cache gelesen;
+ein Strapi-Ausfall kann deshalb einen Kalenderabruf fehlschlagen lassen. Eine
+fehlerhafte/leere/unvollständige Strapi-Antwort **löscht den letzten gültigen Importbestand nie**.
+Eine ausdrücklich entfernte optionale Google-Verknüpfung deaktiviert ihren Import. Roh-ICS wird
+**nie** gespeichert. Quellenwechsel und Änderungen der Freigabe von Beschreibung/Ort verwerfen
+alte Abrufvalidatoren. Die API prüft die aktuelle Quellenzuordnung und Freigaben ebenfalls, sodass
+alte Daten nicht bis zum nächsten Worker-Lauf ungeprüft ausgeliefert werden (Katalogcache: 30 Sekunden).
 
 ## 6. Worker-Sync & Reconciliation (10 Integrationstests, echte DB)
 
@@ -98,7 +103,12 @@ nie**; erst ein vollständig erfolgreicher Abruf fügt hinzu/aktualisiert/deakti
 - Pro Kalender: SyncRun `running` → ICS laden (bytebegrenzt) → validieren → parsen → im Zielfenster
   expandieren → **Transaktion**: upsert + Löschen **nur** im bestätigten Fenster für nicht mehr
   gesehene `occurrenceKey` → Status/`lastSuccessfulSyncAt` setzen.
-- **Gültiger leerer** Feed = erfolgreicher leerer Snapshot (kein Fehler).
+- **Leerer** Feed darf einen vorhandenen erfolgreichen Terminbestand nicht löschen. Ohne
+  vorherigen Bestand ist ein leerer Erstimport zulässig. „Leer“ heißt: Der Feed enthält
+  **keinen einzigen** verwertbaren VEVENT. Ein gültiger Feed, dessen Termine nur außerhalb des
+  Zielfensters liegen (Kalender ohne anstehende Termine), ist **nicht** leer und wird normal
+  abgeglichen — sonst bliebe der Kalender dauerhaft `stale` und zeigte Termine, die die Quelle
+  nicht mehr enthält.
 - **Unveränderter Hash/304** = teure Parse-/Persistenzphase überspringen, Status/Zeitstempel trotzdem
   aktualisieren. Diese Abkürzung gilt nur für Kalender im Status `ready`/`stale`, deren gespeicherte
   Expansion (`lastExpandedTo`) höchstens einen Tag hinter dem aktuellen Fensterende liegt. Sonst
@@ -125,14 +135,20 @@ nie**; erst ein vollständig erfolgreicher Abruf fügt hinzu/aktualisiert/deakti
   vertippter Freigabelink), gilt nicht als zurückgezogen. Sein Kalender behält den letzten gültigen
   Stand und wird nicht stillgelegt. Nennt ein verworfener Eintrag nicht einmal einen Slug, legt der
   Lauf gar keinen Kalender still.
+- **Leerer Feed:** Ein Feed ganz ohne Termine ersetzt einen vorhandenen Bestand nicht (Status
+  `stale`). Liegen alle Termine eines Feeds nur außerhalb des Fensters, ist er gültig und wird
+  normal abgeglichen.
+- Quellenzuordnung und Datenstand werden innerhalb derselben Datenbanktransaktion geprüft.
+  Verspätete Antworten eines überholten Imports dürfen neuere Daten weder überschreiben noch löschen.
 - **Temporärer Fehler** (Timeout/Netz/5xx/429): letzten Stand behalten, Kalender `stale`, weiter
   ausliefern.
 - **Beschädigt/zu groß/Recurrence-Limit:** keine destruktive Übernahme; `stale` (mit Vorstand) bzw.
   `invalid` (ohne) — bei erstem Sync nicht öffentlich.
-- **Freigabe entzogen** (404/410/403): Status `revoked`/`unavailable`, Termine gelöscht, aus dem
+- **Freigabe entzogen** (404/410/403): Google-Status `revoked`/`unavailable`, importierte Termine gelöscht, aus dem
   öffentlichen Katalog entfernt. Status, Löschung und das Zurücksetzen von ETag/Last-Modified/Hash
   geschehen in einer Transaktion, sodass ein unverändert zurückkehrender Feed wieder vollständig
   importiert wird.
+  Eigene Strapi-Termine und der redaktionelle Kalender bleiben verfügbar.
 - **Synthetische Kalender:** Nur Zeilen mit `source = strapi` werden vom Katalog-Sync stillgelegt
   oder vom Event-Sync abgerufen. Die Nutzertest-Daten (`source = user-test`) bleiben unberührt, und
   Kalender-IDs unter der reservierten TLD `.invalid` werden nie bei Google angefragt.
@@ -143,31 +159,40 @@ nie**; erst ein vollständig erfolgreicher Abruf fügt hinzu/aktualisiert/deakti
 
 ## 7. Campus API
 
-- `GET /v1/calendars` — Katalog (nur aktive, valide, mind. einmal erfolgreich synchronisierte).
+- `GET /v1/calendars` — Katalog der aktiven, validen Kanal-Kalender; eigene Termine benötigen keinen Google-Sync.
   DTO: `id, slug, channelSlug, name, colorHex, sortOrder, defaultSubscribed, dataState,
 lastSuccessfulSyncAt, dataStale, googleOpenUrl`. `channelSlug` verknüpft einen Kalender
-  1:1 mit einem redaktionellen Kanal (oder `null`). **Nie** Google-ID, Feed-URL,
-  ETag oder interne Fehler.
+  1:1 mit einem redaktionellen Kanal und ist im App-Katalog immer gesetzt. Unzugeordnete
+  Kalender sind über den Website-Endpunkt erreichbar. `colorHex` ist die Farbe dieses Kanals. **Nie** Google-ID,
+  Feed-URL, ETag oder interne Fehler.
+- `GET /v1/calendars/all` — Website-Katalog mit demselben DTO, enthält zusätzlich Kalender ohne
+  Kanal (`channelSlug` dann leerer String). Gedacht für `GET /v1/calendars/:slug/entries`.
 - `GET /v1/calendars/:slug/events?from&to` — Termine eines Kalenders (Zeitraum begrenzt).
   Das Abfrageintervall ist als **Überlappung** definiert (`startsAt <= to AND endsAt >= from`).
 - `GET /v1/calendars/events?calendar=…&calendar=…&from&to` — aggregiert; Slugs dedupliziert,
   begrenzt; **leere Auswahl ⇒ leere Liste** (nie „alle“); Überlappungsabfrage; pro Termin `calendarId`+`calendarSlug`;
-  deterministisch sortiert; keine Live-/N+1-Abfrage.
+  deterministisch sortiert. Redaktionelle Daten werden seitenweise über Strapi gelesen und kurz
+  zwischengespeichert; Google-Daten kommen aus dem operativen Read-Model.
 - `GET /v1/calendars/google-view-url?calendar=…` — serverseitig konstruierte
   `calendar.google.com/embed`-URL (ein `src` je Kalender, `ctz`), nur aktive/öffentliche Kalender.
 
 ## 8. App
 
-- **Kalender-Tab:** dynamische Quelle neben Stundenplan und Moodle. Öffentliche Termine erhalten
-  einen Farbpunkt **plus** Kalendername/Icon (Farbe nie alleiniges Merkmal). Ein Fehler der
-  öffentlichen Quelle blendet Stundenplan/Moodle **nicht** aus.
-- **Lokale Farbwahl:** Die redaktionelle `colorHex` bleibt der Standard. Eine gerätelokale
+- **Kalender-Tab:** Die Quelle „Events“ zeigt genau, was der Reiter Events zeigt: Event-Beiträge
+  und Termine der öffentlichen Kalender der **ausgewählten Channels**, mit derselben Duplikatregel
+  (eigener Strapi-Termin vor Event-Post vor Google-Termin; gleicher Titel und vollständiger Zeitraum). Anders als die Übersicht zeigt
+  der Kalender auch Vergangenes im betrachteten Zeitraum. Termine erhalten die Channel-Farbe
+  **plus** Channel- bzw. Kalendernamen/Icon (Farbe nie alleiniges Merkmal). Fallen Beiträge oder
+  Kalender aus, bleibt die jeweils andere Hälfte sichtbar; ein Fehler blendet Stundenplan/Moodle
+  **nicht** aus.
+- **Lokale Farbwahl:** Die Channel-Farbe bleibt der Standard. Eine gerätelokale
   Einstellung kann sie pro Kalender überschreiben; Name und Icon bleiben erhalten, und kein
   Farbwert wird an Campus API oder Strapi zurückgeschrieben.
-- **„Kalender verwalten“:** Y-aus-X-Auswahl lokal (SharedPreferences). `defaultSubscribed` greift
-  **genau einmal** pro Slug (seen-Ledger); bewusst deaktivierte bleiben aus; verschwundene Slugs
-  werden tolerant bereinigt; ein Backend-Update überschreibt die Auswahl nie; keine Auswahl ⇒ keine
-  öffentlichen Termine.
+- **Auswahl:** Es gibt **eine** Channel-Auswahl für Reiter Events und Kalender (Quellenfilter der
+  Events, lokal in SharedPreferences). „Kalender verwalten“, das Events-Sheet im Kalender und das
+  Onboarding schreiben dieselbe Auswahl. Erstnutzung: alle Channels aktiv; ein neu erscheinender
+  Channel wird einmal aktiviert; bewusst deaktivierte bleiben aus; keine Auswahl ⇒ keine Events.
+  Das Feld `defaultSubscribed` eines Kalenders wertet die App nicht mehr aus.
 - **Tageszuordnung:** Ein ganztägiger Termin nennt ein **Datum** und wird vom Worker als
   UTC-Mitternacht abgelegt; die App liest ihn genau so zurück, damit ihn keine Gerätezone
   verschiebt. Ein zeitgebundener Termin ist ein **Zeitpunkt** und wird vor der Tageszuordnung nach
@@ -177,9 +202,10 @@ lastSuccessfulSyncAt, dataStale, googleOpenUrl`. `channelSlug` verknüpft einen 
   der Wochenansicht bleibt ein _zeitgebundener_ Termin in seiner Startspalte, weil ein Raster keine
   Box über zwei Spalten zeichnen kann; ganztägige Termine stehen dort im Band über dem Raster und
   spannen mit.
-- **Google-Buttons:** „In Google Kalender öffnen“ (einzeln, `googleOpenUrl`) und „Ausgewählte in
-  Google Kalender öffnen“ (kombinierte Embed-URL vom Backend), extern via `url_launcher`
-  (HTTPS, Browser-Fallback). Kein automatisches Hinzufügen zum persönlichen Google-Konto; Stundenplan
+- **Google-Buttons:** „In Google Kalender öffnen“ (einzeln, `googleOpenUrl`, bei jedem Channel mit
+  Google-Verknüpfung) extern via `url_launcher` (HTTPS, Browser-Fallback). Die kombinierte Embed-URL
+  (`/v1/calendars/google-view-url`) stellt das Backend bereit; die App bietet dafür derzeit keinen
+  Button an. Kein automatisches Hinzufügen zum persönlichen Google-Konto; Stundenplan
   und Moodle sind keine Google-Quellen und nicht Teil der kombinierten Ansicht.
 
 - **Eventübersicht:** führt Event-Beiträge (`/v1/posts/events`) und öffentliche Kalendertermine
@@ -213,11 +239,16 @@ lastSuccessfulSyncAt, dataStale, googleOpenUrl`. `channelSlug` verknüpft einen 
 1. Strapi öffnen → **Public Calendar → Create an entry**.
 2. **Name** (lokalisiert) und **Slug** (nur `a-z0-9-`, stabil, nach Veröffentlichung nicht mehr
    ändern) eintragen.
-3. **googleShareUrl**: den **öffentlichen** Google-Freigabelink mit `cid` einfügen
+3. Optional **googleShareUrl**: den **öffentlichen** Google-Freigabelink mit `cid` einfügen
    (`https://calendar.google.com/calendar/u/0?cid=…`). **Keine** geheime/private „iCal-Adresse“ und
    **keine** `basic.ics`-URL.
-4. **colorHex** (`#RRGGBB`) und **sortOrder** wählen.
-5. **defaultSubscribed** bewusst setzen (true = beim ersten Erscheinen automatisch aktiv).
+4. **sortOrder** wählen. Eine eigene Farbe hat der Kalender nicht: Seine Termine tragen die Farbe
+   seines Channels.
+5. Den Kalender am **Channel** zuordnen (Feld `publicCalendar` des Channels). Ohne Channel erscheint
+   er nirgends in der App. Je Channel ist genau ein Kalender möglich: Strapi lehnt eine zweite
+   Zuordnung beim Speichern ab und nennt den bereits zugeordneten Kalender. Channel und Kalender
+   müssen vorher **denselben Standort** (Feld `location`, Typ **Location**) haben; fehlt er auf
+   einer Seite oder unterscheidet er sich, lehnt Strapi die Verknüpfung mit einem Hinweis ab.
 6. **includeEventDescription** und **includeEventLocation** datensparsam entscheiden. Die Felder
    steuern ausdrücklich, ob Beschreibungen bzw. Orte importierter Termine in API und App erscheinen.
 7. **Speichern und Veröffentlichen** (Draft & Publish).
@@ -242,3 +273,71 @@ Standardparameter: Lookahead 400 Tage, API Max Range 400 Tage, Max Occurrences p
 Für DEV muss `PUBLIC_CALENDAR_ENABLED=true` gesetzt und der Strapi-Token mit Leserechten versehen
 werden. Neue Abhängigkeit: **`ical.js@2.2.1` (MPL-2.0, keine transitiven Laufzeit-Deps)** — Bewertung
 in [`legal/dependency-licenses.md`](legal/dependency-licenses.md).
+
+## Editorial calendars (1.2.5)
+
+The existing `public-calendar` collection is now displayed as **Calendar**; its
+technical UID and slugs remain unchanged. `googleShareUrl` is optional. A calendar
+can contain editorial appointments without any Google import or successful ICS sync.
+Assign the calendar to a channel to offer it in the app (one calendar per channel).
+Channel and calendar must name the same **Location** before they can be linked;
+a linked pair can never point at two different locations.
+
+Create appointments in **Calendar Entry** and select their calendar. Fields:
+`title`, stable `slug`, plain-text `description`, `location`, `start`, `end`,
+IANA `timeZone` (default `Europe/Berlin`), `allDay`, `image`, labelled HTTPS `links`,
+and uploaded `attachments`. German is canonical; title, description, location and
+links can be translated into English. Drafts are never publicly served.
+Timed start/end values are absolute ISO timestamps including an offset. End must
+be after start. All-day dates use UTC midnight and an **exclusive end date**
+(e.g. November 16 is `2026-11-16T00:00:00Z` to `2026-11-17T00:00:00Z`).
+Recurrence, invitations, attendees and reminders are not supported.
+
+- Existing `/v1/calendars/events` and `/v1/calendars/:slug/events` return Google
+  occurrences plus editorial appointments. Existing post endpoints stay unchanged.
+- **App and website catalogue:** `GET /v1/calendars/all?locale=de` lists every published,
+  active calendar. A linked channel determines its colour. Standalone calendars use their
+  configured `colorHex` or the default colour and have an empty `channelSlug`.
+  `GET /v1/calendars` continues to serve the channel-only catalogue.
+- **Locations:** every catalogue entry carries `location` (`{ slug, name }` or `null`).
+  `GET /v1/locations` lists the active locations; `?location=<slug>` on
+  `GET /v1/calendars/all` (and `GET /v1/calendars`) keeps only calendars of that location.
+- **Website:** `GET /v1/calendars/:slug/entries?from=2026-11-01&to=2026-11-30&locale=de`
+  additionally includes event posts of the linked channel, projected onto neutral
+  appointment fields. No post blocks, tags or navigation options are returned.
+- Fields: `id`, `calendarId`, `calendarSlug`, `title`, `description`, `location`,
+  `start`, `end`, `allDay`, `status`, `source` (`editorial`, `post`, `google`),
+  `timeZone`, `imageUrl`, `links` (`label`, `url`), `attachments` (`name`, `url`,
+  `mimeType`). Time zone is null for sources without explicit zone metadata.
+  Image/file URLs are relative to the Campus API origin; resolve them against
+  that origin on websites hosted elsewhere. Rich descriptions are plain text.
+- Date ranges and result counts use the existing calendar limits. Check
+  `meta.truncated`; a truncated response is not a complete calendar export.
+- Duplicate identity: same calendar (channel in the app), whitespace-normalised,
+  case-sensitive title, exact UTC start AND end, and same all-day flag. All-day
+  periods use civil dates; a post without an end occupies one full day.
+  Priority: **editorial appointment > event post > Google**. Keep the winning
+  entry whole. Different titles or durations are separate appointments.
+- Upload downloads use `/v1/media/files/:filename` with attachment disposition,
+  no redirects, strict upload-path validation and the existing 12 MiB limit.
+  Supported attachments: raster images, PDF, plain text, CSV, ICS, ZIP,
+  Word/Excel/PowerPoint (legacy and OOXML), and OpenDocument text/sheets/slides.
+  Active HTML/SVG documents are not served.
+
+Deployment: update CMS, API and worker together. Strapi creates the new collection
+and component on startup. Existing calendar/channel relations are retained; no
+operational Prisma migration is needed. A custom CMS token must gain read-only
+`find` access to `calendar-entry`; the standard read-only token already covers it.
+Google sync settings control Google import; editorial appointments remain available
+independently. Older apps can read added appointments in existing Google calendars; editorial-only
+calendars require the new app parser. Only the new app applies editorial precedence
+against locally loaded event posts.
+
+For browser-based website embedding, add the website origin to the backend
+`CORS_ALLOWED_ORIGINS` environment allowlist. No CMS token belongs in the website.
+
+The catalogue advertises `meta.maxCalendars` and `meta.maxRangeDays`. The app splits
+larger selections and date windows accordingly, preserves cache/staleness metadata,
+and warns if results remain incomplete. Missing entries in a truncated response
+never mark saved appointments as deleted. Editorial pagination and cache memory
+are bounded; the API reports `meta.truncated` if a limit prevents a complete result.

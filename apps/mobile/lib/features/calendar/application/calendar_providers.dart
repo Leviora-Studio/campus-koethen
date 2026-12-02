@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show immutable;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/locale/locale_providers.dart';
+import '../../../core/network/api_meta.dart';
 import '../../../core/network/loaded.dart';
 import '../../../core/prefs/preference_keys.dart';
 import '../../../core/prefs/settings_controller.dart';
@@ -27,6 +28,7 @@ import '../../timetable/application/timetable_week.dart';
 import '../../timetable/data/timetable_models.dart';
 import '../domain/calendar_entry.dart';
 import '../domain/public_calendar.dart';
+import 'calendar_event_providers.dart';
 import 'calendar_merge.dart';
 import 'calendar_color_preferences.dart';
 import 'public_calendar_providers.dart';
@@ -443,6 +445,15 @@ List<CalendarEntry> calendarEntriesFrom(
 /// the merged month behind it — until the process ends. What it holds is purely
 /// derived: nothing here fetches, so releasing it costs a re-merge from data the
 /// week and event providers already hold, never another request.
+/// The events source while it is switched off: nothing, and nothing missing.
+const AsyncValue<Loaded<List<CalendarEntry>>> _noPublicEntries =
+    AsyncData<Loaded<List<CalendarEntry>>>(
+      Loaded<List<CalendarEntry>>(
+        value: <CalendarEntry>[],
+        meta: ApiMeta.empty,
+      ),
+    );
+
 final calendarDataProvider = Provider.family<CalendarData, DateTime>(
   (Ref ref, DateTime anchor) => ref.watch(
     _calendarMonthDataProvider(DateTime(anchor.year, anchor.month)),
@@ -477,8 +488,8 @@ final _calendarMonthDataProvider = Provider.family<CalendarData, DateTime>((
     ref,
     timetableWeekStarts: weeks,
     publicCalendarEntries: publicEnabled
-        ? ref.watch(publicCalendarMonthEntriesProvider(anchor))
-        : const AsyncData<List<CalendarEntry>>(<CalendarEntry>[]),
+        ? ref.watch(calendarEventMonthEntriesProvider(anchor))
+        : _noPublicEntries,
     exchangeWindow: CalendarDateWindow(
       from: weeks.first,
       to: TimetableWeek.shift(weeks.last, TimetableWeek.lengthInDays - 1),
@@ -528,8 +539,8 @@ final _calendarListDataProvider = Provider.family<CalendarData, DateTime>((
     timetableRanges: timetableRanges,
     timetableMetadataLoading: selectedGroup?.isLoading ?? false,
     publicCalendarEntries: publicEnabled
-        ? ref.watch(publicCalendarListEntriesProvider(today))
-        : const AsyncData<List<CalendarEntry>>(<CalendarEntry>[]),
+        ? ref.watch(calendarEventListEntriesProvider(today))
+        : _noPublicEntries,
     windowFrom: today,
     exchangeWindow: listWindow,
   );
@@ -580,9 +591,9 @@ calendarExportDataProvider = Provider<CalendarData>((Ref ref) {
     timetableRanges = const <CalendarDateWindow>[];
   }
 
-  final AsyncValue<List<CalendarEntry>> publicEntries;
+  final AsyncValue<Loaded<List<CalendarEntry>>> publicEntries;
   if (!enabled.contains(CalendarSource.publicCalendar)) {
-    publicEntries = const AsyncData<List<CalendarEntry>>(<CalendarEntry>[]);
+    publicEntries = _noPublicEntries;
   } else {
     final AsyncValue<Loaded<List<PublicCalendar>>> catalogue = ref.watch(
       publicCalendarsCatalogProvider,
@@ -590,17 +601,17 @@ calendarExportDataProvider = Provider<CalendarData>((Ref ref) {
     final Loaded<List<PublicCalendar>>? loaded = catalogue.value;
     if (loaded != null) {
       publicEntries = ref.watch(
-        publicCalendarRangeEntriesProvider(
+        calendarEventRangeEntriesProvider(
           _absoluteOrFallbackWindow(today, loaded.meta.from, loaded.meta.to),
         ),
       );
     } else if (catalogue.hasError) {
-      publicEntries = AsyncError<List<CalendarEntry>>(
+      publicEntries = AsyncError<Loaded<List<CalendarEntry>>>(
         catalogue.error!,
         catalogue.stackTrace ?? StackTrace.current,
       );
     } else {
-      publicEntries = const AsyncLoading<List<CalendarEntry>>();
+      publicEntries = const AsyncLoading<Loaded<List<CalendarEntry>>>();
     }
   }
 
@@ -648,7 +659,7 @@ DateTime? _metadataDay(String? value) {
 CalendarData _buildCalendarData(
   Ref ref, {
   required List<DateTime> timetableWeekStarts,
-  required AsyncValue<List<CalendarEntry>> publicCalendarEntries,
+  required AsyncValue<Loaded<List<CalendarEntry>>> publicCalendarEntries,
   List<CalendarDateWindow>? timetableRanges,
   bool timetableMetadataLoading = false,
   bool timetableMetadataError = false,
@@ -816,20 +827,29 @@ CalendarData _buildCalendarData(
     }
   }
 
-  // --- Source 3: public Google calendars (via Campus API). Independent too.
+  // --- Source 3: events — the event posts and public calendars of the
+  // channels selected in the shared event-source filter (via Campus API).
+  // Independent too.
   final List<CalendarEntry> publicEntries = <CalendarEntry>[];
   bool publicLoading = false;
   bool publicError = false;
   if (enabled.contains(CalendarSource.publicCalendar)) {
     publicCalendarEntries.when(
-      data: (List<CalendarEntry> entries) => publicEntries.addAll(entries),
+      data: (Loaded<List<CalendarEntry>> entries) {
+        publicEntries.addAll(entries.value);
+        // Partial (cached, stale or cut) event data is shown, but flagged.
+        publicError =
+            entries.fromCache ||
+            entries.meta.dataStale ||
+            entries.meta.truncated;
+      },
       loading: () => publicLoading = true,
       error: (_, _) => publicError = true,
     );
   }
 
   // --- Source 4 (optional, opt-in): "Meine gemerkten Events". Independent
-  // too, and deduplicated against the live public-calendar entries above via
+  // too, and deduplicated against the live event entries above via
   // the events feature's own reusable dedup rule — never a second
   // implementation of it.
   final bool savedEventsEnabled = ref.watch(calendarSavedEventsEnabledProvider);

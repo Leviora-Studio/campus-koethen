@@ -7,8 +7,9 @@ import { PrismaClient } from '../../src/generated/prisma/client';
  * The synchronisation guarantees this project makes ("an empty or failed
  * upstream response never deletes stored data") are statements about database
  * state. Asserting them against a mock would prove nothing, so these tests run
- * against a genuine PostgreSQL instance — locally via
- * infrastructure/local/compose.yaml, in CI via a postgres service container.
+ * against a genuine, isolated temporary PostgreSQL database — locally in a
+ * disposable container, in CI via a postgres service container. Never point
+ * these helpers at the development database from the local compose stack.
  */
 
 const testDatabaseName = /^campus_app_test(?:_[a-z0-9-]+)?$/i;

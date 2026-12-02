@@ -40,7 +40,7 @@ Inhalte erhalten (siehe [`../AGENTS.md`](../AGENTS.md) §2).
 | `sscportal.ssc.hs-anhalt.de` | HISinOne, HTML/JSF (keine JSON-API)           | Flutter     | aktiv                                                                                         |
 | `moodle.hs-anhalt.de`        | Moodle-Webservice, Lesen und Forenantworten   | Flutter     | aktiv                                                                                         |
 | `cloud.hs-anhalt.de`         | Nextcloud Login Flow v2 / OCS / WebDAV        | Flutter     | Lesen, Upload, Löschen und nur lesbare öffentliche Links umgesetzt; reale Geräteabnahme offen |
-| `REQUESTS_BASE_URL`          | Gremiensystem, Finanzanträge (POST)           | Flutter     | aktiv                                                                                         |
+| `REQUESTS_BASE_URL`          | Gremio (Feedback und bestehende Vorgänge)     | Flutter     | aktiv                                                                                         |
 
 Mail, Prüfungsportale, Moodle und Nextcloud sind nutzerauthentifiziert. Der Antragsdienst ist es
 **nicht** — ausschlaggebend ist der
@@ -101,15 +101,17 @@ Betreiber: Studentenwerk Halle. Kein Token erforderlich. Antwort ist `applicatio
 | ------------- | ------------------------ | ------------------- | -------------- | ---------- |
 | `7`           | `koethen-fasanerieallee` | Mensa Köthen        | Fasanerieallee | `koethen`  |
 | `22`          | `koethen-lohmannstrasse` | Mensa Lohmannstraße | Lohmannstraße  | `koethen`  |
-| `13`          | `dessau`                 | Mensa Dessau        | Dessau         | `dessau`   |
-| `8`           | `bernburg`               | Mensa Bernburg      | Bernburg       | `bernburg` |
+| `8`           | `bernburg-strenzfeld`    | Mensa Bernburg      | Strenzfeld     | `bernburg` |
+| `13`          | `dessau`                 | Mensa Dessau        | Seminarplatz   | `dessau`   |
 
 Diese Zuordnung ist **Backend-Konfiguration** (`apps/backend/src/modules/canteen/canteens.config.ts`).
-Flutter kennt keine Location-IDs. Eine weitere Mensa erfordert kein App-Release.
+Der Worker registriert die konfigurierten Mensen beim ersten Sync nach dem Update.
+Für weitere Mensen genügt ein Worker-Update mit der neuen Konfiguration.
 
 ### 3.3 Verifizierte Antwortstruktur
 
-Am 22.07.2026 real gegen beide Standorte geprüft (HTTP 200):
+Die Antworten wurden am 22.07.2026 für beide Köthener Mensen und am 30.11.2026 für
+Bernburg und Dessau gegen das bestehende Schema geprüft (HTTP 200):
 
 ```jsonc
 {
@@ -198,11 +200,11 @@ Bewusst **nicht** zugeordnet ist `48` „Fisch": das ist die Fleischart, nicht d
 
 ### 3.6 Preisgruppen
 
-| Feld      | Slug       | Label DE    | Label EN  |
-| --------- | ---------- | ----------- | --------- |
-| `price_1` | `student`  | Studierende | Students  |
+| Feld      | Slug       | Label DE       | Label EN    |
+| --------- | ---------- | -------------- | ----------- |
+| `price_1` | `student`  | Studierende    | Students    |
 | `price_2` | `employee` | HSA-Angehörige | HSA members |
-| `price_3` | `guest`    | Gäste       | Guests    |
+| `price_3` | `guest`    | Gäste          | Guests      |
 
 **Alle** verfügbaren Preisgruppen werden gespeichert und ausgeliefert. Die Zuordnung
 Feld → Bedeutung ist Backend-Wissen; die Labels sind API-eigene, zweisprachige Texte.
@@ -441,7 +443,7 @@ sie keine API-Route, keine Strapi-Collection, keinen Worker-Job und keine Datenb
 | `sscportal.ssc.hs-anhalt.de` | HISinOne-Notenspiegel; zusätzlich **nur lesend** die drei festen Bescheinigungs-Druck-Buttons direkt auf der Notenübersichtsseite (volle Formularabgabe, kein AJAX) sowie auf der Seite „Studienservice" (mehrere Tabs, Wechsel per Voll-POST): Bescheinigungsübersicht, Personendaten/Kontaktdaten, Studiengangsübersicht. Der einmalige Abruf einer erzeugten Bescheinigung — aus beiden Quellen — ist zweistufig: zuerst `GET /qisserver/rds?state=docdownload…` auf dem Portal-Host, danach ein serverseitiger Redirect auf denselben Pfad/Zustand, aber die separate Origin `untrust-sscportal.ssc.hs-anhalt.de` — Ziel und Einweg-Token aus der aktuellen AJAX-Antwort bzw. dem Formular-Redirect, derselbe kurzlebige Cookie-Jar, vorhandener Content-Type sowie PDF-Magic/Größe geprüft; diese enge Pfad-/Parameter-Prüfung auf genau diese zwei Hosts ist **keine** allgemeine Allowlist | **keine** offizielle API — HTML-/JSF-Parsing; dieselben Zugangsdaten wie der Notenspiegel, kein zweiter Login; keine Prüfungsanmeldung, keine Adressänderung, keine sonstige Mutation                                                                                                   | [grades.md](grades.md)             |
 | `moodle.hs-anhalt.de`        | Kurse, Materialien, Aufgaben, Ankündigungen, Deadlines                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | feste, rein **lesende** Whitelist von `wsfunction`s                                                                                                                                                                                                                                     | [moodle.md](moodle.md)             |
 | `cloud.hs-anhalt.de`         | Persönliche Nextcloud-Dateien                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | Login Flow v2 im Systembrowser; OCS für eigene Nutzer-ID, App-Passwort-Widerruf und bestätigte öffentliche Read-only-Links; WebDAV nur unter der eigenen Nutzerwurzel, Upload ohne stilles Überschreiben und DELETE erst nach Bestätigung; kein persistenter Datei- oder Metadatencache | [nextcloud.md](nextcloud.md)       |
-| `REQUESTS_BASE_URL`          | Finanzanträge und Feedback an das Gremiensystem des Studierendenrats                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | Adresse **nie** als Quellcode-Konstante, **HTTPS** erzwungen; Antrag als `multipart/form-data`, Feedback als `application/json`, beide mit Idempotenzschlüssel; Status per `POST` mit dem Link im Body                                                                                  | —                                  |
+| `REQUESTS_BASE_URL`          | Feedback und Bestandvorgänge im Gremiensystem des Studierendenrats                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Adresse **nie** als Quellcode-Konstante, **HTTPS** erzwungen; Feedback als `application/json` mit Idempotenzschlüssel; Status per `POST` mit dem Link im Body                                                                                                                           | —                                  |
 
 Gemeinsame Regeln: feste Host-Allowlist vor jedem Request · Redirects auf fremde Hosts oder auf
 Klartext werden abgebrochen · Zertifikatsprüfung nie deaktiviert · Zugangsdaten und Token nur im

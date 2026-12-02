@@ -19,18 +19,19 @@ allowBuilds:
   '@scarf/scarf': false # analytics beacon — intentionally denied
   core-js-pure: false # postinstall advertising banner — intentionally denied
 
-# Forward-pins for transitive dependencies with known HIGH/CRITICAL advisories.
+# Forward-pins for transitive dependencies with known security advisories.
 # These come in through framework and tooling dependencies, so we cannot fix
 # them all by bumping a direct dependency. Verify the resulting lockfile with
 # the dependency audit and the affected builds and tests.
 overrides:
+  'cross-spawn@>=7.0.0 <7.1.0': '7.1.0' # GHSA-ghv9-86vm-4v8m
   'browserslist@<=4.28.6': '4.28.7' # GHSA-c83g-rgw3-j3cx / GHSA-73wf-gq98-2v4g
-  'multer@<2.4.0': '>=2.4.0 <3' # GHSA-535w-7cp7-47q4 plus aborted-upload disk-write DoS
+  'multer@<2.5.0': '2.5.0' # GHSA-535w-7cp7-47q4; NestJS platform-express
   'tar@<7.5.21': '>=7.5.21' # GHSA-8qq5-c9xr-p97q / GHSA-r292-9mhp-454m — parse/recursion DoS
-  'vite@<=6.4.2': '>=6.4.3' # server.fs.deny bypass on Windows alternate paths (high)
+  'vite@<=6.4.2': '8.1.6' # server.fs.deny bypass on Windows alternate paths (high)
   # Inherited libvips/libheif CVEs (GHSA-rgj7-g3m4-5g8c) and GHSA-wq5f-xc86-pv6w (high), fixed in
   # 0.35.5. Reaches the CMS runtime via @strapi/upload.
-  'sharp@<0.35.5': '>=0.35.5'
+  'sharp@<0.35.5': '>=0.35.5 <0.36'
   'find-my-way@<9.7.0': '>=9.7.0' # DDoS with HTTP/2 (high); reaches the backend image via prisma
   # GHSA-jqcg-44mw-7w3h (critical). Reaches the backend runtime through express under
   # @nestjs/platform-express; the patch stays on the 2.x line.
@@ -38,6 +39,7 @@ overrides:
   # GHSA-8r5x-fm3f-whwj / GHSA-p8wg-vrv2-v86f (critical), GHSA-xw65-4hp5-5hc7. Arrives with
   # ts-jest (backend tests) and the Strapi content-type generators; patched on the 4.x line.
   'handlebars@<4.7.10': '>=4.7.10 <5'
+  'effect@<3.22.1': '3.22.4' # GHSA-7589-6fvf-x4pw — ReDoS (high); prisma's @prisma/config pins 3.20.0 exactly
   # Two separate js-yaml advisories, one pin per affected major line so no
   # consumer is dragged across a major boundary.
   #   5.x: exponential parsing time in flow collections (high)
@@ -58,25 +60,18 @@ overrides:
   'brace-expansion@>=5.0.0 <5.0.11': '>=5.0.11 <6'
   # Host confusion via a backslash authority introducer (high). Reaches us
   # through ajv, which arrives with the prisma and nest CLIs.
-  'fast-uri@>=3.0.0 <3.1.6': '>=3.1.6 <4' # GHSA-7p8r-x3mc-p8w7 / GHSA-5jgf-p345-68v8
+  'fast-uri@>=3.0.0 <3.1.9': '>=3.1.9 <4' # URI scheme/host/path normalization advisories
   'mysql2@>=3.0.0 <3.22.0': '>=3.22.0 <4' # GHSA-3f6p-5ww8-9rcr; Prisma/Knex transitive driver
-  # Strapi still requests nodemailer 9.x, while the maintained security fixes
-  # are available only in 10.x. Its sendmail provider uses the stable
-  # createTransport()/sendMail() surface; the CMS build, tests and runtime image
-  # smoke-test this forward pin.
-  'nodemailer@>=9.0.0 <10.0.6': '>=10.0.6 <11' # GHSA-2x7j-588g-ccc2 / GHSA-v53p-9fqp-m79j / GHSA-prgh-xp8r-p3m5
-  # Framework-owned HTTP clients. All fixes stay inside the dependency's major
-  # line and are covered by the Strapi unit/build/runtime gates.
-  'axios@>=1.0.0 <1.20.0': '>=1.20.0 <2' # redirect and request validation advisories
-  'undici@>=6.7.0 <6.28.1': '>=6.28.1 <7' # GHSA-rfgv-xxqx-mfg5
-  # The installed Strapi line pins 6.1.3. The traversal fix starts at 7.4.5,
-  # and a second advisory (CVE-2026-76844) was only fixed in 7.4.6; this is a
-  # development middleware and is exercised by the CMS build/test gates.
-  'webpack-dev-middleware@>=6.0.0 <7.4.6': '>=7.4.6 <8' # GHSA-g84c-rxfj-3j2c / CVE-2026-76844
+  # Strapi's sendmail provider still requests 9.x, but the latest security fixes
+  # are only in 10.x. The CMS build and test suite pass with this override.
+  'nodemailer@<10.1.4': '10.1.4' # SMTP/address parser and DKIM denial-of-service advisories
+  'webpack-dev-middleware@<7.4.6': '7.4.6' # GHSA-g84c-rxfj-3j2c / CVE-2026-76844; Strapi admin tooling
+  'undici@>=6.0.0 <6.29.1': '>=6.29.1 <7' # GHSA-rfgv-xxqx-mfg5
+  'axios@>=1.13.0 <1.20.0': '>=1.20.0 <2' # redirect and request validation advisories
   # Address4 reads a leading-zero octet as decimal where resolvers read octal,
   # which is an SSRF and trust-boundary bypass (high). Comes in under Strapi.
   # Only the 10.x line is installed, so the pin cannot disturb an older major.
-  'ip-address@>=10.0.0 <10.3.1': '>=10.3.1' # GHSA-mwp4-54f8-5fhr
+  'ip-address@>=10.0.0 <10.7.4': '>=10.7.4 <11' # address classification and bounded parsing
   # A custom generator called with size 0 loops forever (high). Arrives under
   # postcss, which webpack/vite pull in for the Strapi admin build and the nest
   # CLI. Only the 3.x line is installed, so the pin cannot disturb another major.
@@ -84,8 +79,8 @@ overrides:
   # Strapi's admin/content-type tooling currently pins vulnerable patch
   # releases. All three fixes stay on the same major and preserve the public
   # dependency contracts used by their parent packages.
-  '@hono/node-server@<1.19.15': '>=1.19.15 <2' # GHSA-frvp-7c67-39w9
-  'hono@<4.13.7': '>=4.13.7 <5' # query, traversal, nesting and JSX escaping advisories
+  '@hono/node-server@<1.19.18': '>=1.19.18 <2' # path interpretation at a reverse proxy
+  'hono@<4.13.16': '>=4.13.16 <5' # middleware, validation and HTML escaping advisories
   'postcss@<=8.5.22': '>=8.5.23 <9' # GHSA-fxqj-rqcc-2cmp
   # Patch/minor-only forward pins for CMS build and admin dependencies. These
   # remain on each package's current major and are covered by CMS tests/build.
@@ -101,6 +96,22 @@ overrides:
   # same dual CJS/ESM entry points and the same `node >=16` engine range, and
   # @prisma/config only ever calls `deepmerge`. Verified against both packages.
   'deepmerge-ts@<8.0.0': '>=8.0.0' # GHSA-ggr8-5vv4-36mx
+
+  # Release 1.2.5: same-major fixes for the November 2026 release audit.
+  'shell-quote@<1.11.0': '1.11.0'
+  'dompurify@<3.4.17': '3.4.17'
+  'source-map-js@<1.2.2': '1.2.2'
+  '@modelcontextprotocol/sdk@<1.32.0': '1.32.0'
+  'markdown-it@<14.3.3': '14.3.3'
+  'follow-redirects@<1.16.2': '1.16.2'
+  'vite@>=8.0.0 <8.1.6': '8.1.6'
+  'body-parser@>=2.0.0 <2.4.0': '2.4.0'
+  'zod@>=3.0.0 <4.0.0': '3.25.76'
+
+  # Full November review: compatible fixes also cover MODERATE/LOW findings.
+  'qs@>=6.0.0 <6.16.1': '>=6.16.1 <7'
+  'baseline-browser-mapping@>=2.0.0 <2.11.0': '>=2.11.0 <3'
+  'postcss-selector-parser@>=7.0.0 <7.1.6': '>=7.1.6 <8'
 
 # Advisories that are assessed and handled, but whose published range cannot
 # express the fix. Reviewed on every dependency change — never a blanket mute.
@@ -128,6 +139,13 @@ auditConfig:
     # paths. The audit sees the upstream version, not our patch; remove this
     # one-advisory exception when a fixed release is published.
     - GHSA-vfj7-8cjw-p6xm
+    # Strapi requires Zod 3's API. The backend uses fixed Zod >=4.6.6.
+    # Our Zod-3 patch rejects oversized arrays/sets before element validation,
+    # caps unconstrained collections at 10,000 and collected issues at 1,000.
+    # CJS/ESM coverage and runtime regression tests: zod-security-patch.test.ts.
+    # Remove this exception when an upstream-compatible Zod-3 fix is available.
+    - GHSA-mrhx-c7xc-m3w5
 
 patchedDependencies:
   braces@3.0.3: patches/braces@3.0.3.patch
+  zod@3.25.76: patches/zod@3.25.76.patch

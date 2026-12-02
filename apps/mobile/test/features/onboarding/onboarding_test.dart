@@ -448,7 +448,7 @@ void main() {
     expect(find.text('Exchange-Termine'), findsOneWidget);
     expect(find.text('Events'), findsOneWidget);
     expect(find.text('Lieblingsspeisen im Kalender'), findsOneWidget);
-    expect(find.text('Öffentliche Kalender wählen'), findsOneWidget);
+    expect(find.text('Events nach Channel wählen'), findsOneWidget);
   });
 
   testWidgets(

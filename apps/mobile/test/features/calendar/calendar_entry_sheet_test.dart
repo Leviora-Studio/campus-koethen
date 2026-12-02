@@ -14,6 +14,7 @@ import 'package:campus_koethen/core/locale/locale_mode.dart';
 import 'package:campus_koethen/core/network/api_client.dart';
 import 'package:campus_koethen/core/network/network_providers.dart';
 import 'package:campus_koethen/core/theme/app_dimensions.dart';
+import 'package:campus_koethen/features/calendar/application/calendar_merge.dart';
 import 'package:campus_koethen/features/calendar/domain/calendar_entry.dart';
 import 'package:campus_koethen/features/calendar/domain/calendar_entry_details.dart';
 import 'package:campus_koethen/features/calendar/presentation/calendar_entry_sheet.dart';
@@ -137,7 +138,7 @@ CalendarEntry publicEntry({String? location, String? description}) =>
       ),
     );
 
-NewsArticle eventPost() => NewsArticle(
+NewsArticle eventPost({int extraParagraphs = 0}) => NewsArticle(
   slug: 'sommerfest',
   title: 'Sommerfest',
   tag: const NewsTagRef(slug: 'event', name: 'Event'),
@@ -149,6 +150,8 @@ NewsArticle eventPost() => NewsArticle(
     ParagraphBlock(<InlineNode>[
       const InlineText(text: 'Der vollständige Beitrag.'),
     ]),
+    for (int i = 1; i <= extraParagraphs; i++)
+      ParagraphBlock(<InlineNode>[InlineText(text: 'Demo-Absatz $i')]),
   ],
   eventStart: DateTime(2026, 5, 11, 18),
 );
@@ -326,6 +329,36 @@ void main() {
 
       expect(find.textContaining('auf dem Plan'), findsNothing);
     });
+  });
+
+  testWidgets('a live event post opens as the full post, even outside the '
+      "event overview's window", (WidgetTester tester) async {
+    await pumpPopup(
+      tester,
+      eventPostsToCalendarEntries(<NewsArticle>[
+        eventPost(extraParagraphs: 48),
+      ]).single,
+    );
+
+    expect(find.text('Der vollständige Beitrag.'), findsOneWidget);
+    expect(find.byType(CalendarEntrySheet), findsNothing);
+    final body = find.byType(SingleChildScrollView).first;
+    expect(
+      tester.getTopLeft(body).dy -
+          tester.getTopLeft(find.byType(BottomSheet)).dy,
+      closeTo(AppSizes.minTouchTarget, 1),
+    );
+    final close = find.byType(CloseButton).hitTestable();
+    expect(close, findsOneWidget);
+    final closePosition = tester.getCenter(close);
+    await tester.drag(body, const Offset(0, -800));
+    await tester.pumpAndSettle();
+    expect(find.text('Der vollständige Beitrag.').hitTestable(), findsNothing);
+    expect(tester.getCenter(close), closePosition);
+    await tester.tap(close);
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsNothing);
+    expect(find.text('Öffnen').hitTestable(), findsOneWidget);
   });
 
   group('a saved event in the calendar', () {

@@ -4,6 +4,7 @@
 import 'package:meta/meta.dart';
 
 import '../../../core/network/json.dart';
+import '../../../core/network/campus_location.dart';
 
 /// A public calendar as delivered by `GET /v1/calendars`.
 ///
@@ -23,6 +24,7 @@ class PublicCalendar {
     this.dataStale = false,
     this.lastSuccessfulSyncAt,
     this.channelSlug,
+    this.location,
   });
 
   final String id;
@@ -40,6 +42,12 @@ class PublicCalendar {
   /// calendar into the same event source as that channel — see the `events`
   /// feature. Never used to derive content otherwise.
   final String? channelSlug;
+  final CampusLocation? location;
+
+  String get filterSourceKey =>
+      channelSlug ?? standaloneCalendarSourceKey(slug);
+
+  static String standaloneCalendarSourceKey(String slug) => 'calendar:$slug';
 
   static PublicCalendar? fromJson(Object? json) {
     final Map<String, dynamic>? map = asJsonMap(json);
@@ -47,8 +55,8 @@ class PublicCalendar {
     final String? slug = asString(map['slug']);
     final String? id = asString(map['id']);
     final String? name = asString(map['name']);
-    final String? googleOpenUrl = asString(map['googleOpenUrl']);
-    if (slug == null || id == null || name == null || googleOpenUrl == null) {
+    final String googleOpenUrl = asString(map['googleOpenUrl']) ?? '';
+    if (slug == null || id == null || name == null) {
       return null;
     }
     return PublicCalendar(
@@ -62,6 +70,7 @@ class PublicCalendar {
       lastSuccessfulSyncAt: asDateTime(map['lastSuccessfulSyncAt']),
       googleOpenUrl: googleOpenUrl,
       channelSlug: asString(map['channelSlug']),
+      location: CampusLocation.fromJson(map['location']),
     );
   }
 
@@ -83,6 +92,7 @@ class PublicCalendarEvent {
     required this.end,
     this.allDay = false,
     this.status = 'confirmed',
+    this.source = 'google',
     this.description,
     this.location,
   });
@@ -97,6 +107,7 @@ class PublicCalendarEvent {
   final DateTime end;
   final bool allDay;
   final String status;
+  final String source;
 
   static PublicCalendarEvent? fromJson(Object? json) {
     final Map<String, dynamic>? map = asJsonMap(json);
@@ -117,6 +128,7 @@ class PublicCalendarEvent {
       end: end,
       allDay: asBool(map['allDay']) ?? false,
       status: asString(map['status']) ?? 'confirmed',
+      source: asString(map['source']) ?? 'google',
     );
   }
 

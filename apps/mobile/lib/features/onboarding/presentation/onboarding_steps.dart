@@ -17,7 +17,7 @@ import '../../../core/widgets/section_header.dart';
 import '../../../l10n/l10n.dart';
 import '../../calendar/domain/calendar_entry.dart';
 import '../../calendar/presentation/calendar_source_sheets.dart';
-import '../../calendar/presentation/public_calendar_list.dart';
+import '../../calendar/presentation/event_channel_list.dart';
 import '../../campusmap/application/campus_map_providers.dart';
 import '../../campusmap/domain/map_catalog.dart';
 import '../../campusmap/presentation/default_building_picker.dart';
@@ -457,7 +457,7 @@ class _CalendarStep extends StatelessWidget {
         const CanteenFavouriteMealsSwitch(),
         const SizedBox(height: AppSpacing.lg),
         _StepLabel(l10n.onboardingOpenCalendars),
-        const PublicCalendarList(shrinkWrap: true),
+        const EventChannelList(shrinkWrap: true),
       ],
     );
   }

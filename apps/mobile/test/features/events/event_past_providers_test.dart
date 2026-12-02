@@ -126,6 +126,7 @@ class _FakeCalendarsRepository implements PublicCalendarsRepository {
   Future<Loaded<List<PublicCalendarEvent>>> fetchEventsDefaultWindow({
     required String locale,
     required List<String> slugs,
+    int maxCalendars = 1,
   }) async => Loaded<List<PublicCalendarEvent>>(
     value: const <PublicCalendarEvent>[],
     meta: const ApiMeta(from: '2026-10-14', to: '2027-11-18'),
@@ -137,6 +138,7 @@ class _FakeCalendarsRepository implements PublicCalendarsRepository {
     required List<String> slugs,
     required String from,
     required String to,
+    int maxCalendars = 1,
   }) async {
     pastRequests.add((slugs, from, to));
     if (pastError != null) throw pastError!;
@@ -153,7 +155,7 @@ class _FakeCalendarsRepository implements PublicCalendarsRepository {
 const List<EventSourceOption> _options = <EventSourceOption>[
   EventSourceOption(key: 'campus-events', label: 'Campus Events'),
   EventSourceOption(key: 'kultur', label: 'Kultur'),
-  EventSourceOption(key: 'stura-termine', label: 'StuRa Termine'),
+  EventSourceOption(key: 'calendar:stura-termine', label: 'StuRa Termine'),
 ];
 
 ProviderContainer _container({

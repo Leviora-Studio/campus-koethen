@@ -1,0 +1,80 @@
+[
+  {
+    "nameDe": "Campus am Bauhaus",
+    "nameEn": "Bauhaus campus",
+    "buildings": [
+      {
+        "number": "01",
+        "name": "Lyzeum"
+      },
+      {
+        "number": "02",
+        "name": "Polysius-Haus"
+      },
+      {
+        "number": "03",
+        "name": "Richter-Haus"
+      },
+      {
+        "number": "04",
+        "name": "Bill-Haus"
+      },
+      {
+        "number": "05",
+        "name": "Roebling-Haus"
+      },
+      {
+        "number": "06",
+        "name": "Geomatikum"
+      },
+      {
+        "number": "07",
+        "name": "Gauß-Haus"
+      },
+      {
+        "number": "08",
+        "name": "Audi Max"
+      },
+      {
+        "number": "E",
+        "name": "Expo-Wurm"
+      },
+      {
+        "number": "09",
+        "name": "Marx-Haus / Bibliothek"
+      },
+      {
+        "number": "10",
+        "name": "Bauhaus"
+      },
+      {
+        "number": "12",
+        "name": "Gästehaus"
+      },
+      {
+        "number": "13",
+        "name": "Basedow-Haus"
+      },
+      {
+        "number": "15",
+        "name": "Dicker-Haus"
+      },
+      {
+        "number": "16",
+        "name": "Statz-Haus"
+      },
+      {
+        "number": "17",
+        "name": "Bibliotheken am Bauhaus"
+      },
+      {
+        "number": "M",
+        "name": "Mensa"
+      },
+      {
+        "number": "W",
+        "name": "Wohnheime"
+      }
+    ]
+  }
+]

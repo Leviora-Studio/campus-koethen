@@ -94,6 +94,9 @@ abstract final class AppRoutes {
   // Campus map, nested under More.
   static const String campusMapPath = 'campus-map';
   static const String campusMap = '/more/campus-map';
+  static const String campusMapFloorsPath = 'floors';
+  static const String campusMapFloors = '$campusMap/$campusMapFloorsPath';
+  static const String campusMapBuildingParam = 'building';
 
   /// Query parameter carrying the room a deep link should focus.
   static const String campusMapRoomParam = 'room';
@@ -108,14 +111,15 @@ abstract final class AppRoutes {
   // The library's catalogues, nested under More.
   static const String library = '/more/library';
 
+  static String campusMapForBuilding(String buildingKey) =>
+      '$campusMapFloors?$campusMapBuildingParam=${Uri.encodeQueryComponent(buildingKey)}';
+
   // Applications and feedback, nested under More.
   static const String requestsPath = 'requests';
   static const String requests = '/more/requests';
 
   /// The two forms. An existing draft is continued through a `draft` query
   /// parameter; without one the screen starts a new draft.
-  static const String requestApplicationName = 'request-application';
-  static const String requestApplicationPath = 'application';
   static const String requestFeedbackName = 'request-feedback';
   static const String requestFeedbackPath = 'feedback';
 

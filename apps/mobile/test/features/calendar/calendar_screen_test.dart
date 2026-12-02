@@ -17,7 +17,6 @@ import 'package:campus_koethen/features/calendar/domain/calendar_entry.dart';
 import 'package:campus_koethen/features/calendar/domain/calendar_entry_details.dart';
 import 'package:campus_koethen/features/calendar/presentation/calendar_entry_sheet.dart';
 import 'package:campus_koethen/features/calendar/presentation/calendar_screen.dart';
-import 'package:campus_koethen/features/calendar/presentation/public_calendar_list.dart';
 import 'package:campus_koethen/features/calendar/presentation/calendar_source_sheets.dart';
 import 'package:campus_koethen/features/calendar/presentation/week_grid_view.dart';
 import 'package:campus_koethen/core/widgets/screen_scaffold.dart';
@@ -26,6 +25,8 @@ import 'package:campus_koethen/features/calendar/presentation/week_strip.dart';
 import 'package:campus_koethen/features/notifications/application/notification_providers.dart';
 import 'package:campus_koethen/features/notifications/domain/notification_permission.dart';
 import 'package:campus_koethen/features/timetable/application/timetable_providers.dart';
+import 'package:campus_koethen/features/events/application/event_providers.dart';
+import 'package:campus_koethen/features/events/application/event_source_filter.dart';
 import 'package:campus_koethen/features/timetable/application/timetable_week.dart';
 import 'package:campus_koethen/features/timetable/data/timetable_models.dart';
 import 'package:dio/dio.dart';
@@ -85,6 +86,7 @@ Future<ProviderContainer> pumpCalendar(
   Locale locale = AppLocales.german,
   Size size = const Size(390, 1200),
   TextScaler textScaler = TextScaler.noScaling,
+  List<EventSourceOption>? eventSources,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -99,7 +101,11 @@ Future<ProviderContainer> pumpCalendar(
     locale: locale,
     textScaler: textScaler,
     keyValueStore: store,
-    overrides: <Override>[apiClientProvider.overrideWithValue(_emptyApi())],
+    overrides: <Override>[
+      apiClientProvider.overrideWithValue(_emptyApi()),
+      if (eventSources != null)
+        eventSourceOptionsProvider.overrideWith((ref) async => eventSources),
+    ],
   );
   await tester.pumpAndSettle();
   return container;
@@ -682,20 +688,57 @@ void main() {
       expect(find.text('Im Kalender anzeigen'), findsNothing);
     });
 
-    testWidgets('events leads to the public calendars', (
-      WidgetTester tester,
-    ) async {
-      await pumpCalendar(tester);
-      await openSources(tester);
+    testWidgets(
+      'keeps the drag handle in reach with a long event source list',
+      (WidgetTester tester) async {
+        await pumpCalendar(
+          tester,
+          eventSources: [
+            for (int i = 1; i <= 24; i++)
+              EventSourceOption(key: 'demo-$i', label: 'Demo-Channel $i'),
+          ],
+        );
+        tester.view.physicalSize = const Size(390, 800);
+        await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Events'));
-      await tester.pumpAndSettle();
+        final sheet = find.byType(BottomSheet);
+        final dismissLabel = MaterialLocalizations.of(
+          tester.element(find.byType(CalendarScreen)),
+        ).modalBarrierDismissLabel;
+        final dragHandle = find.descendant(
+          of: sheet,
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is Semantics && widget.properties.label == dismissLabel,
+          ),
+        );
 
-      expect(find.text('Öffentliche Kalender'), findsOneWidget);
-      // The combined Google action sits under the list (its behaviour is
-      // covered by the manage-calendars screen test).
-      expect(find.byType(PublicCalendarGoogleFooter), findsOneWidget);
-    });
+        await openSources(tester);
+        await tester.drag(dragHandle, const Offset(0, 520));
+        await tester.pumpAndSettle();
+        expect(sheet, findsNothing);
+        await openSources(tester);
+
+        await tester.tap(find.text('Events'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Events nach Channel'), findsOneWidget);
+        expect(tester.getTopLeft(sheet).dy, greaterThan(100));
+        final handlePosition = tester.getCenter(dragHandle);
+        await tester.scrollUntilVisible(
+          find.text('Demo-Channel 24'),
+          300,
+          scrollable: find
+              .descendant(of: sheet, matching: find.byType(Scrollable))
+              .first,
+        );
+        expect(find.text('Demo-Channel 24').hitTestable(), findsOneWidget);
+        expect(tester.getCenter(dragHandle), handlePosition);
+        await tester.drag(dragHandle, const Offset(0, 520));
+        await tester.pumpAndSettle();
+        expect(sheet, findsNothing);
+      },
+    );
   });
 
   group('week view', _weekViewTests);

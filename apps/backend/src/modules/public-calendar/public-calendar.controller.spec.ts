@@ -1,5 +1,6 @@
 import { ApiError } from '../../common/errors/api-error';
 import { Env } from '../../config/env.schema';
+import { EditorialCalendarService } from './editorial-calendar.service';
 import { PublicCalendarController } from './public-calendar.controller';
 import { PublicCalendarService } from './public-calendar.service';
 
@@ -94,6 +95,70 @@ describe('PublicCalendarController date range', () => {
 
     expect(response.meta.from).toBe('2026-07-21');
     expect(response.meta.to).toBe('2027-01-17');
+  });
+
+  it('lists every servable calendar for websites, including calendars without a channel', async () => {
+    const withChannel = { slug: 'beispielkalender-a', channelSlug: 'beispielkanal' };
+    const withoutChannel = { slug: 'beispielkalender-b', channelSlug: '' };
+    const listCalendars = jest.fn(async (_locale: unknown, includeUnmapped = false) => ({
+      data: includeUnmapped ? [withChannel, withoutChannel] : [withChannel],
+      translationFallback: false,
+    }));
+    const editorial = { listCalendars } as unknown as EditorialCalendarService;
+    const controller = new PublicCalendarController(
+      {} as PublicCalendarService,
+      {
+        PUBLIC_CALENDAR_API_MAX_RANGE_DAYS: 120,
+        PUBLIC_CALENDAR_LOOKAHEAD_DAYS: 180,
+        PUBLIC_CALENDAR_API_MAX_CALENDARS: 50,
+        PUBLIC_CALENDAR_ENABLED: true,
+      } as Env,
+      editorial,
+    );
+    jest.useFakeTimers().setSystemTime(new Date('2026-09-24T12:00:00.000Z'));
+
+    const all = await controller.all(locale);
+    const app = await controller.list(locale);
+
+    expect(all.data.map((c) => c.slug)).toEqual(['beispielkalender-a', 'beispielkalender-b']);
+    // The app catalogue stays channel-based.
+    expect(app.data.map((c) => c.slug)).toEqual(['beispielkalender-a']);
+    expect(all.meta).toMatchObject({ from: '2026-09-24', to: '2027-03-23', maxRangeDays: 120 });
+  });
+
+  it('filters both catalogues by location', async () => {
+    const inA = {
+      slug: 'kalender-a',
+      channelSlug: 'kanal',
+      location: { slug: 'demo-ort', name: 'Demo-Ort' },
+    };
+    const inB = {
+      slug: 'kalender-b',
+      channelSlug: '',
+      location: { slug: 'anderer-ort', name: 'Anderer Ort' },
+    };
+    const none = { slug: 'kalender-c', channelSlug: 'kanal-c', location: null };
+    const listCalendars = jest.fn(async (_locale: unknown, includeUnmapped = false) => ({
+      data: includeUnmapped ? [inA, inB, none] : [inA, none],
+      translationFallback: false,
+    }));
+    const controller = new PublicCalendarController(
+      {} as PublicCalendarService,
+      {
+        PUBLIC_CALENDAR_API_MAX_RANGE_DAYS: 120,
+        PUBLIC_CALENDAR_LOOKAHEAD_DAYS: 180,
+        PUBLIC_CALENDAR_API_MAX_CALENDARS: 50,
+        PUBLIC_CALENDAR_ENABLED: true,
+      } as Env,
+      { listCalendars } as unknown as EditorialCalendarService,
+    );
+
+    expect((await controller.all(locale, { location: 'anderer-ort' })).data).toEqual([inB]);
+    expect((await controller.list(locale, { location: 'demo-ort' })).data).toEqual([inA]);
+    expect((await controller.all(locale, {})).data).toHaveLength(3);
+    await expect(controller.all(locale, { location: 'Kein Slug' })).rejects.toBeInstanceOf(
+      ApiError,
+    );
   });
 
   it('still honours an explicit range', async () => {

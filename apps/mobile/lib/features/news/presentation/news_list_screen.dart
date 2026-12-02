@@ -20,6 +20,7 @@ import '../application/channel_subscriptions.dart';
 import '../application/news_feed_controller.dart';
 import '../application/news_feed_view_options.dart';
 import '../application/news_providers.dart';
+import '../application/tag_filter.dart';
 import '../data/news_models.dart';
 import '../domain/news_feed_arrangement.dart';
 import 'article_block.dart';
@@ -136,8 +137,10 @@ class _FeedMasthead extends ConsumerWidget {
     // "Some channels are switched off" is a filter the reader should be able to
     // see from the outside — otherwise a missing article looks like a bug.
     final bool filtered =
-        channels.isNotEmpty &&
-        subscriptions.selectedSlugs.length < channels.length;
+        ref.watch(newsLocationFilterProvider) != null ||
+        ref.watch(newsTagFilterProvider) != null ||
+        (channels.isNotEmpty &&
+            subscriptions.selectedSlugs.length < channels.length);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -232,6 +235,7 @@ class _FeedBody extends ConsumerWidget {
       cachedAt: state.cachedAt,
       translationFallback: state.translationFallback,
     );
+    final locationNames = ref.watch(newsChannelLocationNamesProvider);
     final bool showFooter = state.hasMore || state.loadMoreFailed;
     Widget footer() => NewsLoadMoreFooter(
       page: state.page,
@@ -316,6 +320,7 @@ class _FeedBody extends ConsumerWidget {
             key: ValueKey<String>(article.slug),
             article: article,
             eventEnded: arrangement.isEnded(article),
+            channelLocationNames: locationNames,
           ),
         );
       },

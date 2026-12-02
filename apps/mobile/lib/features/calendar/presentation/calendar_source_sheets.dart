@@ -22,8 +22,10 @@ import '../../timetable/presentation/timetable_subscriptions_sheet.dart';
 import '../application/calendar_providers.dart';
 import '../application/calendar_color_preferences.dart';
 import '../domain/calendar_entry.dart';
-import 'public_calendar_list.dart';
 import 'calendar_color_picker.dart';
+import 'event_channel_list.dart';
+
+const double _sourceSheetMaxHeightRatio = 0.72;
 
 /// Opens the list of everything the calendar is merged from.
 ///
@@ -41,8 +43,9 @@ import 'calendar_color_picker.dart';
 Future<void> showCalendarSourcesSheet(BuildContext context, WidgetRef ref) {
   return showModalBottomSheet<void>(
     context: context,
-    isScrollControlled: true,
+    scrollControlDisabledMaxHeightRatio: _sourceSheetMaxHeightRatio,
     showDragHandle: true,
+    useSafeArea: true,
     builder: (BuildContext _) =>
         _SourcesSheet(hostContext: context, hostRef: ref),
   );
@@ -139,8 +142,10 @@ Future<void> showCalendarSourceSheet(
 ) {
   return showModalBottomSheet<void>(
     context: context,
-    isScrollControlled: true,
+    isScrollControlled: source != CalendarSource.publicCalendar,
+    scrollControlDisabledMaxHeightRatio: _sourceSheetMaxHeightRatio,
     showDragHandle: true,
+    useSafeArea: true,
     builder: (BuildContext _) => switch (source) {
       CalendarSource.timetable => _TimetableSourceSheet(
         hostContext: context,
@@ -481,8 +486,7 @@ class _EventsSourceSheet extends ConsumerWidget {
       children: const <Widget>[
         CalendarSourceVisibilitySwitch(source: CalendarSource.publicCalendar),
         // The same list the manage screen shows, writing the same selection.
-        PublicCalendarList(shrinkWrap: true),
-        PublicCalendarGoogleFooter(),
+        EventChannelList(shrinkWrap: true),
       ],
     );
   }

@@ -57,6 +57,13 @@
               ],
               "type": "string"
             }
+          },
+          {
+            "name": "location",
+            "required": false,
+            "in": "query",
+            "description": "One location slug from GET /v1/locations. Only channels of that location are listed; channels without a location are left out.",
+            "schema": {}
           }
         ],
         "responses": {
@@ -831,7 +838,7 @@
     },
     "/v1/calendars": {
       "get": {
-        "description": "Only active, validated calendars that have synced at least once. The Google calendar id and feed URL are never exposed; each item carries a safe googleOpenUrl.",
+        "description": "Active editorial calendars remain available without a Google sync. googleOpenUrl is an empty string for calendars without Google import. The Google calendar id and feed URL are never exposed.",
         "operationId": "PublicCalendarController_list_v1",
         "parameters": [
           {
@@ -845,6 +852,13 @@
               ],
               "type": "string"
             }
+          },
+          {
+            "name": "location",
+            "required": false,
+            "in": "query",
+            "description": "One location slug from GET /v1/locations. Only calendars of that location are listed; calendars without a location are left out.",
+            "schema": {}
           }
         ],
         "responses": {
@@ -859,7 +873,50 @@
             }
           }
         },
-        "summary": "List public calendars (read-only, synced from their public ICS feed).",
+        "summary": "List channel calendars, with optional Google import.",
+        "tags": [
+          "public-calendars"
+        ]
+      }
+    },
+    "/v1/calendars/all": {
+      "get": {
+        "description": "Same fields and meta as GET /v1/calendars. Calendars without a channel are included; their channelSlug is an empty string and colorHex is their effective calendar colour. Use the slugs with GET /v1/calendars/{slug}/entries.",
+        "operationId": "PublicCalendarController_all_v1",
+        "parameters": [
+          {
+            "name": "locale",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "de",
+                "en"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "location",
+            "required": false,
+            "in": "query",
+            "description": "One location slug from GET /v1/locations. Only calendars of that location are listed; calendars without a location are left out.",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicCalendarListResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "List every published, active calendar, with or without a channel.",
         "tags": [
           "public-calendars"
         ]
@@ -956,6 +1013,63 @@
           }
         },
         "summary": "A combined calendar.google.com embed URL for the selected calendars.",
+        "tags": [
+          "public-calendars"
+        ]
+      }
+    },
+    "/v1/calendars/{slug}/entries": {
+      "get": {
+        "operationId": "PublicCalendarController_entries_v1",
+        "parameters": [
+          {
+            "name": "slug",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "locale",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "de",
+                "en"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "description": "YYYY-MM-DD",
+            "schema": {}
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "description": "YYYY-MM-DD",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicCalendarEventsResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Neutral calendar entries from editorial appointments, event posts and Google; editorial appointments win duplicates.",
         "tags": [
           "public-calendars"
         ]
@@ -1110,6 +1224,42 @@
         ]
       }
     },
+    "/v1/locations": {
+      "get": {
+        "description": "The slugs accepted by the `location` filter of GET /v1/posts/channels, GET /v1/calendars and GET /v1/calendars/all. A location name is a place name and the same in every language.",
+        "operationId": "LocationsController_list_v1",
+        "parameters": [
+          {
+            "name": "locale",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "de",
+                "en"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Active locations ordered by name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocationsResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "List active campus locations.",
+        "tags": [
+          "locations"
+        ]
+      }
+    },
     "/v1/media/uploads/{filename}": {
       "get": {
         "description": "Images only, from the CMS upload directory only. The path is validated against a strict allowlist before anything is fetched, so it cannot be pointed at another target. Cached for a day: editorial images are replaced by uploading a new file, which changes the name. Send the ETag back as `If-None-Match` to revalidate: a still-current image answers 304 without a body instead of being transferred again.",
@@ -1144,6 +1294,38 @@
           }
         },
         "summary": "An editorial image from the CMS.",
+        "tags": [
+          "media"
+        ]
+      }
+    },
+    "/v1/media/files/{filename}": {
+      "get": {
+        "operationId": "MediaController_attachment_v1",
+        "parameters": [
+          {
+            "name": "filename",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Attachment bytes.",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Download an editorial attachment (bounded upload path; no redirects).",
         "tags": [
           "media"
         ]
@@ -1188,7 +1370,7 @@
   "info": {
     "title": "Campus Köthen API",
     "description": "Public read-only API of the Campus Köthen app.\n\nCampus Köthen is an independent, unofficial campus app. It is neither developed\nnor operated by Hochschule Anhalt, nor is it officially endorsed by the university.\n\nAll content endpoints accept `locale=de|en` (default `de`) and report\n`requestedLocale`, `resolvedLocale` and `translationFallback` in their metadata.\nCanteen dish text comes from a German-only source and is never machine-translated.",
-    "version": "1.2.4",
+    "version": "1.3.1",
     "contact": {
       "name": "Campus Köthen App",
       "url": "https://github.com/Leviora-Studio/campus-koethen",
@@ -1228,6 +1410,25 @@
   "servers": [],
   "components": {
     "schemas": {
+      "LocationDto": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "example": "koethen",
+            "description": "Stable, never localised."
+          },
+          "name": {
+            "type": "string",
+            "example": "Köthen",
+            "description": "Place name, the same in every language."
+          }
+        },
+        "required": [
+          "slug",
+          "name"
+        ]
+      },
       "ChannelDto": {
         "type": "object",
         "properties": {
@@ -1261,6 +1462,16 @@
             "type": "string",
             "nullable": true,
             "description": "Slug of the associated public Google calendar, if linked 1-to-1."
+          },
+          "location": {
+            "nullable": true,
+            "description": "Campus location of the channel, or null while none (or an inactive one) is set. A channel and its calendar always share it.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LocationDto"
+              }
+            ]
           }
         },
         "required": [
@@ -1268,7 +1479,8 @@
           "name",
           "colorHex",
           "sortOrder",
-          "defaultSubscribed"
+          "defaultSubscribed",
+          "location"
         ]
       },
       "PaginationMetaDto": {
@@ -1352,6 +1564,10 @@
           "maxRangeDays": {
             "type": "number",
             "description": "Maximum inclusive number of days in one calendar events request."
+          },
+          "maxCalendars": {
+            "type": "number",
+            "description": "Maximum number of calendars in one event request."
           },
           "truncated": {
             "type": "boolean",
@@ -1498,6 +1714,43 @@
           "colorHex"
         ]
       },
+      "PostPollOptionDto": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label"
+        ]
+      },
+      "PostPollDto": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "question": {
+            "type": "string"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PostPollOptionDto"
+            }
+          }
+        },
+        "required": [
+          "key",
+          "question",
+          "options"
+        ]
+      },
       "PostListItemDto": {
         "type": "object",
         "properties": {
@@ -1575,6 +1828,9 @@
           "eventAllDay": {
             "type": "boolean",
             "example": false
+          },
+          "poll": {
+            "$ref": "#/components/schemas/PostPollDto"
           }
         },
         "required": [
@@ -1682,6 +1938,9 @@
           "eventAllDay": {
             "type": "boolean",
             "example": false
+          },
+          "poll": {
+            "$ref": "#/components/schemas/PostPollDto"
           }
         },
         "required": [
@@ -2921,14 +3180,15 @@
           },
           "channelSlug": {
             "type": "string",
-            "nullable": true
+            "description": "The channel this calendar belongs to."
           },
           "name": {
             "type": "string"
           },
           "colorHex": {
             "type": "string",
-            "example": "#5B3FD0"
+            "example": "#5B3FD0",
+            "description": "The linked channel’s colour, or the calendar’s own colour."
           },
           "sortOrder": {
             "type": "number"
@@ -2952,18 +3212,30 @@
           "googleOpenUrl": {
             "type": "string",
             "description": "Safe HTTPS link to open this calendar in Google Calendar."
+          },
+          "location": {
+            "nullable": true,
+            "description": "Campus location of the calendar, or null while none (or an inactive one) is set. Always the same as its channel's.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LocationDto"
+              }
+            ]
           }
         },
         "required": [
           "id",
           "slug",
+          "channelSlug",
           "name",
           "colorHex",
           "sortOrder",
           "defaultSubscribed",
           "dataState",
           "dataStale",
-          "googleOpenUrl"
+          "googleOpenUrl",
+          "location"
         ]
       },
       "PublicCalendarListResponseDto": {
@@ -2984,9 +3256,71 @@
           "meta"
         ]
       },
+      "CalendarLinkDto": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "url"
+        ]
+      },
+      "CalendarAttachmentDto": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "mimeType": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "name",
+          "mimeType"
+        ]
+      },
       "PublicCalendarEventDto": {
         "type": "object",
         "properties": {
+          "source": {
+            "type": "string",
+            "enum": [
+              "editorial",
+              "post",
+              "google"
+            ]
+          },
+          "timeZone": {
+            "type": "string",
+            "nullable": true
+          },
+          "imageUrl": {
+            "type": "string",
+            "nullable": true
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CalendarLinkDto"
+            }
+          },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CalendarAttachmentDto"
+            }
+          },
           "id": {
             "type": "string",
             "description": "Stable, non-invertible eventKey = base64url(sha256(calendarSlug + \"\\0\" + occurrenceKey))[0..21]."
@@ -3180,6 +3514,24 @@
         "properties": {
           "data": {
             "$ref": "#/components/schemas/RoomDto"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ResponseMetaDto"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ]
+      },
+      "LocationsResponseDto": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LocationDto"
+            }
           },
           "meta": {
             "$ref": "#/components/schemas/ResponseMetaDto"

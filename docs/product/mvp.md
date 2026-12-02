@@ -96,14 +96,17 @@ damit die App das Hochschulpasswort nie erhält und nur ein widerrufbares App-Pa
 
 - Explizite Umschaltung **Tag ↔ Woche ↔ Liste**; die Wochenansicht zeigt standardmäßig Montag
   bis Freitag, das Wochenende ist ein lokaler Schalter
-- Quellen: Stundenplan (Campus API), öffentliche Kalender (Campus API), Moodle-Deadlines (direkt),
-  optional persönliche Exchange-Termine (direkt) sowie lokale gemerkte Events und Mensafavoriten
+- Quellen: Stundenplan (Campus API), Events (Campus API), Moodle-Deadlines (direkt),
+  optional persönliche Exchange-Termine (direkt) sowie lokale gemerkte Events und Mensafavoriten.
+  Events sind genau das, was der Reiter Events zeigt: Event-Beiträge und öffentliche
+  Google-Kalender der ausgewählten Channels, mit derselben Duplikatregel
 - Zusammenführung **ausschließlich lokal auf dem Gerät**; Quellen sind isoliert — ein Fehler einer
   Quelle blendet die anderen nicht aus, sondern erscheint als eigenes Banner
-- „Kalender verwalten": lokale Auswahl der öffentlichen Kalender
+- „Kalender verwalten": dieselbe lokale Channel-Auswahl wie im Reiter Events — eine Auswahl für
+  beide Ansichten
 - Granulare Quellenschalter gelten einheitlich für Tag, Woche, Liste und Export. Der
   Benachrichtigungsumfang bleibt davon getrennt und folgt den Benachrichtigungseinstellungen sowie
-  der Auswahl öffentlicher Kalender; der Stundenplan-Lesson-Info-Filter gilt weiterhin auch für die
+  der Channel-Auswahl; der Stundenplan-Lesson-Info-Filter gilt weiterhin auch für die
   Tageszusammenfassung. Exchange ist standardmäßig aus und wird zusätzlich im Onboarding sowie in
   den Mail-Einstellungen angeboten. Weil Widget- und Benachrichtigungs-Payloads persistiert werden,
   enthalten beide keine persönlichen Exchange-Termine.
@@ -134,27 +137,13 @@ damit die App das Hochschulpasswort nie erhält und nur ein widerrufbares App-Pa
 - **Zentraler Hochschulzugang**: optionale lokale Eingabehilfe für Mail, Moodle und Noten mit
   getrennten `+`-/`−`-Aktionen; keine gemeinsame Sitzung und kein Campus-Backend-Konto
 - **Ersteinrichtung**: eigener Kalender-Schritt für Stundenplan, Moodle-Fristen, Exchange-Termine,
-  gemerkte Events, Lieblingsspeisen und öffentliche Kalender. Danach kann die gemeinsame Hochschulkennung einmal
+  gemerkte Events, Lieblingsspeisen und Events der ausgewählten Channels. Danach kann die gemeinsame Hochschulkennung einmal
   eingegeben und auf einem getrennten Schritt bewusst für Mail, Moodle und/oder Noten verwendet
   werden. Die Eingabe bleibt bis zur erfolgreichen Prüfung mindestens eines gewählten Diensts
   flüchtig; erst danach wird sie mit Einwilligung im Keychain/Keystore gespeichert.
-- **Anträge & Feedback**: Finanzanträge **und** Feedback gehen **direkt** an die öffentliche API
-  des Gremiensystems des Studierendenrats. Der Dienst ist als einziger der fünf nicht
-  nutzerauthentifiziert; ausschlaggebend ist der Inhalt — eine Einreichung trägt den Namen der
-  antragstellenden Person und eine Kopie des Studierendenausweises.
-  - Der Antrag fragt genau das, was die Schnittstelle nimmt: Standort, Antragsgegenstand,
-    Antragsteller und vier Dateifelder. Kein Betrag, keine Kategorie, kein Verwendungszweck — die
-    Zahlen stehen im angehängten PDF.
-  - Feedback fragt Bereich, einen optionalen Namen und den Text. Bleibt das Namensfeld leer, wird
-    es weggelassen; das Gremium vermerkt solche Einreichungen selbst als „Anonym".
-  - Eingereichte Vorgänge bleiben lokal nachverfolgbar. Ihr Stand wird nativ angezeigt — mit dem
-    öffentlichen Statusnamen des Gremiums, Hinweisen, Zeitpunkten und Dokumenten im
-    App-eigenen Betrachter. Ein Statusname wird nie in ein App-Vokabular übersetzt.
-  - Entwürfe, Anhänge und Vorgänge liegen **verschlüsselt** auf dem Gerät; der Statuslink ist ein
-    Bearer-Credential, wird niemals geloggt, geteilt oder in eine Route aufgenommen.
-  - **Grenze der Schnittstelle:** Nachreichungen und Quittungen meldet die API zwar als möglich,
-    bietet dafür aber keinen öffentlichen Endpunkt. Die App sagt das, statt es zu simulieren.
-    Dasselbe gilt für den Bereich „Wichtige Dokumente" des Webformulars.
+- **Anträge & Feedback**: Finanzanträge laufen im Browser über das Antragsportal der
+  Studierendenschaft. Feedback geht direkt vom Gerät an die konfigurierte Gremio-API und kann in
+  der App weiterverfolgt werden. [Technische Details](../requests.md)
 
 **Lageplan (fiktive Demonstration)**
 

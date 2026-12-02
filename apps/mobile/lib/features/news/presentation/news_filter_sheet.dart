@@ -5,9 +5,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_dimensions.dart';
+import '../../../core/widgets/campus_location_filter.dart';
+import '../../../core/widgets/sheet_header.dart';
 import '../../../l10n/l10n.dart';
 import '../application/news_feed_view_options.dart';
 import '../domain/news_feed_arrangement.dart';
+import '../application/news_providers.dart';
 import 'channel_picker_sheet.dart';
 import 'tag_filter_list.dart';
 
@@ -20,7 +23,8 @@ Future<void> showNewsFilterSheet(BuildContext context) {
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
-    showDragHandle: true,
+    showDragHandle: false,
+    useSafeArea: true,
     builder: (BuildContext context) => const NewsFilterSheet(),
   );
 }
@@ -32,7 +36,8 @@ class NewsFilterSheet extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final AppLocalizations l10n = context.l10n;
-    final TextTheme text = Theme.of(context).textTheme;
+    final channels = ref.watch(newsChannelsProvider).value?.value ?? [];
+    final location = ref.watch(newsLocationFilterProvider);
 
     return SafeArea(
       child: Padding(
@@ -41,21 +46,15 @@ class NewsFilterSheet extends ConsumerWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.lg,
-                0,
-                AppSpacing.lg,
-                AppSpacing.sm,
-              ),
-              child: Semantics(
-                header: true,
-                child: Text(l10n.newsFilterTitle, style: text.titleLarge),
-              ),
+            SheetHeader(title: l10n.newsFilterTitle),
+            CampusLocationFilter(
+              locations: channels.map((channel) => channel.location),
+              selected: location,
+              onChanged: ref.read(newsLocationFilterProvider.notifier).select,
             ),
             const NewsSortSection(),
             const TagFilterList(),
-            const Flexible(child: ChannelPickerList()),
+            Flexible(child: ChannelPickerList(location: location)),
           ],
         ),
       ),

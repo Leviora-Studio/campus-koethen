@@ -97,6 +97,7 @@ class NewsFeedController extends AsyncNotifier<NewsFeedState> {
     final int generation = ++_generation;
     _activeScope = null;
     final String locale = ref.watch(localeCodeProvider);
+    final String? location = ref.watch(newsLocationFilterProvider);
     // Both catalogues are requested before either is awaited: they are separate
     // endpoints that do not depend on one another, and awaiting the first
     // before asking for the second put two full round trips in front of the
@@ -137,10 +138,25 @@ class NewsFeedController extends AsyncNotifier<NewsFeedState> {
       );
     }
 
-    final String? channelsParameter = ChannelSubscriptionRules.queryValue(
-      available: channels.value,
-      selected: subscriptions.selectedSlugs,
-    );
+    // A location narrows the channels to those at that location; without a
+    // channel there, the whole catalogue stays available.
+    final List<NewsChannel> locationChannels = channels.value
+        .where((channel) => channel.location?.slug == location)
+        .toList();
+    final List<NewsChannel> available =
+        locationChannels.isNotEmpty && location != null
+        ? locationChannels
+        : channels.value;
+    final String? channelsParameter =
+        available.length == channels.value.length &&
+            available.every(
+              (channel) => subscriptions.selectedSlugs.contains(channel.slug),
+            )
+        ? null
+        : ChannelSubscriptionRules.queryValue(
+            available: available,
+            selected: subscriptions.selectedSlugs,
+          );
     final _NewsFeedScope scope = _NewsFeedScope(
       generation: generation,
       locale: locale,

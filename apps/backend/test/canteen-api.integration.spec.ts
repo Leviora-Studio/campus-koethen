@@ -4,6 +4,9 @@ import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { AllExceptionsFilter } from '../src/common/filters/all-exceptions.filter';
 import { PrismaClient } from '../src/generated/prisma/client';
+import { CanteenSyncService } from '../src/modules/canteen/canteen-sync.service';
+import { MeineMensaClient } from '../src/modules/canteen/meine-mensa.client';
+import { foodPlanResponseSchema } from '../src/modules/canteen/meine-mensa.schema';
 import { createTestPrisma, resetDatabase } from './helpers/database';
 
 // Real PostgreSQL setup and cleanup can exceed Jest's 5s default on shared CI.
@@ -102,6 +105,61 @@ describe('/v1/canteens (integration)', () => {
     };
     return body.data.days[0]!.meals;
   }
+
+  it('makes the Bernburg and Dessau menus available through the regular sync and API', async () => {
+    const menus = [
+      { locationId: 8, slug: 'bernburg-strenzfeld', displayName: 'Mensa Bernburg' },
+      { locationId: 13, slug: 'dessau', displayName: 'Mensa Dessau' },
+    ];
+    const date = new Date().toISOString().slice(0, 10);
+    const source = jest
+      .spyOn(app.get(MeineMensaClient), 'fetchFoodPlans')
+      .mockImplementation(async ({ locationId }) => {
+        const menu = menus.find((item) => item.locationId === locationId);
+        return foodPlanResponseSchema.parse({
+          data: menu
+            ? [
+                {
+                  id: 910000 + locationId,
+                  location_id: locationId,
+                  date,
+                  food: {
+                    name: `Demo-Gericht · ${menu.displayName}`,
+                    ingredients: ['A1'],
+                    price_1: 2.7,
+                  },
+                },
+              ]
+            : [],
+          meta: { ingredients: { A1: 'enthält Weizengluten' } },
+        });
+      });
+
+    try {
+      await app.get(CanteenSyncService).syncAll();
+    } finally {
+      source.mockRestore();
+    }
+
+    const catalogue = await request(app.getHttpServer()).get('/v1/canteens').expect(200);
+    for (const { slug, displayName } of menus) {
+      expect(catalogue.body.data).toContainEqual(
+        expect.objectContaining({ slug, displayName, dataStale: false }),
+      );
+
+      const response = await request(app.getHttpServer())
+        .get(`/v1/canteens/${slug}/menu`)
+        .query({ from: date, to: date })
+        .expect(200);
+      expect(response.body.data.days[0].meals).toMatchObject([
+        {
+          name: `Demo-Gericht · ${displayName}`,
+          prices: [{ group: 'student', amount: '2.70' }],
+          allergens: ['gluten', 'gluten_wheat'],
+        },
+      ]);
+    }
+  });
 
   describe('semantic traits and allergens', () => {
     it('publishes stable keys next to the raw source markers', async () => {

@@ -1,6 +1,7 @@
 // Campus Köthen App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
+import 'package:campus_koethen/features/calendar/application/calendar_event_providers.dart';
 import 'package:campus_koethen/app/app_router.dart';
 import 'package:campus_koethen/app/app_routes.dart';
 import 'package:campus_koethen/core/network/api_meta.dart';
@@ -120,9 +121,13 @@ Future<ProviderContainer> _pumpWithLaunchPayload(
             meta: ApiMeta.empty,
           ),
         ),
-        publicCalendarMonthEntriesProvider.overrideWith(
-          (Ref ref, DateTime anchor) async =>
-              anchor.month == 7 ? <CalendarEntry>[_entry] : <CalendarEntry>[],
+        calendarEventMonthEntriesProvider.overrideWith(
+          (Ref ref, DateTime anchor) async => Loaded<List<CalendarEntry>>(
+            value: anchor.month == 7
+                ? <CalendarEntry>[_entry]
+                : <CalendarEntry>[],
+            meta: ApiMeta.empty,
+          ),
         ),
         moodleApiClientProvider.overrideWithValue(FakeMoodleApiClient()),
         moodleTokenStoreProvider.overrideWithValue(

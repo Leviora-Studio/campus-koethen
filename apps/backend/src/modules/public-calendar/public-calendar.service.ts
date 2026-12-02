@@ -82,6 +82,8 @@ function eventKeyIn(
   if (eventKeyCacheEntries >= MAX_EVENT_KEY_CACHE) {
     evictOldestEventKey();
   }
+  // Eviction can remove this very calendar when its final old key was dropped.
+  if (!eventKeyCache.has(calendarSlug)) eventKeyCache.set(calendarSlug, perCalendar);
   perCalendar.set(occurrenceKey, key);
   eventKeyCacheEntries += 1;
   return key;
@@ -147,6 +149,10 @@ export class PublicCalendarService implements OnModuleInit {
     includeEventLocation: true,
   } as const;
 
+  /**
+   * Google availability is independent of a channel assignment. The app
+   * catalogue applies its channel filter separately from website queries.
+   */
   private servableWhere() {
     return {
       isActive: true,
@@ -176,6 +182,7 @@ export class PublicCalendarService implements OnModuleInit {
 
   async listCalendars(
     locale: LocaleResolution,
+    includeUnmapped = false,
   ): Promise<{ data: PublicCalendarDto[]; translationFallback: boolean }> {
     const rows = await this.prisma.publicCalendar.findMany({
       where: this.servableWhere(),
@@ -183,16 +190,18 @@ export class PublicCalendarService implements OnModuleInit {
       select: PublicCalendarService.CALENDAR_FIELDS,
     });
     let translationFallback = false;
-    const data = rows.map((row) => {
+    const data = rows.flatMap((row) => {
+      // Already excluded by the query; this only narrows the type.
+      if (row.channelSlug === null && !includeUnmapped) return [];
       const name = this.localise(locale.resolvedLocale, row.nameDe, row.nameEn);
       if (locale.resolvedLocale === 'en') {
         translationFallback = translationFallback || name.fellBack;
       }
       const stale = this.isStale(row.operationalStatus, row.lastSuccessfulSyncAt);
-      return {
+      const dto: PublicCalendarDto = {
         id: row.id,
         slug: row.slug,
-        channelSlug: row.channelSlug ?? null,
+        channelSlug: row.channelSlug ?? '',
         name: name.value,
         colorHex: row.colorHex,
         sortOrder: row.sortOrder,
@@ -201,7 +210,11 @@ export class PublicCalendarService implements OnModuleInit {
         lastSuccessfulSyncAt: row.lastSuccessfulSyncAt?.toISOString() ?? null,
         dataStale: stale,
         googleOpenUrl: buildSingleOpenUrl(row.googleCalendarId),
-      } satisfies PublicCalendarDto;
+        // The operational read model mirrors only the Google import; the
+        // location is editorial and served by the Strapi-backed catalogue.
+        location: null,
+      };
+      return [dto];
     });
     return { data, translationFallback };
   }
@@ -275,7 +288,7 @@ export class PublicCalendarService implements OnModuleInit {
       where: { slug, ...this.servableWhere() },
       select: { ...PublicCalendarService.CALENDAR_FIELDS, ...PublicCalendarService.TEXT_FLAGS },
     });
-    if (!row) return null;
+    if (!row || row.channelSlug === null) return null;
     const limit = this.env.PUBLIC_CALENDAR_API_MAX_EVENTS;
     // One row over the ceiling: enough to KNOW the list was cut, without
     // loading a second, unbounded count query.
@@ -297,7 +310,7 @@ export class PublicCalendarService implements OnModuleInit {
       calendar: {
         id: row.id,
         slug: row.slug,
-        channelSlug: row.channelSlug ?? null,
+        channelSlug: row.channelSlug ?? '',
         name: row.nameDe,
         colorHex: row.colorHex,
         sortOrder: row.sortOrder,
@@ -306,6 +319,7 @@ export class PublicCalendarService implements OnModuleInit {
         lastSuccessfulSyncAt: row.lastSuccessfulSyncAt?.toISOString() ?? null,
         dataStale: stale,
         googleOpenUrl: buildSingleOpenUrl(row.googleCalendarId),
+        location: null,
       },
       events: events.map((e) => this.toEventDto(e, slug, row, perCalendar)),
       truncated,
@@ -317,10 +331,17 @@ export class PublicCalendarService implements OnModuleInit {
     slugs: string[],
     from: Date,
     to: Date,
+    expectedSources?: Record<string, string>,
   ): Promise<{ events: PublicCalendarEventDto[]; truncated: boolean }> {
     if (slugs.length === 0) return { events: [], truncated: false };
     const rows = await this.prisma.publicCalendar.findMany({
-      where: { slug: { in: slugs }, ...this.servableWhere() },
+      where: {
+        slug: { in: slugs },
+        ...this.servableWhere(),
+        ...(expectedSources
+          ? { OR: slugs.map((slug) => ({ slug, googleCalendarId: expectedSources[slug] ?? '' })) }
+          : {}),
+      },
       select: { id: true, slug: true, ...PublicCalendarService.TEXT_FLAGS },
     });
     if (rows.length === 0) return { events: [], truncated: false };
@@ -332,6 +353,14 @@ export class PublicCalendarService implements OnModuleInit {
     const eventRows = await this.prisma.publicCalendarEvent.findMany({
       where: {
         calendarId: { in: rows.map((r) => r.id) },
+        ...(expectedSources
+          ? {
+              calendar: {
+                ...this.servableWhere(),
+                OR: slugs.map((slug) => ({ slug, googleCalendarId: expectedSources[slug] ?? '' })),
+              },
+            }
+          : {}),
         startsAt: { lte: to },
         endsAt: { gte: from },
       },
