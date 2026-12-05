@@ -1,6 +1,6 @@
 # Datenschutz
 
-Stand: 2. Oktober 2026
+Stand: 5. Dezember 2026
 
 ## Geltungsbereich und Verantwortliche
 
@@ -38,6 +38,10 @@ Wenn du die Noten nutzt, verbindet sich die App direkt und verschlüsselt mit de
 
 Wenn du Moodle verbindest, kommuniziert die App direkt und verschlüsselt mit moodle.hs-anhalt.de. Dein Passwort wird nur für die Anmeldung verwendet und nicht gespeichert. Das von Moodle ausgestellte Sitzungstoken, deine Moodle-Nutzerkennung sowie Kurse, Materialien, Aufgaben, Ankündigungen und Fristen werden sicher beziehungsweise verschlüsselt auf deinem Gerät gespeichert. Campus-Backend und Hostinger erhalten diese Daten nicht. Mit „Moodle-Verbindung entfernen“ werden Token, Nutzerkennung, Cache und zugehörige lokale Synchronisationsdaten gelöscht. Für die Verarbeitung auf Moodle ist die Hochschule Anhalt verantwortlich.
 
+## Community-Gruppen (Nextcloud Talk)
+
+Wenn du Community-Gruppen verbindest, startet die App den offiziellen Login Flow v2 von `cloud.hs-anhalt.de` im Systembrowser. Dein Hochschulpasswort wird nur dort eingegeben und gelangt nicht an Campus Köthen. Nextcloud stellt dafür ein eigenes, vom Dateizugang getrenntes und widerrufbares App-Passwort aus; dieses und der Loginname liegen ausschließlich im gerätegebundenen sicheren Schlüsselspeicher. Die App ruft Unterhaltungen, Nachrichten, Mitglieder und das Gruppenverzeichnis direkt und verschlüsselt bei Nextcloud Talk ab und sendet dorthin nur, was du bewusst auslöst: Nachrichten, Reaktionen, Beitritte, Gruppen und deren Beschreibung sowie Dateien, die du auswählst und die dafür in deinem Nextcloud-Ordner „Talk“ abgelegt werden. Unterhaltungslisten, zuletzt geladene Nachrichten und deine Ordner für „Meine Chats“ werden verschlüsselt auf deinem Gerät gespeichert; die Ordner gibt es nur auf diesem Gerät. Standorte, Kategorien, die Gruppenregeln und die Kennzeichnung empfohlener oder ausgeblendeter Gruppen lädt die App über die Campus-API, ohne dabei personenbezogene Daten oder Talk-Inhalte zu übermitteln. Campus-Backend, Strapi und Hostinger erhalten keine Nachrichten, Mitgliedschaften und Zugangsdaten. Eine Gruppe meldest du bewusst über die Feedback-Funktion; Gruppenname und Beitrittslink sind dort vorausgefüllt und du kannst den Text vor dem Senden ändern. Anrufe und Videokonferenzen öffnen Talk im Browser oder in der Talk-App. Beim Trennen versucht die App, das App-Passwort bei Nextcloud zu widerrufen, und löscht alle lokalen Talk-Daten und die lokale Berechtigung auch bei einem Serverfehler. Für die serverseitige Verarbeitung in Nextcloud Talk ist die Hochschule Anhalt verantwortlich.
+
 ## Finanzanträge und Feedback
 
 Finanzanträge stellst du im Antragsportal der Studierendenschaft. Die App öffnet dafür den Browser. Wenn du Feedback absendest, übermittelt die App den gewählten Bereich, den Text und, falls angegeben, deinen Namen direkt und verschlüsselt an das Portal. Feedback-Entwürfe, Vorgänge und ihre geheimen Links werden verschlüsselt auf deinem Gerät gespeichert, bis du sie löschst. Bereits mit einer früheren App-Version eingereichte Anträge können weiterhin lokal angezeigt werden. Für das Portal gelten dessen Datenschutzhinweise.
@@ -52,15 +56,15 @@ Die App liest das Guthaben per NFC. Der zuletzt ausgelesene Betrag und der Zeitp
 
 ## Benachrichtigungen
 
-Benachrichtigungen werden auf deinem Gerät geplant. Wenn du sie aktivierst, können Termine, Stundenplan, Moodle-Fristen, Speiseplan und deine Favoriten für lokale Erinnerungen verwendet werden. Die Kategorie „Neue E-Mails“ erlaubt einen direkten IMAP-Abruf im Hintergrund, dessen Zeitpunkt das Betriebssystem bestimmt. Der Hinweis enthält weder Absender noch Betreff, Inhalt oder Nachrichtenkennung und führt zum Posteingang. Unter Mehr → Einstellungen → Benachrichtigungen kannst du die Kategorie oder alle Benachrichtigungen deaktivieren.
+Benachrichtigungen werden auf deinem Gerät geplant. Wenn du sie aktivierst, können Termine, Stundenplan, Moodle-Fristen, Speiseplan und deine Favoriten für lokale Erinnerungen verwendet werden. Die Kategorie „Neue E-Mails“ erlaubt einen direkten IMAP-Abruf im Hintergrund, dessen Zeitpunkt das Betriebssystem bestimmt. Der Hinweis enthält weder Absender noch Betreff, Inhalt oder Nachrichtenkennung und führt zum Posteingang. Die Kategorie „Gruppen-Chats“ bleibt auch nach der allgemeinen Aktivierung aus, bis du sie einschaltest. Dann fragt die App Nextcloud Talk direkt im Hintergrund nach neuen Benachrichtigungen; den Zeitpunkt bestimmt das Betriebssystem, ein Push-Dienst wird nicht verwendet. Der Hinweis zeigt den Betreff und Text der Talk-Benachrichtigung, bei als sensibel markierten oder unbekannten Unterhaltungen nur einen allgemeinen Text. Unter Mehr → Einstellungen → Benachrichtigungen kannst du die Kategorie oder alle Benachrichtigungen deaktivieren.
 
 ## Direkte Dienste und externe Links
 
-Bei studentischer E-Mail, Noten und Moodle stellt die App lediglich die direkte Verbindung zu den Systemen der Hochschule Anhalt her; für die dortige serverseitige Verarbeitung ist die Hochschule Anhalt verantwortlich. Externe Webseiten, Telefon- oder E-Mail-Links werden erst nach deiner Auswahl an das Betriebssystem übergeben. Für deren Verarbeitung gelten die Hinweise des jeweiligen Anbieters. Die App enthält keine Analyse-, Werbe- oder Crash-Reporting-SDKs. Apple und Google können beim Download und bei Nutzung ihrer App Stores Daten in eigener Verantwortung verarbeiten.
+Bei studentischer E-Mail, Noten, Moodle und Community-Gruppen stellt die App lediglich die direkte Verbindung zu den Systemen der Hochschule Anhalt her; für die dortige serverseitige Verarbeitung ist die Hochschule Anhalt verantwortlich. Externe Webseiten, Telefon- oder E-Mail-Links werden erst nach deiner Auswahl an das Betriebssystem übergeben. Für deren Verarbeitung gelten die Hinweise des jeweiligen Anbieters. Die App enthält keine Analyse-, Werbe- oder Crash-Reporting-SDKs. Apple und Google können beim Download und bei Nutzung ihrer App Stores Daten in eigener Verantwortung verarbeiten.
 
 ## Erforderlichkeit der Angaben
 
-Für öffentliche Inhalte ist keine Registrierung erforderlich. Die technisch anfallenden Verbindungsdaten sind für einen Online-Abruf unvermeidbar. Zugangsdaten und sonstige Angaben für E-Mail, Noten, Moodle oder Feedback stellst du freiwillig bereit; ohne sie kann die jeweils gewählte Funktion nicht oder nur eingeschränkt genutzt werden. Es findet keine automatisierte Entscheidungsfindung und kein Profiling statt.
+Für öffentliche Inhalte ist keine Registrierung erforderlich. Die technisch anfallenden Verbindungsdaten sind für einen Online-Abruf unvermeidbar. Zugangsdaten und sonstige Angaben für E-Mail, Noten, Moodle, Community-Gruppen oder Feedback stellst du freiwillig bereit; ohne sie kann die jeweils gewählte Funktion nicht oder nur eingeschränkt genutzt werden. Es findet keine automatisierte Entscheidungsfindung und kein Profiling statt.
 
 ## Deine Rechte
 

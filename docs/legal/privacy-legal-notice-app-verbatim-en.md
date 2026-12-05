@@ -1,6 +1,6 @@
 # Privacy
 
-Last updated: 2 October 2026
+Last updated: 5 December 2026
 
 ## Scope and controllers
 
@@ -40,21 +40,25 @@ When you use grades, the app connects directly and securely to the Hochschule An
 
 When you connect Moodle, the app communicates directly and securely with moodle.hs-anhalt.de. Your password is used only to sign in and is not stored. The session token issued by Moodle, your Moodle user ID, courses, materials, assignments, announcements and deadlines are stored securely or encrypted on your device. The Campus backend and Hostinger do not receive this data. “Remove Moodle connection” deletes the token, user ID, cache and associated local synchronisation data. Hochschule Anhalt is responsible for processing on Moodle.
 
+## Community groups (Nextcloud Talk)
+
+When you connect community groups, the app starts the official Login Flow v2 for `cloud.hs-anhalt.de` in the system browser. Your university password is entered only there and is not received by Campus Köthen. Nextcloud issues a separate, revocable app password for this, independent of the file access; it and the login name are stored only in the device-bound secure key store. The app loads conversations, messages, members and the group directory directly and securely from Nextcloud Talk and sends only what you trigger yourself: messages, reactions, joins, groups and their description, and files you select, which are stored in your Nextcloud folder “Talk” for this. Conversation lists, recently loaded messages and your folders for “My chats” are stored encrypted on your device; the folders exist only on this device. Locations, categories, the group rules and the marking of recommended or hidden groups are loaded via the Campus API without sending personal data or Talk content. The Campus backend, Strapi and Hostinger receive no messages, memberships or credentials. You report a group deliberately through the feedback feature; the group name and join link are prefilled there and you can change the text before sending. Calls and video conferences open Talk in the browser or the Talk app. When you disconnect, the app tries to revoke the app password at Nextcloud and deletes all local Talk data and the local authorisation even if the server cannot be reached. Hochschule Anhalt is responsible for server-side processing in Nextcloud Talk.
+
 ## Funding applications and feedback
 
 When you submit a funding application or feedback, the app sends the information directly and securely to the student body's application portal at https://antrag.sturahsa.de. Funding applications include in particular the location, title, applicant's name, application document, a copy of the student ID and optional attachments; feedback includes the selected area, the text and—only if supplied—the name. The Campus API is not involved in this transfer and does not receive this data. Drafts, attachments, idempotency data and secret status and document links are encrypted on the device. Local draft attachments are removed after a successful submission; submitted cases remain locally until you delete them. The portal's privacy information governs the processing, server-side retention and deletion of submitted data. The student body is responsible for that processing.
 
 ## Notifications
 
-Notifications are scheduled entirely on this device. The app asks for the operating system's permission only after you have explicitly enabled them, and it evaluates only data that is already stored locally – events, timetable, Moodle deadlines, canteen menus and your favourites. There is no push service, no device identifier, no user account and no recipient: no data ever leaves your device for this. You can change your settings or turn everything off again at any time under More → Settings → Notifications.
+Notifications are scheduled entirely on this device. The app asks for the operating system's permission only after you have explicitly enabled them, and it evaluates only data that is already stored locally – events, timetable, Moodle deadlines, canteen menus and your favourites. There is no push service, no device identifier, no user account and no recipient: no data ever leaves your device for this. You can change your settings or turn everything off again at any time under More → Settings → Notifications. The “Group chats” category stays off even after notifications are enabled until you switch it on. The app then asks Nextcloud Talk directly in the background for new notifications; the operating system decides when, and no push service is used. The alert shows the subject and text of the Talk notification, or only a generic text for conversations marked as sensitive or unknown.
 
 ## Direct services and external links
 
-For student email, grades and Moodle, the app only establishes the direct connection to Hochschule Anhalt systems; Hochschule Anhalt is responsible for server-side processing there. External websites, telephone links or email links are passed to the operating system only after you select them. The respective provider's information applies to its processing. The app contains no analytics, advertising or crash-reporting SDKs. Apple and Google may process data on their own responsibility when you download the app or use their app stores.
+For student email, grades, Moodle and community groups, the app only establishes the direct connection to Hochschule Anhalt systems; Hochschule Anhalt is responsible for server-side processing there. External websites, telephone links or email links are passed to the operating system only after you select them. The respective provider's information applies to its processing. The app contains no analytics, advertising or crash-reporting SDKs. Apple and Google may process data on their own responsibility when you download the app or use their app stores.
 
 ## Whether data is required
 
-No registration is required for public content. Technical connection data is unavoidable for an online request. You provide credentials and other information for email, grades, Moodle, funding applications or feedback voluntarily; without it, the selected feature cannot be used or can be used only to a limited extent. There is no automated decision-making or profiling.
+No registration is required for public content. Technical connection data is unavoidable for an online request. You provide credentials and other information for email, grades, Moodle, community groups, funding applications or feedback voluntarily; without it, the selected feature cannot be used or can be used only to a limited extent. There is no automated decision-making or profiling.
 
 ## Your rights
 

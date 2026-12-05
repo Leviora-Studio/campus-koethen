@@ -57,6 +57,8 @@ void main() {
       expect(l10n.privacyRequestsBody, contains('antrag.sturahsa.de'));
       expect(l10n.privacyRightsBody, contains('stura@hs-anhalt.de'));
       expect(l10n.privacyCanteenCardBody, contains('NFC'));
+      expect(l10n.privacyCommunityBody, contains('cloud.hs-anhalt.de'));
+      expect(l10n.privacyCommunityBody, contains('Talk'));
     }
 
     expect(de.privacyEngagementBody, contains('Installationskennung'));
@@ -77,6 +79,18 @@ void main() {
     expect(en.privacyLocalBody, contains('session cookies'));
     expect(de.privacyExternalServicesBody, contains('keine Analyse-'));
     expect(en.privacyExternalServicesBody, contains('no analytics'));
+    // Community groups (Nextcloud Talk): own app password, revoked on
+    // disconnect; encrypted cache; flags via the Campus API; no push.
+    expect(de.privacyCommunityBody, contains('App-Passwort'));
+    expect(de.privacyCommunityBody, contains('widerrufen'));
+    expect(de.privacyCommunityBody, contains('verschlüsselt'));
+    expect(de.privacyCommunityBody, contains('Feedback-Funktion'));
+    expect(en.privacyCommunityBody, contains('app password'));
+    expect(en.privacyCommunityBody, contains('revoke'));
+    expect(en.privacyCommunityBody, contains('encrypted'));
+    expect(en.privacyCommunityBody, contains('feedback feature'));
+    expect(de.privacyNotificationsBody, contains('Push-Dienst'));
+    expect(en.privacyNotificationsBody, contains('push service'));
   });
 
   testWidgets('imprint remains reachable with large text', (
