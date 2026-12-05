@@ -3699,6 +3699,8 @@
   "@communityCreateAction": {},
   "communityCreated": "Die Gruppe {name} wurde erstellt.",
   "@communityCreated": {"placeholders": {"name": {"type": "String"}}},
+  "communityCreateIncomplete": "Die Gruppe {name} wurde erstellt, aber Standort und Kategorie konnten nicht gespeichert werden. Trage sie unter „Meine Chats“ mit „Standort und Kategorie ändern“ nach.",
+  "@communityCreateIncomplete": {"placeholders": {"name": {"type": "String"}}},
   "communityModeratorTitle": "Zweite Moderation ernennen",
   "@communityModeratorTitle": {},
   "communityModeratorBody": "Ernenne eine weitere Person zur Moderation, damit die Gruppe nicht verwaist, wenn du sie verlässt.",

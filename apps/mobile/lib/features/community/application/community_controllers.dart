@@ -311,6 +311,16 @@ final communityDirectoryFilterProvider =
 // Join, create, edit
 // --------------------------------------------------------------------------
 
+/// A group was created in Talk, but its description, tags or directory
+/// visibility could not be set afterwards. Retrying the creation would make
+/// a second group; the moderator completes this one instead.
+class CommunityGroupIncomplete implements Exception {
+  const CommunityGroupIncomplete({required this.room, required this.cause});
+
+  final TalkRoom room;
+  final Object cause;
+}
+
 class CommunityGroupService {
   const CommunityGroupService(this._ref);
 
@@ -361,11 +371,18 @@ class CommunityGroupService {
     final TalkRoom room = await _talk.run(
       (api, c) => api.createGroup(c, trimmedName),
     );
-    if (text.isNotEmpty) {
-      await _talk.run((api, c) => api.setDescription(c, room.token, text));
-    }
-    if (inDirectory) {
-      await _talk.run((api, c) => api.setListable(c, room.token, 1));
+    try {
+      if (text.isNotEmpty) {
+        await _talk.run((api, c) => api.setDescription(c, room.token, text));
+      }
+      if (inDirectory) {
+        await _talk.run((api, c) => api.setListable(c, room.token, 1));
+      }
+    } catch (error) {
+      // The room exists in Talk now. Offering "create" again would make a
+      // second one, so the caller learns which room is left incomplete.
+      _refreshLists();
+      throw CommunityGroupIncomplete(room: room, cause: error);
     }
     _refreshLists();
     return room.copyWith(description: text, listable: inDirectory ? 1 : 0);

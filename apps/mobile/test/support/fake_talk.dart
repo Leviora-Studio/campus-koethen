@@ -105,12 +105,18 @@ class FakeTalkApi implements TalkApi {
   List<TalkUserSuggestion> users = <TalkUserSuggestion>[];
   List<TalkParticipant> people = <TalkParticipant>[];
   Object? error;
+
+  /// Calls whose name starts with this fail with [error] or a network error.
+  String? failOn;
   final List<String> calls = <String>[];
   final Map<String, String> descriptions = <String, String>{};
   int _nextId = 1000;
 
   Future<T> _do<T>(String call, FutureOr<T> Function() body) async {
     calls.add(call);
+    if (failOn != null && call.startsWith(failOn!)) {
+      throw error ?? const TalkFailure(TalkFailureKind.networkUnavailable);
+    }
     if (error != null) throw error!;
     return body();
   }

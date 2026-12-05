@@ -292,6 +292,37 @@ void main() {
       );
     });
 
+    test('a failure after creating reports the existing room', () async {
+      final ProviderContainer c = container();
+      final CommunityVocabulary vocabulary = (await c.read(
+        communityDirectoryProvider.future,
+      )).vocabulary;
+      api.failOn = 'setDescription';
+      final Object? error = await c
+          .read(communityGroupServiceProvider)
+          .create(
+            name: 'Demo-Gruppe',
+            description: '',
+            inDirectory: true,
+            selection: koethen,
+            vocabulary: vocabulary,
+          )
+          .then<Object?>((_) => null, onError: (Object e) => e);
+      // The room exists in Talk: the caller must not offer "create" again.
+      expect(error, isA<CommunityGroupIncomplete>());
+      final CommunityGroupIncomplete incomplete =
+          error! as CommunityGroupIncomplete;
+      expect(incomplete.room.displayName, 'Demo-Gruppe');
+      expect(
+        incomplete.cause,
+        const TalkFailure(TalkFailureKind.networkUnavailable),
+      );
+      expect(
+        api.calls.where((String s) => s.startsWith('createGroup')),
+        hasLength(1),
+      );
+    });
+
     test('nothing is created without a location', () async {
       final ProviderContainer c = container();
       final CommunityVocabulary vocabulary = (await c.read(

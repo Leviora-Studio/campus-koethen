@@ -2460,6 +2460,7 @@
   "communityTagHint": "The “Standort:” and “Kategorie:” lines at the end of the description keep the group in the directory. Please don't delete them.",
   "communityCreateAction": "Create",
   "communityCreated": "The group {name} was created.",
+  "communityCreateIncomplete": "The group {name} was created, but its location and category could not be saved. Add them in “My chats” with “Change location and category”.",
   "communityModeratorTitle": "Add a second moderator",
   "communityModeratorBody": "Make another person a moderator so the group is not orphaned if you leave.",
   "communityModeratorSearch": "Search for a person",

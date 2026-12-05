@@ -109,19 +109,26 @@ class _CommunityGroupFormScreenState
         Navigator.of(context).pop();
         return;
       }
-      final TalkRoom room = await ref
-          .read(communityGroupServiceProvider)
-          .create(
-            name: _name.text,
-            description: _description.text,
-            inDirectory: _inDirectory,
-            selection: selection,
-            vocabulary: vocabulary,
-          );
+      TalkRoom room;
+      String created;
+      try {
+        room = await ref
+            .read(communityGroupServiceProvider)
+            .create(
+              name: _name.text,
+              description: _description.text,
+              inDirectory: _inDirectory,
+              selection: selection,
+              vocabulary: vocabulary,
+            );
+        created = l10n.communityCreated(room.displayName);
+      } on CommunityGroupIncomplete catch (incomplete) {
+        // The group exists: never offer "create" again, continue with it.
+        room = incomplete.room;
+        created = l10n.communityCreateIncomplete(room.displayName);
+      }
       if (!mounted) return;
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.communityCreated(room.displayName))),
-      );
+      messenger.showSnackBar(SnackBar(content: Text(created)));
       await showCommunityModeratorSheet(context, room.token);
       if (!mounted) return;
       context.pushReplacement(AppRoutes.communityChat(room.token));
