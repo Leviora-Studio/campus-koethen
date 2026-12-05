@@ -18,6 +18,7 @@ import 'package:campus_koethen/features/community/domain/talk_room.dart';
 import 'package:campus_koethen/features/nextcloud/application/nextcloud_account_controller.dart';
 import 'package:campus_koethen/features/community/presentation/community_directory_view.dart';
 import 'package:campus_koethen/features/community/presentation/community_group_form_screen.dart';
+import 'package:campus_koethen/features/community/presentation/community_moderator_sheet.dart';
 import 'package:campus_koethen/features/community/presentation/community_screen.dart';
 import 'package:campus_koethen/features/community/presentation/community_widgets.dart';
 import 'package:campus_koethen/features/community/presentation/chat_list_view.dart';
@@ -652,6 +653,40 @@ void main() {
       expect(find.text('Demo-Text'), findsOneWidget);
       expect(api.calls.where((String c) => c.startsWith('send:')), isEmpty);
       await tester.pumpWidget(const SizedBox());
+    });
+  });
+
+  group('moderator sheet', () {
+    testWidgets('names the new group inside the sheet, not in a snack bar', (
+      WidgetTester tester,
+    ) async {
+      await pumpScreen(
+        tester,
+        Scaffold(
+          body: Builder(
+            builder: (BuildContext context) => TextButton(
+              onPressed: () => showCommunityModeratorSheet(
+                context,
+                'demober1',
+                created: 'Demo-Gruppe wurde erstellt.',
+              ),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+        overrides: overrides(),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(SnackBar), findsNothing);
+      final Finder notice = find.text('Demo-Gruppe wurde erstellt.');
+      expect(notice, findsOneWidget);
+      expect(
+        find.ancestor(of: notice, matching: find.byType(BottomSheet)),
+        findsOneWidget,
+      );
+      expect(find.text('Später'), findsOneWidget);
     });
   });
 

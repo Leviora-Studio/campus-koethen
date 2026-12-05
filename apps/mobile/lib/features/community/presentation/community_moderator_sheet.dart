@@ -8,24 +8,32 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_dimensions.dart';
 import '../../../core/theme/app_icons.dart';
+import '../../../core/widgets/status_banner.dart';
 import '../../../l10n/l10n.dart';
 import '../application/community_controllers.dart';
 import '../domain/talk_message.dart';
 import 'community_messages.dart';
 
 /// § 7.4 step 4: suggest a second moderator right after creating a group.
-Future<void> showCommunityModeratorSheet(BuildContext context, String token) =>
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (BuildContext _) => _ModeratorSheet(token: token),
-    );
+///
+/// [created] confirms the new group at the top of the sheet. It is not a
+/// snack bar, which would lie over the sheet's buttons.
+Future<void> showCommunityModeratorSheet(
+  BuildContext context,
+  String token, {
+  String? created,
+}) => showModalBottomSheet<void>(
+  context: context,
+  isScrollControlled: true,
+  showDragHandle: true,
+  builder: (BuildContext _) => _ModeratorSheet(token: token, created: created),
+);
 
 class _ModeratorSheet extends ConsumerStatefulWidget {
-  const _ModeratorSheet({required this.token});
+  const _ModeratorSheet({required this.token, this.created});
 
   final String token;
+  final String? created;
 
   @override
   ConsumerState<_ModeratorSheet> createState() => _ModeratorSheetState();
@@ -102,6 +110,15 @@ class _ModeratorSheetState extends ConsumerState<_ModeratorSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
+          if (widget.created != null) ...<Widget>[
+            StatusBanner(
+              title: widget.created!,
+              tone: StatusTone.positive,
+              icon: AppIcons.check_circle_outline,
+              liveRegion: true,
+            ),
+            const SizedBox(height: AppSpacing.lg),
+          ],
           Semantics(
             header: true,
             child: Text(l10n.communityModeratorTitle, style: text.titleLarge),

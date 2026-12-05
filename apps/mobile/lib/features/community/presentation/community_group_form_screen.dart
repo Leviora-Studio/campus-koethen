@@ -128,8 +128,7 @@ class _CommunityGroupFormScreenState
         created = l10n.communityCreateIncomplete(room.displayName);
       }
       if (!mounted) return;
-      messenger.showSnackBar(SnackBar(content: Text(created)));
-      await showCommunityModeratorSheet(context, room.token);
+      await showCommunityModeratorSheet(context, room.token, created: created);
       if (!mounted) return;
       context.pushReplacement(AppRoutes.communityChat(room.token));
     } catch (error) {
