@@ -2,6 +2,32 @@
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
 import 'package:meta/meta.dart';
+import '../../../core/documents/app_document.dart';
+
+class MoodleCachedDocument {
+  const MoodleCachedDocument({
+    required this.document,
+    required this.fetchedAt,
+    this.isOffline = false,
+  });
+  final AppDocument document;
+  final DateTime fetchedAt;
+  final bool isOffline;
+}
+
+typedef MoodleCachedImage = MoodleCachedDocument;
+
+@immutable
+class MoodlePageContent {
+  const MoodlePageContent({
+    required this.html,
+    required this.fetchedAt,
+    this.isOffline = false,
+  });
+  final String html;
+  final DateTime fetchedAt;
+  final bool isOffline;
+}
 
 /// The kind of a course module. Unknown/unsupported kinds degrade gracefully to
 /// [unknown] rather than being dropped — the UI shows them as "not supported".
@@ -63,6 +89,8 @@ class MoodleFile {
     this.mimeType,
     this.fileSize,
     this.timeModified,
+    this.bookChapterId,
+    this.bookChapterTitle,
   });
 
   final String fileName;
@@ -70,6 +98,8 @@ class MoodleFile {
   final String? mimeType;
   final int? fileSize;
   final DateTime? timeModified;
+  final int? bookChapterId;
+  final String? bookChapterTitle;
 
   @override
   bool operator ==(Object other) =>
@@ -78,11 +108,20 @@ class MoodleFile {
       other.fileUrl == fileUrl &&
       other.mimeType == mimeType &&
       other.fileSize == fileSize &&
-      other.timeModified == timeModified;
+      other.timeModified == timeModified &&
+      other.bookChapterId == bookChapterId &&
+      other.bookChapterTitle == bookChapterTitle;
 
   @override
-  int get hashCode =>
-      Object.hash(fileName, fileUrl, mimeType, fileSize, timeModified);
+  int get hashCode => Object.hash(
+    fileName,
+    fileUrl,
+    mimeType,
+    fileSize,
+    timeModified,
+    bookChapterId,
+    bookChapterTitle,
+  );
 }
 
 /// A single activity/resource in a section.
@@ -94,6 +133,7 @@ class MoodleModule {
     required this.type,
     this.rawType = '',
     this.description = '',
+    this.descriptionHtml,
     this.url,
     this.visible = true,
     this.availabilityInfo,
@@ -108,6 +148,9 @@ class MoodleModule {
 
   /// Safe plain text (no HTML/scripts).
   final String description;
+
+  /// Untrusted Moodle markup, only rendered by the restricted native renderer.
+  final String? descriptionHtml;
 
   /// An external link for `url` modules (opened WITHOUT any token).
   final String? url;
@@ -127,6 +170,7 @@ class MoodleModule {
       other.type == type &&
       other.rawType == rawType &&
       other.description == description &&
+      other.descriptionHtml == descriptionHtml &&
       other.url == url &&
       other.visible == visible &&
       other.availabilityInfo == availabilityInfo &&
@@ -140,6 +184,7 @@ class MoodleModule {
     type,
     rawType,
     description,
+    descriptionHtml,
     url,
     visible,
     availabilityInfo,
@@ -154,12 +199,14 @@ class MoodleSection {
   const MoodleSection({
     required this.name,
     this.summary = '',
+    this.summaryHtml,
     this.visible = true,
     this.modules = const <MoodleModule>[],
   });
 
   final String name;
   final String summary;
+  final String? summaryHtml;
   final bool visible;
   final List<MoodleModule> modules;
 
@@ -168,12 +215,13 @@ class MoodleSection {
       other is MoodleSection &&
       other.name == name &&
       other.summary == summary &&
+      other.summaryHtml == summaryHtml &&
       other.visible == visible &&
       _listEquals(other.modules, modules);
 
   @override
   int get hashCode =>
-      Object.hash(name, summary, visible, Object.hashAll(modules));
+      Object.hash(name, summary, summaryHtml, visible, Object.hashAll(modules));
 }
 
 bool _listEquals<T>(List<T> a, List<T> b) {

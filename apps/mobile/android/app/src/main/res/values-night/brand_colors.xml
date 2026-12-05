@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Matches AppColors.dark.background while Flutter renders its first frame. -->
+    <!-- Keep the adaptive launcher icon visually stable across system themes. -->
+    <color name="ic_launcher_background">#FAF7F8</color>
+    <color name="launch_background">#1B1418</color>
+</resources>

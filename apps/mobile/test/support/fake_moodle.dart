@@ -3,6 +3,8 @@
 //
 // In-memory fakes for Moodle tests. No real network, no real credentials.
 
+import 'dart:async';
+
 import 'package:campus_koethen/core/time/clock.dart';
 import 'package:campus_koethen/features/moodle/domain/moodle_account.dart';
 import 'package:campus_koethen/features/moodle/domain/moodle_announcement.dart';
@@ -12,6 +14,7 @@ import 'package:campus_koethen/features/moodle/domain/moodle_cache.dart';
 import 'package:campus_koethen/features/moodle/domain/moodle_content.dart';
 import 'package:campus_koethen/features/moodle/domain/moodle_course.dart';
 import 'package:campus_koethen/features/moodle/domain/moodle_deadline.dart';
+import 'package:campus_koethen/features/moodle/domain/moodle_forum.dart';
 
 class MutableClock implements Clock {
   MutableClock(this._now);
@@ -25,6 +28,50 @@ class MutableClock implements Clock {
 /// A fully scriptable [MoodleApiClient]. Each field is either a value to return
 /// or, if the matching `throwOn…` is set, an error to throw.
 class FakeMoodleApiClient implements MoodleApiClient {
+  int forumReplyRequests = 0;
+  Object? forumReplyError;
+  @override
+  Future<int> replyToForumPost({
+    required String token,
+    required int postId,
+    required int discussionId,
+    required String subject,
+    required String message,
+  }) async {
+    forumReplyRequests++;
+    if (forumReplyError != null) throw forumReplyError!;
+    return 999;
+  }
+
+  List<MoodleForumDiscussion> forumDiscussions = [];
+  List<MoodleForumPost> forumPosts = [];
+  int forumDiscussionRequests = 0;
+  int forumPostRequests = 0;
+  Object? forumDiscussionError;
+  Object? forumPostsError;
+  @override
+  Future<List<MoodleForumDiscussion>> getForumDiscussions({
+    required String token,
+    required int forumId,
+    required int page,
+  }) async {
+    forumDiscussionRequests++;
+    if (forumDiscussionError != null) throw forumDiscussionError!;
+    return forumDiscussions;
+  }
+
+  @override
+  Future<List<MoodleForumPost>> getForumPosts({
+    required String token,
+    required int courseId,
+    required int forumId,
+    required int discussionId,
+  }) async {
+    forumPostRequests++;
+    if (forumPostsError != null) throw forumPostsError!;
+    return forumPosts;
+  }
+
   String tokenToReturn = 'tok-fake';
   MoodleSiteInfo siteInfo = const MoodleSiteInfo(userId: 7, username: 'demo');
   List<MoodleCourse> courses = <MoodleCourse>[];
@@ -32,6 +79,9 @@ class FakeMoodleApiClient implements MoodleApiClient {
   List<MoodleSection> sections = <MoodleSection>[];
   List<MoodleAssignment> assignments = <MoodleAssignment>[];
   List<MoodleAnnouncement> announcements = <MoodleAnnouncement>[];
+  String pageContent = '';
+  int pageRequests = 0;
+  Object? throwOnPage;
   Map<int, MoodleSubmissionStatus> statuses = <int, MoodleSubmissionStatus>{};
 
   Object? throwOnRequestToken;
@@ -42,6 +92,13 @@ class FakeMoodleApiClient implements MoodleApiClient {
 
   /// Optional artificial latency for the overview calls (concurrency tests).
   Duration? delay;
+
+  /// Optional deterministic gate for logout-race tests.
+  Completer<List<MoodleCourse>>? pendingCourses;
+
+  /// Optional deterministic gate for setup accessibility and race tests.
+  Completer<String>? pendingToken;
+  Completer<void>? tokenRequested;
 
   int courseCalls = 0;
   int deadlineCalls = 0;
@@ -73,6 +130,10 @@ class FakeMoodleApiClient implements MoodleApiClient {
     required String username,
     required String password,
   }) async {
+    if (tokenRequested != null && !tokenRequested!.isCompleted) {
+      tokenRequested!.complete();
+    }
+    if (pendingToken != null) return pendingToken!.future;
     if (throwOnRequestToken != null) throw throwOnRequestToken!;
     return tokenToReturn;
   }
@@ -87,6 +148,7 @@ class FakeMoodleApiClient implements MoodleApiClient {
   Future<List<MoodleCourse>> getCourses({required String token}) async {
     courseCalls++;
     return _read(() async {
+      if (pendingCourses != null) return pendingCourses!.future;
       if (delay != null) await Future<void>.delayed(delay!);
       if (throwOnCourses != null) throw throwOnCourses!;
       return courses;
@@ -115,6 +177,18 @@ class FakeMoodleApiClient implements MoodleApiClient {
       if (throwOnContents != null) throw throwOnContents!;
       return sections;
     });
+  }
+
+  @override
+  Future<String> getCoursePage({
+    required String token,
+    required int courseId,
+    required int moduleId,
+    required int instanceId,
+  }) async {
+    pageRequests++;
+    if (throwOnPage != null) throw throwOnPage!;
+    return pageContent;
   }
 
   @override
@@ -147,6 +221,7 @@ class InMemoryMoodleTokenStore implements MoodleTokenStore {
   MoodleToken? token;
   int writes = 0;
   int clears = 0;
+  Object? clearError;
 
   @override
   Future<MoodleToken?> read() async => token;
@@ -160,20 +235,81 @@ class InMemoryMoodleTokenStore implements MoodleTokenStore {
   @override
   Future<void> clear() async {
     clears++;
+    if (clearError != null) throw clearError!;
     token = null;
   }
 }
 
 class InMemoryMoodleCacheStore implements MoodleCacheStore {
+  final Map<String, MoodleCachedDocument> forumAttachments = {};
+  @override
+  Future<MoodleCachedDocument?> readForumAttachment(MoodleFile file) async =>
+      forumAttachments[file.fileUrl];
+  @override
+  Future<void> writeForumAttachment(
+    MoodleFile file,
+    MoodleCachedDocument value,
+  ) async {
+    forumAttachments[file.fileUrl] = value;
+  }
+
+  final Map<String, MoodleCachedImage> images = {};
+  @override
+  Future<MoodleCachedImage?> readEmbeddedImage(MoodleFile file) async =>
+      images[file.fileUrl];
+  @override
+  Future<void> writeEmbeddedImage(
+    MoodleFile file,
+    MoodleCachedImage value,
+  ) async {
+    images[file.fileUrl] = value;
+  }
+
+  final Map<(int, int, int), MoodleForumSnapshot<MoodleForumPost>> forumPosts =
+      {};
+  final Map<(int, int), MoodleForumSnapshot<MoodleForumDiscussion>>
+  forumDiscussions = {};
+  @override
+  Future<MoodleForumSnapshot<MoodleForumDiscussion>?> readForumDiscussions(
+    int forumId,
+    int page,
+  ) async => forumDiscussions[(forumId, page)];
+  @override
+  Future<void> writeForumDiscussions(
+    int forumId,
+    int page,
+    MoodleForumSnapshot<MoodleForumDiscussion> value,
+  ) async {
+    forumDiscussions[(forumId, page)] = value;
+  }
+
+  @override
+  Future<MoodleForumSnapshot<MoodleForumPost>?> readForumPosts(
+    int courseId,
+    int forumId,
+    int discussionId,
+  ) async => forumPosts[(courseId, forumId, discussionId)];
+  @override
+  Future<void> writeForumPosts(
+    int courseId,
+    int forumId,
+    int discussionId,
+    MoodleForumSnapshot<MoodleForumPost> value,
+  ) async {
+    forumPosts[(courseId, forumId, discussionId)] = value;
+  }
+
   List<MoodleCourse>? courses;
   List<MoodleDeadline>? deadlines;
   final Map<int, List<MoodleSection>> sections = <int, List<MoodleSection>>{};
+  final Map<(int, int, int), MoodlePageContent> pages = {};
   final Map<int, List<MoodleAssignment>> assignments =
       <int, List<MoodleAssignment>>{};
   final Map<int, List<MoodleAnnouncement>> announcements =
       <int, List<MoodleAnnouncement>>{};
   MoodleSyncMarks marks = const MoodleSyncMarks();
   int clears = 0;
+  Object? clearError;
 
   @override
   Future<List<MoodleCourse>?> readCourses() async => courses;
@@ -191,6 +327,20 @@ class InMemoryMoodleCacheStore implements MoodleCacheStore {
   @override
   Future<void> writeSections(int courseId, List<MoodleSection> s) async =>
       sections[courseId] = s;
+
+  @override
+  Future<MoodlePageContent?> readPage(
+    int courseId,
+    int moduleId,
+    int instanceId,
+  ) async => pages[(courseId, moduleId, instanceId)];
+  @override
+  Future<void> writePage(
+    int courseId,
+    int moduleId,
+    int instanceId,
+    MoodlePageContent page,
+  ) async => pages[(courseId, moduleId, instanceId)] = page;
 
   @override
   Future<List<MoodleAssignment>?> readAssignments(int courseId) async =>
@@ -226,9 +376,15 @@ class InMemoryMoodleCacheStore implements MoodleCacheStore {
   @override
   Future<void> clear() async {
     clears++;
+    if (clearError != null) throw clearError!;
     courses = null;
     deadlines = null;
     sections.clear();
+    pages.clear();
+    images.clear();
+    forumAttachments.clear();
+    forumPosts.clear();
+    forumDiscussions.clear();
     assignments.clear();
     announcements.clear();
     detailFetchedAt.clear();

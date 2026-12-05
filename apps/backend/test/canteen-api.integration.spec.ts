@@ -7,7 +7,7 @@ import { PrismaClient } from '../src/generated/prisma/client';
 import { CanteenSyncService } from '../src/modules/canteen/canteen-sync.service';
 import { MeineMensaClient } from '../src/modules/canteen/meine-mensa.client';
 import { foodPlanResponseSchema } from '../src/modules/canteen/meine-mensa.schema';
-import { createTestPrisma } from './helpers/database';
+import { createTestPrisma, resetDatabase } from './helpers/database';
 
 // Real PostgreSQL setup and cleanup can exceed Jest's 5s default on shared CI.
 jest.setTimeout(60_000);
@@ -43,9 +43,7 @@ describe('/v1/canteens (integration)', () => {
   });
 
   beforeEach(async () => {
-    await prisma.$executeRawUnsafe(
-      'TRUNCATE TABLE meal_prices, meals, ingredient_definitions, sync_runs, canteens RESTART IDENTITY CASCADE',
-    );
+    await resetDatabase(prisma);
 
     const canteen = await prisma.canteen.create({
       data: {

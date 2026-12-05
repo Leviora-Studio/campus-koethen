@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { Inject, Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { ENV } from '../../config/app-config.module';
 import { Env } from '../../config/env.schema';
 import { ApiError } from '../../common/errors/api-error';
@@ -100,26 +100,11 @@ export function computeEventKey(calendarSlug: string, occurrenceKey: string): st
  * app receives only stable slugs/UUIDs and a safe `googleOpenUrl`.
  */
 @Injectable()
-export class PublicCalendarService implements OnModuleInit {
-  private readonly logger = new Logger(PublicCalendarService.name);
-
+export class PublicCalendarService {
   constructor(
     private readonly prisma: PrismaService,
     @Inject(ENV) private readonly env: Env,
   ) {}
-
-  onModuleInit(): void {
-    if (this.env.PUBLIC_CALENDAR_LOOKAHEAD_DAYS < this.env.PUBLIC_CALENDAR_API_MAX_RANGE_DAYS) {
-      this.logger.warn({
-        message:
-          `PUBLIC_CALENDAR_LOOKAHEAD_DAYS (${this.env.PUBLIC_CALENDAR_LOOKAHEAD_DAYS}) is smaller than ` +
-          `PUBLIC_CALENDAR_API_MAX_RANGE_DAYS (${this.env.PUBLIC_CALENDAR_API_MAX_RANGE_DAYS}). ` +
-          'API requests covering the full range may return no events towards the end of the window.',
-        lookaheadDays: this.env.PUBLIC_CALENDAR_LOOKAHEAD_DAYS,
-        apiMaxRangeDays: this.env.PUBLIC_CALENDAR_API_MAX_RANGE_DAYS,
-      });
-    }
-  }
 
   /** An operational status that may be served to clients. */
   private static readonly SERVABLE = ['ready', 'stale'];
@@ -137,6 +122,16 @@ export class PublicCalendarService implements OnModuleInit {
     defaultSubscribed: true,
     operationalStatus: true,
     lastSuccessfulSyncAt: true,
+  } as const;
+
+  /**
+   * The editor's publication flags. Stored rows only lose a description or
+   * location on the next FULL sync, which can be far off while the feed does
+   * not change, so every event response applies the flags itself.
+   */
+  private static readonly TEXT_FLAGS = {
+    includeEventDescription: true,
+    includeEventLocation: true,
   } as const;
 
   /**
@@ -245,6 +240,7 @@ export class PublicCalendarService implements OnModuleInit {
       status: string;
     },
     slug: string,
+    flags: { includeEventDescription: boolean; includeEventLocation: boolean },
     // Resolved once per response by the caller: every row of a single-calendar
     // page shares it, and an aggregated page has one per selected calendar.
     perCalendar: Map<string, string> = eventKeysFor(slug),
@@ -255,8 +251,8 @@ export class PublicCalendarService implements OnModuleInit {
       calendarId: row.calendarId,
       calendarSlug: slug,
       title: row.title,
-      description: row.description,
-      location: row.location,
+      description: flags.includeEventDescription ? row.description : null,
+      location: flags.includeEventLocation ? row.location : null,
       start: row.startsAt.toISOString(),
       end: row.endsAt.toISOString(),
       allDay: row.allDay,
@@ -275,7 +271,7 @@ export class PublicCalendarService implements OnModuleInit {
   } | null> {
     const row = await this.prisma.publicCalendar.findFirst({
       where: { slug, ...this.servableWhere() },
-      select: PublicCalendarService.CALENDAR_FIELDS,
+      select: { ...PublicCalendarService.CALENDAR_FIELDS, ...PublicCalendarService.TEXT_FLAGS },
     });
     if (!row || row.channelSlug === null) return null;
     const limit = this.env.PUBLIC_CALENDAR_API_MAX_EVENTS;
@@ -310,7 +306,7 @@ export class PublicCalendarService implements OnModuleInit {
         googleOpenUrl: buildSingleOpenUrl(row.googleCalendarId),
         location: null,
       },
-      events: events.map((e) => this.toEventDto(e, slug, perCalendar)),
+      events: events.map((e) => this.toEventDto(e, slug, row, perCalendar)),
       truncated,
     };
   }
@@ -331,10 +327,10 @@ export class PublicCalendarService implements OnModuleInit {
           ? { OR: slugs.map((slug) => ({ slug, googleCalendarId: expectedSources[slug] ?? '' })) }
           : {}),
       },
-      select: { id: true, slug: true },
+      select: { id: true, slug: true, ...PublicCalendarService.TEXT_FLAGS },
     });
     if (rows.length === 0) return { events: [], truncated: false };
-    const slugById = new Map(rows.map((r) => [r.id, r.slug]));
+    const calendarById = new Map(rows.map((r) => [r.id, r]));
     const limit = this.env.PUBLIC_CALENDAR_API_MAX_EVENTS;
     // The calendar count and the date range are bounded, the row count they
     // span is not. Deterministic ordering plus a ceiling makes the cut
@@ -362,14 +358,19 @@ export class PublicCalendarService implements OnModuleInit {
     // One index per selected calendar, resolved once rather than per event.
     const keysByCalendarId = new Map(rows.map((r) => [r.id, eventKeysFor(r.slug)] as const));
     const unknownCalendarKeys = eventKeysFor('');
+    // A row whose calendar is not in the list cannot happen (the event query
+    // filters on these ids); should it ever, it publishes no optional text.
+    const withheld = { includeEventDescription: false, includeEventLocation: false };
     return {
-      events: kept.map((e) =>
-        this.toEventDto(
+      events: kept.map((e) => {
+        const calendar = calendarById.get(e.calendarId);
+        return this.toEventDto(
           e,
-          slugById.get(e.calendarId) ?? '',
+          calendar?.slug ?? '',
+          calendar ?? withheld,
           keysByCalendarId.get(e.calendarId) ?? unknownCalendarKeys,
-        ),
-      ),
+        );
+      }),
       truncated,
     };
   }

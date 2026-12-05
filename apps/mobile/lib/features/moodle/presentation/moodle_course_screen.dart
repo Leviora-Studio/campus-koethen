@@ -10,9 +10,11 @@ import '../../../core/documents/document_viewer_screen.dart';
 import '../../../core/links/safe_link_launcher.dart';
 import '../../../core/locale/formatters.dart';
 import '../../../core/theme/app_dimensions.dart';
+import '../../../core/theme/app_metrics.dart';
 import '../../../core/widgets/status_banner.dart';
 import '../../../core/widgets/state_views.dart';
 import '../../../l10n/l10n.dart';
+import '../../document_wallet/presentation/wallet_save_action.dart';
 import '../application/moodle_course_detail.dart';
 import '../application/moodle_providers.dart';
 import '../domain/moodle_announcement.dart';
@@ -20,8 +22,12 @@ import '../domain/moodle_assignment.dart';
 import '../domain/moodle_content.dart';
 import '../domain/moodle_downloader.dart';
 import '../domain/moodle_course.dart';
+import '../domain/moodle_forum.dart';
+import '../domain/moodle_course_search.dart';
 import '../domain/moodle_repository.dart';
 import 'moodle_messages.dart';
+import 'moodle_course_refresh_controller.dart';
+import 'moodle_rich_text.dart';
 import '../../../core/widgets/screen_scaffold.dart';
 
 /// A course detail page with three tabs: contents (sections/modules/files),
@@ -36,8 +42,26 @@ class MoodleCourseScreen extends ConsumerStatefulWidget {
 }
 
 class _MoodleCourseScreenState extends ConsumerState<MoodleCourseScreen> {
-  bool _refreshing = false;
-  Object? _refreshError;
+  late final MoodleCourseRefreshController _refreshState;
+
+  @override
+  void initState() {
+    super.initState();
+    _refreshState = MoodleCourseRefreshController()
+      ..addListener(_onRefreshChanged);
+  }
+
+  @override
+  void dispose() {
+    _refreshState
+      ..removeListener(_onRefreshChanged)
+      ..dispose();
+    super.dispose();
+  }
+
+  void _onRefreshChanged() {
+    if (mounted) setState(() {});
+  }
 
   /// Runs a manual refresh and actually reports what happened.
   ///
@@ -46,18 +70,9 @@ class _MoodleCourseScreenState extends ConsumerState<MoodleCourseScreen> {
   /// left the screen showing the same stale bundle with an unhandled async
   /// error behind it. Nothing on screen moved at all.
   Future<void> _refresh() async {
-    if (_refreshing) return;
-    setState(() {
-      _refreshing = true;
-      _refreshError = null;
-    });
-    try {
-      await refreshMoodleCourseDetail(ref, widget.courseId);
-    } catch (error) {
-      if (mounted) setState(() => _refreshError = error);
-    } finally {
-      if (mounted) setState(() => _refreshing = false);
-    }
+    await _refreshState.run(
+      () => refreshMoodleCourseDetail(ref, widget.courseId),
+    );
   }
 
   @override
@@ -79,8 +94,8 @@ class _MoodleCourseScreenState extends ConsumerState<MoodleCourseScreen> {
         actions: <Widget>[
           IconButton(
             tooltip: l10n.moodleRefresh,
-            onPressed: _refreshing ? null : _refresh,
-            icon: _refreshing
+            onPressed: _refreshState.refreshing ? null : _refresh,
+            icon: _refreshState.refreshing
                 ? Semantics(
                     liveRegion: true,
                     label: l10n.moodleRefreshing,
@@ -114,7 +129,7 @@ class _MoodleCourseScreenState extends ConsumerState<MoodleCourseScreen> {
             icon: AppIcons.error_outline,
             message: moodleFailureMessage(l10n, error),
             action: FilledButton.icon(
-              onPressed: _refreshing ? null : _refresh,
+              onPressed: _refreshState.refreshing ? null : _refresh,
               icon: const Icon(AppIcons.refresh),
               label: Text(l10n.moodleRefresh),
             ),
@@ -145,7 +160,7 @@ class _MoodleCourseScreenState extends ConsumerState<MoodleCourseScreen> {
               // A failed refresh over a bundle that is still good must be
               // visible: submission states here carry deadlines, and content
               // weeks old looks exactly like content from a minute ago.
-              if (_refreshError != null)
+              if (_refreshState.error != null)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(
                     AppSpacing.lg,
@@ -157,9 +172,9 @@ class _MoodleCourseScreenState extends ConsumerState<MoodleCourseScreen> {
                     tone: StatusTone.warning,
                     icon: AppIcons.sync_problem,
                     title: l10n.moodleRefreshFailed,
-                    message: moodleFailureMessage(l10n, _refreshError),
+                    message: moodleFailureMessage(l10n, _refreshState.error),
                     action: TextButton(
-                      onPressed: _refreshing ? null : _refresh,
+                      onPressed: _refreshState.refreshing ? null : _refresh,
                       child: Text(l10n.moodleRefresh),
                     ),
                   ),
@@ -181,72 +196,822 @@ class _MoodleCourseScreenState extends ConsumerState<MoodleCourseScreen> {
   }
 }
 
-class _ContentsTab extends StatelessWidget {
+class _ContentsTab extends StatefulWidget {
   const _ContentsTab({required this.detail});
 
   final MoodleCourseDetail detail;
 
   @override
+  State<_ContentsTab> createState() => _ContentsTabState();
+}
+
+class _ContentsTabState extends State<_ContentsTab> {
+  String _query = '';
+
+  bool _matches(MoodleSection section, String query) {
+    bool contains(String value) => normaliseMoodleTerm(value).contains(query);
+    return contains(section.name) ||
+        contains(section.summary) ||
+        section.modules.any(
+          (MoodleModule module) =>
+              contains(module.name) ||
+              contains(module.description) ||
+              module.files.any((MoodleFile file) => contains(file.fileName)),
+        );
+  }
+
+  @override
   Widget build(BuildContext context) {
     final AppLocalizations l10n = context.l10n;
-    final List<MoodleSection> sections = detail.sections
+    final List<MoodleSection> sections = widget.detail.sections
         .where((MoodleSection s) => s.visible)
         .toList();
     final List<MoodleSection> nonEmptySections = <MoodleSection>[
       for (final MoodleSection section in sections)
-        if (section.modules.isNotEmpty) section,
+        if (section.modules.isNotEmpty || section.summary.isNotEmpty) section,
     ];
     if (nonEmptySections.isEmpty) {
       return _EmptyTab(message: l10n.moodleNoSections);
     }
-    // Each section renders as a header row, one row per module, then a
-    // trailing divider — flattened up front (cheap: just closures, no
-    // widgets built yet) so ListView.builder can construct rows lazily as
-    // they scroll into view, matching the previous eager Column layout
-    // pixel-for-pixel.
-    final List<WidgetBuilder> rows = <WidgetBuilder>[
-      for (final MoodleSection section in nonEmptySections) ...<WidgetBuilder>[
-        (BuildContext _) => _SectionHeader(section: section),
-        for (final MoodleModule module in section.modules)
-          (BuildContext _) => _ModuleTile(module: module),
-        (BuildContext _) => const Divider(height: 1),
+    final String query = normaliseMoodleTerm(_query.trim());
+    final List<MoodleSection> filtered = query.isEmpty
+        ? nonEmptySections
+        : nonEmptySections
+              .where((section) => _matches(section, query))
+              .toList();
+    return Column(
+      children: <Widget>[
+        Padding(
+          padding: EdgeInsets.all(context.metrics.screenPadding),
+          child: TextField(
+            onChanged: (String value) => setState(() => _query = value),
+            decoration: InputDecoration(
+              labelText: l10n.moodleSearchContents,
+              prefixIcon: const Icon(AppIcons.search),
+            ),
+          ),
+        ),
+        Expanded(
+          child: filtered.isEmpty
+              ? _EmptyTab(message: l10n.moodleSearchContentsEmpty)
+              : ListView.builder(
+                  padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+                  itemCount: filtered.length,
+                  itemBuilder: (BuildContext ctx, int index) => _SectionPanel(
+                    key: ObjectKey(filtered[index]),
+                    section: filtered[index],
+                    courseId: widget.detail.course.id,
+                    assignments: widget.detail.assignments,
+                  ),
+                ),
+        ),
       ],
-    ];
-    return ListView.builder(
-      padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
-      itemCount: rows.length,
-      itemBuilder: (BuildContext ctx, int index) => rows[index](ctx),
     );
   }
 }
 
-class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({required this.section});
+class _SectionPanel extends StatelessWidget {
+  const _SectionPanel({
+    required this.section,
+    required this.courseId,
+    this.assignments = const <MoodleAssignment>[],
+    super.key,
+  });
 
   final MoodleSection section;
+  final int courseId;
+  final List<MoodleAssignment> assignments;
 
   @override
   Widget build(BuildContext context) {
-    final TextTheme text = Theme.of(context).textTheme;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.lg,
-        AppSpacing.md,
-        AppSpacing.lg,
-        AppSpacing.xs,
-      ),
-      child: Text(
+    return ExpansionTile(
+      initiallyExpanded: true,
+      title: Text(
         section.name.isEmpty ? '—' : section.name,
-        style: text.titleMedium,
+        style: Theme.of(context).textTheme.titleMedium,
+      ),
+      children: <Widget>[
+        if (section.summary.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.lg,
+              0,
+              AppSpacing.lg,
+              AppSpacing.sm,
+            ),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: MoodleRichText(
+                htmlSource: section.summaryHtml,
+                fallback: section.summary,
+              ),
+            ),
+          ),
+        for (final MoodleModule module in section.modules)
+          _ModuleTile(
+            module: module,
+            courseId: courseId,
+            assignments: assignments,
+          ),
+      ],
+    );
+  }
+}
+
+final _pageContentProvider = FutureProvider.autoDispose
+    .family<MoodlePageContent, ({int courseId, int moduleId, int instanceId})>((
+      ref,
+      key,
+    ) {
+      ref.watch(moodleSessionGenerationProvider);
+      return ref
+          .read(moodleRepositoryProvider)
+          .loadPage(
+            courseId: key.courseId,
+            moduleId: key.moduleId,
+            instanceId: key.instanceId,
+          );
+    });
+
+class _MoodlePageScreen extends ConsumerWidget {
+  const _MoodlePageScreen({required this.courseId, required this.module});
+
+  final int courseId;
+  final MoodleModule module;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AppLocalizations l10n = context.l10n;
+    final key = (
+      courseId: courseId,
+      moduleId: module.id,
+      instanceId: module.instanceId!,
+    );
+    final page = ref.watch(_pageContentProvider(key));
+    final Uri? webLink = ref
+        .read(moodleProfileProvider)
+        .moduleWebUri(modName: 'page', cmid: module.id);
+    return ScreenScaffold(
+      title: module.name,
+      body: ListView(
+        padding: EdgeInsets.all(context.metrics.screenPadding),
+        children: <Widget>[
+          Text(l10n.moodlePageNotice),
+          const SizedBox(height: AppSpacing.md),
+          page.when(
+            skipLoadingOnRefresh: false,
+            skipLoadingOnReload: false,
+            loading: () => Semantics(
+              liveRegion: true,
+              label: l10n.commonLoadingSemanticLabel,
+              child: const Center(child: CircularProgressIndicator()),
+            ),
+            error: (Object error, _) => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(moodleFailureMessage(l10n, error)),
+                TextButton.icon(
+                  onPressed: () => ref.invalidate(_pageContentProvider(key)),
+                  icon: const Icon(AppIcons.refresh),
+                  label: Text(l10n.moodleRefresh),
+                ),
+              ],
+            ),
+            data: (MoodlePageContent content) => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                if (content.isOffline) ...<Widget>[
+                  Text(
+                    l10n.moodlePageOffline(
+                      AppDateFormats.dateTime(
+                        content.fetchedAt,
+                        Localizations.localeOf(context).languageCode,
+                      ),
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: () => ref.invalidate(_pageContentProvider(key)),
+                    icon: const Icon(AppIcons.refresh),
+                    label: Text(l10n.moodleRefresh),
+                  ),
+                ],
+                MoodleRichText(htmlSource: content.html, fallback: ''),
+              ],
+            ),
+          ),
+          if (webLink != null) ...<Widget>[
+            const SizedBox(height: AppSpacing.md),
+            TextButton.icon(
+              onPressed: () => _openExternal(context, ref, webLink.toString()),
+              icon: const Icon(AppIcons.open_in_new),
+              label: Text(l10n.moodleOpenInBrowser),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+final _bookChapterProvider = FutureProvider.autoDispose
+    .family<
+      MoodlePageContent,
+      ({int courseId, int moduleId, MoodleFile chapter})
+    >((ref, key) {
+      ref.watch(moodleSessionGenerationProvider);
+      return ref
+          .read(moodleRepositoryProvider)
+          .loadBookChapter(
+            courseId: key.courseId,
+            moduleId: key.moduleId,
+            chapter: key.chapter,
+          );
+    });
+
+class _MoodleBookScreen extends ConsumerWidget {
+  const _MoodleBookScreen({required this.courseId, required this.module});
+  final int courseId;
+  final MoodleModule module;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final link = ref
+        .read(moodleProfileProvider)
+        .moduleWebUri(modName: 'book', cmid: module.id);
+    final chapters = module.files
+        .where(
+          (file) => file.bookChapterId != null && file.bookChapterTitle != null,
+        )
+        .toList();
+    return ScreenScaffold(
+      title: module.name,
+      body: ListView(
+        padding: EdgeInsets.all(context.metrics.screenPadding),
+        children: [
+          Text(context.l10n.moodleBookNotice),
+          for (final chapter in chapters)
+            ListTile(
+              title: Text(chapter.bookChapterTitle!),
+              trailing: const Icon(AppIcons.chevron_right),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => _MoodleBookChapterScreen(
+                    courseId: courseId,
+                    module: module,
+                    chapter: chapter,
+                  ),
+                ),
+              ),
+            ),
+          if (link != null)
+            TextButton.icon(
+              onPressed: () => _openExternal(context, ref, link.toString()),
+              icon: const Icon(AppIcons.open_in_new),
+              label: Text(context.l10n.moodleOpenInBrowser),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MoodleBookChapterScreen extends ConsumerWidget {
+  const _MoodleBookChapterScreen({
+    required this.courseId,
+    required this.module,
+    required this.chapter,
+  });
+  final int courseId;
+  final MoodleModule module;
+  final MoodleFile chapter;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final key = (courseId: courseId, moduleId: module.id, chapter: chapter);
+    final content = ref.watch(_bookChapterProvider(key));
+    final link = ref
+        .read(moodleProfileProvider)
+        .moduleWebUri(modName: 'book', cmid: module.id);
+    return ScreenScaffold(
+      title: chapter.bookChapterTitle!,
+      body: ListView(
+        padding: EdgeInsets.all(context.metrics.screenPadding),
+        children: [
+          Text(l10n.moodleBookNotice),
+          content.when(
+            skipLoadingOnRefresh: false,
+            skipLoadingOnReload: false,
+            loading: () => Semantics(
+              liveRegion: true,
+              label: l10n.commonLoadingSemanticLabel,
+              child: const Center(child: CircularProgressIndicator()),
+            ),
+            error: (error, _) => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(moodleFailureMessage(l10n, error)),
+                TextButton.icon(
+                  onPressed: () => ref.invalidate(_bookChapterProvider(key)),
+                  icon: const Icon(AppIcons.refresh),
+                  label: Text(l10n.moodleRefresh),
+                ),
+              ],
+            ),
+            data: (page) => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (page.isOffline) ...[
+                  Text(
+                    l10n.moodlePageOffline(
+                      AppDateFormats.dateTime(
+                        page.fetchedAt,
+                        Localizations.localeOf(context).languageCode,
+                      ),
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: () => ref.invalidate(_bookChapterProvider(key)),
+                    icon: const Icon(AppIcons.refresh),
+                    label: Text(l10n.moodleRefresh),
+                  ),
+                ],
+                MoodleRichText(
+                  htmlSource: page.html,
+                  fallback: '',
+                  fileBaseUri: Uri.tryParse(chapter.fileUrl),
+                ),
+              ],
+            ),
+          ),
+          if (link != null)
+            TextButton.icon(
+              onPressed: () => _openExternal(context, ref, link.toString()),
+              icon: const Icon(AppIcons.open_in_new),
+              label: Text(l10n.moodleOpenInBrowser),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+final _forumDiscussionsProvider = FutureProvider.autoDispose
+    .family<
+      MoodleForumSnapshot<MoodleForumDiscussion>,
+      ({int forumId, int page})
+    >((ref, key) {
+      ref.watch(moodleSessionGenerationProvider);
+      return ref
+          .read(moodleRepositoryProvider)
+          .loadForumDiscussions(forumId: key.forumId, page: key.page);
+    });
+
+final _forumPostsProvider = FutureProvider.autoDispose
+    .family<
+      MoodleForumSnapshot<MoodleForumPost>,
+      ({int courseId, int forumId, int discussionId})
+    >((ref, key) {
+      ref.watch(moodleSessionGenerationProvider);
+      return ref
+          .read(moodleRepositoryProvider)
+          .loadForumPosts(
+            courseId: key.courseId,
+            forumId: key.forumId,
+            discussionId: key.discussionId,
+          );
+    });
+
+class _MoodleForumScreen extends ConsumerStatefulWidget {
+  const _MoodleForumScreen({required this.courseId, required this.module});
+  final int courseId;
+  final MoodleModule module;
+  @override
+  ConsumerState<_MoodleForumScreen> createState() => _MoodleForumScreenState();
+}
+
+class _MoodleForumScreenState extends ConsumerState<_MoodleForumScreen> {
+  int page = 0;
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final key = (forumId: widget.module.instanceId!, page: page);
+    final discussions = ref.watch(_forumDiscussionsProvider(key));
+    final link = ref
+        .read(moodleProfileProvider)
+        .moduleWebUri(modName: 'forum', cmid: widget.module.id);
+    return ScreenScaffold(
+      title: widget.module.name,
+      body: ListView(
+        padding: EdgeInsets.all(context.metrics.screenPadding),
+        children: [
+          Text(l10n.moodleForumNotice),
+          discussions.when(
+            skipLoadingOnRefresh: false,
+            skipLoadingOnReload: false,
+            loading: () => Semantics(
+              liveRegion: true,
+              label: l10n.commonLoadingSemanticLabel,
+              child: const Center(child: CircularProgressIndicator()),
+            ),
+            error: (error, _) => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(moodleFailureMessage(l10n, error)),
+                TextButton.icon(
+                  onPressed: () =>
+                      ref.invalidate(_forumDiscussionsProvider(key)),
+                  icon: const Icon(AppIcons.refresh),
+                  label: Text(l10n.moodleRefresh),
+                ),
+              ],
+            ),
+            data: (snapshot) => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (snapshot.isOffline) ...[
+                  Text(
+                    l10n.moodlePageOffline(
+                      AppDateFormats.dateTime(
+                        snapshot.fetchedAt,
+                        Localizations.localeOf(context).languageCode,
+                      ),
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: () =>
+                        ref.invalidate(_forumDiscussionsProvider(key)),
+                    icon: const Icon(AppIcons.refresh),
+                    label: Text(l10n.moodleRefresh),
+                  ),
+                ],
+                if (snapshot.items.isEmpty) Text(l10n.moodleForumEmpty),
+                for (final discussion in snapshot.items)
+                  ListTile(
+                    title: Text(discussion.title),
+                    subtitle: Text(
+                      '${l10n.moodleForumReplies}: ${discussion.replyCount}',
+                    ),
+                    trailing: const Icon(AppIcons.chevron_right),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => _MoodleForumPostsScreen(
+                          courseId: widget.courseId,
+                          module: widget.module,
+                          discussion: discussion,
+                        ),
+                      ),
+                    ),
+                  ),
+                Wrap(
+                  spacing: AppSpacing.md,
+                  children: [
+                    if (page > 0)
+                      TextButton(
+                        onPressed: () => setState(() => page--),
+                        child: Text(l10n.moodleForumPrevious),
+                      ),
+                    if (snapshot.items.length == 25)
+                      TextButton(
+                        onPressed: () => setState(() => page++),
+                        child: Text(l10n.moodleForumNext),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          if (link != null)
+            TextButton.icon(
+              onPressed: () => _openExternal(context, ref, link.toString()),
+              icon: const Icon(AppIcons.open_in_new),
+              label: Text(l10n.moodleOpenInBrowser),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MoodleForumPostsScreen extends ConsumerWidget {
+  const _MoodleForumPostsScreen({
+    required this.courseId,
+    required this.module,
+    required this.discussion,
+  });
+  final int courseId;
+  final MoodleModule module;
+  final MoodleForumDiscussion discussion;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final key = (
+      courseId: courseId,
+      forumId: module.instanceId!,
+      discussionId: discussion.id,
+    );
+    final posts = ref.watch(_forumPostsProvider(key));
+    final link = ref
+        .read(moodleProfileProvider)
+        .moduleWebUri(modName: 'forum', cmid: module.id);
+    return ScreenScaffold(
+      title: discussion.title,
+      body: CustomScrollView(
+        slivers: [
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.all(context.metrics.screenPadding),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(l10n.moodleForumNotice),
+                  if (link != null)
+                    TextButton.icon(
+                      onPressed: () =>
+                          _openExternal(context, ref, link.toString()),
+                      icon: const Icon(AppIcons.open_in_new),
+                      label: Text(l10n.moodleOpenInBrowser),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          posts.when<Widget>(
+            skipLoadingOnRefresh: false,
+            skipLoadingOnReload: false,
+            loading: () => SliverToBoxAdapter(
+              child: Semantics(
+                liveRegion: true,
+                label: l10n.commonLoadingSemanticLabel,
+                child: const Center(child: CircularProgressIndicator()),
+              ),
+            ),
+            error: (error, _) => SliverToBoxAdapter(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(moodleFailureMessage(l10n, error)),
+                  TextButton.icon(
+                    onPressed: () => ref.invalidate(_forumPostsProvider(key)),
+                    icon: const Icon(AppIcons.refresh),
+                    label: Text(l10n.moodleRefresh),
+                  ),
+                ],
+              ),
+            ),
+            data: (snapshot) {
+              final thread = buildForumThread(snapshot.items);
+              if (thread.isEmpty) {
+                return SliverToBoxAdapter(child: Text(l10n.moodleForumEmpty));
+              }
+              return SliverPadding(
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+                sliver: SliverList.builder(
+                  itemCount: thread.length + (snapshot.isOffline ? 1 : 0),
+                  itemBuilder: (context, index) {
+                    if (snapshot.isOffline && index == 0) {
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            l10n.moodlePageOffline(
+                              AppDateFormats.dateTime(
+                                snapshot.fetchedAt,
+                                Localizations.localeOf(context).languageCode,
+                              ),
+                            ),
+                          ),
+                          TextButton.icon(
+                            onPressed: () =>
+                                ref.invalidate(_forumPostsProvider(key)),
+                            icon: const Icon(AppIcons.refresh),
+                            label: Text(l10n.moodleRefresh),
+                          ),
+                        ],
+                      );
+                    }
+                    final entry = thread[index - (snapshot.isOffline ? 1 : 0)];
+                    final post = entry.post;
+                    return Padding(
+                      padding: EdgeInsetsDirectional.only(
+                        start: (entry.depth.clamp(0, 3) * 12).toDouble(),
+                      ),
+                      child: Card(
+                        child: Padding(
+                          padding: const EdgeInsets.all(AppSpacing.md),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if (entry.depth > 0) Text(l10n.moodleForumReply),
+                              Text(
+                                post.subject,
+                                style: Theme.of(context).textTheme.titleMedium,
+                              ),
+                              if (post.author != null &&
+                                  post.author!.isNotEmpty)
+                                Text(post.author!),
+                              if (post.created != null)
+                                Text(
+                                  AppDateFormats.dateTime(
+                                    post.created!,
+                                    Localizations.localeOf(
+                                      context,
+                                    ).languageCode,
+                                  ),
+                                ),
+                              MoodleRichText(
+                                htmlSource: post.html,
+                                fallback: '',
+                              ),
+                              for (final file in post.attachments)
+                                _FileTile(file: file, cacheForOffline: true),
+                              if (!snapshot.isOffline && post.canReply)
+                                TextButton.icon(
+                                  onPressed: () async {
+                                    final outcome =
+                                        await showDialog<_ReplyOutcome>(
+                                          context: context,
+                                          barrierDismissible: false,
+                                          builder: (_) => _ForumReplyDialog(
+                                            post: post,
+                                            discussionId: discussion.id,
+                                          ),
+                                        );
+                                    // A send that ended unclear may still have
+                                    // reached Moodle: reload either way, so the
+                                    // reader sees it instead of writing it
+                                    // again.
+                                    if (outcome != _ReplyOutcome.cancelled &&
+                                        context.mounted) {
+                                      ref.invalidate(_forumPostsProvider(key));
+                                    }
+                                    if (outcome == _ReplyOutcome.sent &&
+                                        context.mounted) {
+                                      ScaffoldMessenger.of(
+                                        context,
+                                      ).showSnackBar(
+                                        SnackBar(
+                                          content: Text(l10n.moodleForumSent),
+                                        ),
+                                      );
+                                    }
+                                  },
+                                  icon: const Icon(AppIcons.reply),
+                                  label: Text(l10n.moodleForumCompose),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// How the reply dialog ended. [uncertain] means a send failed without a
+/// definite answer, so the post may exist on Moodle already.
+enum _ReplyOutcome { cancelled, sent, uncertain }
+
+class _ForumReplyDialog extends ConsumerStatefulWidget {
+  const _ForumReplyDialog({required this.post, required this.discussionId});
+  final MoodleForumPost post;
+  final int discussionId;
+
+  @override
+  ConsumerState<_ForumReplyDialog> createState() => _ForumReplyDialogState();
+}
+
+class _ForumReplyDialogState extends ConsumerState<_ForumReplyDialog> {
+  late final TextEditingController subject;
+  final message = TextEditingController();
+  bool sending = false;
+  bool uncertain = false;
+
+  @override
+  void initState() {
+    super.initState();
+    subject = TextEditingController(text: widget.post.subject);
+    subject.addListener(_changed);
+    message.addListener(_changed);
+  }
+
+  void _changed() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    subject.dispose();
+    message.dispose();
+    super.dispose();
+  }
+
+  Future<void> send() async {
+    setState(() => sending = true);
+    try {
+      await ref
+          .read(moodleRepositoryProvider)
+          .replyToForumPost(
+            postId: widget.post.id,
+            discussionId: widget.discussionId,
+            subject: subject.text,
+            message: message.text,
+          );
+      if (mounted) Navigator.of(context).pop(_ReplyOutcome.sent);
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          sending = false;
+          uncertain = true;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return PopScope(
+      canPop: !sending,
+      child: AlertDialog(
+        title: Text(l10n.moodleForumCompose),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: subject,
+                enabled: !sending,
+                maxLength: 255,
+                decoration: InputDecoration(labelText: l10n.moodleForumSubject),
+              ),
+              TextField(
+                controller: message,
+                enabled: !sending,
+                maxLines: 6,
+                maxLength: 50000,
+                decoration: InputDecoration(labelText: l10n.moodleForumMessage),
+              ),
+              if (uncertain) Text(l10n.moodleForumSendUncertain),
+              if (sending) const CircularProgressIndicator(),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: sending
+                ? null
+                : () => Navigator.of(context).pop(
+                    uncertain
+                        ? _ReplyOutcome.uncertain
+                        : _ReplyOutcome.cancelled,
+                  ),
+            child: Text(l10n.actionClose),
+          ),
+          FilledButton(
+            onPressed:
+                sending ||
+                    uncertain ||
+                    subject.text.trim().isEmpty ||
+                    message.text.trim().isEmpty
+                ? null
+                : send,
+            child: Text(l10n.moodleForumSend),
+          ),
+        ],
       ),
     );
   }
 }
 
 class _ModuleTile extends ConsumerWidget {
-  const _ModuleTile({required this.module});
+  const _ModuleTile({
+    required this.module,
+    required this.courseId,
+    this.assignments = const <MoodleAssignment>[],
+  });
 
   final MoodleModule module;
+  final int courseId;
+  final List<MoodleAssignment> assignments;
+
+  /// The loaded task behind an `assign` module: Moodle's course contents carry
+  /// no files or description for it, the assignment list does.
+  MoodleAssignment? get _assignment {
+    if (module.type != MoodleModuleType.assign) return null;
+    for (final MoodleAssignment assignment in assignments) {
+      if (assignment.id == module.instanceId ||
+          (assignment.cmid != null && assignment.cmid == module.id)) {
+        return assignment;
+      }
+    }
+    return null;
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -265,12 +1030,115 @@ class _ModuleTile extends ConsumerWidget {
       );
     }
 
-    // A file-bearing module: one tile per file.
-    if (module.files.isNotEmpty) {
+    final MoodleAssignment? assignment = _assignment;
+    if (assignment != null) {
+      return ListTile(
+        leading: Icon(_iconFor(module.type)),
+        title: Text(module.name),
+        subtitle: Text(
+          assignment.dueDate == null
+              ? l10n.moodleAssignmentNoDue
+              : l10n.moodleAssignmentDue(
+                  AppDateFormats.dateTime(
+                    assignment.dueDate!,
+                    Localizations.localeOf(context).languageCode,
+                  ),
+                ),
+          style: text.bodySmall,
+        ),
+        trailing: const Icon(AppIcons.chevron_right),
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => _MoodleAssignmentScreen(
+              assignment: assignment,
+              moduleId: module.id,
+            ),
+          ),
+        ),
+      );
+    }
+
+    if (module.type == MoodleModuleType.book &&
+        module.id > 0 &&
+        courseId > 0 &&
+        module.files.any(
+          (file) => file.bookChapterId != null && file.bookChapterTitle != null,
+        )) {
+      return ListTile(
+        leading: Icon(_iconFor(module.type)),
+        title: Text(module.name),
+        subtitle: module.description.isEmpty ? null : Text(module.description),
+        trailing: const Icon(AppIcons.chevron_right),
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) =>
+                _MoodleBookScreen(courseId: courseId, module: module),
+          ),
+        ),
+      );
+    }
+
+    if (module.type == MoodleModuleType.forum &&
+        module.instanceId != null &&
+        module.instanceId! > 0 &&
+        module.id > 0 &&
+        courseId > 0) {
+      return ListTile(
+        leading: Icon(_iconFor(module.type)),
+        title: Text(module.name),
+        subtitle: module.description.isEmpty ? null : Text(module.description),
+        trailing: const Icon(AppIcons.chevron_right),
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) =>
+                _MoodleForumScreen(courseId: courseId, module: module),
+          ),
+        ),
+      );
+    }
+
+    if (module.type == MoodleModuleType.page &&
+        module.instanceId != null &&
+        module.instanceId! > 0 &&
+        module.id > 0 &&
+        courseId > 0) {
+      return ListTile(
+        leading: Icon(_iconFor(module.type)),
+        title: Text(module.name),
+        subtitle: module.description.isEmpty ? null : Text(module.description),
+        trailing: const Icon(AppIcons.chevron_right),
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) =>
+                _MoodlePageScreen(courseId: courseId, module: module),
+          ),
+        ),
+      );
+    }
+
+    // A file-bearing module: one tile per file. Unknown book exports fall back
+    // to Moodle Web instead of presenting opaque chapter files as downloads.
+    if (module.files.isNotEmpty && module.type != MoodleModuleType.book) {
       return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          for (final MoodleFile file in module.files)
-            _FileTile(module: module, file: file),
+          if (module.description.isNotEmpty ||
+              module.type == MoodleModuleType.folder)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(module.name, style: text.titleSmall),
+                  if (module.description.isNotEmpty)
+                    MoodleRichText(
+                      htmlSource: module.descriptionHtml,
+                      fallback: module.description,
+                    ),
+                ],
+              ),
+            ),
+          for (final MoodleFile file in module.files) _FileTile(file: file),
         ],
       );
     }
@@ -286,13 +1154,46 @@ class _ModuleTile extends ConsumerWidget {
       );
     }
 
-    // A description-only module (label/page snippet).
+    // A label is text placed on the course page itself; there is nothing
+    // further to open.
+    if (module.type == MoodleModuleType.label) {
+      return ListTile(
+        leading: Icon(_iconFor(module.type)),
+        title: Text(module.name),
+        subtitle: module.description.isEmpty
+            ? null
+            : MoodleRichText(
+                htmlSource: module.descriptionHtml,
+                fallback: module.description,
+              ),
+      );
+    }
+
+    // Any other activity (quiz, forum, page, …) the app does not render. It
+    // says so and opens the activity's own page in Moodle Web — a token-free
+    // link to exactly moodle.hs-anhalt.de, through the safe launcher.
+    final Uri? webLink = ref
+        .read(moodleProfileProvider)
+        .moduleWebUri(modName: module.rawType, cmid: module.id);
     return ListTile(
       leading: Icon(_iconFor(module.type)),
       title: Text(module.name),
-      subtitle: module.description.isEmpty
+      subtitle: Text(
+        <String>[
+          if (module.description.isNotEmpty) module.description,
+          l10n.moodleModuleUnsupported,
+        ].join('\n'),
+        style: text.bodySmall,
+      ),
+      trailing: webLink == null
           ? null
-          : Text(module.description, style: text.bodySmall),
+          : Tooltip(
+              message: l10n.moodleOpenInBrowser,
+              child: const Icon(AppIcons.open_in_new),
+            ),
+      onTap: webLink == null
+          ? null
+          : () => _openExternal(context, ref, webLink.toString()),
     );
   }
 
@@ -302,35 +1203,36 @@ class _ModuleTile extends ConsumerWidget {
     MoodleModuleType.assign => AppIcons.assignment_outlined,
     MoodleModuleType.folder => AppIcons.folder_outlined,
     MoodleModuleType.page => AppIcons.article_outlined,
+    MoodleModuleType.book => AppIcons.book_outlined,
     MoodleModuleType.label => AppIcons.label_outline,
     _ => AppIcons.circle_outlined,
   };
+}
 
-  Future<void> _openExternal(
-    BuildContext context,
-    WidgetRef ref,
-    String url,
-  ) async {
-    final AppLocalizations l10n = context.l10n;
-    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
-    final LinkLaunchResult result = await ref
-        .read(linkLauncherProvider)
-        .open(url);
-    if (result != LinkLaunchResult.opened) {
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.moodleOpenLinkFailed)),
-      );
-    }
+/// Hands [url] to the safe launcher — never with a token — and says so when
+/// the OS could not open it.
+Future<void> _openExternal(
+  BuildContext context,
+  WidgetRef ref,
+  String url,
+) async {
+  final AppLocalizations l10n = context.l10n;
+  final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+  final LinkLaunchResult result = await ref
+      .read(linkLauncherProvider)
+      .open(url);
+  if (result != LinkLaunchResult.opened) {
+    messenger.showSnackBar(SnackBar(content: Text(l10n.moodleOpenLinkFailed)));
   }
 }
 
 /// A single downloadable file. Downloads on tap (never preloaded); a cancel is
 /// fired if the tile leaves the tree mid-download so no partial data is kept.
 class _FileTile extends ConsumerStatefulWidget {
-  const _FileTile({required this.module, required this.file});
+  const _FileTile({required this.file, this.cacheForOffline = false});
 
-  final MoodleModule module;
   final MoodleFile file;
+  final bool cacheForOffline;
 
   @override
   ConsumerState<_FileTile> createState() => _FileTileState();
@@ -366,25 +1268,57 @@ class _FileTileState extends ConsumerState<_FileTile> {
       _cancel = cancel;
     });
     try {
-      final AppDocument doc = await repo.downloadFile(
-        widget.file,
+      void progress(double? value) {
         // The downloader reported progress all along; the tile simply never
         // asked for it, so a 25 MB file spun an indeterminate dot for minutes.
-        onProgress: (double? value) {
-          if (mounted && !cancel.token.isCancelled) {
-            setState(() => _progress = value);
-          }
-        },
-        cancel: cancel.token,
-      );
+        if (mounted && !cancel.token.isCancelled) {
+          setState(() => _progress = value);
+        }
+      }
+
+      final AppDocument doc;
+      if (widget.cacheForOffline) {
+        final cached = await repo.loadForumAttachment(
+          widget.file,
+          onProgress: progress,
+          cancel: cancel.token,
+        );
+        doc = cached.document;
+        if (cached.isOffline && mounted && !cancel.token.isCancelled) {
+          messenger.showSnackBar(
+            SnackBar(
+              content: Text(
+                l10n.moodlePageOffline(
+                  AppDateFormats.dateTime(
+                    cached.fetchedAt,
+                    Localizations.localeOf(context).languageCode,
+                  ),
+                ),
+              ),
+            ),
+          );
+        }
+      } else {
+        doc = await repo.downloadFile(
+          widget.file,
+          onProgress: progress,
+          cancel: cancel.token,
+        );
+      }
       if (!mounted || cancel.token.isCancelled) return;
       navigator.push(
         MaterialPageRoute<void>(
-          builder: (BuildContext _) => DocumentViewerScreen(document: doc),
+          builder: (BuildContext _) => DocumentViewerScreen(
+            document: doc,
+            actions: <Widget>[WalletSaveAction(document: doc)],
+          ),
         ),
       );
+    } on MoodleDownloadCancelled {
+      // A deliberate stop is not a failure: no error message for it.
     } catch (error) {
-      if (!mounted) return;
+      // Whatever the transport reports after a cancel is the cancel's doing.
+      if (!mounted || cancel.token.isCancelled) return;
       messenger.showSnackBar(
         SnackBar(content: Text(moodleFailureMessage(l10n, error))),
       );
@@ -459,6 +1393,73 @@ class MoodleDownloadCancelHandle {
   void cancel() => token.cancel();
 }
 
+/// One task: its description, the files attached to it and — when Moodle
+/// expects a hand-in — its read-only status. Handing in stays in Moodle Web.
+class _MoodleAssignmentScreen extends ConsumerWidget {
+  const _MoodleAssignmentScreen({required this.assignment, this.moduleId});
+
+  final MoodleAssignment assignment;
+
+  /// The course module id; falls back to the assignment's own `cmid`.
+  final int? moduleId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AppLocalizations l10n = context.l10n;
+    final TextTheme text = Theme.of(context).textTheme;
+    final String locale = Localizations.localeOf(context).languageCode;
+    final Uri? webLink = ref
+        .read(moodleProfileProvider)
+        .moduleWebUri(modName: 'assign', cmid: assignment.cmid ?? moduleId);
+    return ScreenScaffold(
+      title: assignment.name,
+      body: ListView(
+        padding: EdgeInsets.all(context.metrics.screenPadding),
+        children: <Widget>[
+          Text(
+            assignment.dueDate == null
+                ? l10n.moodleAssignmentNoDue
+                : l10n.moodleAssignmentDue(
+                    AppDateFormats.dateTime(assignment.dueDate!, locale),
+                  ),
+            style: text.titleSmall,
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          if (assignment.requiresSubmission) ...<Widget>[
+            _SubmissionChips(
+              status: assignment.status,
+              dueDate: assignment.dueDate,
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            Text(l10n.moodleAssignmentSubmitInMoodle, style: text.bodySmall),
+          ] else
+            Text(l10n.moodleAssignmentNoSubmissionNeeded),
+          if (assignment.introHtml != null ||
+              assignment.intro.isNotEmpty) ...<Widget>[
+            const SizedBox(height: AppSpacing.md),
+            MoodleRichText(
+              htmlSource: assignment.introHtml,
+              fallback: assignment.intro,
+            ),
+          ],
+          if (assignment.attachments.isNotEmpty) ...<Widget>[
+            const SizedBox(height: AppSpacing.md),
+            Text(l10n.moodleAssignmentFiles, style: text.titleSmall),
+            for (final MoodleFile file in assignment.attachments)
+              _FileTile(file: file),
+          ],
+          if (webLink != null)
+            TextButton.icon(
+              onPressed: () => _openExternal(context, ref, webLink.toString()),
+              icon: const Icon(AppIcons.open_in_new),
+              label: Text(l10n.moodleOpenInBrowser),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 class _AssignmentsTab extends StatelessWidget {
   const _AssignmentsTab({required this.detail, required this.locale});
 
@@ -505,15 +1506,19 @@ class _AssignmentsTab extends StatelessWidget {
   }
 }
 
-class _AssignmentTile extends StatelessWidget {
+class _AssignmentTile extends ConsumerWidget {
   const _AssignmentTile({required this.assignment, required this.locale});
 
   final MoodleAssignment assignment;
   final String locale;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final AppLocalizations l10n = context.l10n;
+    // Handing in happens in Moodle Web; the app only reads (AGENTS.md § 2).
+    final Uri? webLink = ref
+        .read(moodleProfileProvider)
+        .moduleWebUri(modName: 'assign', cmid: assignment.cmid);
     final TextTheme text = Theme.of(context).textTheme;
     final String due = assignment.dueDate == null
         ? l10n.moodleAssignmentNoDue
@@ -530,13 +1535,42 @@ class _AssignmentTile extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Text(assignment.name, style: text.titleSmall),
+          if (assignment.intro.isNotEmpty) ...<Widget>[
+            const SizedBox(height: AppSpacing.xs),
+            Text(assignment.intro, style: text.bodyMedium),
+          ],
           const SizedBox(height: AppSpacing.xs),
           Text(due, style: text.bodySmall),
           const SizedBox(height: AppSpacing.xs),
-          _SubmissionChips(
-            status: assignment.status,
-            dueDate: assignment.dueDate,
-          ),
+          // A task with nothing to hand in has no submission state: "not
+          // submitted" and "overdue" would only invent a duty.
+          if (assignment.requiresSubmission)
+            _SubmissionChips(
+              status: assignment.status,
+              dueDate: assignment.dueDate,
+            )
+          else
+            Text(
+              l10n.moodleAssignmentNoSubmissionNeeded,
+              style: text.bodySmall,
+            ),
+          if (assignment.introHtml != null || assignment.attachments.isNotEmpty)
+            TextButton.icon(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) =>
+                      _MoodleAssignmentScreen(assignment: assignment),
+                ),
+              ),
+              icon: const Icon(AppIcons.chevron_right),
+              label: Text(l10n.moodleAssignmentDetails),
+            ),
+          if (webLink != null)
+            TextButton.icon(
+              onPressed: () => _openExternal(context, ref, webLink.toString()),
+              icon: const Icon(AppIcons.open_in_new),
+              label: Text(l10n.moodleOpenInBrowser),
+            ),
           const Divider(height: AppSpacing.lg),
         ],
       ),

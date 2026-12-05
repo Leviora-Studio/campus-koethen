@@ -5,6 +5,7 @@
          Flutter-Vorlage deklariert INTERNET nur im Debug- und Profile-Manifest.
          Cleartext bleibt bewusst verboten: alle Ziele sind HTTPS. -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
     <uses-permission android:name="android.permission.NFC"/>
     <uses-feature android:name="android.hardware.nfc" android:required="false"/>
     <!-- Lokale Benachrichtigungen (ADR-0001): Nach einem Neustart des Geräts
@@ -54,7 +55,26 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+            <intent-filter>
+                <action android:name="es.antonborri.home_widget.action.LAUNCH"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:scheme="campuskoethen" android:host="calendar"/>
+            </intent-filter>
         </activity>
+        <receiver
+            android:name=".CalendarWidgetProvider"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/calendar_widget_info" />
+        </receiver>
+        <service
+            android:name=".MailNotificationJobService"
+            android:exported="true"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
         <!-- Zustellung der lokal vorausgeplanten Benachrichtigungen. Der erste
              Receiver zeigt einen fälligen Eintrag an, der zweite plant den
              gesamten Bestand nach einem Neustart oder einem App-Update neu

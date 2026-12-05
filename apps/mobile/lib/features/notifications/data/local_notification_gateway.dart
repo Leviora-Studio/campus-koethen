@@ -3,13 +3,16 @@
 
 import 'dart:io' show Platform;
 
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, kIsWeb, visibleForTesting;
 import 'package:app_settings/app_settings.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart'
     as fln;
 
 import '../domain/notification_category.dart';
 import '../domain/notification_gateway.dart';
+import '../domain/immediate_notification.dart';
+import '../domain/notification_payload.dart';
 import '../domain/notification_permission.dart';
 import '../domain/notification_request.dart' show NotificationVisibility;
 import '../domain/planned_notification.dart';
@@ -69,8 +72,7 @@ class LocalNotificationGateway implements NotificationGateway {
             onNotificationTapped(response.payload),
       );
       _initialized = true;
-    } catch (error) {
-      _report('initialize', error);
+    } on Object {
       rethrow;
     }
   }
@@ -89,14 +91,14 @@ class LocalNotificationGateway implements NotificationGateway {
             spec.category.channelId,
             spec.name,
             description: spec.description,
-            // Default, not high: none of the three categories is urgent
+            // Default, not high: none of the categories is urgent
             // enough to interrupt, and an app that shouts is an app that
             // gets silenced wholesale.
             importance: fln.Importance.defaultImportance,
           ),
         );
-      } catch (error) {
-        _report('createNotificationChannel', error);
+      } on Object {
+        // Channel discovery can continue when a platform rejects one channel.
       }
     }
   }
@@ -128,8 +130,7 @@ class LocalNotificationGateway implements NotificationGateway {
             : NotificationPermissionStatus.denied;
       }
       return NotificationPermissionStatus.notApplicable;
-    } catch (error) {
-      _report('permissionStatus', error);
+    } on Object {
       // A platform-channel failure is not evidence that delivery is allowed.
       // Fail closed until the next lifecycle refresh can read the real state.
       return NotificationPermissionStatus.denied;
@@ -159,8 +160,7 @@ class LocalNotificationGateway implements NotificationGateway {
             : NotificationPermissionStatus.denied;
       }
       return NotificationPermissionStatus.notApplicable;
-    } catch (error) {
-      _report('requestPermission', error);
+    } on Object {
       // Never turn an exception into a successful opt-in. `denied` keeps the
       // plan empty and gives the reader the existing system-settings recovery.
       return NotificationPermissionStatus.denied;
@@ -168,14 +168,50 @@ class LocalNotificationGateway implements NotificationGateway {
   }
 
   @override
-  Future<bool> cancelAll() async {
+  Future<bool> cancelAllPending() async {
     try {
-      await _plugin.cancelAll();
+      // Never the plugin's `cancelAll()`: in 22.3.0 that also removes every
+      // notification already delivered (Android `NotificationManager
+      // .cancelAll()`, iOS `removeAllDeliveredNotifications`). A re-plan runs
+      // on every resume, so an unread hint would vanish from the shade the
+      // moment the reader opened the app. This one only cancels the alarms
+      // and pending requests that have not fired yet.
+      await _plugin.cancelAllPendingNotifications();
       return true;
-    } catch (error) {
-      _report('cancelAll', error);
+    } on Object {
       return false;
     }
+  }
+
+  /// Displays a generic mail alert without involving the scheduled plan.
+  Future<void> showNewMail({required int id, required String title}) async {
+    const NotificationCategory category = NotificationCategory.newMail;
+    final NotificationChannelSpec? channel = _channels[category];
+    await _plugin.show(
+      id: id,
+      title: title,
+      payload: const NotificationPayload(
+        category: category,
+        target: 'inbox',
+      ).toStorage(),
+      notificationDetails: fln.NotificationDetails(
+        android: fln.AndroidNotificationDetails(
+          category.channelId,
+          channel?.name ?? category.channelId,
+          channelDescription: channel?.description,
+          icon: androidSmallIcon,
+          onlyAlertOnce: true,
+          visibility: fln.NotificationVisibility.private,
+        ),
+        iOS: const fln.DarwinNotificationDetails(
+          presentAlert: true,
+          presentBanner: true,
+          presentList: true,
+          presentSound: true,
+          presentBadge: false,
+        ),
+      ),
+    );
   }
 
   @override
@@ -196,13 +232,30 @@ class LocalNotificationGateway implements NotificationGateway {
   }
 
   @override
+  Future<void> showNow(ImmediateNotification notification) async {
+    try {
+      await _plugin.show(
+        id: notification.systemId,
+        title: notification.title,
+        body: notification.body,
+        payload: notification.payload.toStorage(),
+        notificationDetails: _details(
+          notification.category,
+          notification.visibility,
+        ),
+      );
+    } on Object {
+      rethrow;
+    }
+  }
+
+  @override
   Future<int> pendingCount() async {
     try {
       final List<fln.PendingNotificationRequest> pending = await _plugin
           .pendingNotificationRequests();
       return pending.length;
-    } catch (error) {
-      _report('pendingNotificationRequests', error);
+    } on Object {
       return 0;
     }
   }
@@ -216,8 +269,7 @@ class LocalNotificationGateway implements NotificationGateway {
           .getNotificationAppLaunchDetails();
       if (details == null || !details.didNotificationLaunchApp) return null;
       return details.notificationResponse?.payload;
-    } catch (error) {
-      _report('getNotificationAppLaunchDetails', error);
+    } on Object {
       return null;
     }
   }
@@ -240,8 +292,7 @@ class LocalNotificationGateway implements NotificationGateway {
           if (byId[category.channelId]?.importance == fln.Importance.none)
             category,
       };
-    } catch (error) {
-      _report('getNotificationChannels', error);
+    } on Object {
       return const <NotificationCategory>{};
     }
   }
@@ -250,20 +301,27 @@ class LocalNotificationGateway implements NotificationGateway {
   Future<void> openSystemNotificationSettings() async {
     try {
       await AppSettings.openAppSettings(type: AppSettingsType.notification);
-    } catch (error) {
-      _report('openAppSettings', error);
+    } on Object {
+      // Some platforms provide no settings entry point.
     }
   }
 
   fln.NotificationDetails _detailsFor(PlannedNotification notification) {
-    final NotificationChannelSpec? spec = _channels[notification.category];
+    return _details(notification.category, notification.visibility);
+  }
+
+  fln.NotificationDetails _details(
+    NotificationCategory category,
+    NotificationVisibility visibility,
+  ) {
+    final NotificationChannelSpec? spec = _channels[category];
     return fln.NotificationDetails(
       android: fln.AndroidNotificationDetails(
-        notification.category.channelId,
+        category.channelId,
         // The channel exists by the time anything is scheduled; the fallback
         // is the channel id so a mis-ordered call still produces a working
         // notification rather than an exception.
-        spec?.name ?? notification.category.channelId,
+        spec?.name ?? category.channelId,
         channelDescription: spec?.description,
         icon: androidSmallIcon,
         importance: fln.Importance.defaultImportance,
@@ -271,7 +329,7 @@ class LocalNotificationGateway implements NotificationGateway {
         // No group key, ever. P8 asks for separate notifications, and a group
         // key is what would merge them. That Android stacks one app's
         // notifications visually is system behaviour and not this app's doing.
-        visibility: switch (notification.visibility) {
+        visibility: switch (visibility) {
           NotificationVisibility.publicContent =>
             fln.NotificationVisibility.public,
           NotificationVisibility.neutral => fln.NotificationVisibility.private,
@@ -312,16 +370,5 @@ class LocalNotificationGateway implements NotificationGateway {
         .resolvePlatformSpecificImplementation<
           fln.IOSFlutterLocalNotificationsPlugin
         >();
-  }
-
-  /// One line, in debug builds only, naming the failed operation and the error
-  /// type. Never the payload, never a title, never a key — a notification body
-  /// can carry a dish name or an event title, and a log is not the place for
-  /// either (ADR-0001 § 10).
-  void _report(String operation, Object error) {
-    assert(() {
-      debugPrint('notifications: $operation failed (${error.runtimeType})');
-      return true;
-    }());
   }
 }

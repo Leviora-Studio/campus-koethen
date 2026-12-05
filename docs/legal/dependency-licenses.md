@@ -197,3 +197,12 @@ Runtime regression tests resolve Strapi's installed copy, exercise sync/async
 validation and ensure the backend stays on a fixed Zod-4 version. The single
 advisory exception reflects this local backport, not an unmodified vulnerable
 package. Remove it when a compatible upstream Zod-3 fix becomes available.
+
+## Strapi 5.65.0 und Weitergabe des CMS-Images
+
+Für die Community-Teile gilt MIT. Die npm-Pakete enthalten auch Module in
+`ee/`-Verzeichnissen, die unter die gesonderte Enterprise-Lizenz fallen. Die
+Weitergabe eines CMS-Images mit diesen Dateien bedarf einer gesonderten Klärung.
+Diese Prüfung gilt auch für Images, die Strapi im Community-Modus starten.
+
+[Strapi-Lizenz für v5.65.0](https://github.com/strapi/strapi/blob/v5.65.0/LICENSE)

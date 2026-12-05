@@ -5,7 +5,7 @@
 Zwei zusammenhängende Funktionen der mobilen App:
 
 - **Moodle** (unter „Mehr → Moodle") — native, **lesende** Ansicht von Kursen, Materialien,
-  Aufgaben mit Abgabestatus und Ankündigungen.
+  Aufgaben mit Abgabestatus, Ankündigungen und Forendiskussionen.
 - **Kalender** (eigenes Modul, ersetzt den bisherigen Stundenplan-Tab) — führt Stundenplan,
   öffentliche Kalender und Moodle-Deadlines **lokal auf dem Gerät** zu einer Ansicht zusammen
   (Tag, Woche **oder** Liste).
@@ -32,16 +32,36 @@ verlassen das Gerät in Richtung eines Dienstes dieser App.
 1. `POST https://moodle.hs-anhalt.de/login/token.php` (form-urlencoded: `username`, `password`,
    `service=moodle_mobile_app`) → Token.
 2. **Vor** dem Speichern: `core_webservice_get_site_info` verifiziert das Token und liefert die
-   Nutzer-ID. Erst danach wird das Token abgelegt; das **Passwort wird sofort verworfen** und nie
-   gespeichert.
+   Nutzer-ID. Erst danach wird das Token abgelegt; der Moodle-Dienststore speichert das Passwort
+   **nie**. Wenn die Person den optionalen zentralen Hochschulzugang ausdrücklich aktiviert hat,
+   kann dasselbe Passwort getrennt davon im gerätegebundenen Keychain/Keystore liegen. Das ist eine
+   lokale Eingabehilfe und keine Moodle- oder SSO-Sitzung.
 3. Alle weiteren Aufrufe: `POST .../webservice/rest/server.php` mit `wstoken`, `wsfunction`,
    `moodlewsrestformat=json`.
 
-Nur eine feste, **rein lesende** Whitelist von `wsfunction`s wird angebunden (u. a.
+Nur eine feste Whitelist von `wsfunction`s wird angebunden (u. a.
 `core_course_get_enrolled_courses_by_timeline_classification`, `core_course_get_contents`,
 `mod_assign_get_assignments`,
-`mod_assign_get_submission_status`, `mod_forum_*`, `core_calendar_get_action_events_by_timesort`).
-Es gibt **keine** Schreibfunktion und **keine** generische „beliebige Funktion aufrufen"-Schnittstelle.
+`mod_assign_get_submission_status`, `mod_forum_get_forums_by_courses`,
+`mod_forum_get_forum_discussions`, `mod_forum_get_discussion_posts`,
+`core_calendar_get_action_events_by_timesort`,
+`mod_page_get_pages_by_courses`). Der einzige Schreibaufruf ist
+`mod_forum_add_discussion_post` für eine bewusst gesendete Antwort. Es gibt keine generische
+„beliebige Funktion aufrufen"-Schnittstelle.
+
+Foren werden bei Bedarf lesend geladen: Diskussionen in Seiten zu je 25 Einträgen,
+Beiträge als Antwortbaum. Kurs-, Forum- und Themenkennung der Beitragsantwort und
+Anhänge werden geprüft; unbekannte Formate und Warnungen führen zum Fehler mit
+Browser-Alternative. Geöffnete Diskussionen und Themen werden verschlüsselt mit
+Zeitstempel zwischengespeichert. Bei Netzwerkfehlern ist die letzte Kopie offline
+lesbar; eine ausdrückliche Ablehnung von Berechtigung oder Token zeigt sie nicht an.
+Geöffnete Anhänge werden verschlüsselt zwischengespeichert und sind bei Netzwerkfehlern
+offline verfügbar; außerdem lassen sie sich bewusst in der Dokumentenablage speichern.
+Eine Antwort kann nur bei von Moodle gemeldeter Berechtigung ausdrücklich gesendet werden.
+Sie ist Klartext, wird nicht automatisch wiederholt und kann Moodle-Abschlussregeln auslösen.
+Bei unbestätigtem Ergebnis muss das Thema vor erneutem Senden geprüft werden.
+Die Beitragsliste wird bei Bedarf aufgebaut und akzeptiert bis zu 50.000 Beiträge pro Thema;
+der Moodle-Endpunkt liefert ein Thema vollständig und bietet keine serverseitige Paginierung.
 
 ## 3. Zentrale, nicht umgehbare Host-/Token-Policy
 
@@ -69,6 +89,11 @@ und im Datei-Downloader:
 - Zentrale In-Memory-Obergrenze `kMaxInMemoryPreviewBytes` (25 MB); die deklarierte Größe wird
   vorab respektiert, ein zu großer Stream bricht mit `fileTooLarge` ab.
 - Abbruch/Fehler verwerfen den Teil-Download vollständig (nichts landet auf der Platte).
+- In der Dateivorschau kann die geladene Datei bewusst verschlüsselt in der
+  Offline-Dokumentenablage gespeichert werden. Dort lässt sie sich offline öffnen,
+  teilen, löschen oder nach gesonderter Bestätigung unverschlüsselt in die verbundene
+  Nextcloud exportieren. Die gespeicherte Kopie wird nicht automatisch aktualisiert
+  und bleibt beim Trennen der Moodle-Verbindung als bewusst gespeichertes Dokument erhalten.
 - Zu große oder nicht darstellbare Dateien erhalten eine sichere Alternative (Teilen/Öffnen) über
   den geteilten `DocumentViewerScreen`.
 
@@ -77,19 +102,30 @@ und im Datei-Downloader:
 - Persönliche Moodle-Daten liegen nur **verschlüsselt** lokal (`EncryptedMoodleCache` über die
   geteilte `EncryptedBox`: 256-Bit-Schlüssel im Secure Storage — dieselbe Krypto-Infrastruktur wie
   bei den Noten, keine zweite Implementierung).
-- **24-Stunden-Rolling-Sync:** lazy beim Öffnen, höchstens **ein** automatischer Versuch pro
-  rollenden 24 h, **kein** Hintergrund-Timer/Polling. Gleichzeitige Aufrufe werden zu einem
-  Netzaufruf zusammengeführt (Single-Flight). Ein fehlgeschlagener Auto-Versuch wird nicht bei jedem
-  Rebuild wiederholt (`lastAttempt` wird vorab gesetzt). `lastAttempt` und `lastSuccess` werden
-  getrennt geführt; nur ein **vollständig validierter** Erfolg ersetzt den Cache.
-- Manuelles Aktualisieren (in Moodle **und** im Kalender sichtbar) umgeht die 24-h-Sperre, bleibt
+- **Stündlicher Vordergrund-Sync:** Der app-weite Vordergrund-Scheduler (`AppSyncHost`) ruft beim
+  App-Start und danach stündlich `maybeAutoSync()` auf (`kMoodleAutoSyncInterval = 1 h`), solange
+  die App aktiv ist; zusätzlich beim Öffnen der Moodle-Übersicht und des Kalenders. Höchstens
+  **ein** automatischer Versuch pro rollender Stunde; im pausierten
+  Zustand läuft kein Timer. Der periodische Hintergrund-Abgleich (ADR-0002) ruft alle 10 bis 15
+  Minuten auf, die genannte Drosselung gilt unverändert auch für ihn. Gleichzeitige
+  Aufrufe werden zu einem Netzaufruf zusammengeführt (Single-Flight). Ein fehlgeschlagener
+  Auto-Versuch wird nicht bei jedem Rebuild wiederholt (`lastAttempt` wird vorab gesetzt).
+  `lastAttempt` und `lastSuccess` werden getrennt geführt; nur ein **vollständig validierter**
+  Erfolg ersetzt den Cache.
+- Manuelles Aktualisieren (in Moodle **und** im Kalender sichtbar) umgeht die Stundensperre, bleibt
   aber Single-Flight.
 - Eine ungültige/unbekannte Antwort **löscht nie** den letzten guten Cache. Eine gültige leere
   `inprogress`-Kursliste ist dagegen maßgeblich und entfernt Kurse, die Moodle nicht mehr als
-  aktuell einstuft; eine leere Deadline-Antwort behält weiterhin den letzten guten Bestand.
+  aktuell einstuft; eine leere Deadline-Antwort behält weiterhin den letzten guten Bestand. Weil
+  Moodle eine Frist nach der Abgabe aus seiner Liste entfernt, gilt dieser behaltene Bestand dann
+  als **unbestätigt** (`MoodleSyncMarks.deadlinesConfirmed`, über einen Neustart hinweg): Der
+  Kalender zeigt ihn weiter, Fristerinnerungen (N4) und die Fristenzahl der Tagesübersicht (N2)
+  entstehen daraus nicht mehr. Die nächste nicht leere Antwort bestätigt die Liste wieder.
 
 **„Moodle-Verbindung und lokale Daten löschen"** entfernt Token, Nutzer-ID, verschlüsselten Cache,
-Cache-Schlüssel, Sync-Zeitstempel und alle zugehörigen Riverpod-Zustände.
+Cache-Schlüssel, Sync-Zeitstempel und alle zugehörigen Riverpod-Zustände. Ein optionaler zentraler
+Hochschulzugang bleibt erhalten; seine Komplettlöschung ist eine separate, ausdrücklich bestätigte
+Aktion in den Einstellungen.
 
 ## 6. Quellenübergreifender Kalender
 
@@ -131,6 +167,64 @@ TabBar ist `isScrollable`, weil drei gleich breite Drittel eines 320 px breiten 
 ist schlechter als eine Wischgeste. Widgettests prüfen beides bei 320 px und doppelter
 Schrift.
 
+Kursabschnitte lassen sich auf- und zuklappen; auch reine Abschnittseinleitungen ohne
+Aktivitäten werden angezeigt. Die Suche innerhalb des Kurses filtert ausschließlich die
+bereits geladenen Abschnitte anhand ihrer Namen, Beschreibungen, Aktivitäten und Dateinamen.
+Ein Treffer zeigt den gesamten zugehörigen Abschnitt. Bei der Darstellung von Abschnitts-
+und Textfeldbeschreibungen unterstützt ein nativer Renderer einfache Formatierungen und
+Listen. Links zeigt er mit ihrer vollständigen Zieladresse und öffnet sie erst auf bewussten
+Tap im externen Browser. Zugelassen sind HTTPS-Adressen ohne Query und Fragment sowie
+Moodle-Links mit genau einem positiven numerischen `id`-Parameter; andere Links erhalten
+einen Hinweis auf Moodle Web. Der Renderer führt keine Skripte aus. Bis zu 5.000 eingebettete
+Moodle-Bilder pro Inhalt können einzeln bewusst geladen werden; unterstützt werden PNG, JPEG,
+GIF, WebP, BMP und ein auf passive Geometrie begrenztes SVG-Teilformat über den Moodle-Webservice-Dateiendpunkt.
+Fremde Origins, Parameter, aktive SVG-Inhalte und unbekannte Dateiwege bleiben ausgeschlossen.
+Der Download nutzt die Größenbegrenzung von 25 MiB; geladene Bilder werden verschlüsselt
+zwischengespeichert, mit insgesamt höchstens 64 MiB für die kodierten Einträge. Für geöffnete
+Forenanhänge gilt ein separater Cache mit denselben Grenzen. Ältere Einträge werden bei Platzmangel verdrängt. Der Cache
+wird beim Trennen gelöscht; bei einer ausdrücklichen Zugriffsablehnung wird keine gespeicherte
+Kopie angezeigt. Eingebettete Moodle-Audiodateien bis 25 MiB können nach bewusstem Tap auf
+Android und iOS aus dem Arbeitsspeicher abgespielt werden; die unterstützten Codecs hängen
+vom Betriebssystem ab. Andere eingebettete Inhalte werden nicht nachgeladen. Einfache Tabellen werden zeilenweise mit getrennten Zellen
+angezeigt; ein begrenzter MathML-Umfang einschließlich Indizes und Wurzeln wird als lesbarer Text dargestellt. Unbekannte Formeln
+erhalten einen Hinweis auf Moodle Web. Komplexe Inhalte sind noch nicht vollständig nutzbar.
+Ältere Cache-Einträge ohne Formatierungsdaten bleiben als Klartext lesbar. Aufgaben zeigen
+zusätzlich ihre bereits geladenen Beschreibungen.
+
+### Im Browser öffnen
+
+Moodle-Seiten mit bekannten Kurs-, Modul- und Instanz-IDs können bei Bedarf nativ gelesen werden.
+Der lesende Aufruf lädt die Seiten des betreffenden Kurses und prüft die drei IDs sowie das
+Inhaltsformat; die geöffnete Seite wird verschlüsselt zwischengespeichert. Bei Netzwerkfehler,
+Timeout, Serverfehler oder ungültiger Antwort bleibt die letzte gültige Kopie mit ihrem
+Zeitstempel sichtbar; eine explizite Berechtigungs- oder Tokenablehnung zeigt sie nicht an.
+Beim Trennen der Moodle-Verbindung wird auch dieser Cache gelöscht. Es erfolgt kein
+`mod_page_view_page`-Aufruf und damit keine Abschluss- oder Gelesen-Markierung. Bei fehlender
+Berechtigung oder unbekanntem Format bleibt der Browser-Einstieg verfügbar. Bilder und
+Einbettungen werden nicht automatisch geladen und sind in der nativen Ansicht noch eingeschränkt.
+
+Bücher mit gültigem Moodle-Kapitelexport lassen sich in der App kapitelweise lesen.
+Die Kapitel werden direkt über den Moodle-Dateiendpunkt geladen, verschlüsselt für
+die Offline-Nutzung zwischengespeichert und nicht als abgeschlossen markiert. Relative
+Bildverweise werden nur innerhalb des jeweiligen Moodle-Kapitelverzeichnisses aufgelöst.
+Unbekannte oder fehlende Kapitelinformationen führen zu Moodle Web.
+
+**Aufgaben** öffnen als eigene Seite in der App: Beschreibung, Frist, die vom Lehrenden an die
+Aufgabe angehängten Dateien (Download wie bei Materialien, nur vom gepinnten Moodle-Host,
+`introattachments` aus `mod_assign_get_assignments`) und der lesende Abgabestatus. Meldet Moodle
+`nosubmissions`, steht dort „Für diese Aufgabe ist keine Online-Abgabe nötig." und es erscheinen
+weder „Nicht abgegeben“ noch „Überfällig“. Die Abgabe selbst bleibt in Moodle Web.
+
+Was die App nicht selbst darstellt — etwa Tests und unbekannte Aktivitäten —, kennzeichnet die
+Kursansicht mit „Dieser Inhaltstyp wird in der
+App nicht unterstützt." und öffnet es per Tap in Moodle Web. Jede Aufgabe bietet denselben Weg
+(„In Moodle im Browser öffnen"), denn Abgaben bleiben in der App ausgeschlossen. Der Link entsteht
+in `MoodleProfile.moduleWebUri` als `https://moodle.hs-anhalt.de/mod/<modname>/view.php?id=<cmid>`:
+**ohne** Token, ohne Nutzer-ID, nur für einen schlichten Plugin-Namen und eine positive cmid, und
+nur, wenn er die exakte Moodle-Origin trifft. Geöffnet wird er über den `SafeLinkLauncher` im
+externen Browser; die Anmeldung dort ist Sache von Moodle Web. Den Kursfortschritt zeigt die
+Kursliste bewusst nicht an.
+
 ## 7. Fehlerklassen
 
 `invalidCredentials`, `tokenRejected`, `tokenExpired`, `networkUnavailable`, `timeout`,
@@ -143,5 +237,5 @@ Schrift.
 Alle Tests laufen gegen **synthetische Fixtures** mit fiktiven Kursen („Beispielkurs Informatik",
 „Musterseminar", „Übungsblatt 1"). Es gibt **keine** echten Moodle-Aufrufe und **keine** echten
 Zugangsdaten/Token/Kursdaten im Repository. Sicherheitskritische Pfade (Host-/Token-Policy,
-Redirect-Ablehnung, Größenlimit, „leere Antwort löscht Cache nicht", 24-h-Policy, Kalender-Merge)
+Redirect-Ablehnung, Größenlimit, „leere Antwort löscht Cache nicht", 1-h-Policy, Kalender-Merge)
 sind durch Unit-Tests abgesichert.

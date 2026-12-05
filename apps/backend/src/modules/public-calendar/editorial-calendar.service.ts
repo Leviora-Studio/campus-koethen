@@ -12,6 +12,7 @@ import { PublicCalendarService, computeEventKey } from './public-calendar.servic
 import { PublicCalendarDto, PublicCalendarEventDto } from './public-calendar.types';
 import { CALENDAR_COLOR_PATTERN, effectiveCalendarColor } from './public-calendar.strapi';
 import { LOCATION_POPULATE, mapLocationRef } from '../locations/location';
+import { campusToday } from '../../common/time/campus-date';
 import {
   tryExtractCalendarId,
   buildSingleOpenUrl,
@@ -283,8 +284,10 @@ export class EditorialCalendarService {
     if (includePosts && selected.some((c) => c.channelSlug)) {
       for (let page = 1; page <= 100; page++) {
         const result = await this.posts.getEvents(locale, {
-          from: from.toISOString().slice(0, 10),
-          to: to.toISOString().slice(0, 10),
+          // Berlin calendar days: the bounds are Berlin midnights, which a UTC
+          // ISO date would place on the previous day.
+          from: campusToday(from),
+          to: campusToday(to),
           channels: selected.map((c) => c.channelSlug).filter(Boolean),
           channelsParamPresent: true,
           page,

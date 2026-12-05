@@ -1,8 +1,6 @@
-import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { CronJob } from 'cron';
 import { WorkerModule } from './worker.module';
-import { JsonLogger } from './common/logger/json-logger.service';
 import { ENV } from './config/app-config.module';
 import { Env } from './config/env.schema';
 import { CanteenSyncService } from './modules/canteen/canteen-sync.service';
@@ -10,217 +8,91 @@ import { PublicCalendarSyncService } from './modules/public-calendar/public-cale
 import { TimetableSyncService } from './modules/timetable/timetable-sync.service';
 import { createWorkerCronJob } from './worker-cron';
 
-/**
- * Background worker — the second entrypoint of the same image.
- *
- * Runs in its own container so a slow or failing sync cannot affect the API's
- * availability or trigger API restarts.
- *
- * Each data source is an INDEPENDENT job with its own schedule and its own
- * overlap guard. A failing canteen sync must never stop the timetable sync, and
- * vice versa: they share nothing but the process.
- */
-
-/** One scheduled job with an overlap guard and its own error containment. */
 class WorkerJob {
   private running = false;
-  private job?: CronJob;
+  private readonly job: CronJob;
 
   constructor(
-    private readonly name: string,
-    private readonly cron: string,
-    private readonly timeZone: string,
-    private readonly logger: Logger,
-    private readonly run: (trigger: string) => Promise<void>,
-  ) {}
+    cron: string,
+    timeZone: string,
+    private readonly run: () => Promise<unknown>,
+  ) {
+    this.job = createWorkerCronJob(cron, timeZone, () => {
+      void this.trigger();
+    });
+  }
 
-  async trigger(reason: string): Promise<void> {
-    // A slow run must not be joined by the next tick.
-    if (this.running) {
-      this.logger.warn(`[${this.name}] skipping ${reason} run — still in progress`);
-      return;
-    }
+  async trigger(): Promise<void> {
+    if (this.running) return;
     this.running = true;
     try {
-      await this.run(reason);
-    } catch (error) {
-      // Contained here on purpose: an exception must not escape into the other
-      // job's schedule or kill the process and lose every timer.
-      this.logger.error(
-        `[${this.name}] ${reason} run aborted: ${
-          error instanceof Error ? error.message : 'unknown error'
-        }`,
-      );
+      await this.run();
+    } catch {
+      // A failure in one source must leave the other jobs and the next tick available.
     } finally {
       this.running = false;
     }
   }
 
   start(): void {
-    this.job = createWorkerCronJob(this.cron, this.timeZone, () => {
-      void this.trigger('scheduled');
-    });
     this.job.start();
-    this.logger.log(`[${this.name}] scheduled with "${this.cron}" in "${this.timeZone}"`);
   }
 
   stop(): void {
-    void this.job?.stop();
+    void this.job.stop();
   }
 }
 
 async function bootstrap(): Promise<void> {
-  const app = await NestFactory.createApplicationContext(WorkerModule, {
-    logger: new JsonLogger(),
-  });
+  const app = await NestFactory.createApplicationContext(WorkerModule, { logger: false });
   app.enableShutdownHooks();
-
   const env = app.get<Env>(ENV);
-  const logger = new Logger('Worker');
-  const jobs: WorkerJob[] = [];
-
-  // --- Canteen -------------------------------------------------------------
   const canteen = app.get(CanteenSyncService);
+  const timetable = app.get(TimetableSyncService);
+  const calendars = app.get(PublicCalendarSyncService);
+
   await canteen.seedCanteens();
 
-  const canteenJob = new WorkerJob(
-    'canteen',
-    env.CANTEEN_SYNC_CRON,
-    env.WORKER_TIME_ZONE,
-    logger,
-    async (trigger) => {
-      const outcomes = await canteen.syncAll();
-      for (const outcome of outcomes) {
-        logger.log(
-          `[canteen:${trigger}] ${outcome.canteenSlug}: ${outcome.status} ` +
-            `(received=${outcome.recordsReceived} upserted=${outcome.recordsUpserted} ` +
-            `rejected=${outcome.recordsRejected} withdrawn=${outcome.recordsRemoved})`,
-        );
-      }
-    },
-  );
-  jobs.push(canteenJob);
+  const job = (cron: string, run: () => Promise<unknown>) =>
+    new WorkerJob(cron, env.WORKER_TIME_ZONE, run);
 
-  // --- Timetable -----------------------------------------------------------
-  const timetable = app.get(TimetableSyncService);
+  const canteenJob = job(env.CANTEEN_SYNC_CRON, () => canteen.syncAll());
+  const groupJob = job(env.WEBUNTIS_GROUP_SYNC_CRON, async () => {
+    const context = await timetable.syncContext();
+    if (context.status === 'success') await timetable.syncGroups();
+  });
+  const entryJob = job(env.WEBUNTIS_ENTRY_SYNC_CRON, () => {
+    const { from, to } = timetable.windowFor();
+    return timetable.syncEntries(from, to);
+  });
+  const catalogJob = job(env.PUBLIC_CALENDAR_CATALOG_SYNC_CRON, () => calendars.syncCatalog());
+  const eventsJob = job(env.PUBLIC_CALENDAR_EVENT_SYNC_CRON, () => calendars.syncEvents());
 
-  // Separate jobs keep catalogue and entry failures isolated. Their daily
-  // defaults are staggered because entry sync now requests each class.
-  const groupJob = new WorkerJob(
-    'timetable-groups',
-    env.WEBUNTIS_GROUP_SYNC_CRON,
-    env.WORKER_TIME_ZONE,
-    logger,
-    async (trigger) => {
-      const context = await timetable.syncContext();
-      logger.log(`[timetable-groups:${trigger}] context: ${context.status}`);
-      if (context.status !== 'success') {
-        // Without a school year id no catalogue request can be made.
-        return;
-      }
-      const groups = await timetable.syncGroups();
-      logger.log(
-        `[timetable-groups:${trigger}] ${groups.status} ` +
-          `(received=${groups.received} written=${groups.written} retired=${groups.removed})`,
-      );
-    },
-  );
+  const jobs = [canteenJob];
+  if (env.WEBUNTIS_ENABLED) jobs.push(groupJob, entryJob);
+  if (env.PUBLIC_CALENDAR_ENABLED) jobs.push(catalogJob, eventsJob);
 
-  const entryJob = new WorkerJob(
-    'timetable-entries',
-    env.WEBUNTIS_ENTRY_SYNC_CRON,
-    env.WORKER_TIME_ZONE,
-    logger,
-    async (trigger) => {
-      const window = timetable.windowFor();
-      const outcome = await timetable.syncEntries(window.from, window.to);
-      logger.log(
-        `[timetable-entries:${trigger}] ${outcome.status} ${window.from}..${window.to} ` +
-          `(received=${outcome.received} written=${outcome.written} ` +
-          `rejected=${outcome.rejected} withdrawn=${outcome.removed})`,
-      );
-    },
-  );
+  for (const scheduled of jobs) scheduled.start();
 
-  if (env.WEBUNTIS_ENABLED) {
-    jobs.push(groupJob, entryJob);
-  } else {
-    // Not an error state: the integration ships dormant until its use is
-    // cleared. Saying so once at boot beats silent absence.
-    logger.log('[timetable] disabled by configuration (WEBUNTIS_ENABLED=false); no jobs scheduled');
-  }
-
-  // --- Public calendars ----------------------------------------------------
-  const publicCalendar = app.get(PublicCalendarSyncService);
-
-  const catalogJob = new WorkerJob(
-    'public-calendar-catalog',
-    env.PUBLIC_CALENDAR_CATALOG_SYNC_CRON,
-    env.WORKER_TIME_ZONE,
-    logger,
-    async (trigger) => {
-      const outcome = await publicCalendar.syncCatalog();
-      logger.log(
-        `[public-calendar-catalog:${trigger}] ${outcome.status} ` +
-          `(written=${outcome.written} deactivated=${outcome.deactivated} rejected=${outcome.rejected})`,
-      );
-    },
-  );
-
-  const calendarEventsJob = new WorkerJob(
-    'public-calendar-events',
-    env.PUBLIC_CALENDAR_EVENT_SYNC_CRON,
-    env.WORKER_TIME_ZONE,
-    logger,
-    async (trigger) => {
-      const outcomes = await publicCalendar.syncEvents();
-      for (const outcome of outcomes) {
-        logger.log(
-          `[public-calendar-events:${trigger}] ${outcome.slug}: ${outcome.status} ` +
-            `(written=${outcome.written} removed=${outcome.removed})`,
-        );
-      }
-    },
-  );
-
-  if (env.PUBLIC_CALENDAR_ENABLED) {
-    jobs.push(catalogJob, calendarEventsJob);
-  } else {
-    logger.log(
-      '[public-calendar] disabled by configuration (PUBLIC_CALENDAR_ENABLED=false); no jobs scheduled',
-    );
-  }
-
-  for (const job of jobs) {
-    job.start();
-  }
-
-  if (env.CANTEEN_SYNC_ON_BOOT) {
-    await canteenJob.trigger('boot');
-  }
+  if (env.CANTEEN_SYNC_ON_BOOT) await canteenJob.trigger();
   if (env.WEBUNTIS_ENABLED && env.WEBUNTIS_SYNC_ON_BOOT) {
-    await groupJob.trigger('boot');
-    await entryJob.trigger('boot');
+    await groupJob.trigger();
+    await entryJob.trigger();
   }
   if (env.PUBLIC_CALENDAR_ENABLED && env.PUBLIC_CALENDAR_SYNC_ON_BOOT) {
-    await catalogJob.trigger('boot');
-    await calendarEventsJob.trigger('boot');
+    await catalogJob.trigger();
+    await eventsJob.trigger();
   }
 
-  const shutdown = (signal: string): void => {
-    logger.log(`Received ${signal}, stopping the worker`);
-    for (const job of jobs) {
-      job.stop();
-    }
-    // Both outcomes must terminate: without a rejection handler a failing
-    // close() would leave the container hanging until it is killed.
+  function shutdown(): void {
+    for (const scheduled of jobs) scheduled.stop();
     void app.close().then(
       () => process.exit(0),
       () => process.exit(1),
     );
-  };
-  process.on('SIGTERM', () => shutdown('SIGTERM'));
-  process.on('SIGINT', () => shutdown('SIGINT'));
+  }
+  process.on('SIGTERM', shutdown);
+  process.on('SIGINT', shutdown);
 }
 
-void bootstrap();
+void bootstrap().catch(() => process.exit(1));

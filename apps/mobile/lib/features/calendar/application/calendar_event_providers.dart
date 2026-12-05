@@ -58,6 +58,15 @@ final _listEntriesProvider =
       retry: (_, _) => null,
     );
 
+/// The selected channels' events for an explicit inclusive window, e.g. an
+/// ICS export. Unlike the rolling list this keeps the window it was given.
+final calendarEventRangeEntriesProvider =
+    FutureProvider.family<Loaded<List<CalendarEntry>>, CalendarDateWindow>(
+      (ref, window) => _loadEventEntries(ref, window: (_) => window),
+      retry: (_, _) => null,
+      isAutoDispose: true,
+    );
+
 Future<Loaded<List<CalendarEntry>>> _loadEventEntries(
   Ref ref, {
   required CalendarDateWindow Function(Loaded<List<PublicCalendar>>?) window,

@@ -1,11 +1,4 @@
-import {
-  ArgumentsHost,
-  Catch,
-  ExceptionFilter,
-  HttpException,
-  HttpStatus,
-  Logger,
-} from '@nestjs/common';
+import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import type { Request, Response } from 'express';
 import { ApiError, ApiErrorCode, messageFor } from '../errors/api-error';
@@ -14,15 +7,9 @@ import { asString } from '../util/coerce';
 
 /**
  * Translates every escaping error into the documented public error shape.
- *
- * An unexpected exception is logged with a correlation id and answered with a
- * generic message. Internal details never reach the client, but the id makes
- * the log entry findable.
  */
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
-  private readonly logger = new Logger(AllExceptionsFilter.name);
-
   catch(exception: unknown, host: ArgumentsHost): void {
     const ctx = host.switchToHttp();
     const response = ctx.getResponse<Response>();
@@ -34,6 +21,12 @@ export class AllExceptionsFilter implements ExceptionFilter {
     // String() would turn it into text that could never match a locale.
     const rawLocale = asString(request.query?.['locale']).toLowerCase();
     const locale: Locale = isSupportedLocale(rawLocale) ? rawLocale : DEFAULT_LOCALE;
+
+    // An error answer is never worth keeping — not by a client, not by the
+    // edge cache. This also overrides a long-lived Cache-Control a route set
+    // before it failed: Nest applies @Header() decorators BEFORE the handler
+    // runs, so a 404 or 503 would otherwise leave with the success header.
+    response.setHeader('Cache-Control', 'no-store');
 
     if (exception instanceof ApiError) {
       const body = exception.getResponse() as { error: Record<string, unknown> };
@@ -53,8 +46,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
           : undefined;
 
       // The code follows the STATUS. Reporting a 503 from a framework guard as
-      // VALIDATION_FAILED tells a client the request was wrong when it was not,
-      // and sends whoever reads the log looking in the wrong place.
+      // VALIDATION_FAILED tells a client the request was wrong.
       const code = AllExceptionsFilter.codeForStatus(status);
 
       response.status(status).json({
@@ -68,11 +60,6 @@ export class AllExceptionsFilter implements ExceptionFilter {
       });
       return;
     }
-
-    this.logger.error(
-      `Unhandled exception on ${request.method} ${request.path} (requestId=${requestId})`,
-      exception instanceof Error ? exception.stack : String(exception),
-    );
 
     response.status(HttpStatus.INTERNAL_SERVER_ERROR).json({
       error: {

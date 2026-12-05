@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { BodyTooLargeError, readBoundedBytes } from '../../common/http/bounded-body';
 import { ENV } from '../../config/app-config.module';
 import { Env } from '../../config/env.schema';
@@ -54,7 +54,6 @@ export class MediaError extends Error {
  */
 @Injectable()
 export class MediaService {
-  private readonly logger = new Logger(MediaService.name);
   private readonly baseUrl: string;
 
   /** An editorial image far above this is a mistake, not a photo. */
@@ -157,8 +156,6 @@ export class MediaService {
       if (error instanceof BodyTooLargeError) {
         throw new MediaError('too-large');
       }
-      // The path is logged, never a token and never the upstream address.
-      this.logger.warn(`Media fetch failed (${safe})`);
       throw new MediaError('unavailable');
     } finally {
       clearTimeout(timer);

@@ -12,14 +12,23 @@ import 'moodle_content.dart';
 import 'moodle_course.dart';
 import 'moodle_deadline.dart';
 import 'moodle_downloader.dart';
+import 'moodle_forum.dart';
 
 /// The course list plus upcoming deadlines fetched together on a sync.
 @immutable
 class MoodleOverview {
-  const MoodleOverview({required this.courses, required this.deadlines});
+  const MoodleOverview({
+    required this.courses,
+    required this.deadlines,
+    this.deadlinesConfirmed = true,
+  });
 
   final List<MoodleCourse> courses;
   final List<MoodleDeadline> deadlines;
+
+  /// False when [deadlines] is the kept previous list because Moodle answered
+  /// with an empty one; see `MoodleSyncMarks.deadlinesConfirmed`.
+  final bool deadlinesConfirmed;
 }
 
 /// Everything shown on a course detail page.
@@ -50,6 +59,36 @@ class MoodleCourseDetail {
 /// destroy the last good cache; a valid empty current-course list is allowed to
 /// clear courses that Moodle no longer classifies as in progress.
 abstract interface class MoodleRepository {
+  Future<MoodleCachedDocument> loadForumAttachment(
+    MoodleFile file, {
+    MoodleDownloadProgress? onProgress,
+    MoodleDownloadCancel? cancel,
+  });
+  Future<int> replyToForumPost({
+    required int postId,
+    required int discussionId,
+    required String subject,
+    required String message,
+  });
+  Future<MoodlePageContent> loadBookChapter({
+    required int courseId,
+    required int moduleId,
+    required MoodleFile chapter,
+  });
+  Future<MoodleCachedImage> loadEmbeddedImage(
+    MoodleFile file, {
+    MoodleDownloadCancel? cancel,
+  });
+  Future<MoodleForumSnapshot<MoodleForumDiscussion>> loadForumDiscussions({
+    required int forumId,
+    required int page,
+  });
+  Future<MoodleForumSnapshot<MoodleForumPost>> loadForumPosts({
+    required int courseId,
+    required int forumId,
+    required int discussionId,
+  });
+
   /// The current public connection state, or null when not connected. Never
   /// exposes the token.
   Future<MoodleAccount?> currentAccount();
@@ -81,6 +120,13 @@ abstract interface class MoodleRepository {
   /// Loads sections, assignments (with submission status) and announcements for
   /// one course, caches them and returns the bundle.
   Future<MoodleCourseDetail> refreshCourseDetail(int courseId);
+
+  /// Reads a page on demand and retains the last valid encrypted copy.
+  Future<MoodlePageContent> loadPage({
+    required int courseId,
+    required int moduleId,
+    required int instanceId,
+  });
 
   /// Downloads one Moodle file on demand. The token is read internally and
   /// attached only for the pinned Moodle host — it never reaches the UI.

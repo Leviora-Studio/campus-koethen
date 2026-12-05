@@ -3,6 +3,7 @@
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/security/session_guard.dart';
 import '../domain/clock.dart';
 import '../domain/grade.dart';
 import '../domain/grade_cache_store.dart';
@@ -32,8 +33,7 @@ class GradeAccountState {
       'GradeAccountState(signedIn: $isSignedIn, portal: ${activePortal?.name})';
 }
 
-/// The order setup tries the two portals in, and the hard cap on login
-/// attempts per setup — see `docs/grades.md` "Portalwahl".
+/// The order setup tries the two separately scoped portals.
 const List<GradePortal> kGradePortalTryOrder = <GradePortal>[
   GradePortal.hisInOne,
   GradePortal.hisQisLegacy,
@@ -49,6 +49,24 @@ class GradeAccountController extends AsyncNotifier<GradeAccountState> {
   GradePortalStore get _portalStore => ref.read(gradePortalStoreProvider);
   GradeCacheStore get _cache => ref.read(gradeCacheStoreProvider);
   Clock get _clock => ref.read(gradeClockProvider);
+  SessionGuard<({String username, GradePortal portal})> get _sessions =>
+      ref.read(gradeSessionGuardProvider);
+
+  Future<void> _wipeLinkedPersonalData() async {
+    Object? failure;
+    for (final GradeLinkedPersonalDataWiper wipe in ref.read(
+      gradeLinkedPersonalDataWipersProvider,
+    )) {
+      try {
+        await wipe();
+      } catch (error) {
+        failure ??= error;
+      }
+    }
+    if (failure != null) {
+      throw const GradeFailure(GradeFailureKind.cacheUnavailable);
+    }
+  }
 
   GradesGateway _gatewayFor(GradePortal portal) =>
       portal == GradePortal.hisInOne
@@ -58,11 +76,22 @@ class GradeAccountController extends AsyncNotifier<GradeAccountState> {
   @override
   Future<GradeAccountState> build() async {
     final GradeCredentials? stored = await _store.read();
-    if (stored == null) return const GradeAccountState();
-    // Accounts set up before the portal choice existed default to the legacy
-    // portal — the only one that existed then.
+    if (stored == null) {
+      await _sessions.invalidateAndWait();
+      // Best-effort catch-up for a `deleteEverything()` that was interrupted
+      // (app killed) after clearing grades' own store but before reaching
+      // this step — never lets a stumbling wipe turn an ordinary signed-out
+      // read into an error. Every screen that gates on THIS provider,
+      // including the HISinOne student-service screen, would otherwise show
+      // a failure for a problem that has nothing to do with it.
+      try {
+        await _wipeLinkedPersonalData();
+      } catch (_) {}
+      return const GradeAccountState();
+    }
     final GradePortal portal =
         await _portalStore.read() ?? GradePortal.hisQisLegacy;
+    _sessions.activate((username: stored.username, portal: portal));
     return GradeAccountState(username: stored.username, activePortal: portal);
   }
 
@@ -76,25 +105,15 @@ class GradeAccountController extends AsyncNotifier<GradeAccountState> {
   }
 
   /// Sets up the account. Students do not know which portal their programme
-  /// uses, so setup tries [kGradePortalTryOrder] in order and keeps the FIRST
-  /// portal that both logs in AND returns a non-empty Notenspiegel. A portal
-  /// that logs in but returns an empty report is remembered and the next
-  /// portal is tried; if every portal is empty, the first one that logged in
-  /// stays active (the existing "no grades yet" message covers that case).
+  /// uses, so setup tries the enabled portals of [kGradePortalTryOrder] and
+  /// keeps the FIRST that both logs in AND returns a non-empty Notenspiegel.
+  /// A portal that logs in but returns an empty report is remembered and the
+  /// next portal is tried; if every portal is empty, the first one that logged
+  /// in stays active (the "no grades yet" state covers that case).
   ///
-  /// At most [kMaxSetupLoginAttempts] login attempts happen — this method
-  /// NEVER retries automatically beyond that. A failure that is specific to
-  /// ONE portal (`invalidCredentials`, `portalStructureChanged`,
-  /// `portalUnavailable`, `sessionExpired`) lets the NEXT portal be tried; the
-  /// failure is remembered and only rethrown if no portal works. A failure of
-  /// the DEVICE side (`networkUnavailable`, `timeout`, `tlsOrHostRejected`,
-  /// `secureStorageUnavailable`) aborts immediately — trying the second portal
-  /// over the same broken connection can only fail the same way.
-  ///
-  /// The fall-through matters in practice: Hochschule Anhalt's HISinOne
-  /// accepts the credentials of accounts whose results still live in HIS-QIS
-  /// and answers with an empty Leistungen page. Aborting on the first portal
-  /// left those accounts unable to see any grades at all.
+  /// One login attempt per enabled portal, never more. A failure specific to
+  /// ONE portal lets the next portal be tried; a failure of the DEVICE side
+  /// aborts immediately.
   ///
   /// Verifies before persisting: wrong credentials are never written. Returns
   /// the fetched report. Throws [GradeFailure] on any problem.
@@ -114,11 +133,8 @@ class GradeAccountController extends AsyncNotifier<GradeAccountState> {
     GradePortal? emptyButLoggedInPortal;
     GradeReport? emptyButLoggedInReport;
     GradeFailure? lastPortalFailure;
-    int attempts = 0;
 
     for (final GradePortal portal in kGradePortalTryOrder) {
-      if (attempts >= kMaxSetupLoginAttempts) break;
-      attempts++;
       try {
         final GradeReport report = await _gatewayFor(
           portal,
@@ -133,7 +149,6 @@ class GradeAccountController extends AsyncNotifier<GradeAccountState> {
           rethrow; // a device-side failure aborts setup immediately
         }
         lastPortalFailure = e;
-        continue; // try the next portal, still bounded by the attempt cap
       }
     }
 
@@ -148,13 +163,14 @@ class GradeAccountController extends AsyncNotifier<GradeAccountState> {
         const GradeFailure(GradeFailureKind.invalidCredentials);
   }
 
-  /// Whether a failure says something about ONE portal (so the other one is
+  /// Whether a failure says something about ONE portal (so the next one is
   /// still worth a try) rather than about the device/connection.
   static bool _isPortalSpecific(GradeFailureKind kind) => switch (kind) {
     GradeFailureKind.invalidCredentials ||
     GradeFailureKind.portalStructureChanged ||
     GradeFailureKind.portalUnavailable ||
-    GradeFailureKind.sessionExpired => true,
+    GradeFailureKind.sessionExpired ||
+    GradeFailureKind.temporarilyUnavailable => true,
     GradeFailureKind.networkUnavailable ||
     GradeFailureKind.timeout ||
     GradeFailureKind.tlsOrHostRejected ||
@@ -168,19 +184,47 @@ class GradeAccountController extends AsyncNotifier<GradeAccountState> {
     GradeCredentials credentials,
     GradeReport report,
   ) async {
-    await _store.write(credentials);
-    await _portalStore.write(portal);
-    final DateTime now = _clock.now();
-    await _cache.writeReport(report);
-    await _cache.writeLastSuccessfulSync(now);
-    await _cache.writeLastAttemptedSync(now);
+    final bool wasSignedIn = state.value?.isSignedIn ?? false;
+    try {
+      await _sessions.invalidateAndWait();
+      // Clear grades' own report before publishing or persisting the new
+      // account. Otherwise a failed write could leave account B paired with
+      // account A's last successful report on disk.
+      await _cache.clear();
+      await _wipeLinkedPersonalData();
+      await _store.write(credentials);
+      try {
+        await _portalStore.write(portal);
+      } catch (_) {
+        // Without a stored choice the next start would silently move these
+        // credentials to HISinOne, although setup reported a failure. Roll
+        // the just-written credentials back (the store's clear is verified)
+        // so a failed setup leaves no account behind.
+        await _store.clear();
+        rethrow;
+      }
+      final DateTime now = _clock.now();
+      await _cache.writeReport(report);
+      await _cache.writeLastSuccessfulSync(now);
+      await _cache.writeLastAttemptedSync(now);
 
-    // The grades controller watches this state, so publishing it rebuilds the
-    // overview onto the fresh cache — no manual invalidation needed.
-    state = AsyncData(
-      GradeAccountState(username: credentials.username, activePortal: portal),
-    );
-    return report;
+      _sessions.activate((username: credentials.username, portal: portal));
+
+      // The grades controller watches this state, so publishing it rebuilds the
+      // overview onto the fresh cache — no manual invalidation needed.
+      state = AsyncData(
+        GradeAccountState(username: credentials.username, activePortal: portal),
+      );
+      return report;
+    } catch (error, stackTrace) {
+      if (wasSignedIn) {
+        // Once local replacement begins, any failure can leave the former
+        // credential/cache pair incomplete. Never present that old account as
+        // a successful connection under the new central identity.
+        state = AsyncError<GradeAccountState>(error, stackTrace);
+      }
+      rethrow;
+    }
   }
 
   /// Replaces the stored password after a portal-side password change.
@@ -192,13 +236,20 @@ class GradeAccountController extends AsyncNotifier<GradeAccountState> {
   /// the portal the account is already on, rewrites only the credentials, and
   /// leaves the cached report, its key and every timestamp untouched.
   ///
+  /// The report fetched for that verification is deliberately discarded: the
+  /// caller follows up with `gradesControllerProvider.notifier.refresh()`,
+  /// whose empty-report guard and "new grade" diff against the persisted
+  /// cache are the only path that may replace the cached report. Writing it
+  /// here bypassed both — an empty answer could wipe the grades, and a grade
+  /// entered while the password was outdated was never announced.
+  ///
   /// The portal is NOT re-detected. A password change does not move an
   /// account between portals, and re-running detection here would spend a
   /// second login attempt on the wrong host.
   ///
   /// Throws [GradeFailure] and writes nothing when the portal rejects the new
   /// password.
-  Future<GradeReport> reauthenticate({required String password}) async {
+  Future<void> reauthenticate({required String password}) async {
     final GradeAccountState current = state.value ?? const GradeAccountState();
     final String? username = current.username;
     final GradePortal? portal = current.activePortal;
@@ -214,10 +265,21 @@ class GradeAccountController extends AsyncNotifier<GradeAccountState> {
     );
     // Verified before it is persisted, exactly as in setup: a password that
     // the portal rejects is never written to secure storage.
-    final GradeReport report = await _gatewayFor(
-      portal,
-    ).fetchGrades(credentials);
-    return _persist(portal, credentials, report);
+    await _gatewayFor(portal).fetchGrades(credentials);
+
+    // A sync still running with the outdated password must neither publish
+    // its failure over the fresh credentials nor keep the follow-up refresh
+    // from starting, so it is drained first.
+    await _sessions.invalidateAndWait();
+    try {
+      await _store.write(credentials);
+    } catch (error, stackTrace) {
+      // A failed secure-storage write can leave no usable credentials
+      // behind. Never keep presenting the account as connected over that.
+      state = AsyncError<GradeAccountState>(error, stackTrace);
+      rethrow;
+    }
+    _sessions.activate((username: username, portal: portal));
   }
 
   /// Switches to the other exam portal. Persists the new choice, discards the
@@ -227,16 +289,45 @@ class GradeAccountController extends AsyncNotifier<GradeAccountState> {
   Future<void> switchPortal(GradePortal target) async {
     final GradeAccountState current = state.value ?? const GradeAccountState();
     if (!current.isSignedIn) return;
+    final String username = current.username!;
+    final GradePortal? previous = current.activePortal;
+
+    await _sessions.invalidateAndWait();
 
     // The cache is cleared FIRST and its failure is fatal to the switch. The
     // old order wrote the new portal, swallowed a failed clear, and — if the
     // follow-up sync then failed too, which offline it will — showed the
     // previous portal's grades under the new portal's name. That is exactly
     // the confusion `docs/grades.md` rules out.
-    await _cache.clear();
-    await _portalStore.write(target);
+    try {
+      await _cache.clear();
+      await _wipeLinkedPersonalData();
+    } catch (_) {
+      // The switch is abandoned before the portal choice moved, so the
+      // account is still exactly what it was. Re-activate its session —
+      // otherwise every later refresh silently did nothing — and republish
+      // the unchanged state so linked features (student service, wallet)
+      // rebuild and re-activate the guards the wipe already invalidated.
+      if (previous != null) {
+        _sessions.activate((username: username, portal: previous));
+      }
+      state = AsyncData(
+        GradeAccountState(username: username, activePortal: previous),
+      );
+      rethrow;
+    }
+    try {
+      await _portalStore.write(target);
+    } catch (error, stackTrace) {
+      // A failed secure-storage write leaves the stored choice unknown.
+      // Neither portal may be presented as current; the account screen's
+      // retry re-reads the authoritative value from secure storage.
+      state = AsyncError<GradeAccountState>(error, stackTrace);
+      rethrow;
+    }
+    _sessions.activate((username: username, portal: target));
     state = AsyncData(
-      GradeAccountState(username: current.username, activePortal: target),
+      GradeAccountState(username: username, activePortal: target),
     );
   }
 
@@ -244,30 +335,49 @@ class GradeAccountController extends AsyncNotifier<GradeAccountState> {
   /// portal choice, the encrypted cache, its key and all sync timestamps, then
   /// resets the state.
   ///
-  /// Throws [GradeFailure] with [GradeFailureKind.cacheUnavailable] when
-  /// anything is left behind. It used to swallow both clears, so a failed wipe
-  /// still reported "signed out" while the encrypted grades and their key were
-  /// untouched on the device — the one outcome this path must never claim
-  /// falsely. The state is only reset once every step has actually succeeded.
+  /// Throws a typed secure-storage or cache failure when anything is left
+  /// behind. It used to swallow clears, so a failed wipe still reported
+  /// "signed out" while encrypted grades or their key remained on the device.
+  /// The state is only reset once every step has actually succeeded.
   Future<void> deleteEverything() async {
-    await _store.clear();
+    // Stop accepting work first and wait for every already-started sync. The
+    // verified wipe then necessarily happens after its final possible write.
+    await _sessions.invalidateAndWait();
 
-    // Both clears are attempted even if the first one throws: a partial wipe
-    // that removed more is strictly better than one that stopped at the first
-    // error. What is not allowed is reporting success afterwards.
-    Object? failure;
+    // Every store is attempted even if an earlier one fails: a partial wipe
+    // that removed more is strictly better than stopping at the first error.
+    // What is not allowed is reporting success afterwards.
+    GradeFailure? failure;
+    try {
+      await _store.clear();
+    } catch (error) {
+      failure ??= error is GradeFailure
+          ? error
+          : const GradeFailure(GradeFailureKind.secureStorageUnavailable);
+    }
     try {
       await _portalStore.clear();
     } catch (error) {
-      failure ??= error;
+      failure ??= error is GradeFailure
+          ? error
+          : const GradeFailure(GradeFailureKind.secureStorageUnavailable);
     }
     try {
       await _cache.clear();
     } catch (error) {
-      failure ??= error;
+      failure ??= error is GradeFailure
+          ? error
+          : const GradeFailure(GradeFailureKind.cacheUnavailable);
+    }
+    try {
+      await _wipeLinkedPersonalData();
+    } catch (error) {
+      failure ??= error is GradeFailure
+          ? error
+          : const GradeFailure(GradeFailureKind.cacheUnavailable);
     }
     if (failure != null) {
-      throw const GradeFailure(GradeFailureKind.cacheUnavailable);
+      throw failure;
     }
     state = const AsyncData(GradeAccountState());
   }
@@ -277,4 +387,8 @@ final AsyncNotifierProvider<GradeAccountController, GradeAccountState>
 gradeAccountControllerProvider =
     AsyncNotifierProvider<GradeAccountController, GradeAccountState>(
       GradeAccountController.new,
+      // No Riverpod auto-retry: a failed build() must surface immediately,
+      // not after several silent, exponentially-delayed background retries —
+      // the same convention every other controller in this app follows.
+      retry: (_, _) => null,
     );

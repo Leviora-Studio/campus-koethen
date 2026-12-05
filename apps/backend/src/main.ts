@@ -5,13 +5,12 @@ import { AppModule } from './app.module';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { createResponseCompression } from './common/http/response-compression';
 import { createSecurityHeaders } from './common/http/security-headers';
-import { JsonLogger } from './common/logger/json-logger.service';
 import { ENV } from './config/app-config.module';
 import { Env } from './config/env.schema';
 import { setupOpenApiDocs } from './openapi';
 
 async function bootstrap(): Promise<void> {
-  const app = await NestFactory.create(AppModule, { logger: new JsonLogger() });
+  const app = await NestFactory.create(AppModule, { logger: false });
 
   const env = app.get<Env>(ENV);
 
@@ -49,4 +48,4 @@ async function bootstrap(): Promise<void> {
   await app.listen(env.PORT, env.HOST);
 }
 
-void bootstrap();
+void bootstrap().catch(() => process.exit(1));

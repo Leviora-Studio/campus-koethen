@@ -5,6 +5,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../app/app_router.dart';
 import '../../../app/app_routes.dart';
@@ -15,13 +16,22 @@ import '../../calendar/domain/calendar_entry.dart';
 import '../../calendar/presentation/calendar_entry_sheet.dart';
 import '../../canteen/application/canteen_providers.dart';
 import '../../canteen/domain/meal_highlight.dart';
+import '../../mail/application/mail_account_controller.dart';
+import '../../mail/application/mail_folders.dart';
+import '../../mail/data/mail_notification_runtime.dart';
+import '../../mail/domain/mail_folder.dart';
 import '../application/daily_summary_providers.dart';
 import '../application/event_reminder_candidates.dart';
+import '../application/moodle_deadline_candidates.dart';
+import '../application/notification_channels.dart';
 import '../application/notification_providers.dart';
+import '../application/notification_settings_controller.dart';
 import '../application/notification_tap_router.dart';
 import '../domain/notification_category.dart';
 import '../domain/notification_gateway.dart';
+import '../domain/notification_payload.dart';
 import '../domain/notification_plan.dart';
+import '../domain/notification_preferences.dart';
 
 /// Keeps the operating system's pending notifications equal to the current
 /// plan, and turns a tap on one of them into navigation.
@@ -58,6 +68,7 @@ class _NotificationHostState extends ConsumerState<NotificationHost>
   DateTime? _plannedForDay;
   bool _launchPayloadHandled = false;
   bool _gatewayReady = false;
+  bool? _mailNotificationsEnabled;
   Future<void> _channelSetup = Future<void>.value();
 
   @override
@@ -77,6 +88,7 @@ class _NotificationHostState extends ConsumerState<NotificationHost>
   Future<void> _initializeGateway() async {
     try {
       final NotificationGateway gateway = ref.read(notificationGatewayProvider);
+      final timeZoneResolver = ref.read(timeZoneResolverProvider);
       await gateway.initialize(onNotificationTapped: _handlePayload);
       // A cold start from a notification: the tap happened before this widget
       // existed, so the platform kept the payload for exactly this question.
@@ -84,27 +96,21 @@ class _NotificationHostState extends ConsumerState<NotificationHost>
         _launchPayloadHandled = true;
         _handlePayload(await gateway.takeLaunchPayload());
       }
-      _timeZoneName = await ref
-          .read(timeZoneResolverProvider)
-          .deviceTimeZoneName();
+      _timeZoneName = await timeZoneResolver.deviceTimeZoneName();
+      if (!mounted) return;
       _timeZoneOffset = DateTime.now().timeZoneOffset;
       _scheduleDayRollover();
-      if (mounted) setState(() => _gatewayReady = true);
-    } catch (error) {
-      // Some devices reject plugin startup transiently. Keep the plan pending;
-      // the next resume retries initialization instead of cancelling entries.
-      assert(() {
-        debugPrint(
-          'notifications: initialization failed (${error.runtimeType})',
-        );
-        return true;
-      }());
+      setState(() => _gatewayReady = true);
+    } catch (_) {
+      // Retry transient platform initialization failures on resume.
     }
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) return;
+    final bool? mailEnabled = _mailNotificationsEnabled;
+    if (mailEnabled != null) unawaited(configureMailNotifications(mailEnabled));
     unawaited(_onResumed());
   }
 
@@ -184,6 +190,37 @@ class _NotificationHostState extends ConsumerState<NotificationHost>
 
   void _handlePayload(String? payload) {
     if (payload == null) return;
+    unawaited(_routePayload(payload));
+  }
+
+  Future<void> _routePayload(String payload) async {
+    // An event reminder names a `CalendarEntry.id`, and resolving it needs
+    // the saved events and public calendars. On a cold start from the
+    // notification none of them has loaded yet, and a synchronous lookup
+    // would call a live event "no longer available" (F-08). So the lookup
+    // waits for its sources first — bounded, see
+    // `kNotificationTapSourceTimeout`.
+    final NotificationPayload? parsed = NotificationPayload.tryParse(payload);
+    CalendarEntry? eventEntry;
+    if (parsed != null &&
+        parsed.category == NotificationCategory.eventReminder) {
+      eventEntry = await loadCalendarEntryForNotification(
+        ProviderScope.containerOf(context, listen: false),
+        parsed.target,
+      );
+      if (!mounted) return;
+    }
+    // The same for a Moodle deadline: its opaque key is resolved against the
+    // local deadline cache, which a cold start has not read yet.
+    DateTime? moodleDeadlineDay;
+    if (parsed != null &&
+        parsed.category == NotificationCategory.moodleDeadline) {
+      moodleDeadlineDay = await loadMoodleDeadlineDayForNotification(
+        ProviderScope.containerOf(context, listen: false),
+        parsed.target,
+      );
+      if (!mounted) return;
+    }
     // Deferred to the next frame: a cold start resolves the launch payload
     // before the router has built its first route, and pushing into a
     // navigator that does not exist yet is how a notification tap turns into
@@ -193,7 +230,8 @@ class _NotificationHostState extends ConsumerState<NotificationHost>
       final NotificationTapTarget? target = NotificationTapRouter(
         preferredCanteenSlug: ref.read(settingsProvider).preferredCanteenSlug,
         findCalendarEntry: (String id) =>
-            ref.read(calendarEntryForNotificationProvider(id)),
+            eventEntry ?? ref.read(calendarEntryForNotificationProvider(id)),
+        findMoodleDeadlineDay: (String _) => moodleDeadlineDay,
       ).resolve(payload);
       if (target == null) return;
 
@@ -225,7 +263,13 @@ class _NotificationHostState extends ConsumerState<NotificationHost>
           }
         }
       }
-      ref.read(appRouterProvider).go(target.location);
+      if (target.location == AppRoutes.mail) {
+        ref
+            .read(selectedMailboxProvider.notifier)
+            .select(const MailFolder.inbox());
+      }
+      final GoRouter router = ref.read(appRouterProvider);
+      router.go(target.location);
 
       if (!target.resolved) {
         final ScaffoldMessengerState? messenger = ScaffoldMessenger.maybeOf(
@@ -242,38 +286,51 @@ class _NotificationHostState extends ConsumerState<NotificationHost>
       // One more frame: `go` has been called but the calendar has not built
       // yet, and a sheet pushed onto the navigator before it does would sit
       // above the previous screen.
+      //
+      // The sheet goes onto the router's root navigator. This host sits in
+      // the `MaterialApp.router` builder, above that navigator, so its own
+      // context has none to push onto (F-08).
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        unawaited(showCalendarEntrySheet(context, entry));
+        final BuildContext? navigatorContext =
+            router.routerDelegate.navigatorKey.currentContext;
+        if (navigatorContext == null || !navigatorContext.mounted) return;
+        unawaited(showCalendarEntrySheet(navigatorContext, entry));
       });
     });
+    // After the wait above the app may be idle with no frame pending; make
+    // sure the post-frame callback actually gets one.
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   @override
   Widget build(BuildContext context) {
     final AppLocalizations l10n = context.l10n;
+    final NotificationPreferences preferences = ref.watch(
+      notificationSettingsProvider,
+    );
+    final bool? mailSignedIn = ref.watch(
+      mailAccountControllerProvider.select(
+        (AsyncValue<MailAccountState> account) => account.value?.isSignedIn,
+      ),
+    );
+    final bool? mailEnabled =
+        preferences.optedIn &&
+            preferences.isCategoryEnabled(NotificationCategory.newMail)
+        ? mailSignedIn
+        : false;
+    if (mailEnabled != null && mailEnabled != _mailNotificationsEnabled) {
+      _mailNotificationsEnabled = mailEnabled;
+      unawaited(configureMailNotifications(mailEnabled));
+    }
 
     // Channel names are reader-visible strings in the Android system settings,
     // so they follow the app language. Re-registering a channel under the same
     // id is how Android takes over a new name; the reader's own sound and
     // importance choices survive it.
-    final List<NotificationChannelSpec> channels = <NotificationChannelSpec>[
-      NotificationChannelSpec(
-        category: NotificationCategory.dailySummary,
-        name: l10n.notificationChannelDailySummaryName,
-        description: l10n.notificationChannelDailySummaryDescription,
-      ),
-      NotificationChannelSpec(
-        category: NotificationCategory.eventReminder,
-        name: l10n.notificationChannelEventsName,
-        description: l10n.notificationChannelEventsDescription,
-      ),
-      NotificationChannelSpec(
-        category: NotificationCategory.canteenFavourite,
-        name: l10n.notificationChannelCanteenName,
-        description: l10n.notificationChannelCanteenDescription,
-      ),
-    ];
+    final List<NotificationChannelSpec> channels = notificationChannelSpecs(
+      l10n,
+    );
     final String signature = channels
         .map((NotificationChannelSpec c) => '${c.category.channelId}:${c.name}')
         .join('|');

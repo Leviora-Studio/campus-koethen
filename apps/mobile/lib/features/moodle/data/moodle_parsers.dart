@@ -1,6 +1,8 @@
 // Campus Köthen App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
+import 'dart:convert';
+
 import '../../../core/text/html_content.dart';
 import '../domain/moodle_account.dart';
 import '../domain/moodle_announcement.dart';
@@ -9,6 +11,8 @@ import '../domain/moodle_content.dart';
 import '../domain/moodle_course.dart';
 import '../domain/moodle_deadline.dart';
 import '../domain/moodle_failure.dart';
+import '../domain/moodle_forum.dart';
+import '../domain/moodle_profile.dart';
 
 /// Defensive parsers from raw Moodle JSON to domain value objects.
 ///
@@ -71,6 +75,181 @@ String? _plainOrNull(Object? v) {
 Never _invalid() =>
     throw const MoodleFailure(MoodleFailureKind.invalidResponse);
 
+int? _forumInt(Object? value) => value is int
+    ? value
+    : value is String
+    ? int.tryParse(value)
+    : null;
+
+Map<String, Object?> _forumMap(Object? value) {
+  if (value is! Map || value.keys.any((key) => key is! String)) _invalid();
+  return value.cast<String, Object?>();
+}
+
+MoodleFile parseForumAttachment(Object? json, {required int postId}) {
+  final file = _forumMap(json);
+  final context = _forumInt(file['contextid']);
+  final size = _forumInt(file['filesize']);
+  final filename = file['filename'];
+  final filepath = file['filepath'];
+  final directory = file['isdir'];
+  if (context == null ||
+      context <= 0 ||
+      postId <= 0 ||
+      file['component'] != 'mod_forum' ||
+      file['filearea'] != 'attachment' ||
+      _forumInt(file['itemid']) != postId ||
+      size == null ||
+      size < 0 ||
+      (directory != false && directory != 0) ||
+      filename is! String ||
+      filepath is! String ||
+      filename.isEmpty ||
+      filename == '.' ||
+      filename == '..' ||
+      filename.contains(RegExp(r'[/\\\x00-\x1f\x7f]')) ||
+      !filepath.startsWith('/') ||
+      !filepath.endsWith('/')) {
+    _invalid();
+  }
+  final path = filepath.split('/').where((part) => part.isNotEmpty).toList();
+  if (path.any(
+    (part) =>
+        part == '.' ||
+        part == '..' ||
+        part.contains(RegExp(r'[\\\x00-\x1f\x7f]')),
+  )) {
+    _invalid();
+  }
+  final uri = Uri(
+    scheme: 'https',
+    host: 'moodle.hs-anhalt.de',
+    pathSegments: [
+      'webservice',
+      'pluginfile.php',
+      '$context',
+      'mod_forum',
+      'attachment',
+      '$postId',
+      ...path,
+      filename,
+    ],
+  );
+  return MoodleFile(
+    fileName: filename,
+    fileUrl: uri.toString(),
+    fileSize: size,
+  );
+}
+
+List<MoodleForumDiscussion> parseForumDiscussions(Object? json) {
+  final response = _forumMap(json);
+  if (response.containsKey('warnings') &&
+      _asList(response['warnings']).isNotEmpty) {
+    _invalid();
+  }
+  final items = _asList(response['discussions']);
+  if (items.length > 25) _invalid();
+  final seen = <int>{};
+  return items
+      .map((raw) {
+        final item = _forumMap(raw);
+        final id = _forumInt(item['discussion']);
+        final count = _forumInt(item['numreplies']);
+        final title = item['subject'];
+        if (id == null ||
+            id <= 0 ||
+            !seen.add(id) ||
+            count == null ||
+            count < 0 ||
+            title is! String) {
+          _invalid();
+        }
+        return MoodleForumDiscussion(
+          id: id,
+          title: htmlToSafeText(title),
+          replyCount: count,
+        );
+      })
+      .toList(growable: false);
+}
+
+List<MoodleForumPost> parseForumPosts(
+  Object? json, {
+  required int courseId,
+  required int forumId,
+  required int discussionId,
+}) {
+  if (courseId <= 0 || forumId <= 0 || discussionId <= 0) _invalid();
+  final response = _forumMap(json);
+  if (response.containsKey('warnings') &&
+      _asList(response['warnings']).isNotEmpty) {
+    _invalid();
+  }
+  if (_forumInt(response['courseid']) != courseId ||
+      _forumInt(response['forumid']) != forumId) {
+    _invalid();
+  }
+  final posts = _asList(response['posts']);
+  if (posts.length > kMaxMoodleForumPosts) _invalid();
+  final seen = <int>{};
+  final result = posts
+      .map((raw) {
+        final post = _forumMap(raw);
+        final id = _forumInt(post['id']);
+        final subject = post['subject'];
+        final message = post['message'];
+        final author = _forumMap(post['author']);
+        final attachments = _asList(post['attachments']);
+        final name = author['fullname'];
+        final time = post['timecreated'];
+        final timestamp = time == null ? null : _forumInt(time);
+        final parent = post['parentid'];
+        if (id == null ||
+            id <= 0 ||
+            !seen.add(id) ||
+            _forumInt(post['discussionid']) != discussionId ||
+            subject is! String ||
+            message is! String ||
+            !{0, 1, 2, 4}.contains(_forumInt(post['messageformat'])) ||
+            (parent != null &&
+                (_forumInt(parent) == null ||
+                    _forumInt(parent)! <= 0 ||
+                    _forumInt(parent) == id)) ||
+            (name != null && name is! String) ||
+            (time != null &&
+                (timestamp == null ||
+                    timestamp < 0 ||
+                    timestamp > 8640000000000))) {
+          _invalid();
+        }
+        return MoodleForumPost(
+          id: id,
+          subject: htmlToSafeText(subject),
+          // Only HTML is markup. Plain text, Moodle auto-format and Markdown
+          // are shown as literal text rather than guessed at — one post in an
+          // unexpected format must not make the whole thread unreadable.
+          html: _forumInt(post['messageformat']) == 1
+              ? message
+              : const HtmlEscape(
+                  HtmlEscapeMode.element,
+                ).convert(message).replaceAll('\n', '<br>'),
+          author: name is String ? htmlToSafeText(name) : null,
+          created: _dateFromUnix(post['timecreated']),
+          attachments: attachments
+              .map((raw) => parseForumAttachment(raw, postId: id))
+              .toList(growable: false),
+          parentId: _forumInt(parent),
+          canReply:
+              post['capabilities'] is Map &&
+              _asBool((post['capabilities'] as Map)['reply']),
+        );
+      })
+      .toList(growable: false);
+  buildForumThread(result);
+  return result;
+}
+
 List<Object?> _asList(Object? v) {
   if (v is List) return v;
   _invalid();
@@ -110,16 +289,25 @@ String parseToken(Object? json) {
 
 /// Returns a classified failure when [json] is a Moodle exception envelope,
 /// else null. Moodle returns these with HTTP 200.
+///
+/// Only errors about the token or the Moodle account itself are reported as a
+/// rejected sign-in. Everything else — a request parameter Moodle refuses, a
+/// course deleted in the meantime, a code this app does not know — used to
+/// tell the user to reconnect, which cannot fix any of them.
 MoodleFailure? moodleExceptionOf(Object? json) {
   if (json is! Map) return null;
   if (!json.containsKey('exception')) return null;
   final String? code = _asStringOrNull(json['errorcode']);
   switch (code) {
     case 'invalidtoken':
-    case 'invalidparameter':
+    case 'wsaccessusersuspended':
+    case 'wsaccessuserdeleted':
+    case 'wsaccessusernologin':
       return const MoodleFailure(MoodleFailureKind.tokenRejected);
     case 'expiredtoken':
       return const MoodleFailure(MoodleFailureKind.tokenExpired);
+    case 'invalidparameter':
+      return const MoodleFailure(MoodleFailureKind.invalidResponse);
     case 'accessexception':
     case 'nopermissions':
     case 'requireloginerror':
@@ -129,7 +317,7 @@ MoodleFailure? moodleExceptionOf(Object? json) {
     case 'sitemaintenance':
       return const MoodleFailure(MoodleFailureKind.serviceUnavailable);
     default:
-      return const MoodleFailure(MoodleFailureKind.tokenRejected);
+      return const MoodleFailure(MoodleFailureKind.unknown);
   }
 }
 
@@ -185,6 +373,49 @@ List<MoodleCourse> parseCourses(Object? json) {
 // Course contents (sections + modules + files)
 // ---------------------------------------------------------------------------
 
+/// Selects a page by all three Moodle identifiers. Unknown formats are not
+/// interpreted as HTML, and missing or ambiguous responses are rejected.
+String parseCoursePage(
+  Object? json, {
+  required int courseId,
+  required int moduleId,
+  required int instanceId,
+}) {
+  if (courseId <= 0 || moduleId <= 0 || instanceId <= 0) _invalid();
+  int? integer(Object? value) => value is int
+      ? value
+      : value is String
+      ? int.tryParse(value)
+      : null;
+  final Map<String, Object?> response = _asMap(json);
+  final List<Object?> pages = _asList(response['pages']);
+  String? result;
+  for (final Object? raw in pages) {
+    final Map<String, Object?> page = _asMap(raw);
+    final int? id = integer(page['id']);
+    final int? module = integer(page['coursemodule']);
+    final int? course = integer(page['course']);
+    if (id == null ||
+        module == null ||
+        course == null ||
+        id <= 0 ||
+        module <= 0 ||
+        course != courseId) {
+      _invalid();
+    }
+    if (id != instanceId || module != moduleId) continue;
+    final Object? content = page['content'];
+    if (result != null ||
+        content is! String ||
+        integer(page['contentformat']) != 1) {
+      _invalid();
+    }
+    result = content;
+  }
+  if (result == null) _invalid();
+  return result;
+}
+
 List<MoodleSection> parseSections(Object? json) {
   final List<Object?> list = _asList(json);
   final List<MoodleSection> out = <MoodleSection>[];
@@ -195,6 +426,7 @@ List<MoodleSection> parseSections(Object? json) {
       MoodleSection(
         name: _asString(m['name'], fallback: ''),
         summary: _plain(m['summary']),
+        summaryHtml: m['summary'] is String ? m['summary'] as String : null,
         visible: m['visible'] == null ? true : _asBool(m['visible']),
         modules: _parseModules(m['modules']),
       ),
@@ -212,7 +444,10 @@ List<MoodleModule> _parseModules(Object? json) {
     final int? id = _asIntOrNull(m['id']);
     if (id == null) continue;
     final String rawType = _asString(m['modname']);
-    final List<MoodleFile> files = _parseModuleContents(m['contents']);
+    final List<MoodleFile> files = _parseModuleContents(
+      m['contents'],
+      isBook: rawType == 'book',
+    );
     final String? externalUrl = _externalUrlFor(rawType, m, files);
     out.add(
       MoodleModule(
@@ -221,6 +456,9 @@ List<MoodleModule> _parseModules(Object? json) {
         type: MoodleModuleType.fromRaw(rawType),
         rawType: rawType,
         description: _plain(m['description']),
+        descriptionHtml: m['description'] is String
+            ? m['description'] as String
+            : null,
         url: externalUrl,
         visible: m['visible'] == null ? true : _asBool(m['visible']),
         // Every other text field goes through `_plain`; this one did not, so
@@ -256,7 +494,7 @@ String? _externalUrlFor(
   return _asStringOrNull(module['url']);
 }
 
-List<MoodleFile> _parseModuleContents(Object? json) {
+List<MoodleFile> _parseModuleContents(Object? json, {bool isBook = false}) {
   if (json is! List) return const <MoodleFile>[];
   final List<MoodleFile> out = <MoodleFile>[];
   for (final Object? raw in json) {
@@ -268,6 +506,29 @@ List<MoodleFile> _parseModuleContents(Object? json) {
     final String? url = _asStringOrNull(m['fileurl']);
     final String? name = _asStringOrNull(m['filename']);
     if (url == null || name == null) continue;
+    int? chapterId;
+    String? chapterTitle;
+    if (isBook && name == 'index.html' && m['content'] is String) {
+      final uri = Uri.tryParse(url);
+      if (uri != null &&
+          const MoodleProfile().allows(uri) &&
+          !uri.hasQuery &&
+          !uri.hasFragment) {
+        final segments = uri.pathSegments;
+        if (segments.length == 7 &&
+            segments[0] == 'webservice' &&
+            segments[1] == 'pluginfile.php' &&
+            RegExp(r'^[1-9][0-9]*$').hasMatch(segments[2]) &&
+            segments[3] == 'mod_book' &&
+            segments[4] == 'chapter' &&
+            RegExp(r'^[1-9][0-9]*$').hasMatch(segments[5]) &&
+            segments[6] == 'index.html' &&
+            m['filepath'] == '/${segments[5]}/') {
+          chapterId = int.tryParse(segments[5]);
+          chapterTitle = htmlToSafeText(m['content'] as String);
+        }
+      }
+    }
     out.add(
       MoodleFile(
         fileName: name,
@@ -275,6 +536,8 @@ List<MoodleFile> _parseModuleContents(Object? json) {
         mimeType: _asStringOrNull(m['mimetype']),
         fileSize: _asIntOrNull(m['filesize']),
         timeModified: _dateFromUnix(m['timemodified']),
+        bookChapterId: chapterId,
+        bookChapterTitle: chapterTitle,
       ),
     );
   }
@@ -287,8 +550,9 @@ List<MoodleFile> _parseModuleContents(Object? json) {
 
 List<MoodleAssignment> parseAssignments(Object? json) {
   final Map<String, Object?> map = _asMap(json);
-  final Object? courses = map['courses'];
-  if (courses is! List) return const <MoodleAssignment>[];
+  // A missing or mistyped course list is a broken answer, not "no
+  // assignments": reading it as empty would overwrite the cached list.
+  final List<Object?> courses = _asList(map['courses']);
   final List<MoodleAssignment> out = <MoodleAssignment>[];
   for (final Object? rawCourse in courses) {
     if (rawCourse is! Map) continue;
@@ -307,6 +571,12 @@ List<MoodleAssignment> parseAssignments(Object? json) {
           name: _asString(a['name'], fallback: ''),
           cmid: _asIntOrNull(a['cmid']),
           intro: _plain(a['intro']),
+          introHtml: a['intro'] is String && (a['intro'] as String).isNotEmpty
+              ? a['intro'] as String
+              : null,
+          attachments: _parseAssignmentAttachments(a['introattachments']),
+          // `nosubmissions` is Moodle's "nothing to hand in online" switch.
+          requiresSubmission: !_asBool(a['nosubmissions']),
           dueDate: _dateFromUnix(a['duedate']),
           cutOffDate: _dateFromUnix(a['cutoffdate']),
         ),
@@ -314,6 +584,37 @@ List<MoodleAssignment> parseAssignments(Object? json) {
     }
   }
   return out;
+}
+
+/// The files attached to the task itself. An entry that is not a plain file on
+/// the pinned Moodle host is dropped rather than failing the whole assignment
+/// list: the task stays readable, only that file is missing.
+List<MoodleFile> _parseAssignmentAttachments(Object? json) {
+  if (json is! List) return const <MoodleFile>[];
+  final List<MoodleFile> files = <MoodleFile>[];
+  for (final Object? raw in json) {
+    if (raw is! Map) continue;
+    final String? name = _asStringOrNull(raw['filename']);
+    final String? url = _asStringOrNull(raw['fileurl']);
+    final Uri? uri = url == null ? null : Uri.tryParse(url);
+    if (name == null ||
+        uri == null ||
+        !const MoodleProfile().allows(uri) ||
+        !uri.path.startsWith('/webservice/pluginfile.php/') ||
+        name.contains(RegExp(r'[/\\\x00-\x1f\x7f]'))) {
+      continue;
+    }
+    files.add(
+      MoodleFile(
+        fileName: name,
+        fileUrl: url!,
+        mimeType: _asStringOrNull(raw['mimetype']),
+        fileSize: _asIntOrNull(raw['filesize']),
+        timeModified: _dateFromUnix(raw['timemodified']),
+      ),
+    );
+  }
+  return files;
 }
 
 MoodleSubmissionStatus parseSubmissionStatus(Object? json) {
@@ -366,9 +667,11 @@ MoodleSubmissionStatus parseSubmissionStatus(Object? json) {
 // ---------------------------------------------------------------------------
 
 List<int> parseNewsForumIds(Object? json) {
-  if (json is! List) return const <int>[];
+  // `mod_forum_get_forums_by_courses` answers with a bare list. Anything else
+  // is invalid and must not read as "this course has no announcements".
+  final List<Object?> forums = _asList(json);
   final List<int> ids = <int>[];
-  for (final Object? raw in json) {
+  for (final Object? raw in forums) {
     if (raw is! Map) continue;
     final Map<String, Object?> m = raw.cast<String, Object?>();
     if (_asString(m['type']) != 'news') continue;
@@ -382,13 +685,11 @@ List<MoodleAnnouncement> parseDiscussions(
   Object? json, {
   required int courseId,
 }) {
-  Object? discussions;
-  if (json is Map) {
-    discussions = json['discussions'];
-  } else if (json is List) {
-    discussions = json;
-  }
-  if (discussions is! List) return const <MoodleAnnouncement>[];
+  // Same rule as above: only a real discussion list — possibly empty — is a
+  // result. A missing or mistyped one throws so the cache is kept.
+  final List<Object?> discussions = json is List
+      ? json
+      : _asList(_asMap(json)['discussions']);
   final List<MoodleAnnouncement> out = <MoodleAnnouncement>[];
   for (final Object? raw in discussions) {
     if (raw is! Map) continue;
@@ -424,7 +725,10 @@ List<MoodleDeadline> parseDeadlines(Object? json) {
   } else if (json is List) {
     events = json;
   }
-  if (events is! List) return const <MoodleDeadline>[];
+  // A missing or mistyped event list is a broken answer, not "no deadlines":
+  // reading it as empty would mark the kept list unconfirmed and silence the
+  // reminders for work that is still open.
+  if (events is! List) _invalid();
   final List<MoodleDeadline> out = <MoodleDeadline>[];
   for (final Object? raw in events) {
     if (raw is! Map) continue;

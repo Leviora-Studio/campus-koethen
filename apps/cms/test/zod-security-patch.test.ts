@@ -4,8 +4,13 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import type { z as Zod3 } from '../../backend/node_modules/zod/v3';
-const fromUtils = createRequire(require.resolve('@strapi/utils'));
-const { z } = fromUtils('zod') as { z: typeof Zod3 };
+// Strapi 5.56 validates with Zod 4 itself, but its runtime still loads Zod 3
+// through koa-body (@strapi/core's request body parser). That copy carries the
+// compatibility patch, so resolve it along exactly that path.
+const fromStrapi = createRequire(require.resolve('@strapi/strapi'));
+const fromCore = createRequire(fromStrapi.resolve('@strapi/core'));
+const fromKoaBody = createRequire(fromCore.resolve('koa-body'));
+const { z } = fromKoaBody('zod') as { z: typeof Zod3 };
 
 test('Strapi Zod 3 rejects oversized collections before validating elements', async () => {
   let calls = 0;
@@ -31,7 +36,7 @@ test('Strapi Zod 3 bounds collected errors in both distributed module formats', 
   const result = z.array(z.string()).safeParse(Array(2000).fill(null));
   assert.equal(result.success, false);
   if (!result.success) assert.ok(result.error.issues.length <= 1000);
-  const directory = path.dirname(fromUtils.resolve('zod'));
+  const directory = path.dirname(fromKoaBody.resolve('zod'));
   for (const extension of ['js', 'cjs']) {
     assert.match(
       readFileSync(path.join(directory, `v3/helpers/parseUtil.${extension}`), 'utf8'),

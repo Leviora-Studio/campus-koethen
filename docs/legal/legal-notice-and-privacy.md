@@ -1,6 +1,6 @@
 # Legal notice
 
-Last updated: 24 September 2026
+Last updated: 4 October 2026
 
 ## Provider of the mobile app
 
@@ -51,7 +51,7 @@ Campus Köthen is not an official Hochschule Anhalt app. The app is distributed 
 
 # Privacy
 
-Privacy policy last updated: 2 October 2026
+Last updated: 2 October 2026
 
 ## Scope and controllers
 
@@ -63,11 +63,9 @@ When retrieving news, events, contacts, rooms, canteen menus, timetables and pub
 
 ## Retention in the Campus backend
 
-Technical connection data may be processed temporarily while a request is being handled. The upstream web server may record the IP address, time, requested path including query parameters, response status and technical client information in access or error logs. According to the operator, the global host nginx configuration sets `error_log /dev/null` in the main context and `access_log off` and `error_log /dev/null` in the HTTP context. The versioned Campus configurations contain no different log destinations. Whether the effective configuration on the running server contains further overrides and whether nginx logs are stored for the Campus service has not yet been verified.
+Technical connection data may be processed temporarily when a request is handled. The versioned configuration disables application and access logging for the Campus API, worker and Strapi, and nginx logging for the Campus service. The effective configuration on the running server has not yet been verified.
 
 During security events, the IP address, time and technical characteristics of a connection or attack attempt may also appear in local system and security logs on the shared server. According to the operator, systemd-journald, the daily rotated rsyslog files and the Fail2ban log are normally retained locally for about 15 days. This is not a promise to delete every server log file by then. These data are used to diagnose faults and to detect, investigate and defend against attacks. For the student body, the legal basis is Article 6(1)(e) GDPR in conjunction with section 65(1) of the Higher Education Act of Saxony-Anhalt.
-
-The VPS template provides for size-based rotation of server-side application logs: one active Docker log file per container with a rotation threshold of 4m (`max-file=1`, `max-size=4m`). When the threshold is reached, the previous file is discarded. In normal operation, this is on the order of up to about 5 MB per container; it is not a hard upper bound, as a single log entry can exceed the threshold. Whether this configuration is active on the running server and whether Docker logs are included in Hostinger backups has not yet been verified. There is no fixed calendar-based retention period; the actual period depends on the volume of log data generated. The approximately 15 days for local system and security logs do not apply to these container logs or generally to databases, CMS accounts or other services. Data relating to a specific security incident may be retained until its investigation and mitigation are complete and for longer where required by law. The campus, editorial and synchronisation data held in the backend does not constitute user profiles. It is not combined with data stored locally by the app.
 
 ## Hosting by Hostinger
 
@@ -79,17 +77,39 @@ According to the operator, Hostinger creates an automatic server backup every we
 
 The app stores settings for language and appearance, selected channels, calendars and course group, canteen settings and favourites, saved events, tasks you create, and cached public content solely on your device. This storage is necessary to provide the app functions and offline use you request (section 25(2)(2) TDDDG). Where personal data is processed in this context, the legal basis is Article 6(1)(b) GDPR, as the processing is necessary to provide the app functions you expressly request. The app's own functions and the Campus backend do not use cookies. Technically necessary session cookies may be used when signing in directly to the exam portals. They are held temporarily in memory only and deleted after the request has been completed. There are no advertising identifiers or cross-device tracking. Settings and local content remain stored until you delete or reset them in the app. Credentials and personal caches have their own deletion controls in the respective features; use these before uninstalling because operating systems handle deletion of securely stored keys upon uninstall differently.
 
+## NFC canteen-card balance check
+
+When you select “Check balance”, the app reads the supported canteen card over NFC. It keeps only the last balance and the time of the reading, encrypted on the device. It does not collect the card identifier, keep the raw response or transmit the data.
+
+## Central university access
+
+You can optionally store exactly one university identifier — a username or full university email address — and one password centrally. They are stored only after your explicit confirmation and after at least one of email, Moodle or grades has accepted them. Both values remain exclusively in the device-bound secure keystore. For email, the app locally expands an identifier without `@` to `<identifier>@hs-anhalt.de`; a full email address remains unchanged. Moodle and grades receive the identifier unchanged. If the retired three-field schema is detected, it is wiped completely and is not migrated automatically. The values are never sent to the Campus backend, Strapi or worker and are never placed in settings, caches, logs or public app state. The central access is only a local input aid, not a shared SSO session: only tapping `+` signs the selected service in separately and directly with the respective university system. `−` deletes only that service's session and local data; the central access remains available to other services. “Delete university access completely” disconnects every service first and deletes the central access last. If a service fails, the central access is retained for a retry. After a password change, “Update credentials” verifies the new values with a selected service before replacing the stored identity.
+
+Nextcloud never receives this central identity and uses the browser-based Login Flow v2 instead.
+
 ## Student email
 
-When you use the student email feature, your device connects directly to the Hochschule Anhalt mail server (mail.hs-anhalt.de) over a TLS-protected connection. The Campus API, Strapi and worker are not involved and receive neither your credentials nor your email. Your email address and password are stored only in your device's secure keystore. For offline use, the app stores email headers, message contents, involved addresses and, if enabled, attachments in an encrypted cache on this device. After a successful “Remove account”, the credentials, local cache and its encryption key are removed from the device; your email on the university server remains unchanged.
+When you use the student email feature, your device connects directly to the Hochschule Anhalt mail server (mail.hs-anhalt.de) over a TLS-protected connection. The app uses IMAP and SMTP and, solely for recipient suggestions, Exchange `ResolveNames`; your search term is sent directly to the university's Exchange directory. The Campus API, Strapi and worker are not involved and receive neither your credentials, email nor directory search terms. The service-specific email address and password are stored only in your device's secure keystore. For offline use, the app stores email headers, message contents, involved addresses and, if enabled, attachments in an encrypted cache on this device. Deleting an individual message moves or removes it on the university server. You may optionally enable Exchange appointments. The app then reads subject, start, end, all-day and cancellation status, and location from your default calendar directly from the same mail server and merges them with the other calendar sources only in memory; message bodies and attendee lists are not requested for this purpose. Exchange appointments never enter home-screen widgets or scheduled notifications. Only a calendar export you deliberately start may pass the currently loaded appointments to a destination you choose. After a successful “Delete email connection and local data”, the service-specific credentials, local cache and its encryption key are removed; an optional central university access is retained. Your email and appointments on the university server remain unchanged.
 
 ## Grades
 
-When you use grades, the app connects directly and securely to the Hochschule Anhalt exam portal identified for your account: HIS-QIS at service.ssc.hs-anhalt.de or HISinOne at sscportal.ssc.hs-anhalt.de. There is no intermediary server: neither the Campus backend nor Hostinger receives your credentials or grades. Your username, password and portal choice are stored only in your device's secure keystore; grades are cached locally and encrypted with a key held on the device. An automatic fetch occurs at most once every 24 hours, plus manually at your request. “Delete credentials and local grades” removes credentials, portal choice, grades and encryption key from the device. Hochschule Anhalt is responsible for processing on the exam portals.
+When you use grades, the app connects directly and securely to the Hochschule Anhalt exam portal identified for your account: HIS-QIS at service.ssc.hs-anhalt.de or HISinOne at sscportal.ssc.hs-anhalt.de. There is no intermediary server: neither the Campus backend nor Hostinger receives your credentials or grades. The service-specific username, password and portal choice are stored only in your device's secure keystore; grades are cached locally and encrypted with a key held on the device. An automatic fetch occurs at most once every 24 hours, plus manually at your request. “Delete grades connection and local grades” removes the service-specific credentials, portal choice, grades and encryption key; an optional central university access is retained. Hochschule Anhalt is responsible for processing on the exam portals.
+
+On HISinOne, the grade overview itself additionally offers up to three fixed certificate buttons (such as a transcript of passed modules and an overview of outstanding ones). Generating one sends the same overview page's own form directly to `sscportal.ssc.hs-anhalt.de` and fetches the result over the same two-step, narrowly scoped path used by the Study Service certificates below: first `/qisserver/rds?state=docdownload` on the portal itself, which then redirects to the separate address `untrust-sscportal.ssc.hs-anhalt.de` with the same path. The document stays in memory only and is opened in the app or handed to your operating system's share action, never archived permanently on the device.
+
+If your account is set up on HISinOne, the app's "HISinOne" module additionally offers read-only access to a "Study Service" page with several sections: your certificate overview with download, your personal and contact data, and your programme overview — over the same connection and the same credentials as grades, without a second sign-in. Portal pages and form actions are sent only to `sscportal.ssc.hs-anhalt.de`; the one-time fetch of a generated certificate goes there first (narrowed to the path `/qisserver/rds?state=docdownload`) and is then redirected from there to the separate address `untrust-sscportal.ssc.hs-anhalt.de` with the same path. These functions do not modify university records; no exam registration, address change or other mutation is sent. Downloaded certificates are not archived permanently on the device; they are held in memory only and opened in the app or handed to your operating system's share action. The Study Service overview is cached locally in encrypted form. Deleting the grades connection waits for in-flight operations and removes this cache and its key as well as access to these functions.
 
 ## Moodle
 
-When you connect Moodle, the app communicates directly and securely with moodle.hs-anhalt.de. Your password is used only to sign in and is not stored. The session token issued by Moodle, your Moodle user ID, courses, materials, assignments, announcements and deadlines are stored securely or encrypted on your device. The Campus backend and Hostinger do not receive this data. “Remove Moodle connection” deletes the token, user ID, cache and associated local synchronisation data. Hochschule Anhalt is responsible for processing on Moodle.
+When you connect Moodle, the app communicates directly and securely with moodle.hs-anhalt.de. The Moodle sign-in does not store your password in the Moodle account; after your explicit confirmation, the same password may optionally be stored separately in the central university access. The session token issued by Moodle, your Moodle user ID, courses, materials, assignments, announcements and deadlines are stored securely or encrypted on your device. The Campus backend and Hostinger do not receive this data. “Delete Moodle connection and local data” deletes the token, user ID, cache and associated local synchronisation data; an optional central university access is retained. Hochschule Anhalt is responsible for processing on Moodle.
+
+## Nextcloud
+
+When you connect Nextcloud, the app starts the official Login Flow v2 for `cloud.hs-anhalt.de` in the system browser. Your university password is entered only there and is not received by Campus Köthen. Nextcloud issues the app with a revocable app password; it, the login name and user ID remain exclusively in the device-bound secure keystore. The app reads folders and files you select directly over encrypted WebDAV below your own user root. After your deliberate action, it can upload a local file there without silently overwriting an existing file with the same name, or permanently delete a selected file or folder after confirmation; deleting a folder also deletes its contents. After a separate warning, the app can ask Nextcloud to create a public, read-only link. Anyone with that link can read the selected resource without signing in. The link remains active on the server until you revoke it in Nextcloud; the app neither stores nor logs it and passes it immediately to the operating system's share sheet. Folder listings, file metadata, downloaded files and share links are not cached permanently and are held only temporarily in memory. A downloaded file is passed to the operating system only after an explicit share/save action. When disconnecting, the app attempts to revoke the app password in Nextcloud and removes the local credential even if the server fails. The Campus backend, Strapi and Hostinger do not receive these data. Hochschule Anhalt is responsible for server-side processing in Nextcloud.
+
+## HSA-GPT
+
+When you connect HSA-GPT, the app communicates directly and securely with `ki.hs-anhalt.de`. Your university password is used once to obtain a personal, revocable HAWKI access token and is never retained by this feature. Only that token is stored in the device-bound secure keystore. Messages and responses are held only in memory while the chat view is open; they are neither logged nor stored by Campus Köthen and never reach its backend. Hochschule Anhalt is responsible for processing on HSA-GPT.
 
 ## Funding applications and feedback
 
@@ -97,15 +117,19 @@ When you submit a funding application or feedback, the app sends the information
 
 ## Notifications
 
-Notifications are scheduled entirely on this device. The app asks for the operating system's permission only after you have explicitly enabled them, and it evaluates only data that is already stored locally – events, timetable, Moodle deadlines, canteen menus and your favourites. There is no push service, no device identifier, no user account and no recipient: no data ever leaves your device for this. You can change your settings or turn everything off again at any time under More → Settings → Notifications.
+Notifications are scheduled on your device. If enabled, local reminders may use events, your timetable, Moodle deadlines, canteen menus and your favourites. The “New email” category also allows direct IMAP checks in the background at times set by the operating system. The alert contains no sender, subject, message content or message identifier and opens the inbox. You can turn off the category or all notifications under More → Settings → Notifications.
 
 ## Direct services and external links
 
-For student email, grades and Moodle, the app only establishes the direct connection to Hochschule Anhalt systems; Hochschule Anhalt is responsible for server-side processing there. External websites, telephone links or email links are passed to the operating system only after you select them. The respective provider's information applies to its processing. The app contains no analytics, advertising or crash-reporting SDKs. Apple and Google may process data on their own responsibility when you download the app or use their app stores.
+HSA-GPT is a direct connection to Hochschule Anhalt as well: its token, messages and replies do not reach the Campus Köthen backend.
+
+For student email, grades, Moodle and Nextcloud, the app only establishes the direct connection to Hochschule Anhalt systems; Hochschule Anhalt is responsible for server-side processing there. External websites, telephone links or email links are passed to the operating system only after you select them. The respective provider's information applies to its processing. The app contains no analytics, advertising or crash-reporting SDKs. Apple and Google may process data on their own responsibility when you download the app or use their app stores.
 
 ## Whether data is required
 
-No registration is required for public content. Technical connection data is unavoidable for an online request. You provide credentials and other information for email, grades, Moodle, funding applications or feedback voluntarily; without it, the selected feature cannot be used or can be used only to a limited extent. There is no automated decision-making or profiling.
+Credentials for HSA-GPT are voluntary on the same basis as the other direct services.
+
+No registration is required for public content. Technical connection data is unavoidable for an online request. You provide credentials and other information for email, grades, Moodle, Nextcloud, funding applications or feedback voluntarily; without it, the selected feature cannot be used or can be used only to a limited extent. There is no automated decision-making or profiling.
 
 ## Your rights
 

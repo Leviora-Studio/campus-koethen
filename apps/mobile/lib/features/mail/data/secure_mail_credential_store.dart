@@ -23,6 +23,7 @@ class SecureMailCredentialStore implements MailCredentialStore {
   static const String emailKey = 'mail.hsa.email';
   static const String passwordKey = 'mail.hsa.password';
   static const String nameKey = 'mail.hsa.name';
+  static const String notificationCursorKey = 'mail.notifications.cursor.v1';
 
   @override
   Future<MailCredentials?> read() async {
@@ -65,7 +66,12 @@ class SecureMailCredentialStore implements MailCredentialStore {
   @override
   Future<void> clear() async {
     bool complete = true;
-    for (final String key in <String>[emailKey, passwordKey, nameKey]) {
+    for (final String key in <String>[
+      emailKey,
+      passwordKey,
+      nameKey,
+      notificationCursorKey,
+    ]) {
       try {
         await _storage.delete(key: key);
         if (await _storage.read(key: key) != null) complete = false;

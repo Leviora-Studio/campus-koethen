@@ -81,8 +81,16 @@ class MailLocalDataCoordinator {
   final MailWipeIntentStore _wipeIntent;
 
   bool _blockedByIncompleteWipe = false;
+  Future<void>? _initialization;
 
-  Future<void> initialize() async {
+  /// Performs the recovery check once per process. It is deliberately lazy:
+  /// opening secure storage and the encrypted mail cache used to hold the
+  /// entire app behind Android's launch screen, although mail may never be
+  /// opened in that run. Every credential-changing operation awaits this same
+  /// future, so deferring it never exposes an interrupted wipe.
+  Future<void> initialize() => _initialization ??= _initialize();
+
+  Future<void> _initialize() async {
     try {
       if (await _wipeIntent.isPending()) {
         _blockedByIncompleteWipe = true;
@@ -108,11 +116,13 @@ class MailLocalDataCoordinator {
   }
 
   Future<MailCredentials?> readCredentials() async {
+    await initialize();
     _ensureAvailable();
     return _credentials.read();
   }
 
   Future<void> writeCredentials(MailCredentials credentials) async {
+    await initialize();
     _ensureAvailable();
     await _credentials.write(credentials);
     if (_cache case final MailCacheManager manager) {
@@ -121,6 +131,7 @@ class MailLocalDataCoordinator {
   }
 
   Future<void> wipe({void Function()? onIntentRecorded}) async {
+    await initialize();
     await _wipeIntent.markPending();
     _blockedByIncompleteWipe = true;
     if (_cache case final MailCacheManager manager) manager.lock();

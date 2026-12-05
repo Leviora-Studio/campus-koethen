@@ -6,20 +6,22 @@ Campus Köthen App · `AGPL-3.0-only`
 
 ## 1. Werkzeuge
 
-| Werkzeug         | Erwartet                | Prüfen                              |
-| ---------------- | ----------------------- | ----------------------------------- |
-| Node.js          | 22.x                    | `node --version`                    |
-| pnpm             | >= 10                   | `corepack enable && pnpm --version` |
-| Docker + Compose | Docker 29.x, Compose v5 | `docker compose version`            |
-| Flutter          | stable                  | `flutter doctor -v`                 |
+| Werkzeug         | Erwartet                | Prüfen                   |
+| ---------------- | ----------------------- | ------------------------ |
+| Node.js          | 26.14.0                 | `pnpm node:check`        |
+| pnpm             | 11.29.0                 | `pnpm --version`         |
+| Docker + Compose | Docker 29.x, Compose v5 | `docker compose version` |
+| Flutter          | stable                  | `flutter doctor -v`      |
 
-Node 22 ist gewählt, weil Strapi 5.50 offiziell `node >=20.0.0 <=26.x.x` unterstützt. Die Version
-ist in `package.json` unter `engines` und in den Dockerfiles gepinnt.
+Node.js 26.14.0 wird für lokale Entwicklung, CI und beide Dockerfiles verwendet.
+Die Version steht in `.node-version` und `.nvmrc`; die Vorprüfung stellt sicher,
+dass die installierte Patchversion übereinstimmt. pnpm 11.29.0 wird explizit
+installiert, da Node.js 26 kein Corepack mitliefert.
 
 ## 2. Erststart
 
 ```bash
-corepack enable
+npm install --global pnpm@11.29.0
 pnpm install --frozen-lockfile
 ```
 
@@ -87,6 +89,11 @@ WEBUNTIS_SYNC_ON_BOOT=true
 
 Danach den Worker starten. Er löst dann nacheinander Kontext-, Katalog- und Eintragslauf aus.
 Der Katalog kostet einen Request, die Einträge **einen einzigen** Request für alle Gruppen.
+Die öffentliche Campus-API liefert den synchronisierten Gruppenkatalog
+anschließend paginiert (`page`, `pageSize` bis 50) und durchsucht ihn mit
+`query` serverseitig. Die App lädt ihn nur im Gruppen-Picker beziehungsweise
+Onboarding; Kaltstart und Stundenplan-Refresh verwenden `/timetable/status`
+und die einzeln gespeicherte Gruppen-UUID.
 
 Ohne aktiviertes Flag antworten die Endpunkte weiterhin mit `200`, melden aber
 `featureEnabled: false` und `dataState: "unavailable"` — die App stellt das als verständlichen
@@ -138,16 +145,69 @@ Redaktionelle Felder und Kontaktrelationen werden dabei nie überschrieben. Deta
 cd apps/mobile
 flutter pub get
 flutter gen-l10n
-flutter run --dart-define=API_BASE_URL=http://localhost:3000
+flutter run \
+  --dart-define=API_BASE_URL=http://localhost:3000 \
+  --dart-define=ALLOW_LOCAL_API=true
 ```
 
-Für den Android-Emulator ist `localhost` des Hosts unter `10.0.2.2` erreichbar:
+Lokales HTTP ist nur mit diesem ausdrücklichen Opt-in erlaubt. Ohne
+`API_BASE_URL` zeigt auch ein Debug-Build einen Konfigurationsfehler. Für einen
+Android-Emulator oder ein per USB verbundenes Testgerät wird der Backend-Port
+über ADB auf dessen Loopback-Adresse weitergereicht:
 
 ```bash
-flutter run --dart-define=API_BASE_URL=http://10.0.2.2:3000
+adb reverse tcp:3000 tcp:3000
+flutter run \
+  --dart-define=API_BASE_URL=http://localhost:3000 \
+  --dart-define=ALLOW_LOCAL_API=true
 ```
 
 ## 3. Qualitätsgates
+
+### 3.1 Isolierte Backend-Testdatenbank
+
+Die Backend-Integrationstests führen `TRUNCATE` aus. Sie verwenden deshalb nie
+`campus_app_local`, sondern ausschließlich eine pro Lauf erzeugte Datenbank mit
+dem reservierten Namen `campus_app_test_<run-id>`. Der Testhelfer verlangt
+zusätzlich `NODE_ENV=test` und die exakte Gleichheit von `DATABASE_URL` und
+`TEST_DATABASE_URL`; eine versehentlich geladene DEV- oder PROD-Verbindung wird
+vor dem ersten Verbindungsaufbau abgewiesen.
+
+Der folgende Ablauf läuft in einer Bash-Subshell, legt die Datenbank im lokalen
+PostgreSQL-Container an und entfernt sie durch den `EXIT`-Trap auch nach einem
+fehlgeschlagenen Test. Er setzt ein gemäß `infrastructure/local/.env.example`
+erzeugtes URL-sicheres `APP_DB_PASSWORD` voraus.
+
+```bash
+(
+  set -a
+  . infrastructure/local/.env
+  set +a
+
+  test_db="campus_app_test_$(date +%s)"
+  cleanup_test_db() {
+    docker compose --env-file infrastructure/local/.env \
+      -f infrastructure/local/compose.yaml exec -T postgres \
+      dropdb --username postgres --if-exists --force "$test_db"
+  }
+  trap cleanup_test_db EXIT INT TERM
+
+  docker compose --env-file infrastructure/local/.env \
+    -f infrastructure/local/compose.yaml exec -T postgres \
+    createdb --username postgres --owner campus_app "$test_db"
+
+  export NODE_ENV=test
+  export DATABASE_URL="postgresql://campus_app:${APP_DB_PASSWORD}@127.0.0.1:${POSTGRES_PORT:-5433}/${test_db}?schema=public"
+  export TEST_DATABASE_URL="$DATABASE_URL"
+
+  pnpm --filter @campus/backend exec prisma migrate deploy
+  pnpm --filter @campus/backend test
+)
+```
+
+In CI übernimmt der kurzlebige PostgreSQL-Service dieselbe Isolation; auch dort
+sind beide Variablen explizit auf `campus_app_test` gesetzt. Keine Testanleitung
+verwendet die normale lokale Entwicklungsdatenbank.
 
 ```bash
 pnpm install --frozen-lockfile

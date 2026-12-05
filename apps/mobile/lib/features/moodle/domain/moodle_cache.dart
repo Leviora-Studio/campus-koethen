@@ -8,6 +8,7 @@ import 'moodle_assignment.dart';
 import 'moodle_content.dart';
 import 'moodle_course.dart';
 import 'moodle_deadline.dart';
+import 'moodle_forum.dart';
 
 /// The two independently tracked sync timestamps.
 ///
@@ -16,16 +17,30 @@ import 'moodle_deadline.dart';
 /// only when a fully validated response actually replaced the cache.
 @immutable
 class MoodleSyncMarks {
-  const MoodleSyncMarks({this.lastAttempt, this.lastSuccess});
+  const MoodleSyncMarks({
+    this.lastAttempt,
+    this.lastSuccess,
+    this.deadlinesConfirmed = true,
+  });
 
   final DateTime? lastAttempt;
   final DateTime? lastSuccess;
 
-  MoodleSyncMarks copyWith({DateTime? lastAttempt, DateTime? lastSuccess}) =>
-      MoodleSyncMarks(
-        lastAttempt: lastAttempt ?? this.lastAttempt,
-        lastSuccess: lastSuccess ?? this.lastSuccess,
-      );
+  /// Whether the cached deadlines are what Moodle reported in the last
+  /// successful sync. False when Moodle answered with an empty list and the
+  /// previous list was kept instead (AGENTS.md § 4): it is still shown, but
+  /// no reminder or daily-summary count may be derived from it.
+  final bool deadlinesConfirmed;
+
+  MoodleSyncMarks copyWith({
+    DateTime? lastAttempt,
+    DateTime? lastSuccess,
+    bool? deadlinesConfirmed,
+  }) => MoodleSyncMarks(
+    lastAttempt: lastAttempt ?? this.lastAttempt,
+    lastSuccess: lastSuccess ?? this.lastSuccess,
+    deadlinesConfirmed: deadlinesConfirmed ?? this.deadlinesConfirmed,
+  );
 }
 
 /// Port: the encrypted, at-rest Moodle cache.
@@ -35,6 +50,33 @@ class MoodleSyncMarks {
 /// on an empty/invalid response — that guard lives in the repository, which only
 /// calls the write methods with validated content.
 abstract interface class MoodleCacheStore {
+  Future<MoodleCachedDocument?> readForumAttachment(MoodleFile file);
+  Future<void> writeForumAttachment(
+    MoodleFile file,
+    MoodleCachedDocument value,
+  );
+  Future<MoodleCachedImage?> readEmbeddedImage(MoodleFile file);
+  Future<void> writeEmbeddedImage(MoodleFile file, MoodleCachedImage value);
+  Future<MoodleForumSnapshot<MoodleForumDiscussion>?> readForumDiscussions(
+    int forumId,
+    int page,
+  );
+  Future<void> writeForumDiscussions(
+    int forumId,
+    int page,
+    MoodleForumSnapshot<MoodleForumDiscussion> value,
+  );
+  Future<MoodleForumSnapshot<MoodleForumPost>?> readForumPosts(
+    int courseId,
+    int forumId,
+    int discussionId,
+  );
+  Future<void> writeForumPosts(
+    int courseId,
+    int forumId,
+    int discussionId,
+    MoodleForumSnapshot<MoodleForumPost> value,
+  );
   Future<List<MoodleCourse>?> readCourses();
   Future<void> writeCourses(List<MoodleCourse> courses);
 
@@ -43,6 +85,18 @@ abstract interface class MoodleCacheStore {
 
   Future<List<MoodleSection>?> readSections(int courseId);
   Future<void> writeSections(int courseId, List<MoodleSection> sections);
+
+  Future<MoodlePageContent?> readPage(
+    int courseId,
+    int moduleId,
+    int instanceId,
+  );
+  Future<void> writePage(
+    int courseId,
+    int moduleId,
+    int instanceId,
+    MoodlePageContent page,
+  );
 
   Future<List<MoodleAssignment>?> readAssignments(int courseId);
   Future<void> writeAssignments(int courseId, List<MoodleAssignment> items);

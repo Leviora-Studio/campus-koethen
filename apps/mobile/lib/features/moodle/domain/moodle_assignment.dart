@@ -3,6 +3,8 @@
 
 import 'package:meta/meta.dart';
 
+import 'moodle_content.dart';
+
 /// The submission state of an assignment for the current user.
 enum MoodleSubmissionState {
   /// No submission started.
@@ -85,6 +87,9 @@ class MoodleAssignment {
     this.dueDate,
     this.cutOffDate,
     this.status,
+    this.introHtml,
+    this.attachments = const <MoodleFile>[],
+    this.requiresSubmission = true,
   });
 
   final int id;
@@ -103,6 +108,17 @@ class MoodleAssignment {
   /// Loaded on demand via `mod_assign_get_submission_status`.
   final MoodleSubmissionStatus? status;
 
+  /// Untrusted Moodle markup of the task description, only rendered by the
+  /// restricted native renderer.
+  final String? introHtml;
+
+  /// Files the lecturer attached to the task itself (not submissions).
+  final List<MoodleFile> attachments;
+
+  /// False when Moodle says nothing is to be handed in online
+  /// (`nosubmissions`): the task is an information page with its files.
+  final bool requiresSubmission;
+
   MoodleAssignment withStatus(MoodleSubmissionStatus status) =>
       MoodleAssignment(
         id: id,
@@ -113,6 +129,9 @@ class MoodleAssignment {
         dueDate: dueDate,
         cutOffDate: cutOffDate,
         status: status,
+        introHtml: introHtml,
+        attachments: attachments,
+        requiresSubmission: requiresSubmission,
       );
 
   @override
@@ -125,9 +144,31 @@ class MoodleAssignment {
       other.intro == intro &&
       other.dueDate == dueDate &&
       other.cutOffDate == cutOffDate &&
-      other.status == status;
+      other.status == status &&
+      other.introHtml == introHtml &&
+      other.requiresSubmission == requiresSubmission &&
+      _sameFiles(other.attachments, attachments);
 
   @override
-  int get hashCode =>
-      Object.hash(id, courseId, name, cmid, intro, dueDate, cutOffDate, status);
+  int get hashCode => Object.hash(
+    id,
+    courseId,
+    name,
+    cmid,
+    intro,
+    dueDate,
+    cutOffDate,
+    status,
+    introHtml,
+    requiresSubmission,
+    Object.hashAll(attachments),
+  );
+}
+
+bool _sameFiles(List<MoodleFile> a, List<MoodleFile> b) {
+  if (a.length != b.length) return false;
+  for (int i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
 }

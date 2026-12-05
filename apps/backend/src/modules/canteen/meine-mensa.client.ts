@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { BodyTooLargeError, readBoundedText } from '../../common/http/bounded-body';
 import { ENV } from '../../config/app-config.module';
 import { Env } from '../../config/env.schema';
@@ -32,8 +32,6 @@ export interface FoodPlanRequest {
 
 @Injectable()
 export class MeineMensaClient {
-  private readonly logger = new Logger(MeineMensaClient.name);
-
   constructor(@Inject(ENV) private readonly env: Env) {}
 
   async fetchFoodPlans(request: FoodPlanRequest): Promise<FoodPlanResponse> {
@@ -66,9 +64,6 @@ export class MeineMensaClient {
         }
 
         const backoffMs = 500 * 2 ** (attempt - 1);
-        this.logger.warn(
-          `Canteen source attempt ${attempt}/${attempts} failed (${lastError.kind}); retrying in ${backoffMs}ms`,
-        );
         await new Promise((resolve) => setTimeout(resolve, backoffMs));
       }
     }

@@ -7,6 +7,8 @@ import 'package:campus_koethen/features/mail/domain/mail_credentials.dart';
 import 'package:campus_koethen/features/mail/domain/mail_failure.dart';
 import 'package:campus_koethen/features/mail/domain/mail_folder.dart';
 import 'package:campus_koethen/features/mail/domain/mail_message.dart';
+import 'package:campus_koethen/features/mail/domain/mail_gateway.dart';
+import 'package:campus_koethen/features/mail/domain/mail_notification_check.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/fake_imap_server.dart';
@@ -52,6 +54,47 @@ void main() {
     await server.close();
   });
 
+  test('checks only new UIDs in a read-only inbox snapshot', () async {
+    server = await FakeImapServer.start((String tag, String command) {
+      if (command.startsWith('EXAMINE ')) {
+        return <String>[
+          '* 5 EXISTS',
+          '* OK [UIDVALIDITY 5] Validity',
+          '* OK [UIDNEXT 11] Next UID',
+          '$tag OK [READ-ONLY] EXAMINE completed',
+        ];
+      }
+      if (command == 'UID SEARCH UID 8:10') {
+        return <String>['* SEARCH 8 10', '$tag OK SEARCH completed'];
+      }
+      return <String>['$tag OK done'];
+    });
+    final EnoughMailGateway gateway = EnoughMailGateway(
+      _LoopbackMailProfile(server.port),
+    );
+
+    final MailNotificationChanges initial = await gateway.fetchInboxChanges(
+      _credentials,
+      null,
+    );
+    expect(initial.cursor, (uidValidity: 5, lastUid: 10));
+    expect(initial.newUids, isEmpty);
+    expect(
+      server.receivedCommands.where((String c) => c.contains('SEARCH')),
+      isEmpty,
+    );
+
+    final MailNotificationChanges changes = await gateway.fetchInboxChanges(
+      _credentials,
+      (uidValidity: 5, lastUid: 7),
+    );
+    expect(changes.newUids, <int>[8, 10]);
+    expect(
+      server.receivedCommands.where((String c) => c.contains('FETCH')),
+      isEmpty,
+    );
+  });
+
   group('EnoughMailGateway.fetchHeaders', () {
     test('loads the newest page before a stable UID cursor', () async {
       final EnoughMailGateway gateway = await gatewayFor(
@@ -76,22 +119,226 @@ void main() {
         }),
       );
 
-      final List<MailMessageHeader> result = await gateway.fetchHeaders(
+      final MailHeaderPage result = await gateway.fetchHeaders(
         _credentials,
         beforeId: '4',
         limit: 2,
       );
 
-      expect(result.map((MailMessageHeader header) => header.id), <String>[
-        '3',
-        '2',
-      ]);
+      expect(
+        result.headers.map((MailMessageHeader header) => header.id),
+        <String>['3', '2'],
+      );
       expect(
         server.receivedCommands.singleWhere(
           (String command) => command.contains('UID SEARCH'),
         ),
         contains('UID 1:3'),
       );
+    });
+
+    test('reports EXISTS and UIDVALIDITY of the same SELECT', () async {
+      server = await FakeImapServer.start((String tag, String command) {
+        if (command.startsWith('LOGIN ')) {
+          return <String>['$tag OK LOGIN completed'];
+        }
+        if (command.startsWith('LIST')) {
+          return <String>[
+            '* LIST (\\HasNoChildren) "/" "INBOX"',
+            '$tag OK LIST completed',
+          ];
+        }
+        if (command.startsWith('SELECT')) {
+          return <String>[
+            '* 2 EXISTS',
+            '* OK [UIDVALIDITY 4242] UIDs valid',
+            '* FLAGS (\\Seen)',
+            '$tag OK [READ-WRITE] SELECT completed',
+          ];
+        }
+        if (command.startsWith('FETCH 1:2')) {
+          return <String>[
+            for (final (int seq, int uid) in <(int, int)>[(1, 10), (2, 11)])
+              '* $seq FETCH (UID $uid FLAGS (\\Seen) '
+                  'ENVELOPE ("Mon, 1 Jun 2026 08:00:00 +0200" "Subject $uid" '
+                  '(("A" NIL "a" "hs-anhalt.de")) (("A" NIL "a" "hs-anhalt.de")) '
+                  '(("A" NIL "a" "hs-anhalt.de")) NIL NIL NIL NIL "<$uid@x>") '
+                  'BODYSTRUCTURE ("TEXT" "PLAIN" ("CHARSET" "UTF-8") NIL NIL '
+                  '"7BIT" 100 5))',
+            '$tag OK FETCH completed',
+          ];
+        }
+        if (command.startsWith('LOGOUT')) {
+          return <String>['* BYE logging out', '$tag OK LOGOUT completed'];
+        }
+        return <String>['$tag OK done'];
+      });
+      final EnoughMailGateway gateway = EnoughMailGateway(
+        _LoopbackMailProfile(server.port),
+      );
+
+      final MailHeaderPage page = await gateway.fetchHeaders(_credentials);
+
+      expect(page.messagesExists, 2);
+      expect(page.uidValidity, 4242);
+      expect(page.headers.map((MailMessageHeader h) => h.id).toSet(), <String>{
+        '10',
+        '11',
+      });
+    });
+  });
+
+  group('EnoughMailGateway mailbox mutation and live sync', () {
+    test('moves a message to the special-use Trash folder by UID', () async {
+      server = await FakeImapServer.start(
+        (String tag, String command) {
+          if (command.startsWith('LOGIN ')) {
+            return <String>['$tag OK LOGIN completed'];
+          }
+          if (command.startsWith('LIST')) {
+            return <String>[
+              '* LIST (\\HasNoChildren) "/" "INBOX"',
+              '* LIST (\\HasNoChildren \\Trash) "/" "Deleted Items"',
+              '$tag OK LIST completed',
+            ];
+          }
+          if (command.startsWith('SELECT')) {
+            return <String>[
+              '* 1 EXISTS',
+              '* OK [UIDVALIDITY 1] UIDs valid',
+              '* FLAGS (\\Deleted \\Seen)',
+              '$tag OK [READ-WRITE] SELECT completed',
+            ];
+          }
+          if (command.startsWith('UID MOVE')) {
+            return <String>['$tag OK MOVE completed'];
+          }
+          if (command.startsWith('LOGOUT')) {
+            return <String>['* BYE logging out', '$tag OK LOGOUT completed'];
+          }
+          return <String>['$tag OK done'];
+        },
+        greeting: '* OK [CAPABILITY IMAP4rev1 UIDPLUS MOVE SPECIAL-USE] ready',
+      );
+      final EnoughMailGateway gateway = EnoughMailGateway(
+        _LoopbackMailProfile(server.port),
+      );
+
+      await gateway.deleteMessage(_credentials, id: '7');
+
+      expect(
+        server.receivedCommands,
+        contains(contains('UID MOVE 7 "Deleted Items"')),
+      );
+    });
+
+    test(
+      'refuses to delete or mark seen once UIDVALIDITY changed (C-10)',
+      () async {
+        server = await FakeImapServer.start(
+          (String tag, String command) {
+            if (command.startsWith('LOGIN ')) {
+              return <String>['$tag OK LOGIN completed'];
+            }
+            if (command.startsWith('LIST')) {
+              return <String>[
+                '* LIST (\\HasNoChildren) "/" "INBOX"',
+                '* LIST (\\HasNoChildren \\Trash) "/" "Deleted Items"',
+                '$tag OK LIST completed',
+              ];
+            }
+            if (command.startsWith('SELECT')) {
+              return <String>[
+                '* 1 EXISTS',
+                '* OK [UIDVALIDITY 1] UIDs valid',
+                '* FLAGS (\\Deleted \\Seen)',
+                '$tag OK [READ-WRITE] SELECT completed',
+              ];
+            }
+            if (command.startsWith('LOGOUT')) {
+              return <String>['* BYE logging out', '$tag OK LOGOUT completed'];
+            }
+            return <String>['$tag OK done'];
+          },
+          greeting:
+              '* OK [CAPABILITY IMAP4rev1 UIDPLUS MOVE SPECIAL-USE] ready',
+        );
+        final EnoughMailGateway gateway = EnoughMailGateway(
+          _LoopbackMailProfile(server.port),
+        );
+        final Matcher mailboxChanged = throwsA(
+          isA<MailFailure>().having(
+            (MailFailure failure) => failure.kind,
+            'kind',
+            MailFailureKind.mailboxChanged,
+          ),
+        );
+
+        await expectLater(
+          gateway.deleteMessage(_credentials, id: '7', expectedUidValidity: 2),
+          mailboxChanged,
+        );
+        await expectLater(
+          gateway.markSeen(_credentials, id: '7', expectedUidValidity: 2),
+          mailboxChanged,
+        );
+
+        expect(server.receivedCommands, isNot(contains(contains('UID MOVE'))));
+        expect(server.receivedCommands, isNot(contains(contains('UID STORE'))));
+
+        // A matching UIDVALIDITY lets the very same request through.
+        await gateway.deleteMessage(
+          _credentials,
+          id: '7',
+          expectedUidValidity: 1,
+        );
+        expect(server.receivedCommands, contains(contains('UID MOVE 7')));
+      },
+    );
+
+    test('enters IMAP IDLE when the server advertises it', () async {
+      String? idleTag;
+      server = await FakeImapServer.start((String tag, String command) {
+        if (command.startsWith('LOGIN ')) {
+          return <String>['$tag OK LOGIN completed'];
+        }
+        if (command.startsWith('LIST')) {
+          return <String>[
+            '* LIST (\\HasNoChildren) "/" "INBOX"',
+            '$tag OK LIST completed',
+          ];
+        }
+        if (command.startsWith('SELECT')) {
+          return <String>[
+            '* 1 EXISTS',
+            '* OK [UIDVALIDITY 1] UIDs valid',
+            '* FLAGS (\\Deleted \\Seen)',
+            '$tag OK [READ-WRITE] SELECT completed',
+          ];
+        }
+        if (command == 'IDLE') {
+          idleTag = tag;
+          return const <String>['+ idling'];
+        }
+        if (tag == 'DONE' && idleTag != null) {
+          return <String>['$idleTag OK IDLE terminated'];
+        }
+        if (command.startsWith('LOGOUT')) {
+          return <String>['* BYE logging out', '$tag OK LOGOUT completed'];
+        }
+        return <String>['$tag OK done'];
+      }, greeting: '* OK [CAPABILITY IMAP4rev1 IDLE] ready');
+      final EnoughMailGateway gateway = EnoughMailGateway(
+        _LoopbackMailProfile(server.port),
+      );
+
+      final MailLiveSignal first = await gateway
+          .watchInbox(_credentials)
+          .first
+          .timeout(const Duration(seconds: 3));
+
+      expect(first, MailLiveSignal.connected);
+      expect(server.receivedCommands, contains(contains(' IDLE')));
     });
   });
 

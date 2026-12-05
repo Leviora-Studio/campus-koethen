@@ -14,7 +14,6 @@ describe('validateEnv', () => {
     expect(env.CANTEEN_STALE_AFTER_MINUTES).toBe(240);
     expect(env.WORKER_TIME_ZONE).toBe('UTC');
     expect(env.USER_TEST_DATA_ENABLED).toBe(false);
-    expect(env.LOG_LEVEL).toBe('info');
     expect(env.PUBLIC_CALENDAR_LOOKAHEAD_DAYS).toBe(400);
     expect(env.PUBLIC_CALENDAR_API_MAX_RANGE_DAYS).toBe(400);
     expect(env.PUBLIC_CALENDAR_MAX_OCCURRENCES_PER_EVENT).toBe(2000);
@@ -24,6 +23,16 @@ describe('validateEnv', () => {
     expect(env.WEBUNTIS_ENTRY_SYNC_CRON).toBe('15 2 * * *');
     expect(env.WEBUNTIS_STALE_AFTER_MINUTES).toBe(1800);
     expect(env.WEBUNTIS_SYNC_ON_BOOT).toBe(true);
+  });
+
+  it('sends a neutral public-calendar User-Agent without a made-up contact URL', () => {
+    const agent = validateEnv({ ...BASE }).PUBLIC_CALENDAR_USER_AGENT;
+    expect(agent).toBe('CampusKoethen');
+    expect(agent).not.toMatch(/https?:|\d+\.\d+/);
+    expect(
+      validateEnv({ ...BASE, PUBLIC_CALENDAR_USER_AGENT: 'CampusKoethen (+https://example.org)' })
+        .PUBLIC_CALENDAR_USER_AGENT,
+    ).toBe('CampusKoethen (+https://example.org)');
   });
 
   it('accepts a 210-day WebUntis horizon for a full semester', () => {

@@ -102,6 +102,7 @@ List<MoodleSection> decodeSections(String raw) {
 Map<String, dynamic> _sectionToJson(MoodleSection s) => <String, dynamic>{
   'name': s.name,
   'summary': s.summary,
+  'summaryHtml': s.summaryHtml,
   'visible': s.visible,
   'modules': s.modules.map(_moduleToJson).toList(),
 };
@@ -109,6 +110,7 @@ Map<String, dynamic> _sectionToJson(MoodleSection s) => <String, dynamic>{
 MoodleSection _sectionFromJson(Map<String, dynamic> m) => MoodleSection(
   name: m['name'] as String,
   summary: (m['summary'] as String?) ?? '',
+  summaryHtml: m['summaryHtml'] as String?,
   visible: (m['visible'] as bool?) ?? true,
   modules: ((m['modules'] as List<dynamic>?) ?? <dynamic>[])
       .map((dynamic e) => _moduleFromJson(e as Map<String, dynamic>))
@@ -120,6 +122,7 @@ Map<String, dynamic> _moduleToJson(MoodleModule m) => <String, dynamic>{
   'name': m.name,
   'rawType': m.rawType,
   'description': m.description,
+  'descriptionHtml': m.descriptionHtml,
   'url': m.url,
   'visible': m.visible,
   'availabilityInfo': m.availabilityInfo,
@@ -135,6 +138,7 @@ MoodleModule _moduleFromJson(Map<String, dynamic> m) {
     type: MoodleModuleType.fromRaw(rawType),
     rawType: rawType,
     description: (m['description'] as String?) ?? '',
+    descriptionHtml: m['descriptionHtml'] as String?,
     url: m['url'] as String?,
     visible: (m['visible'] as bool?) ?? true,
     availabilityInfo: m['availabilityInfo'] as String?,
@@ -151,6 +155,8 @@ Map<String, dynamic> _fileToJson(MoodleFile f) => <String, dynamic>{
   'mimeType': f.mimeType,
   'fileSize': f.fileSize,
   'timeModified': _ms(f.timeModified),
+  'bookChapterId': f.bookChapterId,
+  'bookChapterTitle': f.bookChapterTitle,
 };
 
 MoodleFile _fileFromJson(Map<String, dynamic> m) => MoodleFile(
@@ -159,6 +165,8 @@ MoodleFile _fileFromJson(Map<String, dynamic> m) => MoodleFile(
   mimeType: m['mimeType'] as String?,
   fileSize: m['fileSize'] as int?,
   timeModified: _date(m['timeModified']),
+  bookChapterId: m['bookChapterId'] as int?,
+  bookChapterTitle: m['bookChapterTitle'] as String?,
 );
 
 // -- Assignments ------------------------------------------------------------
@@ -182,6 +190,9 @@ Map<String, dynamic> _assignmentToJson(MoodleAssignment a) => <String, dynamic>{
   'dueDate': _ms(a.dueDate),
   'cutOffDate': _ms(a.cutOffDate),
   'status': a.status == null ? null : _statusToJson(a.status!),
+  'introHtml': a.introHtml,
+  'attachments': a.attachments.map(_fileToJson).toList(),
+  'requiresSubmission': a.requiresSubmission,
 };
 
 MoodleAssignment _assignmentFromJson(Map<String, dynamic> m) =>
@@ -196,6 +207,15 @@ MoodleAssignment _assignmentFromJson(Map<String, dynamic> m) =>
       status: m['status'] == null
           ? null
           : _statusFromJson(m['status'] as Map<String, dynamic>),
+      // Absent in bundles written before tasks kept their description and
+      // files: those decode as a task with neither.
+      introHtml: m['introHtml'] as String?,
+      attachments: <MoodleFile>[
+        for (final Object? file
+            in (m['attachments'] as List<dynamic>?) ?? const <Object?>[])
+          if (file is Map<String, dynamic>) _fileFromJson(file),
+      ],
+      requiresSubmission: m['requiresSubmission'] != false,
     );
 
 Map<String, dynamic> _statusToJson(MoodleSubmissionStatus s) =>
@@ -263,6 +283,7 @@ MoodleAnnouncement _announcementFromJson(Map<String, dynamic> m) =>
 String encodeMarks(MoodleSyncMarks marks) => jsonEncode(<String, dynamic>{
   'lastAttempt': _ms(marks.lastAttempt),
   'lastSuccess': _ms(marks.lastSuccess),
+  'deadlinesConfirmed': marks.deadlinesConfirmed,
 });
 
 MoodleSyncMarks decodeMarks(String raw) {
@@ -270,5 +291,7 @@ MoodleSyncMarks decodeMarks(String raw) {
   return MoodleSyncMarks(
     lastAttempt: _date(m['lastAttempt']),
     lastSuccess: _date(m['lastSuccess']),
+    // Marks written before the flag existed describe a confirmed list.
+    deadlinesConfirmed: m['deadlinesConfirmed'] != false,
   );
 }

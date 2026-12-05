@@ -7,10 +7,7 @@
 name: ${COMPOSE_PROJECT_NAME:-campus-koethen}
 
 x-logging: &default-logging
-  driver: json-file
-  options:
-    max-size: '${DOCKER_LOG_MAX_SIZE:-4m}'
-    max-file: '${DOCKER_LOG_MAX_FILES:-1}'
+  driver: none
 
 x-backend-image: &backend-image
   image: ${BACKEND_IMAGE_REPOSITORY:-ghcr.io/leviora-studio/campus-koethen/backend}:${CAMPUS_IMAGE_TAG:?Set CAMPUS_IMAGE_TAG to an immutable sha- tag}
@@ -77,12 +74,10 @@ x-backend-environment: &backend-environment
   PUBLIC_CALENDAR_API_MAX_CALENDARS: ${PUBLIC_CALENDAR_API_MAX_CALENDARS:-}
   PUBLIC_CALENDAR_API_MAX_RANGE_DAYS: ${PUBLIC_CALENDAR_API_MAX_RANGE_DAYS:-}
   PUBLIC_CALENDAR_API_MAX_EVENTS: ${PUBLIC_CALENDAR_API_MAX_EVENTS:-}
-  LOG_LEVEL: ${LOG_LEVEL:-info}
-  LOG_PRETTY: '${LOG_PRETTY:-false}'
 
 services:
   db:
-    image: ${POSTGRES_IMAGE:-postgres:16-alpine}
+    image: ${POSTGRES_IMAGE:-postgres:16.16-alpine}
     restart: ${RESTART_POLICY:-unless-stopped}
     environment:
       POSTGRES_USER: ${POSTGRES_ADMIN_USERNAME:-campus_admin}
@@ -110,7 +105,7 @@ services:
   # databases. Keeping this inside Compose removes the last runtime dependency
   # on a cloned repository or a separately copied init script.
   db-init:
-    image: ${POSTGRES_IMAGE:-postgres:16-alpine}
+    image: ${POSTGRES_IMAGE:-postgres:16.16-alpine}
     restart: 'no'
     user: postgres
     environment:
@@ -173,6 +168,23 @@ services:
         SELECT format('CREATE DATABASE %I OWNER %I', :'app_database', :'app_username')
         WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = :'app_database')
         \gexec
+        -- Nobody may connect by default; each role reaches only its own
+        -- database (AGENTS.md §2.3). Idempotent, so existing servers converge.
+        REVOKE CONNECT ON DATABASE :"cms_database" FROM PUBLIC;
+        REVOKE CONNECT ON DATABASE :"app_database" FROM PUBLIC;
+        GRANT CONNECT ON DATABASE :"cms_database" TO :"cms_username";
+        GRANT CONNECT ON DATABASE :"app_database" TO :"app_username";
+        SQL
+        # Lock the public schema inside each database down to its owner.
+        psql --set=ON_ERROR_STOP=1 --dbname="$$CMS_DATABASE_NAME" \
+          --set=owner="$$CMS_DATABASE_USERNAME" <<'SQL'
+        REVOKE ALL ON SCHEMA public FROM PUBLIC;
+        GRANT ALL ON SCHEMA public TO :"owner";
+        SQL
+        psql --set=ON_ERROR_STOP=1 --dbname="$$APP_DATABASE_NAME" \
+          --set=owner="$$APP_DATABASE_USERNAME" <<'SQL'
+        REVOKE ALL ON SCHEMA public FROM PUBLIC;
+        GRANT ALL ON SCHEMA public TO :"owner";
         SQL
     depends_on:
       db:

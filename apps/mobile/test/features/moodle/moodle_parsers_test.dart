@@ -19,6 +19,291 @@ import 'package:flutter_test/flutter_test.dart';
 Object? decode(String s) => jsonDecode(s);
 
 void main() {
+  test('supports a discussion with more than ten thousand posts', () {
+    final posts = List.generate(
+      10001,
+      (index) => {
+        'id': index + 1,
+        'discussionid': 12,
+        'subject': 'Demo',
+        'message': '<p>Demo</p>',
+        'messageformat': 1,
+        'author': {'fullname': 'Demo'},
+        'attachments': [],
+      },
+    );
+    expect(
+      parseForumPosts(
+        {'forumid': 6, 'courseid': 7, 'posts': posts},
+        courseId: 7,
+        forumId: 6,
+        discussionId: 12,
+      ),
+      hasLength(10001),
+    );
+  });
+
+  test(
+    'renders plain-text forum replies as text rather than executable HTML',
+    () {
+      final posts = parseForumPosts(
+        {
+          'forumid': 6,
+          'courseid': 7,
+          'posts': [
+            {
+              'id': 13,
+              'discussionid': 12,
+              'subject': 'Demo',
+              'message': '<b>Text</b>\nZeile',
+              'messageformat': 2,
+              'author': {'fullname': 'Demo'},
+              'attachments': [],
+            },
+          ],
+        },
+        courseId: 7,
+        forumId: 6,
+        discussionId: 12,
+      );
+      expect(posts.single.html, '&lt;b&gt;Text&lt;/b&gt;<br>Zeile');
+    },
+  );
+  test('recognizes book chapters only from matching Moodle export metadata', () {
+    final sections = parseSections([
+      {
+        'name': 'Demo',
+        'modules': [
+          {
+            'id': 42,
+            'name': 'Buch',
+            'modname': 'book',
+            'contents': [
+              {
+                'type': 'file',
+                'filename': 'index.html',
+                'filepath': '/13/',
+                'content': 'Demo Kapitel',
+                'fileurl':
+                    'https://moodle.hs-anhalt.de/webservice/pluginfile.php/99/mod_book/chapter/13/index.html',
+              },
+              {
+                'type': 'file',
+                'filename': 'index.html',
+                'filepath': '/14/',
+                'content': 'Falsch',
+                'fileurl':
+                    'https://example.org/webservice/pluginfile.php/99/mod_book/chapter/14/index.html',
+              },
+            ],
+          },
+        ],
+      },
+    ]);
+    expect(sections.single.modules.single.files.first.bookChapterId, 13);
+    expect(
+      sections.single.modules.single.files.first.bookChapterTitle,
+      'Demo Kapitel',
+    );
+    expect(sections.single.modules.single.files.last.bookChapterId, isNull);
+  });
+  group('forum response validation', () {
+    test(
+      'validates attachment metadata and constructs a Moodle-only download',
+      () {
+        final file = parseForumAttachment({
+          'contextid': 42,
+          'component': 'mod_forum',
+          'filearea': 'attachment',
+          'itemid': 13,
+          'filepath': '/',
+          'filename': 'Demo Datei.pdf',
+          'filesize': 123,
+          'isdir': false,
+          'url': 'https://example.org/ignored',
+        }, postId: 13);
+        expect(file.fileName, 'Demo Datei.pdf');
+        expect(
+          file.fileUrl,
+          'https://moodle.hs-anhalt.de/webservice/pluginfile.php/42/mod_forum/attachment/13/Demo%20Datei.pdf',
+        );
+        expect(file.fileSize, 123);
+        expect(
+          () => parseForumAttachment({
+            'contextid': 42,
+            'component': 'mod_forum',
+            'filearea': 'attachment',
+            'itemid': 14,
+            'filepath': '/',
+            'filename': 'Demo.pdf',
+            'filesize': 123,
+            'isdir': false,
+          }, postId: 13),
+          throwsA(const MoodleFailure(MoodleFailureKind.invalidResponse)),
+        );
+      },
+    );
+    test('reads a permitted post and detects its attachments', () {
+      final posts = parseForumPosts(
+        {
+          'forumid': 6,
+          'courseid': 7,
+          'warnings': [],
+          'posts': [
+            {
+              'id': 13,
+              'discussionid': 12,
+              'subject': 'Demo',
+              'message': '<p>Demo text</p>',
+              'messageformat': 1,
+              'timecreated': 1,
+              'author': {'fullname': 'Demo'},
+              'capabilities': {'reply': true},
+              'attachments': [
+                {
+                  'contextid': 42,
+                  'component': 'mod_forum',
+                  'filearea': 'attachment',
+                  'itemid': 13,
+                  'filepath': '/',
+                  'filename': 'Demo.pdf',
+                  'filesize': 123,
+                  'isdir': false,
+                },
+              ],
+            },
+          ],
+        },
+        courseId: 7,
+        forumId: 6,
+        discussionId: 12,
+      );
+      expect(posts.single.html, '<p>Demo text</p>');
+      expect(posts.single.author, 'Demo');
+      expect(posts.single.hasAttachments, isTrue);
+      expect(posts.single.canReply, isTrue);
+    });
+
+    test('does not silently treat a warning as a complete response', () {
+      expect(
+        () => parseForumDiscussions({
+          'discussions': [],
+          'warnings': [{}],
+        }),
+        throwsA(const MoodleFailure(MoodleFailureKind.invalidResponse)),
+      );
+    });
+    test('uses discussion id rather than first post id', () {
+      final result = parseForumDiscussions({
+        'discussions': [
+          {'id': 99, 'discussion': 12, 'subject': 'Demo', 'numreplies': 2},
+        ],
+      });
+      expect(result.single.id, 12);
+      expect(result.single.title, 'Demo');
+    });
+
+    test('rejects missing discussion id and mismatched post origin', () {
+      expect(
+        () => parseForumDiscussions({
+          'discussions': [
+            {'id': 99},
+          ],
+        }),
+        throwsA(const MoodleFailure(MoodleFailureKind.invalidResponse)),
+      );
+      expect(
+        () => parseForumPosts(
+          {'forumid': 5, 'courseid': 7, 'posts': []},
+          courseId: 7,
+          forumId: 6,
+          discussionId: 12,
+        ),
+        throwsA(const MoodleFailure(MoodleFailureKind.invalidResponse)),
+      );
+    });
+
+    test('rejects unsupported message formats and foreign discussions', () {
+      final post = {
+        'id': 13,
+        'discussionid': 12,
+        'subject': 'Demo',
+        'message': '<p>Demo</p>',
+        'messageformat': 3,
+        'timecreated': 1,
+        'author': {'fullname': 'Demo'},
+        'attachments': [],
+      };
+      expect(
+        () => parseForumPosts(
+          {
+            'forumid': 6,
+            'courseid': 7,
+            'posts': [post],
+          },
+          courseId: 7,
+          forumId: 6,
+          discussionId: 12,
+        ),
+        throwsA(const MoodleFailure(MoodleFailureKind.invalidResponse)),
+      );
+      post['messageformat'] = 1;
+      post['discussionid'] = 999;
+      expect(
+        () => parseForumPosts(
+          {
+            'forumid': 6,
+            'courseid': 7,
+            'posts': [post],
+          },
+          courseId: 7,
+          forumId: 6,
+          discussionId: 12,
+        ),
+        throwsA(const MoodleFailure(MoodleFailureKind.invalidResponse)),
+      );
+    });
+  });
+  group('parseForumPosts message formats', () {
+    Map<String, Object?> response(int format) => {
+      'forumid': 6,
+      'courseid': 7,
+      'posts': [
+        {
+          'id': 13,
+          'discussionid': 12,
+          'subject': 'Demo',
+          'message': '<b>x</b>\ny',
+          'messageformat': format,
+          'timecreated': 1,
+          'author': {'fullname': 'Demo'},
+          'attachments': [],
+        },
+      ],
+    };
+
+    for (final format in [0, 2, 4]) {
+      test('shows format $format as literal text, not markup', () {
+        final posts = parseForumPosts(
+          response(format),
+          courseId: 7,
+          forumId: 6,
+          discussionId: 12,
+        );
+        expect(posts.single.html, '&lt;b&gt;x&lt;/b&gt;<br>y');
+      });
+    }
+
+    test('keeps HTML format as markup', () {
+      final posts = parseForumPosts(
+        response(1),
+        courseId: 7,
+        forumId: 6,
+        discussionId: 12,
+      );
+      expect(posts.single.html, '<b>x</b>\ny');
+    });
+  });
   group('parseToken', () {
     test('returns the token on success', () {
       expect(
@@ -65,6 +350,65 @@ void main() {
 
     test('returns null for a normal payload', () {
       expect(moodleExceptionOf(decode('{"userid":1}')), isNull);
+    });
+
+    test('keeps an expired token classified as expired', () {
+      expect(
+        moodleExceptionOf(
+          decode(
+            '{"exception":"moodle_exception","errorcode":"expiredtoken","message":"x"}',
+          ),
+        ),
+        const MoodleFailure(MoodleFailureKind.tokenExpired),
+      );
+    });
+
+    test('a rejected request parameter is not a rejected sign-in', () {
+      expect(
+        moodleExceptionOf(
+          decode(
+            '{"exception":"invalid_parameter_exception","errorcode":"invalidparameter","message":"x"}',
+          ),
+        ),
+        const MoodleFailure(MoodleFailureKind.invalidResponse),
+      );
+    });
+
+    test('an unknown exception is unknown, not a rejected sign-in', () {
+      // For example a course that was deleted in the meantime.
+      expect(
+        moodleExceptionOf(
+          decode(
+            '{"exception":"dml_missing_record_exception","errorcode":"invalidrecord","message":"x"}',
+          ),
+        ),
+        const MoodleFailure(MoodleFailureKind.unknown),
+      );
+    });
+
+    test('an exception without an error code is unknown', () {
+      expect(
+        moodleExceptionOf(decode('{"exception":"moodle_exception"}')),
+        const MoodleFailure(MoodleFailureKind.unknown),
+      );
+    });
+
+    test('a suspended or deleted Moodle account rejects the sign-in', () {
+      for (final String code in <String>[
+        'wsaccessusersuspended',
+        'wsaccessuserdeleted',
+        'wsaccessusernologin',
+      ]) {
+        expect(
+          moodleExceptionOf(
+            decode(
+              '{"exception":"moodle_exception","errorcode":"$code","message":"x"}',
+            ),
+          ),
+          const MoodleFailure(MoodleFailureKind.tokenRejected),
+          reason: code,
+        );
+      }
     });
   });
 
@@ -171,6 +515,67 @@ void main() {
     });
   });
 
+  group('parseCoursePage', () {
+    final response = <String, Object?>{
+      'pages': <Object?>[
+        <String, Object?>{
+          'id': 23,
+          'coursemodule': 42,
+          'course': 7,
+          'content': '<p>Beispiel <strong>Inhalt</strong></p>',
+          'contentformat': 1,
+        },
+      ],
+      'warnings': <Object?>[],
+    };
+    test('selects the exact course, module and instance', () {
+      expect(
+        parseCoursePage(response, courseId: 7, moduleId: 42, instanceId: 23),
+        '<p>Beispiel <strong>Inhalt</strong></p>',
+      );
+      expect(
+        () => parseCoursePage(
+          response,
+          courseId: 7,
+          moduleId: 43,
+          instanceId: 23,
+        ),
+        throwsA(isA<MoodleFailure>()),
+      );
+    });
+    test('rejects malformed pages and unsupported formats', () {
+      for (final Object? payload in <Object?>[
+        <String, Object?>{},
+        <String, Object?>{
+          'pages': <Object?>[
+            <String, Object?>{'id': 23},
+          ],
+        },
+        <String, Object?>{
+          'pages': <Object?>[
+            <String, Object?>{
+              'id': 23,
+              'coursemodule': 42,
+              'course': 7,
+              'content': 'Beispiel',
+              'contentformat': 2,
+            },
+          ],
+        },
+      ]) {
+        expect(
+          () => parseCoursePage(
+            payload,
+            courseId: 7,
+            moduleId: 42,
+            instanceId: 23,
+          ),
+          throwsA(isA<MoodleFailure>()),
+        );
+      }
+    });
+  });
+
   group('parseAssignments', () {
     const String fixture = '''
 {"courses":[{"id":101,"assignments":[
@@ -187,6 +592,55 @@ void main() {
       expect(a.first.intro, 'Bitte abgeben');
       expect(a.first.dueDate, isNotNull);
       expect(a.first.cutOffDate, isNull);
+    });
+
+    test('keeps the description, attached files and the no-hand-in flag', () {
+      final List<MoodleAssignment> a = parseAssignments(
+        decode('''
+{"courses":[{"id":101,"assignments":[
+  {"id":9002,"cmid":5004,"course":101,"name":"Skript","nosubmissions":1,
+   "intro":"<p>Siehe <b>Datei</b></p>","duedate":0,
+   "introattachments":[
+     {"filename":"Skript.pdf","filepath":"/","filesize":2048,
+      "fileurl":"https://moodle.hs-anhalt.de/webservice/pluginfile.php/42/mod_assign/introattachment/0/Skript.pdf",
+      "timemodified":1704672000,"mimetype":"application/pdf"},
+     {"filename":"fremd.pdf","fileurl":"https://example.org/webservice/pluginfile.php/1/x/fremd.pdf"},
+     {"filename":"../boese.pdf","fileurl":"https://moodle.hs-anhalt.de/webservice/pluginfile.php/42/mod_assign/introattachment/0/x.pdf"},
+     {"filename":"ohne-url.pdf"}
+   ]},
+  {"id":9003,"cmid":5005,"course":101,"name":"Abgabe","nosubmissions":0,"intro":""}
+]}]}'''),
+      );
+
+      expect(a[0].requiresSubmission, isFalse);
+      expect(a[0].introHtml, '<p>Siehe <b>Datei</b></p>');
+      expect(a[0].attachments, hasLength(1));
+      expect(a[0].attachments.single.fileName, 'Skript.pdf');
+      expect(a[0].attachments.single.mimeType, 'application/pdf');
+      expect(a[0].attachments.single.fileSize, 2048);
+      expect(a[1].requiresSubmission, isTrue);
+      expect(a[1].introHtml, isNull);
+      expect(a[1].attachments, isEmpty);
+    });
+
+    // AGENTS §4: a structurally wrong answer must never read as "no
+    // assignments", or the next write replaces the cached list with nothing.
+    test('throws invalidResponse when the course list is missing', () {
+      expect(
+        () => parseAssignments(decode('{"warnings":[]}')),
+        throwsA(const MoodleFailure(MoodleFailureKind.invalidResponse)),
+      );
+    });
+
+    test('throws invalidResponse when the course list is not a list', () {
+      expect(
+        () => parseAssignments(decode('{"courses":{"id":101}}')),
+        throwsA(const MoodleFailure(MoodleFailureKind.invalidResponse)),
+      );
+    });
+
+    test('a valid empty course list is still an empty result', () {
+      expect(parseAssignments(decode('{"courses":[],"warnings":[]}')), isEmpty);
     });
   });
 
@@ -235,6 +689,20 @@ void main() {
       // 1704672000 s = 2024-01-08T00:00:00Z
       expect(d.first.dueAt.toUtc(), DateTime.utc(2024, 1, 8, 0, 0, 0));
     });
+
+    test('a valid empty event list is an empty result', () {
+      expect(parseDeadlines(decode('{"events":[]}')), isEmpty);
+    });
+
+    test('a missing or mistyped event list is an invalid response', () {
+      for (final body in ['{}', '{"events":"x"}', '"x"', 'null']) {
+        expect(
+          () => parseDeadlines(decode(body)),
+          throwsA(const MoodleFailure(MoodleFailureKind.invalidResponse)),
+          reason: body,
+        );
+      }
+    });
   });
 
   group('parseDiscussions', () {
@@ -253,6 +721,37 @@ void main() {
       expect(a.first.authorName, 'Dozent Demo');
       expect(a.first.courseId, 101);
     });
+
+    test('a valid empty discussion list is still an empty result', () {
+      expect(
+        parseDiscussions(
+          decode('{"discussions":[],"warnings":[]}'),
+          courseId: 101,
+        ),
+        isEmpty,
+      );
+    });
+
+    test('throws invalidResponse when the discussion list is missing', () {
+      expect(
+        () => parseDiscussions(decode('{"warnings":[]}'), courseId: 101),
+        throwsA(const MoodleFailure(MoodleFailureKind.invalidResponse)),
+      );
+    });
+
+    test('throws invalidResponse when the discussion list is not a list', () {
+      expect(
+        () => parseDiscussions(decode('{"discussions":"x"}'), courseId: 101),
+        throwsA(const MoodleFailure(MoodleFailureKind.invalidResponse)),
+      );
+    });
+
+    test('throws invalidResponse for an absent body', () {
+      expect(
+        () => parseDiscussions(null, courseId: 101),
+        throwsA(const MoodleFailure(MoodleFailureKind.invalidResponse)),
+      );
+    });
   });
 
   group('parseNewsForumIds', () {
@@ -263,6 +762,24 @@ void main() {
  {"id":3002,"course":101,"type":"general","name":"Allgemeines Forum"}]'''),
       );
       expect(ids, <int>[3001]);
+    });
+
+    test('a valid empty forum list is still an empty result', () {
+      expect(parseNewsForumIds(decode('[]')), isEmpty);
+    });
+
+    test('throws invalidResponse when the forum list is not a list', () {
+      expect(
+        () => parseNewsForumIds(decode('{"forums":[]}')),
+        throwsA(const MoodleFailure(MoodleFailureKind.invalidResponse)),
+      );
+    });
+
+    test('throws invalidResponse for an absent body', () {
+      expect(
+        () => parseNewsForumIds(null),
+        throwsA(const MoodleFailure(MoodleFailureKind.invalidResponse)),
+      );
     });
   });
 }

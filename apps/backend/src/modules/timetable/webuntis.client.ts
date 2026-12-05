@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { BodyTooLargeError, readBoundedText } from '../../common/http/bounded-body';
 import { ENV } from '../../config/app-config.module';
 import { Env } from '../../config/env.schema';
@@ -50,7 +50,6 @@ export class WebUntisError extends Error {
 
 @Injectable()
 export class WebUntisClient {
-  private readonly logger = new Logger(WebUntisClient.name);
   private readonly baseUrl: string;
   private lastRequestAt = 0;
 
@@ -140,10 +139,8 @@ export class WebUntisClient {
     }`;
     const attempts = this.env.WEBUNTIS_RETRY_ATTEMPTS + 1;
     let lastError = new WebUntisError('network', 'The timetable source was never contacted.');
-    let made = 0;
 
     for (let attempt = 1; attempt <= attempts; attempt += 1) {
-      made = attempt;
       await this.throttle();
 
       try {
@@ -168,20 +165,9 @@ export class WebUntisClient {
         // several jobs do not line up into a synchronised burst.
         const backoff = 500 * 2 ** (attempt - 1) + Math.floor(Math.random() * 250);
         const delay = lastError.retryAfterMs ?? backoff;
-        this.logger.warn(
-          `Timetable source attempt ${attempt}/${attempts} failed (${lastError.kind}); retrying in ${delay}ms`,
-        );
         await new Promise((resolve) => setTimeout(resolve, delay));
       }
     }
-
-    // Path only, never the full URL: the host is upstream detail.
-    // `made`, not `attempts`: a non-retryable failure stops at the first try,
-    // and claiming three would send the next reader hunting for retries that
-    // never happened.
-    this.logger.warn(
-      `Timetable source request failed after ${made} attempt(s): ${lastError.kind} (${path})`,
-    );
     throw lastError;
   }
 

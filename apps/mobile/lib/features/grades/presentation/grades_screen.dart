@@ -46,9 +46,11 @@ class GradesScreen extends ConsumerWidget {
           ),
         ),
       ),
-      data: (GradeAccountState state) => state.isSignedIn
-          ? const GradesOverviewScreen()
-          : const GradeSetupScreen(),
+      data: (GradeAccountState state) {
+        return state.isSignedIn
+            ? const GradesOverviewScreen()
+            : const GradeSetupScreen();
+      },
     );
   }
 }

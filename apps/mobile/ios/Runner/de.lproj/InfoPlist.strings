@@ -1,1 +1,2 @@
-"NFCReaderUsageDescription" = "Campus Köthen liest das Guthaben deiner Mensakarte aus.";
+/* Campus Köthen App · AGPL-3.0-only */
+"NFCReaderUsageDescription" = "Campus Köthen liest das Guthaben nach deinem ausdrücklichen Start und speichert das letzte Guthaben verschlüsselt auf dem Gerät. Die Kartenkennung wird nicht gespeichert.";

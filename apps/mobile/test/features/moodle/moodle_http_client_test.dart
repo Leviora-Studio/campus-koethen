@@ -6,11 +6,18 @@
 // tests is the non-bypassable host/token policy, not Moodle's behaviour.
 
 import 'package:campus_koethen/features/moodle/data/moodle_http_client.dart';
+import 'package:campus_koethen/features/moodle/data/moodle_repository_impl.dart';
+import 'package:campus_koethen/features/moodle/domain/moodle_account.dart';
+import 'package:campus_koethen/features/moodle/domain/moodle_announcement.dart';
+import 'package:campus_koethen/features/moodle/domain/moodle_assignment.dart';
+import 'package:campus_koethen/features/moodle/domain/moodle_content.dart';
+import 'package:campus_koethen/features/moodle/domain/moodle_course.dart';
 import 'package:campus_koethen/features/moodle/domain/moodle_failure.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/fake_html_adapter.dart';
+import '../../support/fake_moodle.dart';
 
 MoodleHttpClient clientWith(FakeHtmlAdapter adapter) {
   final Dio dio = Dio();
@@ -19,6 +26,47 @@ MoodleHttpClient clientWith(FakeHtmlAdapter adapter) {
 }
 
 void main() {
+  test('forum reply sends a single plain-text request to Moodle', () async {
+    final adapter = FakeHtmlAdapter(
+      (_) => const FakeHtmlResponse(
+        '{"postid":91,"post":{"id":91,"parentid":12,"discussionid":7},"warnings":[]}',
+      ),
+    );
+    final postId = await clientWith(adapter).replyToForumPost(
+      token: 'demo-token',
+      postId: 12,
+      discussionId: 7,
+      subject: 'Demo',
+      message: '<b>Text</b>',
+    );
+    expect(postId, 91);
+    final request = adapter.requests.single;
+    final body = request.data as Map<String, dynamic>;
+    expect(request.uri.host, 'moodle.hs-anhalt.de');
+    expect(request.uri.query, isEmpty);
+    expect(body['wsfunction'], 'mod_forum_add_discussion_post');
+    expect(body['messageformat'], '2');
+    expect(body['message'], '<b>Text</b>');
+  });
+
+  test('forum reply rejects a success response for another discussion', () async {
+    final adapter = FakeHtmlAdapter(
+      (_) => const FakeHtmlResponse(
+        '{"postid":91,"post":{"id":91,"parentid":12,"discussionid":8},"warnings":[]}',
+      ),
+    );
+    await expectLater(
+      clientWith(adapter).replyToForumPost(
+        token: 'demo',
+        postId: 12,
+        discussionId: 7,
+        subject: 'Demo',
+        message: 'Demo',
+      ),
+      throwsA(const MoodleFailure(MoodleFailureKind.invalidResponse)),
+    );
+    expect(adapter.requests, hasLength(1));
+  });
   test(
     'requestToken posts form fields to token.php and returns the token',
     () async {
@@ -104,6 +152,76 @@ void main() {
   });
 
   test(
+    'reads pages through the fixed Moodle endpoint with token in body',
+    () async {
+      final adapter = FakeHtmlAdapter(
+        (_) => const FakeHtmlResponse(
+          '{"pages":[{"id":23,"coursemodule":42,"course":7,'
+          '"content":"<p>Beispiel</p>","contentformat":1}],"warnings":[]}',
+        ),
+      );
+      final content = await clientWith(adapter).getCoursePage(
+        token: 'tok-example',
+        courseId: 7,
+        moduleId: 42,
+        instanceId: 23,
+      );
+      expect(content, '<p>Beispiel</p>');
+      final request = adapter.requests.single;
+      expect(
+        request.uri.toString(),
+        'https://moodle.hs-anhalt.de/webservice/rest/server.php',
+      );
+      expect(request.method, 'POST');
+      final data = request.data as Map<String, dynamic>;
+      expect(data['wsfunction'], 'mod_page_get_pages_by_courses');
+      expect(data['courseids[0]'], '7');
+      expect(data['wstoken'], 'tok-example');
+      expect(request.followRedirects, isFalse);
+    },
+  );
+
+  test(
+    'forum calls use fixed functions and keep the token in the POST body',
+    () async {
+      final adapter = FakeHtmlAdapter((request) {
+        final data = request.data as Map<String, dynamic>;
+        return data['wsfunction'] == 'mod_forum_get_forum_discussions'
+            ? const FakeHtmlResponse('{"discussions":[],"warnings":[]}')
+            : const FakeHtmlResponse(
+                '{"courseid":7,"forumid":6,"posts":[],"warnings":[]}',
+              );
+      });
+      final client = clientWith(adapter);
+      await client.getForumDiscussions(token: 'tok-demo', forumId: 6, page: 2);
+      await client.getForumPosts(
+        token: 'tok-demo',
+        courseId: 7,
+        forumId: 6,
+        discussionId: 12,
+      );
+      final first = adapter.requests[0];
+      final second = adapter.requests[1];
+      for (final request in adapter.requests) {
+        expect(request.method, 'POST');
+        expect(
+          request.uri.toString(),
+          'https://moodle.hs-anhalt.de/webservice/rest/server.php',
+        );
+        expect(request.followRedirects, isFalse);
+        expect((request.data as Map<String, dynamic>)['wstoken'], 'tok-demo');
+      }
+      final listData = first.data as Map<String, dynamic>;
+      expect(listData['wsfunction'], 'mod_forum_get_forum_discussions');
+      expect(listData['page'], '2');
+      expect(listData['perpage'], '25');
+      final postData = second.data as Map<String, dynamic>;
+      expect(postData['wsfunction'], 'mod_forum_get_discussion_posts');
+      expect(postData['discussionid'], '12');
+    },
+  );
+
+  test(
     'a Moodle exception returned as HTTP 200 becomes a classified failure',
     () async {
       final FakeHtmlAdapter adapter = FakeHtmlAdapter(
@@ -141,4 +259,101 @@ void main() {
       throwsA(const MoodleFailure(MoodleFailureKind.serviceUnavailable)),
     );
   });
+
+  group('an empty HTTP 200 body is never an empty result', () {
+    // Every whitelisted read function returns a JSON structure. A blank 200
+    // is a broken answer, and reading it as "nothing there" used to replace
+    // the cached announcements with an empty list (AGENTS §4).
+    test('announcements', () async {
+      final FakeHtmlAdapter adapter = FakeHtmlAdapter(
+        (RequestOptions o) => const FakeHtmlResponse(''),
+      );
+      await expectLater(
+        clientWith(adapter).getAnnouncements(token: 'tok', courseId: 101),
+        throwsA(const MoodleFailure(MoodleFailureKind.invalidResponse)),
+      );
+    });
+
+    test('announcements when only the discussion call is blank', () async {
+      final FakeHtmlAdapter adapter = FakeHtmlAdapter((RequestOptions o) {
+        final Map<String, dynamic> data = o.data as Map<String, dynamic>;
+        if (data['wsfunction'] == 'mod_forum_get_forums_by_courses') {
+          return const FakeHtmlResponse('[{"id":3001,"type":"news"}]');
+        }
+        return const FakeHtmlResponse('   ');
+      });
+      await expectLater(
+        clientWith(adapter).getAnnouncements(token: 'tok', courseId: 101),
+        throwsA(const MoodleFailure(MoodleFailureKind.invalidResponse)),
+      );
+    });
+
+    test('assignments', () async {
+      final FakeHtmlAdapter adapter = FakeHtmlAdapter(
+        (RequestOptions o) => const FakeHtmlResponse(''),
+      );
+      await expectLater(
+        clientWith(adapter).getAssignments(token: 'tok', courseIds: <int>[1]),
+        throwsA(const MoodleFailure(MoodleFailureKind.invalidResponse)),
+      );
+    });
+
+    test('deadlines', () async {
+      final FakeHtmlAdapter adapter = FakeHtmlAdapter(
+        (RequestOptions o) => const FakeHtmlResponse(''),
+      );
+      await expectLater(
+        clientWith(adapter).getUpcomingDeadlines(token: 'tok'),
+        throwsA(const MoodleFailure(MoodleFailureKind.invalidResponse)),
+      );
+    });
+  });
+
+  test(
+    'a broken announcement answer keeps the cached course detail intact',
+    () async {
+      const MoodleAnnouncement cachedAnnouncement = MoodleAnnouncement(
+        id: 8001,
+        courseId: 1,
+        subject: 'Willkommen',
+        message: 'Demo-Ankündigung',
+      );
+      const MoodleAssignment cachedAssignment = MoodleAssignment(
+        id: 9001,
+        courseId: 1,
+        name: 'Übungsblatt 1 Abgabe',
+      );
+      final InMemoryMoodleCacheStore cache = InMemoryMoodleCacheStore()
+        ..courses = <MoodleCourse>[
+          const MoodleCourse(id: 1, fullName: 'Beispielkurs Informatik'),
+        ];
+      cache.sections[1] = const <MoodleSection>[];
+      cache.assignments[1] = const <MoodleAssignment>[cachedAssignment];
+      cache.announcements[1] = const <MoodleAnnouncement>[cachedAnnouncement];
+      final FakeHtmlAdapter adapter = FakeHtmlAdapter((RequestOptions o) {
+        final Map<String, dynamic> data = o.data as Map<String, dynamic>;
+        return switch (data['wsfunction']) {
+          'core_course_get_contents' => const FakeHtmlResponse('[]'),
+          'mod_assign_get_assignments' => const FakeHtmlResponse(
+            '{"courses":[],"warnings":[]}',
+          ),
+          // A blank 200 from the forum list.
+          _ => const FakeHtmlResponse(''),
+        };
+      });
+      final MoodleRepositoryImpl repo = MoodleRepositoryImpl(
+        apiClient: clientWith(adapter),
+        tokenStore: InMemoryMoodleTokenStore()
+          ..token = const MoodleToken(value: 'tok', userId: 7),
+        cacheStore: cache,
+      );
+
+      await expectLater(
+        repo.refreshCourseDetail(1),
+        throwsA(const MoodleFailure(MoodleFailureKind.invalidResponse)),
+      );
+      expect(cache.announcements[1], <MoodleAnnouncement>[cachedAnnouncement]);
+      expect(cache.assignments[1], <MoodleAssignment>[cachedAssignment]);
+    },
+  );
 }

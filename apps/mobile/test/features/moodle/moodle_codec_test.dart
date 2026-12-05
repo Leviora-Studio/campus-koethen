@@ -51,12 +51,15 @@ void main() {
       const MoodleSection(
         name: 'Allgemeines',
         summary: 'Intro',
+        summaryHtml: '<p><strong>Intro</strong></p>',
         modules: <MoodleModule>[
           MoodleModule(
             id: 5001,
             name: 'Übungsblatt 1',
             type: MoodleModuleType.resource,
             rawType: 'resource',
+            description: 'PDF',
+            descriptionHtml: '<p><em>PDF</em></p>',
             files: <MoodleFile>[
               MoodleFile(
                 fileName: 'uebung1.pdf',
@@ -70,6 +73,14 @@ void main() {
       ),
     ];
     expect(decodeSections(encodeSections(sections)), sections);
+  });
+
+  test('older cached sections without markup still decode', () {
+    final sections = decodeSections(
+      '[{"name":"Demo","summary":"Einleitung","modules":[]}]',
+    );
+    expect(sections.single.summary, 'Einleitung');
+    expect(sections.single.summaryHtml, isNull);
   });
 
   test('assignments (with status) round-trip', () {
@@ -88,6 +99,37 @@ void main() {
       ),
     ];
     expect(decodeAssignments(encodeAssignments(items)), items);
+  });
+
+  test('assignment description, files and hand-in flag round-trip', () {
+    const List<MoodleAssignment> items = <MoodleAssignment>[
+      MoodleAssignment(
+        id: 9002,
+        courseId: 101,
+        name: 'Skript',
+        introHtml: '<p>Siehe Datei</p>',
+        requiresSubmission: false,
+        attachments: <MoodleFile>[
+          MoodleFile(
+            fileName: 'Skript.pdf',
+            fileUrl:
+                'https://moodle.hs-anhalt.de/webservice/pluginfile.php/42/mod_assign/introattachment/0/Skript.pdf',
+            mimeType: 'application/pdf',
+            fileSize: 2048,
+          ),
+        ],
+      ),
+    ];
+    expect(decodeAssignments(encodeAssignments(items)), items);
+  });
+
+  test('an assignment cached before files were kept still decodes', () {
+    final List<MoodleAssignment> items = decodeAssignments(
+      '[{"id":1,"courseId":2,"name":"Alt"}]',
+    );
+    expect(items.single.attachments, isEmpty);
+    expect(items.single.introHtml, isNull);
+    expect(items.single.requiresSubmission, isTrue);
   });
 
   test('announcements round-trip', () {
@@ -112,6 +154,14 @@ void main() {
     final MoodleSyncMarks back = decodeMarks(encodeMarks(marks));
     expect(back.lastAttempt, marks.lastAttempt);
     expect(back.lastSuccess, marks.lastSuccess);
+    expect(back.deadlinesConfirmed, isTrue);
+  });
+
+  test('sync marks keep an unconfirmed deadline list across a restart', () {
+    const MoodleSyncMarks marks = MoodleSyncMarks(deadlinesConfirmed: false);
+    expect(decodeMarks(encodeMarks(marks)).deadlinesConfirmed, isFalse);
+    // Marks written before the flag existed describe a confirmed list.
+    expect(decodeMarks('{"lastAttempt":null}').deadlinesConfirmed, isTrue);
   });
 
   test(

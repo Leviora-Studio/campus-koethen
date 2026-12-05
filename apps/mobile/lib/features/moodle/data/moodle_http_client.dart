@@ -13,8 +13,17 @@ import '../domain/moodle_content.dart';
 import '../domain/moodle_course.dart';
 import '../domain/moodle_deadline.dart';
 import '../domain/moodle_failure.dart';
+import '../domain/moodle_forum.dart';
 import '../domain/moodle_profile.dart';
 import 'moodle_parsers.dart';
+
+/// Transport limits shared by every request to Moodle, file downloads included.
+const Duration kMoodleConnectTimeout = Duration(seconds: 20);
+const Duration kMoodleSendTimeout = Duration(seconds: 20);
+
+/// The longest silence tolerated while waiting for a response — or, for a
+/// streamed download, for its next chunk. Dio treats it as an idle timeout.
+const Duration kMoodleReceiveTimeout = Duration(seconds: 30);
 
 /// The one component that talks to Moodle over the network.
 ///
@@ -35,6 +44,88 @@ class MoodleHttpClient implements MoodleApiClient {
   final Dio _dio;
   final MoodleProfile profile;
 
+  @override
+  Future<int> replyToForumPost({
+    required String token,
+    required int postId,
+    required int discussionId,
+    required String subject,
+    required String message,
+  }) async {
+    if (postId <= 0 ||
+        discussionId <= 0 ||
+        subject.trim().isEmpty ||
+        subject.length > 255 ||
+        message.trim().isEmpty ||
+        message.length > 50000) {
+      throw const MoodleFailure(MoodleFailureKind.invalidResponse);
+    }
+    final json = await _rest(token, 'mod_forum_add_discussion_post', {
+      'postid': '$postId',
+      'subject': subject.trim(),
+      'message': message,
+      'messageformat': '2',
+      'options[0][name]': 'discussionsubscribe',
+      'options[0][value]': '0',
+    });
+    if (json is! Map ||
+        json['postid'] is! int ||
+        (json['postid'] as int) <= 0 ||
+        json['warnings'] is! List ||
+        (json['warnings'] as List).isNotEmpty ||
+        json['post'] is! Map) {
+      throw const MoodleFailure(MoodleFailureKind.invalidResponse);
+    }
+    final post = json['post'] as Map;
+    if (post['id'] != json['postid'] ||
+        post['parentid'] != postId ||
+        post['discussionid'] != discussionId) {
+      throw const MoodleFailure(MoodleFailureKind.invalidResponse);
+    }
+    return json['postid'] as int;
+  }
+
+  @override
+  Future<List<MoodleForumDiscussion>> getForumDiscussions({
+    required String token,
+    required int forumId,
+    required int page,
+  }) async {
+    if (forumId <= 0 || page < 0) {
+      throw const MoodleFailure(MoodleFailureKind.invalidResponse);
+    }
+    final json = await _rest(token, 'mod_forum_get_forum_discussions', {
+      'forumid': '$forumId',
+      'page': '$page',
+      'perpage': '25',
+    });
+    return parseForumDiscussions(json);
+  }
+
+  @override
+  Future<List<MoodleForumPost>> getForumPosts({
+    required String token,
+    required int courseId,
+    required int forumId,
+    required int discussionId,
+  }) async {
+    if (courseId <= 0 || forumId <= 0 || discussionId <= 0) {
+      throw const MoodleFailure(MoodleFailureKind.invalidResponse);
+    }
+    final json = await _rest(token, 'mod_forum_get_discussion_posts', {
+      'discussionid': '$discussionId',
+      'sortby': 'created',
+      'sortdirection': 'ASC',
+      'includeinlineattachments': '0',
+    });
+    return parseForumPosts(
+      json,
+      courseId: courseId,
+      forumId: forumId,
+      discussionId: discussionId,
+    );
+  }
+
   static Dio _defaultDio() {
     return Dio(
       BaseOptions(
@@ -42,9 +133,9 @@ class MoodleHttpClient implements MoodleApiClient {
         // a redirect target and non-2xx never throws before we classify it.
         followRedirects: false,
         validateStatus: (_) => true,
-        connectTimeout: const Duration(seconds: 20),
-        receiveTimeout: const Duration(seconds: 30),
-        sendTimeout: const Duration(seconds: 20),
+        connectTimeout: kMoodleConnectTimeout,
+        receiveTimeout: kMoodleReceiveTimeout,
+        sendTimeout: kMoodleSendTimeout,
         responseType: ResponseType.plain,
       ),
     );
@@ -90,6 +181,29 @@ class MoodleHttpClient implements MoodleApiClient {
       <String, String>{'courseid': '$courseId'},
     );
     return parseSections(json);
+  }
+
+  @override
+  Future<String> getCoursePage({
+    required String token,
+    required int courseId,
+    required int moduleId,
+    required int instanceId,
+  }) async {
+    if (courseId <= 0 || moduleId <= 0 || instanceId <= 0) {
+      throw const MoodleFailure(MoodleFailureKind.invalidResponse);
+    }
+    final Object? json = await _rest(
+      token,
+      'mod_page_get_pages_by_courses',
+      <String, String>{'courseids[0]': '$courseId'},
+    );
+    return parseCoursePage(
+      json,
+      courseId: courseId,
+      moduleId: moduleId,
+      instanceId: instanceId,
+    );
   }
 
   @override
@@ -234,9 +348,16 @@ class MoodleHttpClient implements MoodleApiClient {
   }
 
   Object? _decode(Object? data) {
-    if (data == null) return null;
+    // Every whitelisted function answers with a JSON structure. A missing or
+    // blank 200 body is therefore a broken answer, never an empty result —
+    // reading it as one let it replace good cached data (AGENTS §4).
+    if (data == null) {
+      throw const MoodleFailure(MoodleFailureKind.invalidResponse);
+    }
     if (data is String) {
-      if (data.trim().isEmpty) return null;
+      if (data.trim().isEmpty) {
+        throw const MoodleFailure(MoodleFailureKind.invalidResponse);
+      }
       try {
         return jsonDecode(data);
       } on FormatException {

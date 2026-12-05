@@ -7,15 +7,35 @@ import 'moodle_assignment.dart';
 import 'moodle_content.dart';
 import 'moodle_course.dart';
 import 'moodle_deadline.dart';
+import 'moodle_forum.dart';
 
-/// Port: the low-level, read-only Moodle Web Services the app wraps.
+/// Port for the explicitly supported Moodle Web Services.
 ///
 /// Every method talks directly and only to `moodle.hs-anhalt.de`. There are no
-/// write functions and no generic "call any function" escape hatch — only the
-/// specific reads the features need. All calls take the token as an argument;
+/// generic "call any function" escape hatch. A forum reply is the only write.
+/// All calls take the token as an argument;
 /// the concrete client sends it in the POST body, never in a query string, and
 /// never to any other host.
 abstract interface class MoodleApiClient {
+  Future<int> replyToForumPost({
+    required String token,
+    required int postId,
+    required int discussionId,
+    required String subject,
+    required String message,
+  });
+  Future<List<MoodleForumDiscussion>> getForumDiscussions({
+    required String token,
+    required int forumId,
+    required int page,
+  });
+  Future<List<MoodleForumPost>> getForumPosts({
+    required String token,
+    required int courseId,
+    required int forumId,
+    required int discussionId,
+  });
+
   /// `POST /login/token.php` — exchanges credentials for a token. The password
   /// is used for this single call and then discarded by the caller.
   Future<String> requestToken({
@@ -34,6 +54,14 @@ abstract interface class MoodleApiClient {
   Future<List<MoodleSection>> getCourseContents({
     required String token,
     required int courseId,
+  });
+
+  /// Reads the HTML of one identified page via mod_page_get_pages_by_courses.
+  Future<String> getCoursePage({
+    required String token,
+    required int courseId,
+    required int moduleId,
+    required int instanceId,
   });
 
   /// `mod_assign_get_assignments` — assignments for the given courses.

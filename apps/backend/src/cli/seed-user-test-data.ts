@@ -17,7 +17,7 @@ export function parseUserTestSeedMode(args: readonly string[]): UserTestSeedMode
 
 async function main(): Promise<void> {
   const mode = parseUserTestSeedMode(process.argv.slice(2));
-  const app = await NestFactory.createApplicationContext(WorkerModule);
+  const app = await NestFactory.createApplicationContext(WorkerModule, { logger: false });
   try {
     const service = app.get(UserTestDataSeedService);
     const result: UserTestSeedSummary | UserTestRemovalSummary =
@@ -37,7 +37,7 @@ if (require.main === module) {
     // The command can run against a real database; an unhandled driver error
     // must not echo a connection string or row contents to an operator log.
     void error;
-    process.stderr.write('User-test data command failed; inspect the backend logs.\n');
+    process.stderr.write('User-test data command failed.\n');
     process.exitCode = 1;
   });
 }

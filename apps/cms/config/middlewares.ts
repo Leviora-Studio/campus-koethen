@@ -17,7 +17,6 @@ import { corsOrigins } from '../src/security/cors-origins';
  * plays no part at all.
  */
 const config = ({ env }: Core.Config.Shared.ConfigParams): Core.Config.Middlewares => [
-  'strapi::logger',
   'strapi::errors',
   'strapi::security',
   {

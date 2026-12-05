@@ -1,5 +1,4 @@
 import { NestFactory } from '@nestjs/core';
-import { JsonLogger } from '../common/logger/json-logger.service';
 import { TimetableSyncService } from '../modules/timetable/timetable-sync.service';
 import { WorkerModule } from '../worker.module';
 
@@ -18,7 +17,7 @@ import { WorkerModule } from '../worker.module';
  */
 async function main(): Promise<void> {
   const app = await NestFactory.createApplicationContext(WorkerModule, {
-    logger: new JsonLogger(),
+    logger: false,
   });
 
   const sync = app.get(TimetableSyncService);

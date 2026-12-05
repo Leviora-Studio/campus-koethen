@@ -1,0 +1,424 @@
+// Campus Köthen App · AGPL-3.0-only
+// Copyright © 2026 Leviora Studio and Jona Loreen Sommer
+
+import 'package:campus_koethen/core/links/safe_link_launcher.dart';
+import 'dart:convert';
+
+import 'package:campus_koethen/core/documents/app_document.dart';
+import 'package:campus_koethen/features/moodle/application/moodle_providers.dart';
+import 'package:campus_koethen/features/moodle/domain/moodle_account.dart';
+import 'package:campus_koethen/features/moodle/domain/moodle_downloader.dart';
+import 'package:campus_koethen/features/moodle/presentation/moodle_rich_text.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../../support/pump_app.dart';
+import '../../support/fake_moodle.dart';
+
+class _ImageDownloader implements MoodleFileDownloader {
+  final urls = <String>[];
+  @override
+  Future<AppDocument> download({
+    required String token,
+    required String fileUrl,
+    required String fileName,
+    String? declaredMimeType,
+    int? declaredSize,
+    MoodleDownloadProgress? onProgress,
+    MoodleDownloadCancel? cancel,
+  }) async {
+    urls.add(fileUrl);
+    if (fileName.endsWith('.svg')) {
+      return AppDocument(
+        filename: fileName,
+        mediaType: 'image/svg+xml',
+        bytes: Uint8List.fromList(
+          utf8.encode(
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="M0 0 L10 10" stroke="black"/></svg>',
+          ),
+        ),
+      );
+    }
+    return AppDocument(
+      filename: fileName,
+      mediaType: 'image/png',
+      bytes: base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lH8AAAAASUVORK5CYII=',
+      ),
+    );
+  }
+}
+
+class _Launcher extends SafeLinkLauncher {
+  final List<String?> opened = <String?>[];
+  LinkLaunchResult result = LinkLaunchResult.opened;
+  @override
+  Future<LinkLaunchResult> open(String? rawUrl) async {
+    opened.add(rawUrl);
+    return result;
+  }
+}
+
+void main() {
+  testWidgets(
+    'unsupported embeds remain visible with a deliberate browser link',
+    (tester) async {
+      await pumpScreen(
+        tester,
+        const Scaffold(
+          body: MoodleRichText(
+            fallback: '',
+            htmlSource:
+                '<iframe src="https://example.org/embed/demo"></iframe><video src="https://example.org/video.mp4"></video>',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Einbettung in Moodle im Browser öffnen.'),
+        findsNWidgets(2),
+      );
+      expect(find.text('https://example.org/embed/demo'), findsOneWidget);
+    },
+  );
+  testWidgets('numbers ordered lists and ignores an exported document head', (
+    tester,
+  ) async {
+    await pumpScreen(
+      tester,
+      const Scaffold(
+        body: MoodleRichText(
+          fallback: '',
+          htmlSource:
+              '<html><head><title>Kapitelkopf</title></head><body>'
+              '<ol><li>Eins</li><li>Zwei</li></ol>'
+              '<ul><li>Punkt</li></ul>'
+              '<pre>a\n  b</pre></body></html>',
+        ),
+      ),
+    );
+    final text = tester
+        .widgetList<RichText>(find.byType(RichText))
+        .map((widget) => widget.text.toPlainText())
+        .join('|');
+    expect(text, isNot(contains('Kapitelkopf')));
+    expect(text, contains('1. Eins'));
+    expect(text, contains('2. Zwei'));
+    expect(text, contains('• Punkt'));
+    expect(text, contains('a\n  b'));
+  });
+  testWidgets('loads a safe SVG from Moodle only on demand', (tester) async {
+    final downloader = _ImageDownloader();
+    await pumpScreen(
+      tester,
+      const Scaffold(
+        body: MoodleRichText(
+          fallback: '',
+          htmlSource:
+              '<img alt="Demo SVG" src="/pluginfile.php/42/mod_page/content/1/demo.svg">',
+        ),
+      ),
+      overrides: [
+        moodleFileDownloaderProvider.overrideWithValue(downloader),
+        moodleTokenStoreProvider.overrideWithValue(
+          InMemoryMoodleTokenStore()
+            ..token = const MoodleToken(value: 'fake', userId: 7),
+        ),
+        moodleCacheStoreProvider.overrideWithValue(InMemoryMoodleCacheStore()),
+      ],
+    );
+    expect(downloader.urls, isEmpty);
+    await tester.tap(find.text('Bild laden'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SvgPicture), findsOneWidget);
+  });
+  testWidgets('offers more than 500 embedded images', (tester) async {
+    final html = List.generate(
+      501,
+      (i) =>
+          '<img alt="Bild $i" src="/pluginfile.php/42/mod_page/content/1/$i.png">',
+    ).join();
+    await pumpScreen(
+      tester,
+      Scaffold(
+        body: SingleChildScrollView(
+          child: MoodleRichText(fallback: '', htmlSource: html),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('Bild 500', skipOffstage: false), findsOneWidget);
+    expect(find.text('Bild laden', skipOffstage: false), findsNWidgets(501));
+  });
+  testWidgets('embedded audio downloads and plays only after a tap', (
+    tester,
+  ) async {
+    const channel = MethodChannel('dev.erikengler.campuskoethen/moodle_audio');
+    final calls = <MethodCall>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+          calls.add(call);
+          return null;
+        });
+    addTearDown(
+      () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null),
+    );
+    final downloader = _ImageDownloader();
+    await pumpScreen(
+      tester,
+      const Scaffold(
+        body: MoodleRichText(
+          fallback: '',
+          htmlSource:
+              '<audio controls src="/pluginfile.php/42/mod_page/content/1/demo.mp3"></audio>',
+        ),
+      ),
+      overrides: [
+        moodleFileDownloaderProvider.overrideWithValue(downloader),
+        moodleTokenStoreProvider.overrideWithValue(
+          InMemoryMoodleTokenStore()
+            ..token = const MoodleToken(value: 'fake', userId: 7),
+        ),
+        moodleCacheStoreProvider.overrideWithValue(InMemoryMoodleCacheStore()),
+      ],
+    );
+    expect(downloader.urls, isEmpty);
+    await tester.tap(find.text('Audio abspielen'));
+    await tester.pumpAndSettle();
+    expect(downloader.urls, hasLength(1));
+    expect(calls.where((call) => call.method == 'play'), hasLength(1));
+    await tester.tap(find.text('Audio pausieren'));
+    await tester.pumpAndSettle();
+    expect(calls.where((call) => call.method == 'pause'), hasLength(1));
+  });
+  testWidgets('renders MathML semantics, limits and matrices as readable text', (
+    tester,
+  ) async {
+    await pumpScreen(
+      tester,
+      const Scaffold(
+        body: MoodleRichText(
+          fallback: '',
+          htmlSource:
+              '<math><semantics><munder><mo>∑</mo><mi>i</mi></munder><annotation>ignored</annotation></semantics>'
+              '<mtable><mtr><mtd><mn>1</mn></mtd><mtd><mn>2</mn></mtd></mtr></mtable></math>',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final text = tester
+        .widgetList<RichText>(find.byType(RichText))
+        .map((e) => e.text.toPlainText())
+        .join();
+    expect(text, contains('(∑)_(i)'));
+    expect(text, contains('[1, 2]'));
+    expect(text, isNot(contains('ignored')));
+  });
+  testWidgets(
+    'renders combined indices and nth roots without losing operands',
+    (tester) async {
+      await pumpScreen(
+        tester,
+        const Scaffold(
+          body: MoodleRichText(
+            fallback: '',
+            htmlSource:
+                '<math><msubsup><mi>x</mi><mn>1</mn><mn>2</mn></msubsup>'
+                '<mroot><mi>y</mi><mn>3</mn></mroot></math>',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final result = tester
+          .widgetList<RichText>(find.byType(RichText))
+          .map((e) => e.text.toPlainText())
+          .join();
+      expect(result, contains('(x)_(1)^(2)'));
+      expect(result, contains('root(3, y)'));
+    },
+  );
+  testWidgets('loads Moodle images only on tap and clears them on session change', (
+    tester,
+  ) async {
+    final downloader = _ImageDownloader();
+    final container = await pumpScreen(
+      tester,
+      const Scaffold(
+        body: SingleChildScrollView(
+          child: MoodleRichText(
+            fallback: '',
+            htmlSource:
+                '<p>Vorher<img src="/pluginfile.php/42/mod_page/content/1/demo.png" alt="Demo-Bild">Nachher</p><img src="https://example.org/image.png" alt="Fremdbild">',
+          ),
+        ),
+      ),
+      overrides: [
+        moodleFileDownloaderProvider.overrideWithValue(downloader),
+        moodleTokenStoreProvider.overrideWithValue(
+          InMemoryMoodleTokenStore()
+            ..token = const MoodleToken(value: 'fake-token', userId: 7),
+        ),
+        moodleCacheStoreProvider.overrideWithValue(InMemoryMoodleCacheStore()),
+      ],
+    );
+    await tester.pumpAndSettle();
+    expect(downloader.urls, isEmpty);
+    expect(find.text('Bild laden'), findsOneWidget);
+    await tester.tap(find.text('Bild laden'));
+    await tester.pumpAndSettle();
+    expect(downloader.urls, [
+      'https://moodle.hs-anhalt.de/webservice/pluginfile.php/42/mod_page/content/1/demo.png',
+    ]);
+    expect(find.byType(Image), findsOneWidget);
+    container.read(moodleSessionGenerationProvider.notifier).advance();
+    await tester.pumpAndSettle();
+    expect(find.byType(Image), findsNothing);
+    expect(find.text('Bild laden'), findsOneWidget);
+  });
+  testWidgets(
+    'unknown MathML reports a browser fallback instead of flattening',
+    (tester) async {
+      await pumpScreen(
+        tester,
+        const Scaffold(
+          body: MoodleRichText(
+            fallback: '',
+            htmlSource:
+                '<math><mfrac><mn>1</mn><mn>2</mn><mn>3</mn></mfrac></math>',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining(
+          'Formel in Moodle im Browser anzeigen',
+          findRichText: true,
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'renders table cells distinctly and a supported MathML fraction',
+    (tester) async {
+      await pumpScreen(
+        tester,
+        const Scaffold(
+          body: MoodleRichText(
+            fallback: '',
+            htmlSource:
+                '<table><tr><th>Demo A</th><th>Demo B</th></tr>'
+                '<tr><td>1</td><td>2</td></tr></table>'
+                '<p><math><mfrac><mn>1</mn><mn>2</mn></mfrac></math></p>',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final texts = tester.widgetList<RichText>(find.byType(RichText));
+      final result = texts.map((value) => value.text.toPlainText()).join('\n');
+      expect(result, contains('Demo A | Demo B'));
+      expect(result, contains('(1)/(2)'));
+    },
+  );
+
+  testWidgets('long link remains usable on a narrow screen with large text', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final launcher = _Launcher();
+    await pumpScreen(
+      tester,
+      const Scaffold(
+        body: SingleChildScrollView(
+          child: MoodleRichText(
+            fallback: '',
+            htmlSource:
+                '<p><a href="https://example.org/a-very-long-example-path-for-a-learning-resource">Demo</a></p>',
+          ),
+        ),
+      ),
+      textScaler: const TextScaler.linear(2),
+      overrides: [linkLauncherProvider.overrideWithValue(launcher)],
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(
+      find.text(
+        'https://example.org/a-very-long-example-path-for-a-learning-resource',
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('offers safe links only after a deliberate tap', (tester) async {
+    final launcher = _Launcher();
+    await pumpScreen(
+      tester,
+      const Scaffold(
+        body: MoodleRichText(
+          fallback: '',
+          htmlSource:
+              '<p><a href="https://example.org/guide">Details</a></p>'
+              '<a href="/mod/page/view.php?id=42">Seite</a>'
+              '<a href="https://moodle.hs-anhalt.de/file?token=secret">Secret</a>'
+              '<a href="javascript:alert(1)">Unsafe</a>'
+              '<iframe><a href="https://example.org/frame">Hidden</a></iframe>',
+        ),
+      ),
+      overrides: [linkLauncherProvider.overrideWithValue(launcher)],
+    );
+    await tester.pumpAndSettle();
+    expect(launcher.opened, isEmpty);
+    expect(find.text('https://example.org/guide'), findsOneWidget);
+    expect(
+      find.text('https://moodle.hs-anhalt.de/mod/page/view.php?id=42'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('token=secret'), findsNothing);
+    expect(find.text('https://example.org/frame'), findsNothing);
+    await tester.tap(find.text('https://example.org/guide'));
+    await tester.pumpAndSettle();
+    expect(launcher.opened, <String>['https://example.org/guide']);
+  });
+
+  testWidgets('rejects untrusted URLs and reports failed opening', (
+    tester,
+  ) async {
+    final launcher = _Launcher()..result = LinkLaunchResult.failed;
+    await pumpScreen(
+      tester,
+      const Scaffold(
+        body: MoodleRichText(
+          fallback: '',
+          htmlSource:
+              '<a href="https://example.org/path">Demo</a>'
+              '<a href="https://user@example.org/">User info</a>'
+              '<a href="https://example.org/path?value=secret">Query</a>'
+              '<a href="https://example.org/path#secret">Fragment</a>'
+              '<a href="//example.org/">Protocol relative</a>'
+              '<a href="https://moodle.hs-anhalt.de/mod/page/view.php?id=42&amp;wstoken=secret">Token</a>'
+              '<a href="https://moodle.hs-anhalt.de:444/mod/page/view.php?id=42">Port</a>'
+              '<a href="https://example.org/path">Duplicate</a>',
+        ),
+      ),
+      overrides: [linkLauncherProvider.overrideWithValue(launcher)],
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('https://example.org/path'), findsOneWidget);
+    expect(find.textContaining('secret'), findsNothing);
+    expect(
+      find.textContaining('Einige Links können hier nicht geöffnet werden'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('https://example.org/path'));
+    await tester.pumpAndSettle();
+    expect(launcher.opened, <String>['https://example.org/path']);
+    expect(find.byType(SnackBar), findsOneWidget);
+  });
+}

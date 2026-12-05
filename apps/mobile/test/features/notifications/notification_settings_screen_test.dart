@@ -26,6 +26,7 @@ Future<(ProviderContainer, FakeNotificationGateway)> pumpSettings(
   bool optedIn = true,
   Set<NotificationCategory> muted = const <NotificationCategory>{},
   KeyValueStore? store,
+  TextScaler textScaler = TextScaler.noScaling,
 }) async {
   final FakeNotificationGateway gateway = FakeNotificationGateway(
     permission: permission,
@@ -42,6 +43,7 @@ Future<(ProviderContainer, FakeNotificationGateway)> pumpSettings(
     tester,
     const NotificationSettingsScreen(),
     keyValueStore: keyValueStore,
+    textScaler: textScaler,
     overrides: <Override>[
       notificationGatewayProvider.overrideWithValue(gateway),
     ],
@@ -101,6 +103,11 @@ void main() {
     WidgetTester tester,
   ) async {
     await pumpSettings(tester, permission: NotificationPermissionStatus.denied);
+    await tester.scrollUntilVisible(
+      find.text(de.notificationsCategoryDailySummary),
+      100,
+      scrollable: find.byType(Scrollable).first,
+    );
 
     final Switch summary = tester.widget<Switch>(
       switchFor(de.notificationsCategoryDailySummary),
@@ -146,6 +153,26 @@ void main() {
     );
   });
 
+  testWidgets('new mail alerts are on by default and can be turned off', (
+    WidgetTester tester,
+  ) async {
+    final KeyValueStore store = InMemoryKeyValueStore();
+    await pumpSettings(tester, store: store);
+    final Finder mailSwitch = switchFor(de.notificationsCategoryNewMail);
+    await tester.scrollUntilVisible(mailSwitch, 120);
+    expect(tester.widget<Switch>(mailSwitch).value, isTrue);
+
+    await tester.ensureVisible(find.text(de.notificationsCategoryNewMail));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(de.notificationsCategoryNewMail));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Switch>(mailSwitch).value, isFalse);
+    expect(
+      store.getStringList(PreferenceKeys.notificationCategoriesDisabled),
+      <String>[NotificationCategory.newMail.storageValue],
+    );
+  });
+
   testWidgets('a silenced Android channel is explained, not hidden', (
     WidgetTester tester,
   ) async {
@@ -162,12 +189,20 @@ void main() {
   ) async {
     await pumpSettings(tester);
 
+    await tester.scrollUntilVisible(
+      find.text(de.notificationsTimetableMoodleNoticeTitle),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(
       find.text(de.notificationsTimetableMoodleNoticeTitle),
       findsOneWidget,
     );
-    await tester.drag(find.byType(ListView), const Offset(0, -600));
-    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text(de.notificationsFreshnessTitle),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text(de.notificationsFreshnessTitle), findsOneWidget);
   });
 
@@ -183,5 +218,24 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(container.read(notificationSettingsProvider).optedIn, isFalse);
+  });
+
+  testWidgets('the Moodle lead control fits a narrow phone at 200% text', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 760);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await pumpSettings(tester, textScaler: const TextScaler.linear(2));
+    await tester.scrollUntilVisible(
+      find.text(de.notificationsMoodleLeadTitle),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+
+    expect(find.text(de.notificationsMoodleLeadTitle), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }

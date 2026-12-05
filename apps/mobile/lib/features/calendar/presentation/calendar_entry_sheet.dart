@@ -20,6 +20,7 @@ import '../../events/data/event_posts_repository.dart';
 import '../../news/data/news_models.dart';
 import '../../news/presentation/article_block.dart';
 import '../../timetable/presentation/timetable_entry_card.dart';
+import '../../notifications/presentation/event_reminder_rule_tile.dart';
 import '../domain/calendar_entry.dart';
 import '../domain/calendar_entry_details.dart';
 import '../domain/entry_rooms.dart';
@@ -60,7 +61,7 @@ class _CalendarEntryPopup extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     if (entry.details case PostEventDetails(:final NewsArticle article)) {
-      return _PostSheet(article: article);
+      return _PostSheet(article: article, entry: entry);
     }
     final String? postSlug = _savedPostSlug(entry);
     if (postSlug == null) return CalendarEntrySheet(entry: entry);
@@ -71,7 +72,7 @@ class _CalendarEntryPopup extends ConsumerWidget {
     final NewsArticle? article = posts.value?.articles
         .where((NewsArticle article) => article.slug == postSlug)
         .firstOrNull;
-    if (article != null) return _PostSheet(article: article);
+    if (article != null) return _PostSheet(article: article, entry: entry);
 
     if (posts.isLoading) {
       return const SafeArea(
@@ -91,9 +92,13 @@ class _CalendarEntryPopup extends ConsumerWidget {
 
 /// An event post, opened in full exactly as the news feed shows it.
 class _PostSheet extends StatelessWidget {
-  const _PostSheet({required this.article});
+  const _PostSheet({required this.article, required this.entry});
 
   final NewsArticle article;
+
+  /// The calendar entry the post was opened from; its reminder rule is
+  /// offered below the post.
+  final CalendarEntry entry;
 
   @override
   Widget build(BuildContext context) => SafeArea(
@@ -105,7 +110,14 @@ class _PostSheet extends StatelessWidget {
         AppSpacing.lg,
         AppSpacing.lg,
       ),
-      child: ArticleBlock(article: article, showFullContent: true),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          ArticleBlock(article: article, showFullContent: true),
+          const SizedBox(height: AppSpacing.md),
+          EventReminderRuleTile(entry: entry),
+        ],
+      ),
     ),
   );
 }
@@ -139,6 +151,9 @@ class CalendarEntrySheet extends ConsumerWidget {
     final String sourceLabel = switch (entry.source) {
       CalendarSource.moodle => l10n.calendarSourceMoodle,
       CalendarSource.timetable => l10n.calendarSourceTimetable,
+      CalendarSource.exchangeCalendar => l10n.calendarSourceExchange,
+      CalendarSource.canteenFavourite =>
+        entry.sourceLabel ?? l10n.calendarSourceCanteenFavourite,
       CalendarSource.publicCalendar ||
       CalendarSource.postEvent ||
       CalendarSource.savedEvents =>
@@ -147,6 +162,8 @@ class CalendarEntrySheet extends ConsumerWidget {
     final IconData sourceIcon = switch (entry.source) {
       CalendarSource.moodle => AppIcons.assignment_outlined,
       CalendarSource.timetable => AppIcons.schedule_outlined,
+      CalendarSource.exchangeCalendar => AppIcons.event_outlined,
+      CalendarSource.canteenFavourite => AppIcons.soup,
       CalendarSource.publicCalendar ||
       CalendarSource.postEvent ||
       CalendarSource.savedEvents => AppIcons.public_outlined,
@@ -237,6 +254,12 @@ class CalendarEntrySheet extends ConsumerWidget {
               ),
 
               ..._sourceRows(context, l10n, unmappedTimetableRooms),
+
+              if (entry.source == CalendarSource.publicCalendar ||
+                  entry.source == CalendarSource.savedEvents) ...<Widget>[
+                const SizedBox(height: AppSpacing.md),
+                EventReminderRuleTile(entry: entry),
+              ],
 
               if (rooms.isNotEmpty) ...<Widget>[
                 const SizedBox(height: AppSpacing.md),
@@ -337,6 +360,22 @@ class CalendarEntrySheet extends ConsumerWidget {
           ),
         ],
       ],
+      // Exchange locations are free text ("Online", an address, a room):
+      // always shown as such; a resolvable campus room additionally gets
+      // its link below.
+      ExchangeCalendarDetails(:final String? location) => <Widget>[
+        if (location != null && location.trim().isNotEmpty) ...<Widget>[
+          const SizedBox(height: AppSpacing.sm),
+          _DetailRow(
+            icon: AppIcons.place_outlined,
+            label: l10n.calendarDetailLocation,
+            values: <String>[location],
+          ),
+        ],
+      ],
+      // Nothing beyond the flattened fields: the top "Quelle" row above
+      // already names the canteen via `entry.sourceLabel`.
+      CanteenFavouriteMealCalendarDetails() => const <Widget>[],
       PublicCalendarDetails(
         :final String? location,
         :final String? description,

@@ -19,14 +19,11 @@
 name: campus-koethen-local
 
 x-logging: &default-logging
-  driver: json-file
-  options:
-    max-size: '10m'
-    max-file: '3'
+  driver: none
 
 services:
   postgres:
-    image: postgres:16-alpine
+    image: postgres:16.16-alpine
     restart: unless-stopped
     logging: *default-logging
     environment:
@@ -134,7 +131,6 @@ services:
       PUBLIC_CALENDAR_API_MAX_EVENTS: ${PUBLIC_CALENDAR_API_MAX_EVENTS:-}
       PUBLIC_CALENDAR_API_MAX_CALENDARS: ${PUBLIC_CALENDAR_API_MAX_CALENDARS:-}
       PUBLIC_CALENDAR_STALE_AFTER_MINUTES: ${PUBLIC_CALENDAR_STALE_AFTER_MINUTES:-}
-      LOG_LEVEL: ${LOG_LEVEL:-info}
     ports:
       - '127.0.0.1:${API_PORT:-3000}:3000'
     healthcheck:
@@ -169,9 +165,14 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      # The public-calendar catalogue sync reads the CMS (AGENTS.md §2.4).
+      cms:
+        condition: service_healthy
     environment:
       NODE_ENV: production
       DATABASE_URL: postgresql://campus_app:${APP_DB_PASSWORD:?APP_DB_PASSWORD is required}@postgres:5432/campus_app_local?schema=public
+      STRAPI_BASE_URL: ${STRAPI_BASE_URL:-http://cms:1337}
+      STRAPI_API_TOKEN: ${STRAPI_API_TOKEN:-}
       WORKER_TIME_ZONE: ${WORKER_TIME_ZONE:-UTC}
       USER_TEST_DATA_ENABLED: ${USER_TEST_DATA_ENABLED:-false}
       PUBLIC_CALENDAR_ENABLED: ${PUBLIC_CALENDAR_ENABLED:-false}
@@ -196,7 +197,6 @@ services:
       WEBUNTIS_LOOKAHEAD_DAYS: ${WEBUNTIS_LOOKAHEAD_DAYS:-28}
       WEBUNTIS_STALE_AFTER_MINUTES: ${WEBUNTIS_STALE_AFTER_MINUTES:-180}
       CANTEEN_SYNC_ON_BOOT: ${CANTEEN_SYNC_ON_BOOT:-true}
-      LOG_LEVEL: ${LOG_LEVEL:-info}
 
 volumes:
   postgres-data:

@@ -1,7 +1,6 @@
 import { NestFactory } from '@nestjs/core';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { JsonLogger } from '../common/logger/json-logger.service';
 import { CanteenSyncService } from '../modules/canteen/canteen-sync.service';
 import { MeineMensaClient } from '../modules/canteen/meine-mensa.client';
 import { foodPlanResponseSchema } from '../modules/canteen/meine-mensa.schema';
@@ -23,7 +22,7 @@ async function main(): Promise<void> {
   const useFixture = process.argv.includes('--fixture');
 
   const app = await NestFactory.createApplicationContext(WorkerModule, {
-    logger: new JsonLogger(),
+    logger: false,
   });
 
   if (useFixture) {

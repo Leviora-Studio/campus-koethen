@@ -7,17 +7,14 @@
 name: campus-koethen-dev
 
 x-logging: &default-logging
-  driver: json-file
-  options:
-    max-size: '10m'
-    max-file: '5'
+  driver: none
 
 x-backend-image: &backend-image
   image: ghcr.io/leviora-studio/campus-koethen/backend:${BACKEND_IMAGE_TAG:?set BACKEND_IMAGE_TAG to an immutable sha- tag}
 
 services:
   db:
-    image: postgres:16-alpine
+    image: postgres:16.16-alpine
     restart: unless-stopped
     environment:
       # Bootstrap superuser used only for administration and backups. The two
@@ -135,7 +132,6 @@ services:
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:?required}
       WEBUNTIS_ENABLED: ${WEBUNTIS_ENABLED:-false}
       WEBUNTIS_STALE_AFTER_MINUTES: ${WEBUNTIS_STALE_AFTER_MINUTES:-180}
-      LOG_LEVEL: ${LOG_LEVEL:-info}
     ports:
       - '127.0.0.1:3021:3000'
     depends_on:
@@ -195,7 +191,6 @@ services:
       WEBUNTIS_LOOKBACK_DAYS: ${WEBUNTIS_LOOKBACK_DAYS:-7}
       WEBUNTIS_LOOKAHEAD_DAYS: ${WEBUNTIS_LOOKAHEAD_DAYS:-28}
       WEBUNTIS_STALE_AFTER_MINUTES: ${WEBUNTIS_STALE_AFTER_MINUTES:-180}
-      LOG_LEVEL: ${LOG_LEVEL:-info}
     depends_on:
       db:
         condition: service_healthy

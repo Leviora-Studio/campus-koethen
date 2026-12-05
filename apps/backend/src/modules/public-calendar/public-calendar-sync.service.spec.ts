@@ -1,5 +1,7 @@
+import { Logger } from '@nestjs/common';
 import { validateEnv } from '../../config/env.schema';
 import { PrismaService } from '../../prisma/prisma.service';
+import { IcsClientError } from './google-public-ics.client';
 import { PublicCalendarSyncService } from './public-calendar-sync.service';
 
 /**
@@ -14,6 +16,8 @@ import { PublicCalendarSyncService } from './public-calendar-sync.service';
  */
 describe('PublicCalendarSyncService reconciliation', () => {
   const env = validateEnv(process.env);
+
+  afterEach(() => jest.restoreAllMocks());
 
   /** A synthetic feed with `count` timed events, all inside the sync window. */
   function ics(count: number): string {
@@ -45,6 +49,8 @@ describe('PublicCalendarSyncService reconciliation', () => {
     lastEtag: null,
     lastModified: null,
     lastContentHash: null,
+    lastExpandedTo: null,
+    source: 'strapi',
     includeEventDescription: false,
     includeEventLocation: false,
     operationalStatus: 'ready',
@@ -55,9 +61,11 @@ describe('PublicCalendarSyncService reconciliation', () => {
    * Runs one event sync over `body` against a store that already holds
    * `stored` occurrences, and reports what the write phase did.
    */
-  async function run(body: string, stored: Array<Record<string, unknown>>) {
+  async function run(body: string | Error, stored: Array<Record<string, unknown>>) {
     const tx = {
-      publicCalendar: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+      publicCalendar: {
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
       publicCalendarEvent: {
         findMany: jest.fn().mockResolvedValue(stored),
         createMany: jest.fn().mockResolvedValue({ count: 0 }),
@@ -69,7 +77,7 @@ describe('PublicCalendarSyncService reconciliation', () => {
     const prisma = {
       publicCalendar: {
         findUnique: jest.fn().mockResolvedValue(calendarRow),
-        update: jest.fn(),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
       publicCalendarSyncRun: {
         create: jest.fn().mockResolvedValue({ id: 'run-1' }),
@@ -84,7 +92,10 @@ describe('PublicCalendarSyncService reconciliation', () => {
       prisma,
       {} as never,
       {
-        fetchCalendar: async () => ({ kind: 'ok', body, etag: null, lastModified: null }),
+        fetchCalendar: async () => {
+          if (body instanceof Error) throw body;
+          return { kind: 'ok', body, etag: null, lastModified: null };
+        },
       } as never,
       env,
     );
@@ -136,6 +147,63 @@ describe('PublicCalendarSyncService reconciliation', () => {
     expect(findMany).toHaveBeenCalledTimes(1);
     const args = findMany.mock.calls[0]![0] as { select?: Record<string, boolean> };
     expect(args.select).toEqual({ slug: true });
+  });
+
+  it('runs at most four calendar feeds at once and preserves result order', async () => {
+    const calendars = Array.from({ length: 11 }, (_, index) => ({ slug: `calendar-${index}` }));
+    const prisma = {
+      publicCalendar: { findMany: jest.fn().mockResolvedValue(calendars) },
+    } as unknown as PrismaService;
+    const service = new PublicCalendarSyncService(prisma, {} as never, {} as never, env);
+    let active = 0;
+    let peak = 0;
+
+    jest.spyOn(service, 'syncCalendarEvents').mockImplementation(async (slug) => {
+      active += 1;
+      peak = Math.max(peak, active);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      active -= 1;
+      return { slug, status: 'success', received: 0, written: 0, removed: 0 };
+    });
+
+    const outcomes = await service.syncEvents();
+
+    expect(peak).toBe(4);
+    expect(outcomes.map((outcome) => outcome.slug)).toEqual(calendars.map((row) => row.slug));
+  });
+
+  it('keeps syncing other feeds when one isolated feed throws unexpectedly', async () => {
+    const calendars = [{ slug: 'first' }, { slug: 'broken' }, { slug: 'last' }];
+    const prisma = {
+      publicCalendar: { findMany: jest.fn().mockResolvedValue(calendars) },
+    } as unknown as PrismaService;
+    const service = new PublicCalendarSyncService(prisma, {} as never, {} as never, env);
+
+    jest.spyOn(service, 'syncCalendarEvents').mockImplementation(async (slug) => {
+      if (slug === 'broken') throw new Error('database details must not escape');
+      return { slug, status: 'success', received: 0, written: 0, removed: 0 };
+    });
+
+    const outcomes = await service.syncEvents();
+
+    expect(outcomes.map((outcome) => outcome.status)).toEqual(['success', 'failed', 'success']);
+    expect(outcomes[1]).toMatchObject({ slug: 'broken', errorCode: 'unexpected' });
+  });
+
+  it('publishes the feed outcome without emitting application logs', async () => {
+    const log = jest.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
+    const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    try {
+      const updated = await run(ics(1), []);
+      const stale = await run(new IcsClientError('timeout', 'demo upstream detail'), []);
+      expect(updated.outcome.status).toBe('success');
+      expect(stale.outcome).toMatchObject({ status: 'stale', errorCode: 'timeout' });
+      expect(log).not.toHaveBeenCalled();
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      log.mockRestore();
+      warn.mockRestore();
+    }
   });
 
   it('inserts a brand-new window in one statement', async () => {

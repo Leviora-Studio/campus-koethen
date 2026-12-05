@@ -148,6 +148,20 @@ void main() {
     );
   });
 
+  test('the first credential read completes a pending wipe lazily', () async {
+    final SecureMailCredentialStore credentials = SecureMailCredentialStore(
+      storage,
+    );
+    await credentials.write(_accountA);
+    await SecureMailWipeIntentStore(storage).markPending();
+    final MailLocalDataCoordinator coord = coordinator(manager());
+
+    // App startup deliberately no longer waits for this recovery. The first
+    // mail access must still complete it before returning a credential.
+    expect(await coord.readCredentials(), isNull);
+    expect(await credentials.read(), isNull);
+  });
+
   test('an unconfirmed v2 cache/key wipe blocks credential reads and writes '
       'until a later recovery attempt confirms it absent', () async {
     storage.failDelete = true;

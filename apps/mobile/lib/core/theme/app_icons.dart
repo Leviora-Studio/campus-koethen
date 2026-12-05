@@ -48,7 +48,9 @@ abstract final class AppIcons {
   static const IconData circle_outlined = TablerIcons.circle;
   static const IconData clear = TablerIcons.x;
   static const IconData close = TablerIcons.x;
+  static const IconData cloud_upload_outlined = TablerIcons.cloud_upload;
   static const IconData cloud_off_outlined = TablerIcons.cloud_off;
+  static const IconData cloud_outlined = TablerIcons.cloud;
   static const IconData construction_outlined = TablerIcons.tools;
   static const IconData contactless_outlined = TablerIcons.nfc;
   static const IconData add_reaction_outlined = TablerIcons.mood_plus;
@@ -103,6 +105,7 @@ abstract final class AppIcons {
   static const IconData language_outlined = TablerIcons.language;
   static const IconData layers_clear_outlined = TablerIcons.layers_off;
   static const IconData layers_outlined = TablerIcons.layers_intersect;
+  static const IconData library_outlined = TablerIcons.books;
   static const IconData link = TablerIcons.link;
   static const IconData link_off = TablerIcons.link_off;
   static const IconData link_outlined = TablerIcons.link;
@@ -119,6 +122,9 @@ abstract final class AppIcons {
   static const IconData message_2 = TablerIcons.message_2;
   static const IconData more_horiz = TablerIcons.dots;
   static const IconData motion_photos_off_outlined = TablerIcons.circle_off;
+  static const IconData nfc = TablerIcons.nfc;
+  static const IconData nfc_off = TablerIcons.nfc_off;
+  static const IconData currency_euro = TablerIcons.currency_euro;
   static const IconData no_meals_outlined = TablerIcons.tools_kitchen_2_off;
   static const IconData notifications_active_outlined = TablerIcons.bell_check;
   static const IconData notifications_off_outlined = TablerIcons.bell_off;
@@ -166,11 +172,14 @@ abstract final class AppIcons {
   static const IconData settings_outlined = TablerIcons.settings;
   static const IconData shield_outlined = TablerIcons.shield;
   static const IconData skip_next_outlined = TablerIcons.player_skip_forward;
+  static const IconData play_outlined = TablerIcons.player_play;
+  static const IconData pause_outlined = TablerIcons.player_pause;
   static const IconData space_dashboard_outlined = TablerIcons.layout_dashboard;
   static const IconData sports_soccer_outlined = TablerIcons.ball_football;
   static const IconData star = TablerIcons.star_filled;
   static const IconData star_border = TablerIcons.star;
   static const IconData star_outline = TablerIcons.star;
+  static const IconData sort_ascending = TablerIcons.sort_ascending;
   static const IconData support_agent_outlined = TablerIcons.headset;
   static const IconData swap_horiz = TablerIcons.arrows_exchange;
   static const IconData sync = TablerIcons.refresh;
