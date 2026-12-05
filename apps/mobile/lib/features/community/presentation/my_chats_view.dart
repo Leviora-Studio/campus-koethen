@@ -429,6 +429,49 @@ class _RoomActions extends ConsumerWidget {
                   );
                 },
               ),
+            if (room.canDeleteConversation)
+              ListTile(
+                leading: const Icon(AppIcons.delete_outline),
+                title: Text(l10n.communityDeleteGroup),
+                onTap: () async {
+                  final bool? ok = await showDialog<bool>(
+                    context: context,
+                    builder: (BuildContext dialogContext) {
+                      final ColorScheme scheme = Theme.of(
+                        dialogContext,
+                      ).colorScheme;
+                      return AlertDialog(
+                        title: Text(
+                          l10n.communityDeleteGroupTitle(room.displayName),
+                        ),
+                        content: Text(l10n.communityDeleteGroupBody),
+                        actions: <Widget>[
+                          TextButton(
+                            onPressed: () =>
+                                Navigator.of(dialogContext).pop(false),
+                            child: Text(l10n.communityCancel),
+                          ),
+                          FilledButton(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: scheme.error,
+                              foregroundColor: scheme.onError,
+                            ),
+                            onPressed: () =>
+                                Navigator.of(dialogContext).pop(true),
+                            child: Text(l10n.communityDeleteGroupConfirm),
+                          ),
+                        ],
+                      );
+                    },
+                  );
+                  if (ok != true || !context.mounted) return;
+                  await _run(
+                    context,
+                    () => rooms.delete(room.token),
+                    done: l10n.communityDeleted(room.displayName),
+                  );
+                },
+              ),
           ],
         ),
       ),

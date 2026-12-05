@@ -302,6 +302,18 @@ class TalkHttpClient implements TalkApi {
   }
 
   @override
+  Future<void> deleteRoom(NextcloudCredential credential, String token) async {
+    await _ocs(
+      credential,
+      'DELETE',
+      _uri('$_v4/room/${_room(token)}'),
+      statusFailures: const <int, TalkFailureKind>{
+        400: TalkFailureKind.permissionDenied,
+      },
+    );
+  }
+
+  @override
   Future<TalkRoom> createGroup(
     NextcloudCredential credential,
     String name,

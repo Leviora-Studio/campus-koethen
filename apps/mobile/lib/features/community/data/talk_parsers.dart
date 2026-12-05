@@ -161,6 +161,7 @@ TalkRoom? _tryRoom(Object? raw, {required String selfUserId}) {
       _int(room['notificationLevel']),
     ),
     canLeaveConversation: _bool(room['canLeaveConversation'], fallback: true),
+    canDeleteConversation: _bool(room['canDeleteConversation']),
     canPost:
         !readOnly &&
         (permissions == null || permissions == 0 || permissions & 128 != 0),

@@ -76,6 +76,7 @@ class TalkRoom {
     this.isSensitive = false,
     this.notificationLevel = TalkNotificationLevel.standard,
     this.canLeaveConversation = true,
+    this.canDeleteConversation = false,
     this.canPost = true,
     this.canReact = true,
   });
@@ -102,6 +103,9 @@ class TalkRoom {
   final bool isSensitive;
   final TalkNotificationLevel notificationLevel;
   final bool canLeaveConversation;
+
+  /// Talk lets this account delete the group for every member.
+  final bool canDeleteConversation;
   final bool canPost;
   final bool canReact;
 
@@ -138,6 +142,7 @@ class TalkRoom {
     isSensitive: isSensitive,
     notificationLevel: notificationLevel ?? this.notificationLevel,
     canLeaveConversation: canLeaveConversation,
+    canDeleteConversation: canDeleteConversation,
     canPost: canPost,
     canReact: canReact,
   );
@@ -163,6 +168,7 @@ class TalkRoom {
       other.isSensitive == isSensitive &&
       other.notificationLevel == notificationLevel &&
       other.canLeaveConversation == canLeaveConversation &&
+      other.canDeleteConversation == canDeleteConversation &&
       other.canPost == canPost &&
       other.canReact == canReact;
 
@@ -186,6 +192,7 @@ class TalkRoom {
     isSensitive,
     notificationLevel,
     canLeaveConversation,
+    canDeleteConversation,
     canPost,
     canReact,
   ]);

@@ -91,7 +91,8 @@ Kennzeichnungen sind ein eigener Collection Type in Strapi (`community-group-fla
   Studierendenschaft“. Der Begriff „zertifiziert“ wird nicht verwendet, damit nichts wie eine
   offizielle Hochschulfunktion wirkt (AGENTS.md §1).
 - **Ausgeblendet:** Die App zeigt die Gruppe nicht im Verzeichnis, etwa bei Spam. In Talk
-  existiert sie weiter, Mitglieder bleiben Mitglieder. Löschen kann nur ein Nextcloud-Admin.
+  existiert sie weiter, Mitglieder bleiben Mitglieder. Die Studierendenschaft kann eine Gruppe nicht
+  löschen; das können nur Moderierende der Gruppe selbst (§ 7.2) oder ein Nextcloud-Admin.
 - Fehlt einer empfohlenen Gruppe der Tag-Block, erscheint sie bei jedem Standort- und
   Kategoriefilter.
 - Ist eine empfohlene Gruppe gelöscht, privat oder nicht mehr offen, überspringt die App sie still.
@@ -215,6 +216,7 @@ Implementierung jeden Endpunkt dort und gegen die Capabilities der Instanz prüf
 | Eigene Unterhaltungen            | `GET /ocs/v2.php/apps/spreed/api/v4/room`                                             |
 | Offene Unterhaltungen            | `GET /ocs/v2.php/apps/spreed/api/v4/listed-room?searchTerm=`                          |
 | Beitreten / Verlassen            | `POST …/room/{token}/participants/active` · `DELETE …/room/{token}/participants/self` |
+| Gruppe löschen (Moderierende)    | `DELETE …/room/{token}`                                                               |
 | Gruppe anlegen                   | `POST …/room` (`roomType: 2`, `roomName`)                                             |
 | Beschreibung, offen schalten     | `PUT …/room/{token}/description` · `PUT …/room/{token}/listable` (`scope: 1`)         |
 | Teilnehmende, Moderator          | `POST …/room/{token}/participants` · `POST …/room/{token}/moderators`                 |
@@ -288,6 +290,10 @@ Verzeichnis einen Hinweis mit Anmeldeknopf, weil Name und Tags live aus Talk kom
   „Ohne Ordner“; verlassene oder gelöschte verschwinden auch aus Ordnern.
 - Ergänzend die geräteübergreifenden Talk-Funktionen Favorit und Archiv.
 - Gruppe verlassen, Benachrichtigungsstufe pro Gruppe.
+- Gruppe löschen: nur wenn Talk `canDeleteConversation` meldet (eigene Gruppe, Moderationsrechte).
+  Ein Bestätigungsdialog nennt die Wirkung für alle Mitglieder und dass es endgültig ist. Talk löscht
+  den Chatverlauf; geteilte Dateien bleiben bei der hochladenden Person. Lehnt Talk ab (400/403),
+  bleibt die Gruppe lokal erhalten.
 
 ### 7.3 Chat
 
@@ -337,11 +343,11 @@ An jeder Community-Gruppe gibt es „Gruppe melden“:
 
 ### 7.6 Funktionsumfang
 
-| Stufe            | Funktionen                                                                                                                                                                                                                                                                |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Kern             | Login/Logout, Verzeichnis mit Filtern und Suche, Beitreten, Verlassen, Meine Chats mit Ungelesen-Zähler, Ordner, Chat mit Antworten, Erwähnungen, Reaktionen, Bearbeiten, Löschen, Dateien, Lesemarker, Gruppe erstellen, Tags bearbeiten, Benachrichtigungsstufe, Melden |
-| Ausbau           | Umfragen, Threads, angepinnte Nachrichten, Moderation (Rechte, Rollen, Entfernen, schreibgeschützt), Beschreibung und Avatar bearbeiten, Sprachnachrichten, Suche im Chat, geplante Nachrichten                                                                           |
-| Nicht in der App | Anrufe und Video, Bildschirmfreigabe, Breakout-Räume, Aufzeichnung (kein Einstieg aus der App)                                                                                                                                                                            |
+| Stufe            | Funktionen                                                                                                                                                                                                                                                                                |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Kern             | Login/Logout, Verzeichnis mit Filtern und Suche, Beitreten, Verlassen, Gruppe löschen, Meine Chats mit Ungelesen-Zähler, Ordner, Chat mit Antworten, Erwähnungen, Reaktionen, Bearbeiten, Löschen, Dateien, Lesemarker, Gruppe erstellen, Tags bearbeiten, Benachrichtigungsstufe, Melden |
+| Ausbau           | Umfragen, Threads, angepinnte Nachrichten, Moderation (Rechte, Rollen, Entfernen, schreibgeschützt), Beschreibung und Avatar bearbeiten, Sprachnachrichten, Suche im Chat, geplante Nachrichten                                                                                           |
+| Nicht in der App | Anrufe und Video, Bildschirmfreigabe, Breakout-Räume, Aufzeichnung (kein Einstieg aus der App)                                                                                                                                                                                            |
 
 ## 8. Benachrichtigungen
 

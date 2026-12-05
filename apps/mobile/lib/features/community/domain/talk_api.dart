@@ -42,6 +42,9 @@ abstract interface class TalkApi {
 
   Future<void> leave(NextcloudCredential credential, String token);
 
+  /// Deletes the conversation for every member (moderators only).
+  Future<void> deleteRoom(NextcloudCredential credential, String token);
+
   Future<TalkRoom> createGroup(NextcloudCredential credential, String name);
 
   Future<void> setDescription(

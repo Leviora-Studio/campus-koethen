@@ -311,6 +311,58 @@ void main() {
       },
     );
 
+    test('rooms read canDeleteConversation, defaulting to false', () async {
+      final (TalkHttpClient client, _) = _client(
+        (_) => _Reply(
+          _ocs(<Object?>[
+            <String, Object?>{
+              ..._roomJson('abcd2345', 'Eigene Gruppe'),
+              'canDeleteConversation': true,
+            },
+            _roomJson('efgh6789', 'Fremde Gruppe'),
+          ]),
+        ),
+      );
+      final List<TalkRoom> rooms = await client.rooms(_credential);
+      expect(rooms.map((TalkRoom r) => r.canDeleteConversation), <bool>[
+        true,
+        false,
+      ]);
+    });
+
+    test('deleting a group sends DELETE on the room itself', () async {
+      final (TalkHttpClient client, _Adapter adapter) = _client(
+        (_) => _Reply(_ocs(null)),
+      );
+      await client.deleteRoom(_credential, 'abcd2345');
+      final RequestOptions request = adapter.requests.single;
+      expect(request.method, 'DELETE');
+      expect(request.uri.path, '/ocs/v2.php/apps/spreed/api/v4/room/abcd2345');
+    });
+
+    test('deleting a group Talk refuses is a permission failure', () async {
+      for (final int status in <int>[400, 403]) {
+        final (TalkHttpClient client, _) = _client(
+          (_) => _Reply(_ocs(null), status: status),
+        );
+        await expectLater(
+          client.deleteRoom(_credential, 'abcd2345'),
+          throwsA(const TalkFailure(TalkFailureKind.permissionDenied)),
+        );
+      }
+    });
+
+    test('deleting refuses an invalid token before any request', () async {
+      final (TalkHttpClient client, _Adapter adapter) = _client(
+        (_) => _Reply(_ocs(null)),
+      );
+      await expectLater(
+        client.deleteRoom(_credential, '../../x'),
+        throwsA(const TalkFailure(TalkFailureKind.invalidResponse)),
+      );
+      expect(adapter.requests, isEmpty);
+    });
+
     test('creating a group posts roomType 2 and the name', () async {
       final (TalkHttpClient client, _Adapter adapter) = _client(
         (_) => _Reply(_ocs(_roomJson('newroom1', 'Neue Gruppe')), status: 201),

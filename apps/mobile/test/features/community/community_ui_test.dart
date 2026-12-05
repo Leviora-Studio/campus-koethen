@@ -267,6 +267,53 @@ void main() {
     });
   });
 
+  group('room actions', () {
+    Future<void> openActions(WidgetTester tester) async {
+      await pumpScreen(
+        tester,
+        const Scaffold(body: MyChatsView()),
+        overrides: overrides(),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Aktionen für Demo Laufgruppe Bernburg'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('offers no deletion when Talk does not allow it', (
+      WidgetTester tester,
+    ) async {
+      await openActions(tester);
+      expect(find.text('Gruppe verlassen'), findsOneWidget);
+      expect(find.text('Gruppe löschen'), findsNothing);
+    });
+
+    testWidgets('deletes only after an explicit confirmation', (
+      WidgetTester tester,
+    ) async {
+      api.own = <TalkRoom>[
+        demoRoom('demober1', 'Demo Laufgruppe Bernburg', canDelete: true),
+      ];
+      await openActions(tester);
+      await tester.tap(find.text('Gruppe löschen'));
+      await tester.pumpAndSettle();
+      expect(find.text('Demo Laufgruppe Bernburg löschen?'), findsOneWidget);
+
+      await tester.tap(find.text('Abbrechen'));
+      await tester.pumpAndSettle();
+      expect(api.calls, isNot(contains('delete-room:demober1')));
+
+      await tester.tap(find.text('Gruppe löschen'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Endgültig löschen'));
+      await tester.pumpAndSettle();
+      expect(api.calls, contains('delete-room:demober1'));
+      expect(
+        find.text('Demo Laufgruppe Bernburg wurde gelöscht.'),
+        findsOneWidget,
+      );
+    });
+  });
+
   group('chat', () {
     testWidgets('offers no call button', (WidgetTester tester) async {
       await pumpScreen(

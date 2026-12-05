@@ -118,6 +118,18 @@ class TalkRoomsController extends AsyncNotifier<TalkRoomsState> {
     await ref
         .read(talkServiceProvider)
         .run((api, credential) => api.leave(credential, token));
+    await _forget(token);
+  }
+
+  /// Deletes the group for every member; only offered when Talk allows it.
+  Future<void> delete(String token) async {
+    await ref
+        .read(talkServiceProvider)
+        .run((api, credential) => api.deleteRoom(credential, token));
+    await _forget(token);
+  }
+
+  Future<void> _forget(String token) async {
     final List<TalkRoom> rooms = <TalkRoom>[
       for (final TalkRoom r in state.value?.rooms ?? const <TalkRoom>[])
         if (r.token != token) r,

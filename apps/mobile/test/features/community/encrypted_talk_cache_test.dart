@@ -57,6 +57,7 @@ void main() {
     isSensitive: true,
     notificationLevel: TalkNotificationLevel.mention,
     canReact: false,
+    canDeleteConversation: true,
   );
 
   final TalkMessage message = TalkMessage(
@@ -101,6 +102,7 @@ void main() {
     expect(read.isSensitive, isTrue);
     expect(read.notificationLevel, TalkNotificationLevel.mention);
     expect(read.canReact, isFalse);
+    expect(read.canDeleteConversation, isTrue);
 
     expect((await store.readFolders()).folderOf('demo1234'), 'f1');
 

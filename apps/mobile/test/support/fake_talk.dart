@@ -48,6 +48,7 @@ TalkRoom demoRoom(
   TalkRoomType type = TalkRoomType.group,
   int participantType = 3,
   int unread = 0,
+  bool canDelete = false,
 }) => TalkRoom(
   token: token,
   type: type,
@@ -57,6 +58,7 @@ TalkRoom demoRoom(
   participantType: participantType,
   attendeeId: 1,
   unreadMessages: unread,
+  canDeleteConversation: canDelete,
 );
 
 class InMemoryTalkLocalStore implements TalkLocalStore {
@@ -154,6 +156,12 @@ class FakeTalkApi implements TalkApi {
   Future<void> leave(NextcloudCredential c, String token) =>
       _do('leave:$token', () {
         own = own.where((TalkRoom r) => r.token != token).toList();
+      });
+  @override
+  Future<void> deleteRoom(NextcloudCredential c, String token) =>
+      _do('delete-room:$token', () {
+        own = own.where((TalkRoom r) => r.token != token).toList();
+        listed = listed.where((TalkRoom r) => r.token != token).toList();
       });
   @override
   Future<TalkRoom> createGroup(NextcloudCredential c, String name) =>

@@ -169,6 +169,42 @@ void main() {
       expect(local.folders.folderOf('demo0001'), isNull);
     });
 
+    test(
+      'deleting removes the group, its cache and folder assignment',
+      () async {
+        api.own = <TalkRoom>[
+          demoRoom('demo0001', 'Demo A', canDelete: true),
+          demoRoom('demo0002', 'Demo B'),
+        ];
+        local.folders = ChatFolders.empty
+            .create('Studium', id: 'f1')
+            .assign('demo0001', 'f1');
+        final ProviderContainer c = container();
+        await c.read(talkRoomsControllerProvider.future);
+        await c.read(chatFoldersControllerProvider.future);
+        await c.read(talkRoomsControllerProvider.notifier).delete('demo0001');
+        expect(api.calls, contains('delete-room:demo0001'));
+        expect(
+          c.read(talkRoomsControllerProvider).value?.rooms.map((r) => r.token),
+          <String>['demo0002'],
+        );
+        expect(local.rooms?.map((TalkRoom r) => r.token), <String>['demo0002']);
+        expect(local.folders.folderOf('demo0001'), isNull);
+      },
+    );
+
+    test('a refused deletion keeps the group', () async {
+      api.own = <TalkRoom>[demoRoom('demo0001', 'Demo A', canDelete: true)];
+      final ProviderContainer c = container();
+      await c.read(talkRoomsControllerProvider.future);
+      api.error = const TalkFailure(TalkFailureKind.permissionDenied);
+      await expectLater(
+        c.read(talkRoomsControllerProvider.notifier).delete('demo0001'),
+        throwsA(const TalkFailure(TalkFailureKind.permissionDenied)),
+      );
+      expect(c.read(talkRoomsControllerProvider).value?.rooms, hasLength(1));
+    });
+
     test('favourite and notification level update the room', () async {
       api.own = <TalkRoom>[demoRoom('demo0001', 'Demo A')];
       final ProviderContainer c = container();
