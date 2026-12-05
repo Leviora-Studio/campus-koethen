@@ -2,6 +2,7 @@
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -17,10 +18,9 @@ import '../../../core/widgets/screen_scaffold.dart';
 import '../../../core/widgets/state_views.dart';
 import '../../../core/widgets/status_banner.dart';
 import '../../../l10n/l10n.dart';
-import '../../nextcloud/application/nextcloud_providers.dart';
-import '../../nextcloud/domain/nextcloud_gateway.dart';
 import '../application/community_controllers.dart';
 import '../application/talk_chat_controller.dart';
+import '../data/talk_attachment_picker.dart';
 import '../domain/talk_api.dart';
 import '../domain/talk_capabilities.dart';
 import '../domain/talk_message.dart';
@@ -46,6 +46,7 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen> {
   TalkMessage? _replyTo;
   TalkMessage? _editing;
   bool _sending = false;
+  List<TalkAttachment> _attachments = const <TalkAttachment>[];
   List<TalkUserSuggestion> _suggestions = const <TalkUserSuggestion>[];
   Timer? _mentionDebounce;
 
@@ -73,18 +74,29 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen> {
     }
   }
 
+  /// Sends what the composer holds: the chosen attachments one by one, then
+  /// the text. A failure keeps what is not yet sent for another try.
   Future<void> _submit() async {
     final String text = _input.text;
-    if (text.trim().isEmpty || _sending) return;
+    final TalkMessage? editing = _editing;
+    final bool withFiles = editing == null && _attachments.isNotEmpty;
+    if (_sending || (text.trim().isEmpty && !withFiles)) return;
     setState(() => _sending = true);
     try {
-      final TalkMessage? editing = _editing;
       if (editing != null) {
         await _chat.edit(editing.id, text);
       } else {
-        await _chat.send(text, replyTo: _replyTo?.id);
+        while (_attachments.isNotEmpty) {
+          await _chat.shareFile(_attachments.first.file);
+          if (!mounted) return;
+          setState(() => _attachments = _attachments.sublist(1));
+        }
+        if (text.trim().isNotEmpty) {
+          await _chat.send(text, replyTo: _replyTo?.id);
+        }
       }
       _input.clear();
+      if (!mounted) return;
       setState(() {
         _replyTo = null;
         _editing = null;
@@ -147,28 +159,61 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen> {
     setState(() => _suggestions = const <TalkUserSuggestion>[]);
   }
 
+  /// Asks for photos or files and adds them to the composer. Nothing is
+  /// uploaded before the user taps send.
   Future<void> _attach() async {
     final AppLocalizations l10n = context.l10n;
-    final NextcloudUploadFile? picked;
-    try {
-      picked = await ref.read(nextcloudUploadPickerProvider).pickFile();
-    } catch (_) {
-      return;
-    }
-    if (picked == null) return;
-    final NextcloudUploadFile file = picked;
-    _snack(l10n.communityFileShared(file.filename));
-    await _guard(
-      () => _chat.shareFile(
-        TalkUploadFile(
-          filename: file.filename,
-          mediaType: file.mediaType,
-          length: file.length,
-          openRead: file.openRead,
+    final bool? media = await showModalBottomSheet<bool>(
+      context: context,
+      showDragHandle: true,
+      builder: (BuildContext sheet) => SafeArea(
+        child: ListTileTheme.merge(
+          contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              ListTile(
+                leading: const Icon(AppIcons.image_outlined),
+                title: Text(l10n.communityAttachMedia),
+                onTap: () => Navigator.of(sheet).pop(true),
+              ),
+              ListTile(
+                leading: const Icon(AppIcons.insert_drive_file_outlined),
+                title: Text(l10n.communityAttachFiles),
+                onTap: () => Navigator.of(sheet).pop(false),
+              ),
+            ],
+          ),
         ),
       ),
     );
+    if (media == null || !mounted) return;
+    final TalkAttachmentPicker picker = ref.read(talkAttachmentPickerProvider);
+    final List<TalkAttachment> picked;
+    try {
+      picked = media ? await picker.pickMedia() : await picker.pickFiles();
+    } catch (_) {
+      return;
+    }
+    if (picked.isEmpty || !mounted) return;
+    final int room = kMaxChatAttachments - _attachments.length;
+    setState(
+      () => _attachments = <TalkAttachment>[
+        ..._attachments,
+        ...picked.take(room),
+      ],
+    );
+    if (picked.length > room) {
+      _snack(l10n.communityAttachmentLimit(kMaxChatAttachments));
+    }
   }
+
+  void _removeAttachment(TalkAttachment attachment) => setState(
+    () => _attachments = <TalkAttachment>[
+      for (final TalkAttachment a in _attachments)
+        if (!identical(a, attachment)) a,
+    ],
+  );
 
   Future<void> _open(TalkSharedFile file) async {
     await _guard(() async {
@@ -411,7 +456,14 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen> {
                 controller: _input,
                 focus: _focus,
                 sending: _sending,
-                canAttach: caps.canShareFiles && _editing == null,
+                canAttach:
+                    caps.canShareFiles &&
+                    _editing == null &&
+                    _attachments.length < kMaxChatAttachments,
+                attachments: _editing == null
+                    ? _attachments
+                    : const <TalkAttachment>[],
+                onRemoveAttachment: _removeAttachment,
                 contextLine: _editing != null
                     ? l10n.communityEditing
                     : _replyTo != null
@@ -624,6 +676,8 @@ class _Composer extends StatelessWidget {
     required this.focus,
     required this.sending,
     required this.canAttach,
+    required this.attachments,
+    required this.onRemoveAttachment,
     required this.contextLine,
     required this.cancelLabel,
     required this.onCancelContext,
@@ -636,6 +690,8 @@ class _Composer extends StatelessWidget {
   final FocusNode focus;
   final bool sending;
   final bool canAttach;
+  final List<TalkAttachment> attachments;
+  final ValueChanged<TalkAttachment> onRemoveAttachment;
   final String? contextLine;
   final String cancelLabel;
   final VoidCallback onCancelContext;
@@ -670,6 +726,11 @@ class _Composer extends StatelessWidget {
                     onPressed: onCancelContext,
                   ),
                 ],
+              ),
+            if (attachments.isNotEmpty)
+              _AttachmentStrip(
+                attachments: attachments,
+                onRemove: sending ? null : onRemoveAttachment,
               ),
             Row(
               crossAxisAlignment: CrossAxisAlignment.end,
@@ -710,4 +771,124 @@ class _Composer extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The attachments waiting in the composer, each with a remove button.
+class _AttachmentStrip extends StatelessWidget {
+  const _AttachmentStrip({required this.attachments, required this.onRemove});
+
+  final List<TalkAttachment> attachments;
+  final ValueChanged<TalkAttachment>? onRemove;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+    child: Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
+        child: Row(
+          children: <Widget>[
+            for (final TalkAttachment a in attachments)
+              Padding(
+                padding: const EdgeInsets.only(right: AppSpacing.sm),
+                child: _AttachmentChip(
+                  attachment: a,
+                  onRemove: onRemove == null ? null : () => onRemove!(a),
+                ),
+              ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+class _AttachmentChip extends StatelessWidget {
+  const _AttachmentChip({required this.attachment, required this.onRemove});
+
+  /// Widest a chip grows before its name is shortened.
+  static const double _maxNameWidth = 160;
+
+  final TalkAttachment attachment;
+  final VoidCallback? onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppColors colors = context.colors;
+    final TextTheme text = Theme.of(context).textTheme;
+    final AppLocalizations l10n = context.l10n;
+    final String? preview = attachment.previewPath;
+    final TalkUploadFile file = attachment.file;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border.all(color: colors.outline, width: AppSizes.hairline),
+        borderRadius: BorderRadius.circular(AppRadius.card),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.only(left: AppSpacing.xs),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            ClipRRect(
+              borderRadius: BorderRadius.circular(AppRadius.badge),
+              child: SizedBox.square(
+                dimension: AppSizes.listAvatar,
+                child: preview != null
+                    ? Image.file(
+                        File(preview),
+                        fit: BoxFit.cover,
+                        cacheWidth: 120,
+                        errorBuilder: (_, _, _) => _fallbackIcon(colors),
+                      )
+                    : _fallbackIcon(colors),
+              ),
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: _maxNameWidth),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    file.filename,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: text.bodyMedium,
+                  ),
+                  Text(
+                    humanFileSize(
+                      file.length,
+                      locale: Localizations.localeOf(context).toLanguageTag(),
+                    ),
+                    style: text.bodySmall?.copyWith(
+                      color: colors.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            IconButton(
+              tooltip: l10n.communityAttachmentRemove(file.filename),
+              icon: const Icon(AppIcons.close, size: AppSizes.iconSmall),
+              onPressed: onRemove,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _fallbackIcon(AppColors colors) => ColoredBox(
+    color: colors.outline,
+    child: Icon(
+      attachment.isImage
+          ? AppIcons.image_outlined
+          : AppIcons.insert_drive_file_outlined,
+      color: colors.textSecondary,
+      size: AppSizes.iconSmall,
+    ),
+  );
 }

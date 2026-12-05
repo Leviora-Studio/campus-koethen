@@ -1,3 +1,3 @@
 /* Campus Köthen App · AGPL-3.0-only */
 "NFCReaderUsageDescription" = "Campus Köthen liest das Guthaben nach deinem ausdrücklichen Start und speichert das letzte Guthaben verschlüsselt auf dem Gerät. Die Kartenkennung wird nicht gespeichert.";
-"NSPhotoLibraryUsageDescription" = "Campus Köthen verwendet das ausgewählte Foto als Bild deiner Gruppe in Nextcloud Talk.";
+"NSPhotoLibraryUsageDescription" = "Campus Köthen sendet die ausgewählten Fotos und Videos in einen Chat oder verwendet ein Foto als Bild deiner Gruppe in Nextcloud Talk.";

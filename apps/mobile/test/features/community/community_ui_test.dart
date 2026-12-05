@@ -10,6 +10,8 @@ import 'package:campus_koethen/core/prefs/preference_keys.dart';
 import 'package:campus_koethen/features/community/application/community_controllers.dart';
 import 'package:campus_koethen/features/community/application/community_providers.dart';
 import 'package:campus_koethen/features/community/data/group_picture.dart';
+import 'package:campus_koethen/features/community/data/talk_attachment_picker.dart';
+import 'package:campus_koethen/features/community/domain/talk_api.dart';
 import 'package:campus_koethen/features/community/domain/talk_capabilities.dart';
 import 'package:campus_koethen/features/community/domain/talk_message.dart';
 import 'package:campus_koethen/features/community/domain/talk_room.dart';
@@ -108,6 +110,7 @@ void main() {
   late FakeTalkApi api;
   late InMemoryNextcloudCredentialStore credentials;
   late _FakePicturePicker picker;
+  late _FakeAttachmentPicker attachments;
 
   setUp(() {
     api = FakeTalkApi()
@@ -135,6 +138,7 @@ void main() {
     credentials = InMemoryNextcloudCredentialStore()
       ..value = demoTalkCredential;
     picker = _FakePicturePicker();
+    attachments = _FakeAttachmentPicker();
   });
 
   List<Override> overrides({
@@ -145,6 +149,7 @@ void main() {
     talkLocalStoreProvider.overrideWithValue(InMemoryTalkLocalStore()),
     talkApiProvider.overrideWithValue(api),
     groupPicturePickerProvider.overrideWithValue(picker),
+    talkAttachmentPickerProvider.overrideWithValue(attachments),
     apiClientProvider.overrideWithValue(
       fakeApiClient(
         _campusApi(
@@ -544,6 +549,110 @@ void main() {
       expect(find.byTooltip('Anruf oder Video in Talk öffnen'), findsNothing);
       await tester.pumpWidget(const SizedBox());
     });
+
+    Future<void> pumpChat(WidgetTester tester) async {
+      await pumpScreen(
+        tester,
+        const TalkChatScreen(token: 'demober1'),
+        overrides: overrides(),
+      );
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    Future<void> choose(WidgetTester tester, String source) async {
+      await tester.tap(find.byTooltip('Anhang hinzufügen'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(source));
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+
+    Iterable<String> shared() =>
+        api.calls.where((String c) => c.startsWith('shareFile'));
+
+    testWidgets('offers photos and files; nothing is sent on choosing', (
+      WidgetTester tester,
+    ) async {
+      attachments.media = <TalkAttachment>[_demoAttachment('demo-foto.jpg')];
+      attachments.files = <TalkAttachment>[_demoAttachment('demo-plan.pdf')];
+      await pumpChat(tester);
+
+      await tester.tap(find.byTooltip('Anhang hinzufügen'));
+      await tester.pumpAndSettle();
+      expect(find.text('Fotos und Videos'), findsOneWidget);
+      expect(find.text('Dateien'), findsOneWidget);
+      await tester.tap(find.text('Fotos und Videos'));
+      await tester.pump(const Duration(milliseconds: 500));
+      await choose(tester, 'Dateien');
+
+      expect(attachments.asked, <String>['media', 'files']);
+      expect(find.text('demo-foto.jpg'), findsOneWidget);
+      expect(find.text('demo-plan.pdf'), findsOneWidget);
+      expect(shared(), isEmpty);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('the send arrow shares the attachments, then the text', (
+      WidgetTester tester,
+    ) async {
+      attachments.media = <TalkAttachment>[
+        _demoAttachment('demo-foto-1.jpg'),
+        _demoAttachment('demo-foto-2.jpg'),
+      ];
+      await pumpChat(tester);
+      await choose(tester, 'Fotos und Videos');
+      await tester.enterText(find.byType(TextField), 'Demo-Text');
+      await tester.tap(find.byTooltip('Senden'));
+      await tester.pump(const Duration(seconds: 1));
+
+      final List<String> sent = api.calls
+          .where(
+            (String c) => c.startsWith('shareFile') || c.startsWith('send'),
+          )
+          .toList();
+      expect(sent, <String>[
+        'shareFile:demober1:demo-foto-1.jpg',
+        'shareFile:demober1:demo-foto-2.jpg',
+        'send:demober1',
+      ]);
+      expect(find.text('demo-foto-1.jpg'), findsNothing);
+      expect(find.text('demo-foto-2.jpg'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a removed attachment is not sent', (
+      WidgetTester tester,
+    ) async {
+      attachments.files = <TalkAttachment>[_demoAttachment('demo-plan.pdf')];
+      await pumpChat(tester);
+      await choose(tester, 'Dateien');
+      await tester.tap(find.byTooltip('demo-plan.pdf entfernen'));
+      await tester.pump();
+      expect(find.text('demo-plan.pdf'), findsNothing);
+
+      await tester.tap(find.byTooltip('Senden'));
+      await tester.pump(const Duration(seconds: 1));
+      expect(shared(), isEmpty);
+      expect(api.calls.where((String c) => c.startsWith('send:')), isEmpty);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a failed upload keeps it and the text for another try', (
+      WidgetTester tester,
+    ) async {
+      attachments.files = <TalkAttachment>[_demoAttachment('demo-plan.pdf')];
+      api.failOn = 'shareFile';
+      await pumpChat(tester);
+      await choose(tester, 'Dateien');
+      await tester.enterText(find.byType(TextField), 'Demo-Text');
+      await tester.tap(find.byTooltip('Senden'));
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(shared(), hasLength(1));
+      expect(find.text('demo-plan.pdf'), findsOneWidget);
+      expect(find.text('Demo-Text'), findsOneWidget);
+      expect(api.calls.where((String c) => c.startsWith('send:')), isEmpty);
+      await tester.pumpWidget(const SizedBox());
+    });
   });
 
   group('create form', () {
@@ -701,4 +810,32 @@ class _FakePicturePicker implements GroupPicturePicker {
 
   @override
   Future<Uint8List?> pickGroupPicture() async => next;
+}
+
+TalkAttachment _demoAttachment(String name) => TalkAttachment(
+  file: TalkUploadFile(
+    filename: name,
+    mediaType: name.endsWith('.pdf') ? 'application/pdf' : 'image/jpeg',
+    length: 4,
+    openRead: () => Stream<Uint8List>.value(Uint8List(4)),
+  ),
+);
+
+/// Returns the demo attachments set for each source; records what was asked.
+class _FakeAttachmentPicker implements TalkAttachmentPicker {
+  List<TalkAttachment> media = const <TalkAttachment>[];
+  List<TalkAttachment> files = const <TalkAttachment>[];
+  final List<String> asked = <String>[];
+
+  @override
+  Future<List<TalkAttachment>> pickMedia() async {
+    asked.add('media');
+    return media;
+  }
+
+  @override
+  Future<List<TalkAttachment>> pickFiles() async {
+    asked.add('files');
+    return files;
+  }
 }
