@@ -97,14 +97,14 @@ Kennzeichnungen sind ein eigener Collection Type in Strapi (`community-group-fla
 
 ### 2.4 Was wo liegt
 
-| Daten                                                          | Ort                                             | Wer pflegt                                |
-| -------------------------------------------------------------- | ----------------------------------------------- | ----------------------------------------- |
-| Gruppe, Name, Beschreibung, Tag-Block, Mitglieder, Nachrichten | Nextcloud Talk                                  | Moderatoren der Gruppe                    |
-| Standorte                                                      | Strapi, bestehende Collection `location`        | wie bisher                                |
-| Kategorien                                                     | Strapi, neu: `community-category`               | Rollen, denen der Super-Admin Rechte gibt |
-| Kennzeichnungen „Empfohlen“ / „Ausgeblendet“                   | Strapi, neu: `community-group-flag`             | zunächst nur Super-Admin                  |
-| Regeln für Community-Gruppen                                   | Strapi, neu: Single Type `community-guidelines` | Rollen, denen der Super-Admin Rechte gibt |
-| Eigene Ordner                                                  | nur lokal auf dem Gerät                         | jede Person selbst                        |
+| Daten                                                          | Ort                                                                                     | Wer pflegt                                |
+| -------------------------------------------------------------- | --------------------------------------------------------------------------------------- | ----------------------------------------- |
+| Gruppe, Name, Beschreibung, Tag-Block, Mitglieder, Nachrichten | Nextcloud Talk                                                                          | Moderatoren der Gruppe                    |
+| Standorte                                                      | Strapi, bestehende Collection `location`                                                | wie bisher                                |
+| Kategorien                                                     | Strapi, neu: `community-category`                                                       | Rollen, denen der Super-Admin Rechte gibt |
+| Kennzeichnungen „Empfohlen“ / „Ausgeblendet“                   | Strapi, neu: `community-group-flag`                                                     | zunächst nur Super-Admin                  |
+| Regeln für Community-Gruppen                                   | Standard in ARB, optional überschrieben durch Strapi-Single-Type `community-guidelines` | Rollen, denen der Super-Admin Rechte gibt |
+| Eigene Ordner                                                  | nur lokal auf dem Gerät                                                                 | jede Person selbst                        |
 
 ## 3. Architektur
 
@@ -296,13 +296,24 @@ Bildschirmfreigabe öffnet die App in der Talk-App bzw. im Browser.
    - **Im Verzeichnis anzeigen:** offene Talk-Unterhaltung (`listable` für alle Konten) mit
      Tag-Block in der Beschreibung.
    - **Privat:** normale Gruppe nur auf Einladung, ohne Tag-Block, nicht im Verzeichnis.
-3. Bestätigung der Regeln für Community-Gruppen aus Strapi. Sind keine veröffentlicht, zeigt die
-   App nur den Hinweis, dass die Tag-Zeilen die Gruppe im Verzeichnis halten.
+3. Die App zeigt die Regeln für Community-Gruppen (unten) und darunter den Hinweis zu den
+   Tag-Zeilen. Erstellen geht erst, wenn die Person das Bestätigungsfeld angehakt hat.
 4. Die App schlägt vor, einen zweiten Moderator zu ernennen (Personensuche, hinzufügen,
    befördern), damit die Gruppe nicht verwaist.
 
 Moderatoren können Standort und Kategorie später in der App ändern; die App schreibt dann den
 Tag-Block neu.
+
+**Regeln für Community-Gruppen.** Bewusst kurz gehalten. Der Text liegt als Standard in den
+ARB-Dateien (`app_de.arb`, `app_en.arb`). Ist in Strapi `community-guidelines` veröffentlicht,
+zeigt die App stattdessen diese Fassung; so lassen sich die Regeln später ohne App-Update erweitern.
+
+| Element             | Deutsch                                                                                                                                                                                                                                                                                  | Englisch                                                                                                                                                                                                                                                                    |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Titel               | Regeln für Community-Gruppen                                                                                                                                                                                                                                                             | Community group guidelines                                                                                                                                                                                                                                                  |
+| Text                | Wir wünschen uns in allen Gruppen einen freundlichen und respektvollen Umgang miteinander. Unterstützt euch gegenseitig, wenn es Probleme gibt. Kommt ihr im Ernstfall nicht weiter, holt euch Hilfe beim Studierendenrat. So schaffen wir gemeinsam eine angenehme Atmosphäre für alle. | Please treat each other in a friendly and respectful way in all groups. Support one another when problems come up. If you can't resolve a serious situation, ask the student council (Studierendenrat) for help. Together we can create a pleasant atmosphere for everyone. |
+| Bestätigung         | Ich habe die Regeln gelesen und halte mich daran.                                                                                                                                                                                                                                        | I have read the guidelines and will follow them.                                                                                                                                                                                                                            |
+| Hinweis zu den Tags | Die Zeilen „Standort:“ und „Kategorie:“ am Ende der Beschreibung halten die Gruppe im Verzeichnis. Bitte nicht löschen.                                                                                                                                                                  | The “Standort:” and “Kategorie:” lines at the end of the description keep the group in the directory. Please don't delete them.                                                                                                                                             |
 
 ### 7.5 Gruppe melden
 
@@ -389,7 +400,6 @@ Server nach 28 Tagen; Community-Gruppen sind deshalb normale Gruppen.
   Später wird das Funktionskonto Moderator; die formale Besitzer-Rolle kann vermutlich nur ein
   Admin übertragen. Der Beitrittslink ändert sich dabei nicht.
 - Offene Punkte:
-  - [ ] Regeln für Community-Gruppen schreiben und in Strapi veröffentlichen
   - [ ] Feedback-Bereich „Gruppe melden“ im Gremiensystem anlegen und freigeben
   - [ ] Kategorien in Strapi anlegen und Rollenrechte für die neuen Typen vergeben
 
