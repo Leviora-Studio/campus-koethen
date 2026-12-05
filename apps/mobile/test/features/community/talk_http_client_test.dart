@@ -10,6 +10,7 @@ import 'package:campus_koethen/features/community/domain/talk_api.dart';
 import 'package:campus_koethen/features/community/domain/talk_capabilities.dart';
 import 'package:campus_koethen/features/community/domain/talk_failure.dart';
 import 'package:campus_koethen/features/community/domain/talk_message.dart';
+import 'package:campus_koethen/features/community/domain/talk_poll.dart';
 import 'package:campus_koethen/features/community/domain/talk_room.dart';
 import 'package:campus_koethen/features/nextcloud/domain/nextcloud_account.dart';
 import 'package:dio/dio.dart';
@@ -884,6 +885,150 @@ void main() {
       final TalkMessage message = page.messages.single;
       expect(message.kind, TalkMessageKind.comment);
       expect(message.file?.isVoiceMessage, isTrue);
+    });
+  });
+
+  group('polls', () {
+    // A demo poll as Talk returns it; no real question or person.
+    Map<String, Object?> pollJson({
+      int status = 0,
+      int resultMode = 0,
+      Object? votes,
+      List<int> votedSelf = const <int>[],
+    }) => <String, Object?>{
+      'id': 7,
+      'question': 'Demo: Wann treffen wir uns?',
+      'options': <String>['Montag', 'Dienstag', 'Mittwoch'],
+      'votes': ?votes,
+      'numVoters': votes == null ? null : 3,
+      'actorType': 'users',
+      'actorId': 'demo-user',
+      'actorDisplayName': 'Demo Person',
+      'status': status,
+      'resultMode': resultMode,
+      'maxVotes': 1,
+      'votedSelf': votedSelf,
+    };
+
+    Map<String, Object?> body(RequestOptions r) {
+      final Object? data = r.data;
+      return data is String
+          ? jsonDecode(data) as Map<String, Object?>
+          : Map<String, Object?>.from(data! as Map);
+    }
+
+    test('creating a poll posts question, options and mode', () async {
+      final (TalkHttpClient client, _Adapter adapter) = _client(
+        (_) => _Reply(_ocs(pollJson()), status: 201),
+      );
+      final TalkPoll poll = await client.createPoll(
+        _credential,
+        'abcd2345',
+        question: 'Demo: Wann treffen wir uns?',
+        options: <String>['Montag', 'Dienstag', 'Mittwoch'],
+        hiddenResults: true,
+        multipleChoice: false,
+      );
+      final RequestOptions r = adapter.requests.single;
+      expect(r.method, 'POST');
+      expect(r.uri.path, '/ocs/v2.php/apps/spreed/api/v1/poll/abcd2345');
+      expect(body(r), <String, Object?>{
+        'question': 'Demo: Wann treffen wir uns?',
+        'options': <String>['Montag', 'Dienstag', 'Mittwoch'],
+        'resultMode': 1,
+        'maxVotes': 1,
+      });
+      expect(poll.id, 7);
+      expect(poll.options, hasLength(3));
+      expect(poll.status, TalkPollStatus.open);
+      expect(poll.hasVoted, isFalse);
+      expect(poll.votes, isNull);
+    });
+
+    test('a vote sends the chosen options and reads the result', () async {
+      final (TalkHttpClient client, _Adapter adapter) = _client(
+        (_) => _Reply(
+          _ocs(
+            pollJson(
+              votes: <String, Object?>{'option-0': 2, 'option-2': 1},
+              votedSelf: <int>[2],
+            ),
+          ),
+          status: 201,
+        ),
+      );
+      final TalkPoll poll = await client.votePoll(
+        _credential,
+        'abcd2345',
+        7,
+        <int>[2],
+      );
+      final RequestOptions r = adapter.requests.single;
+      expect(r.method, 'POST');
+      expect(r.uri.path, '/ocs/v2.php/apps/spreed/api/v1/poll/abcd2345/7');
+      expect(body(r), <String, Object?>{
+        'optionIds': <int>[2],
+      });
+      expect(poll.votes, <int, int>{0: 2, 2: 1});
+      expect(poll.votedSelf, <int>{2});
+      expect(poll.numVoters, 3);
+    });
+
+    test('closing a poll deletes it on the server side', () async {
+      final (TalkHttpClient client, _Adapter adapter) = _client(
+        (_) => _Reply(_ocs(pollJson(status: 1, votes: <String, Object?>{}))),
+      );
+      final TalkPoll poll = await client.closePoll(_credential, 'abcd2345', 7);
+      expect(adapter.requests.single.method, 'DELETE');
+      expect(poll.status, TalkPollStatus.closed);
+    });
+
+    test('an invalid poll answer is refused', () async {
+      final (TalkHttpClient client, _) = _client(
+        (_) => _Reply(_ocs(<String, Object?>{'id': 7})),
+      );
+      await expectLater(
+        client.poll(_credential, 'abcd2345', 7),
+        throwsA(
+          isA<TalkFailure>().having(
+            (TalkFailure f) => f.kind,
+            'kind',
+            TalkFailureKind.invalidResponse,
+          ),
+        ),
+      );
+    });
+
+    test('a poll in the chat is recognised', () async {
+      final (TalkHttpClient client, _) = _client(
+        (_) => _Reply(
+          _ocs(<Object?>[
+            <String, Object?>{
+              'id': 22,
+              'actorType': 'users',
+              'actorId': 'demo-other',
+              'actorDisplayName': 'Demo Person',
+              'timestamp': 1764936000,
+              'message': '{object}',
+              'messageType': 'comment',
+              'systemMessage': '',
+              'isReplyable': true,
+              'messageParameters': <String, Object?>{
+                'object': <String, Object?>{
+                  'type': 'talk-poll',
+                  'id': '7',
+                  'name': 'Demo: Wann treffen wir uns?',
+                },
+              },
+            },
+          ]),
+        ),
+      );
+      final TalkChatPage page = await client.messages(_credential, 'abcd2345');
+      expect(
+        page.messages.single.poll,
+        const TalkPollRef(id: 7, question: 'Demo: Wann treffen wir uns?'),
+      );
     });
   });
 }

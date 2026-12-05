@@ -3,6 +3,8 @@
 
 import 'package:meta/meta.dart';
 
+import 'talk_poll.dart';
+
 /// A file shared into a conversation (`messageParameters.file`).
 @immutable
 class TalkSharedFile {
@@ -110,6 +112,7 @@ class TalkMessage {
     this.edited = false,
     this.parent,
     this.file,
+    this.poll,
     this.reactions = const <String, int>{},
     this.ownReactions = const <String>{},
     this.mentionsSelf = false,
@@ -128,6 +131,9 @@ class TalkMessage {
   final bool edited;
   final TalkParentMessage? parent;
   final TalkSharedFile? file;
+
+  /// A poll this message shows.
+  final TalkPollRef? poll;
   final Map<String, int> reactions;
   final Set<String> ownReactions;
   final bool mentionsSelf;
@@ -148,6 +154,7 @@ class TalkMessage {
       other.edited == edited &&
       other.parent == parent &&
       other.file == file &&
+      other.poll == poll &&
       _mapEquals(other.reactions, reactions) &&
       other.ownReactions.length == ownReactions.length &&
       other.ownReactions.containsAll(ownReactions) &&
@@ -166,6 +173,7 @@ class TalkMessage {
     edited,
     parent,
     file,
+    poll,
     Object.hashAllUnordered(
       reactions.entries.map(
         (MapEntry<String, int> e) => Object.hash(e.key, e.value),

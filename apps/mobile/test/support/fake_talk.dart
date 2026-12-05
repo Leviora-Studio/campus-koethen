@@ -11,6 +11,7 @@ import 'package:campus_koethen/features/community/domain/talk_capabilities.dart'
 import 'package:campus_koethen/features/community/domain/talk_failure.dart';
 import 'package:campus_koethen/features/community/domain/talk_local_store.dart';
 import 'package:campus_koethen/features/community/domain/talk_message.dart';
+import 'package:campus_koethen/features/community/domain/talk_poll.dart';
 import 'package:campus_koethen/features/community/domain/talk_room.dart';
 import 'package:campus_koethen/features/nextcloud/domain/nextcloud_account.dart';
 
@@ -36,6 +37,7 @@ const TalkCapabilities demoTalkCapabilities = TalkCapabilities(
     'favorites',
     'notification-levels',
     'voice-message-sharing',
+    'talk-polls',
   },
   descriptionLength: 2000,
   canCreate: true,
@@ -191,6 +193,10 @@ class FakeTalkApi implements TalkApi {
   /// Bytes of each shared file, by its name.
   final Map<String, Uint8List> uploads = <String, Uint8List>{};
   final Map<String, Uint8List> files = <String, Uint8List>{};
+
+  /// Polls by id; created ones are added here.
+  final Map<int, TalkPoll> polls = <int, TalkPoll>{};
+  final List<List<int>> votes = <List<int>>[];
   @override
   Future<TalkRoom> setAvatar(
     NextcloudCredential c,
@@ -358,6 +364,82 @@ class FakeTalkApi implements TalkApi {
     NextcloudCredential c,
     String s,
   ) => _do('searchUsers', () => users);
+  @override
+  Future<TalkPoll> createPoll(
+    NextcloudCredential c,
+    String t, {
+    required String question,
+    required List<String> options,
+    required bool hiddenResults,
+    required bool multipleChoice,
+  }) => _do('createPoll:$t', () {
+    final TalkPoll poll = TalkPoll(
+      id: polls.length + 1,
+      question: question,
+      options: options,
+      status: TalkPollStatus.open,
+      hiddenResults: hiddenResults,
+      maxVotes: multipleChoice ? 0 : 1,
+      votedSelf: const <int>{},
+      authorType: 'users',
+      authorId: demoTalkCredential.userId,
+      authorName: 'Demo Person',
+      isOwn: true,
+    );
+    return polls[poll.id] = poll;
+  });
+  @override
+  Future<TalkPoll> poll(NextcloudCredential c, String t, int id) => _do(
+    'poll:$t:$id',
+    () => polls[id] ?? (throw const TalkFailure(TalkFailureKind.notFound)),
+  );
+  @override
+  Future<TalkPoll> votePoll(
+    NextcloudCredential c,
+    String t,
+    int id,
+    List<int> optionIds,
+  ) => _do('votePoll:$t:$id', () {
+    votes.add(optionIds);
+    final TalkPoll p = polls[id]!;
+    return polls[id] = TalkPoll(
+      id: p.id,
+      question: p.question,
+      options: p.options,
+      status: p.status,
+      hiddenResults: p.hiddenResults,
+      maxVotes: p.maxVotes,
+      votedSelf: optionIds.toSet(),
+      authorType: p.authorType,
+      authorId: p.authorId,
+      authorName: p.authorName,
+      votes: p.hiddenResults
+          ? null
+          : <int, int>{for (final int o in optionIds) o: 1},
+      numVoters: 1,
+      isOwn: p.isOwn,
+    );
+  });
+  @override
+  Future<TalkPoll> closePoll(NextcloudCredential c, String t, int id) =>
+      _do('closePoll:$t:$id', () {
+        final TalkPoll p = polls[id]!;
+        return polls[id] = TalkPoll(
+          id: p.id,
+          question: p.question,
+          options: p.options,
+          status: TalkPollStatus.closed,
+          hiddenResults: p.hiddenResults,
+          maxVotes: p.maxVotes,
+          votedSelf: p.votedSelf,
+          authorType: p.authorType,
+          authorId: p.authorId,
+          authorName: p.authorName,
+          votes: p.votes ?? const <int, int>{},
+          numVoters: p.numVoters ?? 0,
+          isOwn: p.isOwn,
+        );
+      });
   @override
   Future<void> react(
     NextcloudCredential c,

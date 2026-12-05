@@ -7,6 +7,7 @@ import 'package:campus_koethen/core/cache/encrypted_box.dart';
 import 'package:campus_koethen/features/community/data/encrypted_talk_cache.dart';
 import 'package:campus_koethen/features/community/domain/community_folders.dart';
 import 'package:campus_koethen/features/community/domain/talk_message.dart';
+import 'package:campus_koethen/features/community/domain/talk_poll.dart';
 import 'package:campus_koethen/features/community/domain/talk_room.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -77,6 +78,7 @@ void main() {
       sizeBytes: 1024,
       isVoiceMessage: true,
     ),
+    poll: const TalkPollRef(id: 7, question: 'Demo-Umfrage'),
     reactions: const <String, int>{'👍': 2},
     ownReactions: const <String>{'👍'},
     mentionsSelf: true,
@@ -115,6 +117,7 @@ void main() {
     expect(m.file?.path, 'Talk/demo.pdf');
     expect(m.file?.sizeBytes, 1024);
     expect(m.file?.isVoiceMessage, isTrue);
+    expect(m.poll, const TalkPollRef(id: 7, question: 'Demo-Umfrage'));
     expect(m.reactions, <String, int>{'👍': 2});
     expect(m.ownReactions, <String>{'👍'});
     expect(m.mentionsSelf, isTrue);

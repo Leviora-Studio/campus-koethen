@@ -3,6 +3,7 @@
 
 import '../domain/community_flags.dart';
 import '../domain/talk_message.dart';
+import '../domain/talk_poll.dart';
 import '../domain/talk_room.dart';
 
 /// JSON codec for the encrypted Talk cache. Decoding never throws; a broken
@@ -97,6 +98,8 @@ Map<String, Object?> encodeMessage(TalkMessage m) => <String, Object?>{
       's': f.sizeBytes,
       if (f.isVoiceMessage) 'v': true,
     },
+  if (m.poll case final TalkPollRef p)
+    'po': <String, Object?>{'i': p.id, 'q': p.question},
   'r': m.reactions,
   'rs': m.ownReactions.toList(),
   'ms': m.mentionsSelf,
@@ -112,6 +115,7 @@ TalkMessage? decodeMessage(Object? json) {
   if (id == null || ts == null || text == null) return null;
   final Object? parent = json['p'];
   final Object? file = json['fi'];
+  final Object? poll = json['po'];
   final Object? reactions = json['r'];
   final Object? own = json['rs'];
   TalkMessageKind kind = TalkMessageKind.other;
@@ -146,6 +150,12 @@ TalkMessage? decodeMessage(Object? json) {
             mediaType: as<String>(file, 'm'),
             sizeBytes: as<int>(file, 's'),
             isVoiceMessage: as<bool>(file, 'v') ?? false,
+          )
+        : null,
+    poll: poll is Map && as<int>(poll, 'i') != null
+        ? TalkPollRef(
+            id: as<int>(poll, 'i')!,
+            question: as<String>(poll, 'q') ?? '',
           )
         : null,
     reactions: <String, int>{

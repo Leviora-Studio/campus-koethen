@@ -12,6 +12,7 @@ import '../domain/talk_api.dart';
 import '../domain/talk_capabilities.dart';
 import '../domain/talk_failure.dart';
 import '../domain/talk_message.dart';
+import '../domain/talk_poll.dart';
 import 'community_controllers.dart';
 import 'community_providers.dart';
 
@@ -311,6 +312,40 @@ class TalkChatController extends AsyncNotifier<TalkChatState> {
       ),
     );
   }
+
+  /// Starts a poll; it reaches the chat as a message of its own.
+  Future<TalkPoll> createPoll({
+    required String question,
+    required List<String> options,
+    required bool hiddenResults,
+    required bool multipleChoice,
+  }) async {
+    final TalkCapabilities caps = await ref.read(
+      talkCapabilitiesProvider.future,
+    );
+    if (!caps.has('talk-polls')) {
+      throw const TalkFailure(TalkFailureKind.featureUnavailable);
+    }
+    return _talk.run(
+      (api, c) => api.createPoll(
+        c,
+        token,
+        question: question,
+        options: options,
+        hiddenResults: hiddenResults,
+        multipleChoice: multipleChoice,
+      ),
+    );
+  }
+
+  Future<TalkPoll> loadPoll(int id) =>
+      _talk.run((api, c) => api.poll(c, token, id));
+
+  Future<TalkPoll> vote(int id, List<int> optionIds) =>
+      _talk.run((api, c) => api.votePoll(c, token, id, optionIds));
+
+  Future<TalkPoll> closePoll(int id) =>
+      _talk.run((api, c) => api.closePoll(c, token, id));
 
   Future<AppDocument> download(TalkSharedFile file) =>
       _talk.run((api, c) => api.downloadFile(c, file));

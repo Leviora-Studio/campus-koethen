@@ -5,6 +5,7 @@ import '../domain/community_flags.dart';
 import '../domain/talk_capabilities.dart';
 import '../domain/talk_failure.dart';
 import '../domain/talk_message.dart';
+import '../domain/talk_poll.dart';
 import '../domain/talk_room.dart';
 
 /// Typed parsers for every Talk/Nextcloud answer the app reads.
@@ -259,6 +260,7 @@ TalkMessage? tryParseMessage(Object? raw, {required String selfUserId}) {
     _ => TalkMessageKind.other,
   };
   TalkSharedFile? file;
+  TalkPollRef? poll;
   bool mentionsSelf = false;
   if (parameters != null) {
     for (final MapEntry<String, Object?> entry in parameters.entries) {
@@ -266,6 +268,16 @@ TalkMessage? tryParseMessage(Object? raw, {required String selfUserId}) {
       if (parameter == null) continue;
       final String? type = _string(parameter['type'], max: 50);
       if (type == 'user' && parameter['id'] == selfUserId) mentionsSelf = true;
+      if (entry.key == 'object' && type == 'talk-poll') {
+        final Object? rawId = parameter['id'];
+        final int? pollId = rawId is int
+            ? rawId
+            : (rawId is String ? int.tryParse(rawId) : null);
+        final String? question = _string(parameter['name'], max: 32000);
+        if (pollId != null && pollId > 0 && question != null) {
+          poll = TalkPollRef(id: pollId, question: question);
+        }
+      }
       if (entry.key == 'file' && type == 'file') {
         final String? name = _string(parameter['name'], max: 1000);
         final String? path = _string(parameter['path'], max: 4096);
@@ -326,6 +338,7 @@ TalkMessage? tryParseMessage(Object? raw, {required String selfUserId}) {
     edited: _int(map['lastEditTimestamp']) != null,
     parent: parent,
     file: file,
+    poll: poll,
     reactions: Map<String, int>.unmodifiable(reactions),
     ownReactions: <String>{
       if (rawOwn is List)
@@ -397,4 +410,65 @@ List<TalkNotification> parseNotifications(Object? data) {
     );
   }
   return result;
+}
+
+/// A poll answer (`ocs.data`) of the poll API; `null` when malformed.
+TalkPoll? tryParsePoll(Object? raw, {required String selfUserId}) {
+  final Map<String, Object?>? map = _mapOrNull(raw);
+  if (map == null) return null;
+  final int? id = _int(map['id']);
+  final String? question = _string(map['question'], max: 32000);
+  final Object? rawOptions = map['options'];
+  final int? status = _int(map['status']);
+  if (id == null || question == null || rawOptions is! List || status == null) {
+    return null;
+  }
+  final List<String> options = <String>[];
+  for (final Object? option in rawOptions) {
+    if (option is! String || option.length > 32000) return null;
+    options.add(option);
+  }
+  if (options.isEmpty || options.length > 100) return null;
+  Map<int, int>? votes;
+  final Object? rawVotes = map['votes'];
+  if (rawVotes is Map) {
+    votes = <int, int>{};
+    for (final MapEntry<Object?, Object?> e in rawVotes.entries) {
+      final Object? key = e.key;
+      final int? count = _int(e.value);
+      if (key is! String || !key.startsWith('option-') || count == null) {
+        continue;
+      }
+      final int? option = int.tryParse(key.substring('option-'.length));
+      if (option != null && option >= 0 && option < options.length) {
+        votes[option] = count;
+      }
+    }
+  }
+  final Object? rawSelf = map['votedSelf'];
+  return TalkPoll(
+    id: id,
+    question: question,
+    options: List<String>.unmodifiable(options),
+    status: switch (status) {
+      0 => TalkPollStatus.open,
+      2 => TalkPollStatus.draft,
+      _ => TalkPollStatus.closed,
+    },
+    hiddenResults: _int(map['resultMode']) == 1,
+    maxVotes: _int(map['maxVotes']) ?? 1,
+    votedSelf: <int>{
+      if (rawSelf is List)
+        for (final Object? v in rawSelf)
+          if (v is int && v >= 0 && v < options.length) v,
+    },
+    authorType: _string(map['actorType'], max: 50) ?? '',
+    authorId: _string(map['actorId'], max: 512) ?? '',
+    authorName: _string(map['actorDisplayName'], max: 1000) ?? '',
+    votes: votes == null ? null : Map<int, int>.unmodifiable(votes),
+    numVoters: _int(map['numVoters']),
+    isOwn:
+        _string(map['actorType'], max: 50) == 'users' &&
+        map['actorId'] == selfUserId,
+  );
 }

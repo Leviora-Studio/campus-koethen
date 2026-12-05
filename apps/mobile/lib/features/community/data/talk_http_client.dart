@@ -22,6 +22,7 @@ import '../domain/talk_api.dart';
 import '../domain/talk_capabilities.dart';
 import '../domain/talk_failure.dart';
 import '../domain/talk_message.dart';
+import '../domain/talk_poll.dart';
 import '../domain/talk_room.dart';
 import 'talk_parsers.dart';
 
@@ -735,6 +736,105 @@ class TalkHttpClient implements TalkApi {
       r.data,
     ).where((TalkUserSuggestion s) => s.id != credential.userId).toList();
   }
+
+  static TalkPoll _pollOf(Object? data, NextcloudCredential credential) =>
+      tryParsePoll(data, selfUserId: credential.userId) ??
+      (throw const TalkFailure(TalkFailureKind.invalidResponse));
+
+  @override
+  Future<TalkPoll> createPoll(
+    NextcloudCredential credential,
+    String token, {
+    required String question,
+    required List<String> options,
+    required bool hiddenResults,
+    required bool multipleChoice,
+  }) async {
+    final String q = question.trim();
+    final List<String> answers = <String>[
+      for (final String o in options)
+        if (o.trim().isNotEmpty) o.trim(),
+    ];
+    if (q.isEmpty ||
+        q.length > kMaxPollQuestionLength ||
+        answers.length < 2 ||
+        answers.length > kMaxPollOptions ||
+        answers.any((String a) => a.length > kMaxPollOptionLength)) {
+      throw const TalkFailure(TalkFailureKind.invalidResponse);
+    }
+    final r = await _ocs(
+      credential,
+      'POST',
+      _uri('$_v1/poll/${_room(token)}'),
+      body: <String, Object?>{
+        'question': q,
+        'options': answers,
+        'resultMode': hiddenResults ? 1 : 0,
+        'maxVotes': multipleChoice ? 0 : 1,
+      },
+      statusFailures: const <int, TalkFailureKind>{
+        400: TalkFailureKind.featureUnavailable,
+        403: TalkFailureKind.readOnly,
+      },
+    );
+    return _pollOf(r.data, credential);
+  }
+
+  @override
+  Future<TalkPoll> poll(
+    NextcloudCredential credential,
+    String token,
+    int id,
+  ) async {
+    final r = await _ocs(
+      credential,
+      'GET',
+      _uri('$_v1/poll/${_room(token)}/${_pollId(id)}'),
+    );
+    return _pollOf(r.data, credential);
+  }
+
+  @override
+  Future<TalkPoll> votePoll(
+    NextcloudCredential credential,
+    String token,
+    int id,
+    List<int> optionIds,
+  ) async {
+    if (optionIds.isEmpty || optionIds.any((int o) => o < 0)) {
+      throw const TalkFailure(TalkFailureKind.invalidResponse);
+    }
+    final r = await _ocs(
+      credential,
+      'POST',
+      _uri('$_v1/poll/${_room(token)}/${_pollId(id)}'),
+      body: <String, Object?>{'optionIds': optionIds},
+      statusFailures: const <int, TalkFailureKind>{
+        400: TalkFailureKind.conflict,
+      },
+    );
+    return _pollOf(r.data, credential);
+  }
+
+  @override
+  Future<TalkPoll> closePoll(
+    NextcloudCredential credential,
+    String token,
+    int id,
+  ) async {
+    final r = await _ocs(
+      credential,
+      'DELETE',
+      _uri('$_v1/poll/${_room(token)}/${_pollId(id)}'),
+      statusFailures: const <int, TalkFailureKind>{
+        400: TalkFailureKind.conflict,
+      },
+    );
+    return _pollOf(r.data, credential);
+  }
+
+  static int _pollId(int id) =>
+      id > 0 ? id : throw const TalkFailure(TalkFailureKind.invalidResponse);
 
   @override
   Future<void> react(

@@ -19,6 +19,7 @@ import 'package:campus_koethen/features/community/data/voice_recorder.dart';
 import 'package:campus_koethen/features/community/domain/talk_api.dart';
 import 'package:campus_koethen/features/community/domain/talk_capabilities.dart';
 import 'package:campus_koethen/features/community/domain/talk_message.dart';
+import 'package:campus_koethen/features/community/domain/talk_poll.dart';
 import 'package:campus_koethen/features/community/domain/talk_room.dart';
 import 'package:campus_koethen/features/nextcloud/application/nextcloud_account_controller.dart';
 import 'package:campus_koethen/features/community/presentation/community_directory_view.dart';
@@ -983,6 +984,145 @@ void main() {
       audio.end();
       await tester.pump();
       expect(find.byTooltip('Sprachnachricht abspielen'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a group chat starts a poll from the plus menu', (
+      WidgetTester tester,
+    ) async {
+      await pumpChat(tester);
+      await choose(tester, 'Umfrage');
+      await tester.pumpAndSettle();
+      expect(find.text('Umfrage erstellen'), findsWidgets);
+
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Frage'),
+        'Demo: Wann treffen wir uns?',
+      );
+      await tester.enterText(find.widgetWithText(TextField, 'Antwort 1'), 'Mo');
+      await tester.enterText(find.widgetWithText(TextField, 'Antwort 2'), 'Di');
+      await tester.tap(find.text('Antwort hinzufügen'));
+      await tester.pump();
+      await tester.enterText(find.widgetWithText(TextField, 'Antwort 3'), 'Mi');
+      await tester.tap(find.text('Mehrere Antworten erlauben'));
+      await tester.pump();
+      await tester.ensureVisible(find.byType(FilledButton));
+      await tester.tap(find.byType(FilledButton));
+      await tester.pumpAndSettle();
+
+      final TalkPoll poll = api.polls.values.single;
+      expect(poll.question, 'Demo: Wann treffen wir uns?');
+      expect(poll.options, <String>['Mo', 'Di', 'Mi']);
+      expect(poll.multipleChoice, isTrue);
+      expect(poll.hiddenResults, isFalse);
+      expect(find.byType(TalkChatScreen), findsOneWidget);
+      expect(find.text('Frage'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a poll needs two answers', (WidgetTester tester) async {
+      await pumpChat(tester);
+      await choose(tester, 'Umfrage');
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Frage'),
+        'Demo: Frage',
+      );
+      await tester.enterText(find.widgetWithText(TextField, 'Antwort 1'), 'Ja');
+      await tester.ensureVisible(find.byType(FilledButton));
+      await tester.tap(find.byType(FilledButton));
+      await tester.pump();
+
+      expect(find.text('Gib mindestens zwei Antworten an.'), findsOneWidget);
+      expect(api.polls, isEmpty);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a direct chat offers no poll', (WidgetTester tester) async {
+      api.own = <TalkRoom>[
+        ...api.own,
+        demoRoom('demodir1', 'Demo Person', type: TalkRoomType.oneToOne),
+      ];
+      await pumpScreen(
+        tester,
+        const TalkChatScreen(token: 'demodir1'),
+        overrides: overrides(),
+      );
+      await tester.pump(const Duration(seconds: 1));
+      await tester.tap(find.byTooltip('Anhang hinzufügen'));
+      await tester.pumpAndSettle();
+      expect(find.text('Fotos und Videos'), findsOneWidget);
+      expect(find.text('Umfrage'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    TalkPoll demoPoll({String author = 'demo-other'}) => TalkPoll(
+      id: 3,
+      question: 'Demo: Wann treffen wir uns?',
+      options: const <String>['Montag', 'Dienstag'],
+      status: TalkPollStatus.open,
+      hiddenResults: false,
+      maxVotes: 1,
+      votedSelf: const <int>{},
+      authorType: 'users',
+      authorId: author,
+      authorName: 'Demo Person',
+      isOwn: author == demoTalkCredential.userId,
+    );
+
+    Future<void> pumpPollChat(WidgetTester tester) async {
+      api.chat = <TalkMessage>[
+        TalkMessage(
+          id: 12,
+          actorId: 'demo-other',
+          authorName: 'Demo Person',
+          timestamp: DateTime.utc(2026, 12, 5, 10),
+          text: 'Demo: Wann treffen wir uns?',
+          poll: const TalkPollRef(
+            id: 3,
+            question: 'Demo: Wann treffen wir uns?',
+          ),
+        ),
+      ];
+      await pumpChat(tester);
+    }
+
+    testWidgets('a poll in the chat can be voted on', (
+      WidgetTester tester,
+    ) async {
+      api.polls[3] = demoPoll();
+      await pumpPollChat(tester);
+
+      expect(find.text('Demo: Wann treffen wir uns?'), findsOneWidget);
+      await tester.tap(find.text('Umfrage öffnen'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Dienstag'));
+      await tester.pump();
+      await tester.tap(find.widgetWithText(FilledButton, 'Abstimmen'));
+      await tester.pumpAndSettle();
+
+      expect(api.votes, <List<int>>[
+        <int>[1],
+      ]);
+      expect(find.textContaining('1 Stimme'), findsOneWidget);
+      expect(find.text('Stimme ändern'), findsOneWidget);
+      expect(find.text('Umfrage beenden'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('the author can end a poll', (WidgetTester tester) async {
+      api.polls[3] = demoPoll(author: demoTalkCredential.userId);
+      await pumpPollChat(tester);
+      await tester.tap(find.text('Umfrage öffnen'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Umfrage beenden'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Beenden'));
+      await tester.pumpAndSettle();
+
+      expect(api.calls, contains('closePoll:demober1:3'));
+      expect(find.text('Beendet'), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, 'Abstimmen'), findsNothing);
       await tester.pumpWidget(const SizedBox());
     });
 

@@ -7,6 +7,7 @@ import '../../../core/documents/app_document.dart';
 import '../../nextcloud/domain/nextcloud_account.dart';
 import 'talk_capabilities.dart';
 import 'talk_message.dart';
+import 'talk_poll.dart';
 import 'talk_room.dart';
 
 /// A file chosen with the system picker for sending into a chat.
@@ -194,4 +195,31 @@ abstract interface class TalkApi {
   );
 
   Future<List<TalkNotification>> notifications(NextcloudCredential credential);
+
+  /// Starts a poll in a group (Talk refuses polls in direct chats).
+  Future<TalkPoll> createPoll(
+    NextcloudCredential credential,
+    String token, {
+    required String question,
+    required List<String> options,
+    required bool hiddenResults,
+    required bool multipleChoice,
+  });
+
+  Future<TalkPoll> poll(NextcloudCredential credential, String token, int id);
+
+  /// Votes for [optionIds]; a new vote replaces the earlier one.
+  Future<TalkPoll> votePoll(
+    NextcloudCredential credential,
+    String token,
+    int id,
+    List<int> optionIds,
+  );
+
+  /// Ends a poll; only its author or a moderator may.
+  Future<TalkPoll> closePoll(
+    NextcloudCredential credential,
+    String token,
+    int id,
+  );
 }

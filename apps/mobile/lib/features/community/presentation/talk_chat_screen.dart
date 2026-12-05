@@ -28,9 +28,11 @@ import '../domain/talk_api.dart';
 import '../domain/talk_capabilities.dart';
 import '../domain/talk_message.dart';
 import '../domain/talk_message_rules.dart';
+import '../domain/talk_poll.dart';
 import '../domain/talk_room.dart';
 import 'community_messages.dart';
 import 'community_widgets.dart';
+import 'talk_poll_widgets.dart';
 
 const List<String> _quickReactions = <String>['👍', '❤️', '😂', '😮', '🙏'];
 
@@ -184,9 +186,9 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen> {
     setState(() => _suggestions = const <TalkUserSuggestion>[]);
   }
 
-  /// Asks for photos or files and adds them to the composer. Nothing is
-  /// uploaded before the user taps send.
-  Future<void> _attach() async {
+  /// Everything the plus offers: photos, camera and files, which wait in
+  /// the composer until the user taps send, and polls in groups.
+  Future<void> _attach({required bool files, required bool poll}) async {
     final AppLocalizations l10n = context.l10n;
     final _AttachSource? source = await showModalBottomSheet<_AttachSource>(
       context: context,
@@ -206,21 +208,29 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
-                option(
-                  AppIcons.image_outlined,
-                  l10n.communityAttachMedia,
-                  _AttachSource.media,
-                ),
-                option(
-                  AppIcons.photo_camera_outlined,
-                  l10n.communityAttachCamera,
-                  _AttachSource.camera,
-                ),
-                option(
-                  AppIcons.insert_drive_file_outlined,
-                  l10n.communityAttachFiles,
-                  _AttachSource.files,
-                ),
+                if (files) ...<Widget>[
+                  option(
+                    AppIcons.image_outlined,
+                    l10n.communityAttachMedia,
+                    _AttachSource.media,
+                  ),
+                  option(
+                    AppIcons.photo_camera_outlined,
+                    l10n.communityAttachCamera,
+                    _AttachSource.camera,
+                  ),
+                  option(
+                    AppIcons.insert_drive_file_outlined,
+                    l10n.communityAttachFiles,
+                    _AttachSource.files,
+                  ),
+                ],
+                if (poll)
+                  option(
+                    AppIcons.poll_outlined,
+                    l10n.communityAttachPoll,
+                    _AttachSource.poll,
+                  ),
               ],
             ),
           ),
@@ -236,6 +246,14 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen> {
         await _stage(picker.pickFiles);
       case _AttachSource.camera:
         await _takePhoto();
+      case _AttachSource.poll:
+        await Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            fullscreenDialog: true,
+            builder: (BuildContext _) =>
+                TalkPollFormScreen(token: widget.token),
+          ),
+        );
     }
   }
 
@@ -579,6 +597,9 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen> {
     final TalkCapabilities caps =
         ref.watch(talkCapabilitiesProvider).value ?? TalkCapabilities.none;
     final bool canPost = room == null || (room.canPost && !room.readOnly);
+    // Talk has no polls in direct chats.
+    final bool canPoll =
+        caps.has('talk-polls') && room != null && room.type.isGroupLike;
     return ScreenScaffold(
       title: room?.displayName ?? l10n.communityTitle,
       compactTitle: true,
@@ -653,6 +674,12 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen> {
                             room?.type ?? TalkRoomType.group,
                           ),
                           onOpenFile: _open,
+                          onOpenPoll: (TalkPollRef poll) => showTalkPollSheet(
+                            context,
+                            token: widget.token,
+                            ref: poll,
+                            isModerator: room?.isModerator ?? false,
+                          ),
                           onToggleReaction: (String r) => _guard(
                             () => _chat.react(
                               m.id,
@@ -714,7 +741,17 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen> {
                 }),
                 onChanged: _onTextChanged,
                 onSend: _submit,
-                onAttach: _attach,
+                showPlus:
+                    _editing == null &&
+                    (canPoll ||
+                        caps.canShareFiles &&
+                            _attachments.length < kMaxChatAttachments),
+                onAttach: () => _attach(
+                  files:
+                      caps.canShareFiles &&
+                      _attachments.length < kMaxChatAttachments,
+                  poll: canPoll,
+                ),
                 onTakePhoto: _takePhoto,
                 editing: _editing != null,
                 onRecord: _startRecording,
@@ -846,6 +883,7 @@ class _MessageTile extends StatelessWidget {
   const _MessageTile({
     required this.message,
     required this.loadAudio,
+    required this.onOpenPoll,
     required this.onLongPress,
     required this.onOpenFile,
     required this.onToggleReaction,
@@ -856,6 +894,7 @@ class _MessageTile extends StatelessWidget {
   final ValueChanged<TalkSharedFile> onOpenFile;
   final ValueChanged<String> onToggleReaction;
   final Future<AppDocument> Function(TalkSharedFile) loadAudio;
+  final ValueChanged<TalkPollRef> onOpenPoll;
 
   /// A file message without own text: Talk renders it as the file name,
   /// which the file itself already shows.
@@ -958,7 +997,7 @@ class _MessageTile extends StatelessWidget {
                               ),
                             ),
                           const SizedBox(height: AppSpacing.xs),
-                          if (!_isFileOnly)
+                          if (!_isFileOnly && message.poll == null)
                             Text(
                               body,
                               style: deleted
@@ -972,6 +1011,14 @@ class _MessageTile extends StatelessWidget {
                         ],
                       ),
                     ),
+                    if (message.poll case final TalkPollRef poll)
+                      Padding(
+                        padding: const EdgeInsets.only(top: AppSpacing.xs),
+                        child: TalkPollCard(
+                          poll: poll,
+                          onOpen: () => onOpenPoll(poll),
+                        ),
+                      ),
                     if (message.file case final TalkSharedFile file)
                       Padding(
                         padding: const EdgeInsets.only(top: AppSpacing.xs),
@@ -1025,7 +1072,7 @@ class _MessageTile extends StatelessWidget {
   }
 }
 
-enum _AttachSource { media, camera, files }
+enum _AttachSource { media, camera, files, poll }
 
 /// A photo whose location could not be removed; nothing was sent.
 class _LocationNotRemoved implements Exception {
@@ -1287,6 +1334,7 @@ class _Composer extends StatelessWidget {
     required this.editing,
     required this.onRecord,
     required this.voice,
+    required this.showPlus,
   });
 
   final TextEditingController controller;
@@ -1304,6 +1352,9 @@ class _Composer extends StatelessWidget {
   final VoidCallback onAttach;
   final VoidCallback onTakePhoto;
   final VoidCallback onRecord;
+
+  /// The plus opens attachments and polls; shown when either is possible.
+  final bool showPlus;
 
   /// A voice message being recorded or waiting to be sent; it replaces the
   /// text field until it is sent or discarded.
@@ -1352,7 +1403,7 @@ class _Composer extends StatelessWidget {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: <Widget>[
-                  if (canAttach)
+                  if (showPlus)
                     IconButton(
                       tooltip: l10n.communityAttach,
                       icon: const Icon(AppIcons.add),
