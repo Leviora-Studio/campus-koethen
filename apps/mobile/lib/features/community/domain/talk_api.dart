@@ -1,0 +1,165 @@
+// Campus Köthen App · AGPL-3.0-only
+// Copyright © 2026 Leviora Studio and Jona Loreen Sommer
+
+import 'dart:typed_data';
+
+import '../../../core/documents/app_document.dart';
+import '../../nextcloud/domain/nextcloud_account.dart';
+import 'talk_capabilities.dart';
+import 'talk_message.dart';
+import 'talk_room.dart';
+
+/// A file chosen with the system picker for sending into a chat.
+class TalkUploadFile {
+  const TalkUploadFile({
+    required this.filename,
+    required this.mediaType,
+    required this.length,
+    required this.openRead,
+  });
+
+  final String filename;
+  final String mediaType;
+  final int length;
+  final Stream<Uint8List> Function() openRead;
+}
+
+/// Every call the app makes to Nextcloud Talk. Implemented by the one HTTP
+/// client that enforces the host policy (`docs/community-groups.md` § 6).
+abstract interface class TalkApi {
+  Future<TalkCapabilities> capabilities(NextcloudCredential credential);
+
+  Future<List<TalkRoom>> rooms(NextcloudCredential credential);
+
+  Future<List<TalkRoom>> listedRooms(
+    NextcloudCredential credential, {
+    String searchTerm = '',
+  });
+
+  Future<TalkRoom> room(NextcloudCredential credential, String token);
+
+  Future<TalkRoom> join(NextcloudCredential credential, String token);
+
+  Future<void> leave(NextcloudCredential credential, String token);
+
+  Future<TalkRoom> createGroup(NextcloudCredential credential, String name);
+
+  Future<void> setDescription(
+    NextcloudCredential credential,
+    String token,
+    String description,
+  );
+
+  /// 0 participants only, 1 regular users of the instance.
+  Future<void> setListable(
+    NextcloudCredential credential,
+    String token,
+    int scope,
+  );
+
+  Future<List<TalkParticipant>> participants(
+    NextcloudCredential credential,
+    String token,
+  );
+
+  Future<void> addParticipant(
+    NextcloudCredential credential,
+    String token,
+    String userId,
+  );
+
+  Future<void> promoteModerator(
+    NextcloudCredential credential,
+    String token,
+    int attendeeId,
+  );
+
+  Future<void> setNotificationLevel(
+    NextcloudCredential credential,
+    String token,
+    TalkNotificationLevel level,
+  );
+
+  Future<void> setFavorite(
+    NextcloudCredential credential,
+    String token,
+    bool favorite,
+  );
+
+  Future<void> setArchived(
+    NextcloudCredential credential,
+    String token,
+    bool archived,
+  );
+
+  /// History before [beforeMessageId] (newest first), or, with
+  /// [lookIntoFuture], a long poll for messages after it.
+  Future<TalkChatPage> messages(
+    NextcloudCredential credential,
+    String token, {
+    int? lastKnownMessageId,
+    bool lookIntoFuture = false,
+    int limit = 100,
+    Future<void>? canceled,
+  });
+
+  Future<TalkMessage> send(
+    NextcloudCredential credential,
+    String token,
+    String message, {
+    int? replyTo,
+    required String referenceId,
+  });
+
+  Future<TalkMessage> edit(
+    NextcloudCredential credential,
+    String token,
+    int messageId,
+    String message,
+  );
+
+  Future<void> delete(
+    NextcloudCredential credential,
+    String token,
+    int messageId,
+  );
+
+  Future<void> setReadMarker(
+    NextcloudCredential credential,
+    String token,
+    int messageId,
+  );
+
+  Future<List<TalkUserSuggestion>> mentionSuggestions(
+    NextcloudCredential credential,
+    String token,
+    String search,
+  );
+
+  Future<List<TalkUserSuggestion>> searchUsers(
+    NextcloudCredential credential,
+    String search,
+  );
+
+  Future<void> react(
+    NextcloudCredential credential,
+    String token,
+    int messageId,
+    String reaction, {
+    required bool add,
+  });
+
+  Future<void> shareFile(
+    NextcloudCredential credential,
+    String token,
+    TalkUploadFile file, {
+    required String folder,
+  });
+
+  Future<AppDocument> downloadFile(
+    NextcloudCredential credential,
+    TalkSharedFile file,
+  );
+
+  Future<List<TalkNotification>> notifications(NextcloudCredential credential);
+}

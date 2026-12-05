@@ -1,0 +1,569 @@
+// Campus Köthen App · AGPL-3.0-only
+// Copyright © 2026 Leviora Studio and Jona Loreen Sommer
+
+import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:campus_koethen/features/community/data/talk_http_client.dart';
+import 'package:campus_koethen/features/community/domain/talk_capabilities.dart';
+import 'package:campus_koethen/features/community/domain/talk_failure.dart';
+import 'package:campus_koethen/features/community/domain/talk_message.dart';
+import 'package:campus_koethen/features/community/domain/talk_room.dart';
+import 'package:campus_koethen/features/nextcloud/domain/nextcloud_account.dart';
+import 'package:dio/dio.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+// Synthetic demo credential — never a real account.
+const NextcloudCredential _credential = NextcloudCredential(
+  server: 'https://cloud.hs-anhalt.de',
+  loginName: 'demo-student',
+  userId: 'demo-student',
+  appPassword: 'demo-app-password-xyz',
+);
+
+Map<String, Object?> _ocs(Object? data, {int statuscode = 200}) =>
+    <String, Object?>{
+      'ocs': <String, Object?>{
+        'meta': <String, Object?>{'status': 'ok', 'statuscode': statuscode},
+        'data': data,
+      },
+    };
+
+Map<String, Object?> _roomJson(
+  String token,
+  String name, {
+  int type = 2,
+  String description = '',
+  int listable = 1,
+}) => <String, Object?>{
+  'id': 1,
+  'token': token,
+  'type': type,
+  'name': name,
+  'displayName': name,
+  'description': description,
+  'listable': listable,
+  'participantType': 3,
+  'readOnly': 0,
+  'unreadMessages': 2,
+  'unreadMention': false,
+  'lastActivity': 1764936000,
+  'isFavorite': true,
+  'notificationLevel': 2,
+  'permissions': 254,
+};
+
+class _Adapter implements HttpClientAdapter {
+  _Adapter(this.handler);
+
+  final FutureOr<_Reply> Function(RequestOptions request) handler;
+  final List<RequestOptions> requests = <RequestOptions>[];
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    requests.add(options);
+    final _Reply reply = await handler(options);
+    return ResponseBody.fromString(
+      reply.body,
+      reply.status,
+      headers: <String, List<String>>{
+        'content-type': <String>['application/json'],
+        ...reply.headers,
+      },
+    );
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
+
+class _Reply {
+  _Reply(Object? json, {this.status = 200, this.headers = const {}})
+    : body = json is String ? json : jsonEncode(json);
+
+  final String body;
+  final int status;
+  final Map<String, List<String>> headers;
+}
+
+(TalkHttpClient, _Adapter) _client(
+  FutureOr<_Reply> Function(RequestOptions) h,
+) {
+  final _Adapter adapter = _Adapter(h);
+  final Dio dio = talkDio()..httpClientAdapter = adapter;
+  return (TalkHttpClient(dio: dio), adapter);
+}
+
+void main() {
+  group('host policy', () {
+    test('allows only HTTPS on the exact instance and Talk paths', () {
+      expect(
+        talkAllows(
+          Uri.parse(
+            'https://cloud.hs-anhalt.de/ocs/v2.php/apps/spreed/api/v4/room',
+          ),
+        ),
+        isTrue,
+      );
+      for (final String bad in <String>[
+        'http://cloud.hs-anhalt.de/ocs/v2.php/apps/spreed/api/v4/room',
+        'https://cloud.hs-anhalt.de:8443/ocs/v2.php/apps/spreed/api/v4/room',
+        'https://evil.example/ocs/v2.php/apps/spreed/api/v4/room',
+        'https://cloud.hs-anhalt.de.evil.example/ocs/v2.php/apps/spreed/api/v4/room',
+        'https://user@cloud.hs-anhalt.de/ocs/v2.php/apps/spreed/api/v4/room',
+        'https://cloud.hs-anhalt.de/ocs/v2.php/apps/files/api/v1/whatever',
+        'https://cloud.hs-anhalt.de/index.php/apps/spreed',
+        'https://cloud.hs-anhalt.de/ocs/v2.php/apps/spreed/api/v4/../../../../settings',
+      ]) {
+        expect(talkAllows(Uri.parse(bad)), isFalse, reason: bad);
+      }
+    });
+
+    test('sends OCS headers, Basic auth and the Talk user agent', () async {
+      final (TalkHttpClient client, _Adapter adapter) = _client(
+        (_) => _Reply(_ocs(<Object?>[_roomJson('abcd2345', 'Schachclub')])),
+      );
+      final List<TalkRoom> rooms = await client.rooms(_credential);
+      expect(rooms.single.displayName, 'Schachclub');
+      final RequestOptions request = adapter.requests.single;
+      expect(request.uri.host, 'cloud.hs-anhalt.de');
+      expect(request.uri.scheme, 'https');
+      expect(request.uri.path, '/ocs/v2.php/apps/spreed/api/v4/room');
+      expect(request.headers['OCS-APIRequest'], 'true');
+      expect(
+        request.headers['accept'] ?? request.headers['Accept'],
+        'application/json',
+      );
+      expect(
+        request.headers['authorization'] ?? request.headers['Authorization'],
+        'Basic ${base64.encode(utf8.encode('demo-student:demo-app-password-xyz'))}',
+      );
+      expect(
+        request.headers['user-agent'] ?? request.headers['User-Agent'],
+        kTalkUserAgent,
+      );
+      expect(request.followRedirects, isFalse);
+    });
+
+    test('refuses a redirect instead of following it', () async {
+      final (TalkHttpClient client, _Adapter adapter) = _client(
+        (_) => _Reply(
+          '',
+          status: 302,
+          headers: <String, List<String>>{
+            'location': <String>['https://evil.example/steal'],
+          },
+        ),
+      );
+      await expectLater(
+        client.rooms(_credential),
+        throwsA(const TalkFailure(TalkFailureKind.redirectRejected)),
+      );
+      expect(adapter.requests, hasLength(1));
+    });
+
+    test('refuses an invalid token before any request', () async {
+      final (TalkHttpClient client, _Adapter adapter) = _client(
+        (_) => _Reply(_ocs(null)),
+      );
+      await expectLater(
+        client.join(_credential, '../../x'),
+        throwsA(const TalkFailure(TalkFailureKind.invalidResponse)),
+      );
+      expect(adapter.requests, isEmpty);
+    });
+  });
+
+  group('classified failures', () {
+    final Map<int, TalkFailureKind> expected = <int, TalkFailureKind>{
+      401: TalkFailureKind.sessionExpired,
+      403: TalkFailureKind.permissionDenied,
+      404: TalkFailureKind.notFound,
+      413: TalkFailureKind.tooLarge,
+      429: TalkFailureKind.rateLimited,
+      503: TalkFailureKind.serviceUnavailable,
+    };
+    for (final MapEntry<int, TalkFailureKind> entry in expected.entries) {
+      test(
+        'HTTP ${entry.key} → ${entry.value.name}, without secrets',
+        () async {
+          final (TalkHttpClient client, _) = _client(
+            (_) => _Reply(<String, Object?>{
+              'secret': 'demo-app-password-xyz',
+            }, status: entry.key),
+          );
+          try {
+            await client.rooms(_credential);
+            fail('expected a failure');
+          } on TalkFailure catch (failure) {
+            expect(failure.kind, entry.value);
+            expect(
+              failure.toString(),
+              isNot(contains('demo-app-password-xyz')),
+            );
+            expect(failure.toString(), isNot(contains('cloud.hs-anhalt.de')));
+          }
+        },
+      );
+    }
+
+    test('an OCS error inside HTTP 200 is an invalid response', () async {
+      final (TalkHttpClient client, _) = _client(
+        (_) => _Reply(_ocs(null, statuscode: 997)),
+      );
+      await expectLater(
+        client.rooms(_credential),
+        throwsA(const TalkFailure(TalkFailureKind.invalidResponse)),
+      );
+    });
+
+    test('non-JSON bodies are invalid responses', () async {
+      final (TalkHttpClient client, _) = _client(
+        (_) => _Reply('<html>login</html>'),
+      );
+      await expectLater(
+        client.rooms(_credential),
+        throwsA(const TalkFailure(TalkFailureKind.invalidResponse)),
+      );
+    });
+
+    test('leaving as the last moderator is classified', () async {
+      final (TalkHttpClient client, _) = _client(
+        (_) => _Reply(_ocs(null), status: 400),
+      );
+      await expectLater(
+        client.leave(_credential, 'abcd2345'),
+        throwsA(const TalkFailure(TalkFailureKind.lastModerator)),
+      );
+    });
+
+    test('transport errors carry no URL', () async {
+      final (TalkHttpClient client, _) = _client(
+        (RequestOptions r) => throw DioException.connectionError(
+          requestOptions: r,
+          reason: 'failed for ${r.uri}',
+        ),
+      );
+      try {
+        await client.rooms(_credential);
+        fail('expected a failure');
+      } on TalkFailure catch (failure) {
+        expect(failure.kind, TalkFailureKind.networkUnavailable);
+        expect('$failure', 'TalkFailure(networkUnavailable)');
+      }
+    });
+  });
+
+  group('endpoints', () {
+    test(
+      'listed rooms send the search term; malformed rooms are dropped',
+      () async {
+        final (TalkHttpClient client, _Adapter adapter) = _client(
+          (_) => _Reply(
+            _ocs(<Object?>[
+              _roomJson(
+                'abcd2345',
+                'Linux-AG',
+                description: 'Standort: Köthen',
+              ),
+              <String, Object?>{
+                'token': '../evil',
+                'type': 2,
+                'displayName': 'x',
+              },
+              'kaputt',
+            ]),
+          ),
+        );
+        final List<TalkRoom> rooms = await client.listedRooms(
+          _credential,
+          searchTerm: 'Linux',
+        );
+        expect(rooms.map((TalkRoom r) => r.token), <String>['abcd2345']);
+        expect(rooms.single.description, 'Standort: Köthen');
+        expect(rooms.single.isFavorite, isTrue);
+        expect(rooms.single.notificationLevel, TalkNotificationLevel.mention);
+        expect(
+          adapter.requests.single.uri.path,
+          '/ocs/v2.php/apps/spreed/api/v4/listed-room',
+        );
+        expect(
+          adapter.requests.single.uri.queryParameters['searchTerm'],
+          'Linux',
+        );
+      },
+    );
+
+    test('creating a group posts roomType 2 and the name', () async {
+      final (TalkHttpClient client, _Adapter adapter) = _client(
+        (_) => _Reply(_ocs(_roomJson('newroom1', 'Neue Gruppe')), status: 201),
+      );
+      final TalkRoom room = await client.createGroup(
+        _credential,
+        '  Neue Gruppe ',
+      );
+      expect(room.token, 'newroom1');
+      final RequestOptions request = adapter.requests.single;
+      expect(request.method, 'POST');
+      expect(jsonDecode(request.data as String), <String, Object?>{
+        'roomType': 2,
+        'roomName': 'Neue Gruppe',
+      });
+    });
+
+    test('listable accepts only scopes 0 and 1', () async {
+      final (TalkHttpClient client, _Adapter adapter) = _client(
+        (_) => _Reply(_ocs(null)),
+      );
+      await client.setListable(_credential, 'abcd2345', 1);
+      expect(adapter.requests.single.method, 'PUT');
+      expect(
+        adapter.requests.single.uri.path,
+        '/ocs/v2.php/apps/spreed/api/v4/room/abcd2345/listable',
+      );
+      expect(
+        jsonDecode(adapter.requests.single.data as String),
+        <String, Object?>{'scope': 1},
+      );
+      await expectLater(
+        client.setListable(_credential, 'abcd2345', 2),
+        throwsA(isA<TalkFailure>()),
+      );
+    });
+
+    test('a too long description is classified', () async {
+      final (TalkHttpClient client, _) = _client(
+        (_) => _Reply(_ocs(null), status: 400),
+      );
+      await expectLater(
+        client.setDescription(_credential, 'abcd2345', 'x'),
+        throwsA(const TalkFailure(TalkFailureKind.descriptionTooLong)),
+      );
+    });
+
+    test(
+      'long poll: 304 is "nothing new"; messages are parsed with mentions and files',
+      () async {
+        var call = 0;
+        final (TalkHttpClient client, _Adapter adapter) = _client((
+          RequestOptions r,
+        ) {
+          call++;
+          if (call == 1) return _Reply('', status: 304);
+          return _Reply(
+            _ocs(<Object?>[
+              <String, Object?>{
+                'id': 12,
+                'actorType': 'users',
+                'actorId': 'demo-other',
+                'actorDisplayName': 'Demo Person',
+                'timestamp': 1764936000,
+                'message': 'Hallo {mention-user1}, siehe {file}',
+                'messageType': 'comment',
+                'systemMessage': '',
+                'isReplyable': true,
+                'messageParameters': <String, Object?>{
+                  'mention-user1': <String, Object?>{
+                    'type': 'user',
+                    'id': 'demo-student',
+                    'name': 'Demo Student',
+                  },
+                  'file': <String, Object?>{
+                    'type': 'file',
+                    'id': '9',
+                    'name': 'plan.pdf',
+                    'path': 'Talk/plan.pdf',
+                    'mimetype': 'application/pdf',
+                    'size': 1024,
+                  },
+                },
+                'reactions': <String, Object?>{'👍': 2},
+                'reactionsSelf': <Object?>['👍'],
+              },
+              <String, Object?>{
+                'id': 13,
+                'actorType': 'users',
+                'actorId': 'demo-other',
+                'actorDisplayName': 'Demo Person',
+                'timestamp': 1764936060,
+                'message': 'Message deleted',
+                'messageType': 'system',
+                'systemMessage': 'message_deleted',
+                'messageParameters': <String, Object?>{},
+                'parent': <String, Object?>{
+                  'id': 11,
+                  'actorType': 'users',
+                  'actorId': 'demo-other',
+                  'actorDisplayName': 'Demo Person',
+                  'timestamp': 1764935000,
+                  'message': 'Message deleted by author',
+                  'messageType': 'comment_deleted',
+                  'systemMessage': '',
+                },
+              },
+            ]),
+            headers: <String, List<String>>{
+              'x-chat-last-given': <String>['13'],
+            },
+          );
+        });
+        final TalkChatPage empty = await client.messages(
+          _credential,
+          'abcd2345',
+          lastKnownMessageId: 10,
+          lookIntoFuture: true,
+        );
+        expect(empty.messages, isEmpty);
+        final Map<String, String> query =
+            adapter.requests.first.uri.queryParameters;
+        expect(query['lookIntoFuture'], '1');
+        expect(query['timeout'], '30');
+        expect(query['lastKnownMessageId'], '10');
+        expect(query['setReadMarker'], '0');
+
+        final TalkChatPage page = await client.messages(
+          _credential,
+          'abcd2345',
+        );
+        final TalkMessage message = page.messages.single;
+        expect(message.text, 'Hallo @Demo Student, siehe plan.pdf');
+        expect(message.mentionsSelf, isTrue);
+        expect(message.isOwn, isFalse);
+        expect(message.file?.path, '/Talk/plan.pdf');
+        expect(message.reactions, <String, int>{'👍': 2});
+        expect(message.ownReactions, <String>{'👍'});
+        expect(page.updates.single.id, 11);
+        expect(page.updates.single.kind, TalkMessageKind.deleted);
+        expect(page.lastGiven, 13);
+      },
+    );
+
+    test('send posts message, reply target and reference id', () async {
+      final (TalkHttpClient client, _Adapter adapter) = _client(
+        (_) => _Reply(
+          _ocs(<String, Object?>{
+            'id': 20,
+            'actorType': 'users',
+            'actorId': 'demo-student',
+            'actorDisplayName': 'Demo Student',
+            'timestamp': 1764936000,
+            'message': 'Hi',
+            'messageType': 'comment',
+            'systemMessage': '',
+          }),
+          status: 201,
+        ),
+      );
+      final TalkMessage sent = await client.send(
+        _credential,
+        'abcd2345',
+        'Hi',
+        replyTo: 12,
+        referenceId: 'ref',
+      );
+      expect(sent.isOwn, isTrue);
+      expect(
+        jsonDecode(adapter.requests.single.data as String),
+        <String, Object?>{'message': 'Hi', 'referenceId': 'ref', 'replyTo': 12},
+      );
+    });
+
+    test(
+      'capabilities: features and limits; missing Talk means unavailable',
+      () async {
+        final (TalkHttpClient client, _) = _client(
+          (_) => _Reply(
+            _ocs(<String, Object?>{
+              'capabilities': <String, Object?>{
+                'notifications': <String, Object?>{
+                  'ocs-endpoints': <Object?>['list'],
+                },
+                'spreed': <String, Object?>{
+                  'features': <Object?>[
+                    'listable-rooms',
+                    'room-description',
+                    'reactions',
+                    'chat-v2',
+                  ],
+                  'config': <String, Object?>{
+                    'chat': <String, Object?>{'max-length': 32000},
+                    'conversations': <String, Object?>{
+                      'description-length': 2000,
+                      'can-create': true,
+                    },
+                    'attachments': <String, Object?>{
+                      'allowed': true,
+                      'folder': '/Talk',
+                    },
+                  },
+                },
+              },
+            }),
+          ),
+        );
+        final TalkCapabilities capabilities = await client.capabilities(
+          _credential,
+        );
+        expect(capabilities.canCreateGroups, isTrue);
+        expect(capabilities.canEditDescription, isTrue);
+        expect(capabilities.canEditMessages, isFalse);
+        expect(capabilities.descriptionLength, 2000);
+        expect(capabilities.notificationsAvailable, isTrue);
+
+        final (TalkHttpClient bare, _) = _client(
+          (_) => _Reply(
+            _ocs(<String, Object?>{'capabilities': <String, Object?>{}}),
+          ),
+        );
+        expect((await bare.capabilities(_credential)).isAvailable, isFalse);
+      },
+    );
+
+    test('notifications: only Talk entries, 204 is empty', () async {
+      var call = 0;
+      final (TalkHttpClient client, _) = _client((_) {
+        call++;
+        if (call == 1) return _Reply('', status: 204);
+        return _Reply(
+          _ocs(<Object?>[
+            <String, Object?>{
+              'notification_id': 5,
+              'app': 'spreed',
+              'object_type': 'chat',
+              'object_id': 'abcd2345',
+              'subject': 'Demo Person mentioned you',
+              'message': 'Hallo',
+            },
+            <String, Object?>{
+              'notification_id': 6,
+              'app': 'files_sharing',
+              'object_type': 'share',
+              'object_id': '1',
+              'subject': 'x',
+              'message': '',
+            },
+            <String, Object?>{
+              'notification_id': 7,
+              'app': 'spreed',
+              'object_type': 'chat',
+              'object_id': 'efgh6789/99',
+              'subject': 's',
+              'message': 'm',
+            },
+          ]),
+        );
+      });
+      expect(await client.notifications(_credential), isEmpty);
+      final List<TalkNotification> items = await client.notifications(
+        _credential,
+      );
+      expect(items.map((TalkNotification n) => n.id), <int>[5, 7]);
+      expect(items.last.roomToken, 'efgh6789');
+    });
+  });
+}

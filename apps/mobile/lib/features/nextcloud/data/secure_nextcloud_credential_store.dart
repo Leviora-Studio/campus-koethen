@@ -10,7 +10,24 @@ import '../domain/nextcloud_profile.dart';
 
 class SecureNextcloudCredentialStore implements NextcloudCredentialStore {
   SecureNextcloudCredentialStore([FlutterSecureStorage? storage])
-    : _storage = storage ?? appSecureStorage();
+    : this._prefixed(storage, 'nextcloud');
+
+  /// The separate app password of the Talk community groups. It is issued by
+  /// its own Login Flow, so signing out of one feature never revokes the
+  /// other (`docs/community-groups.md` § 6.2).
+  SecureNextcloudCredentialStore.talk([FlutterSecureStorage? storage])
+    : this._prefixed(storage, 'talk');
+
+  SecureNextcloudCredentialStore._prefixed(
+    FlutterSecureStorage? storage,
+    String prefix,
+  ) : _storage = storage ?? appSecureStorage(),
+      _keys = <String>[
+        '$prefix.server',
+        '$prefix.loginName',
+        '$prefix.userId',
+        '$prefix.appPassword',
+      ];
 
   final FlutterSecureStorage _storage;
 
@@ -19,12 +36,10 @@ class SecureNextcloudCredentialStore implements NextcloudCredentialStore {
   static const String userIdKey = 'nextcloud.userId';
   static const String appPasswordKey = 'nextcloud.appPassword';
 
-  static const List<String> _keys = <String>[
-    serverKey,
-    loginNameKey,
-    userIdKey,
-    appPasswordKey,
-  ];
+  static const String talkLoginNameKey = 'talk.loginName';
+  static const String talkAppPasswordKey = 'talk.appPassword';
+
+  final List<String> _keys;
 
   @override
   Future<NextcloudCredential?> read() async {
@@ -63,10 +78,10 @@ class SecureNextcloudCredentialStore implements NextcloudCredentialStore {
       throw const NextcloudFailure(NextcloudFailureKind.invalidResponse);
     }
     final Map<String, String> expected = <String, String>{
-      serverKey: credential.server,
-      loginNameKey: credential.loginName,
-      userIdKey: credential.userId,
-      appPasswordKey: credential.appPassword,
+      _keys[0]: credential.server,
+      _keys[1]: credential.loginName,
+      _keys[2]: credential.userId,
+      _keys[3]: credential.appPassword,
     };
     try {
       for (final MapEntry<String, String> entry in expected.entries) {

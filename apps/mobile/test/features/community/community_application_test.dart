@@ -1,0 +1,404 @@
+// Campus Köthen App · AGPL-3.0-only
+// Copyright © 2026 Leviora Studio and Jona Loreen Sommer
+
+import 'package:campus_koethen/core/cache/cache_providers.dart';
+import 'package:campus_koethen/core/cache/content_cache.dart';
+import 'package:campus_koethen/core/network/network_providers.dart';
+import 'package:campus_koethen/features/community/application/community_controllers.dart';
+import 'package:campus_koethen/features/community/application/community_providers.dart';
+import 'package:campus_koethen/features/community/application/talk_chat_controller.dart';
+import 'package:campus_koethen/features/community/domain/community_directory.dart';
+import 'package:campus_koethen/features/community/domain/community_folders.dart';
+import 'package:campus_koethen/features/community/domain/community_tags.dart';
+import 'package:campus_koethen/features/community/domain/talk_failure.dart';
+import 'package:campus_koethen/features/community/domain/talk_message.dart';
+import 'package:campus_koethen/features/community/domain/talk_room.dart';
+import 'package:dio/dio.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../../support/fake_http_adapter.dart';
+import '../../support/fake_nextcloud.dart';
+import '../../support/fake_talk.dart';
+
+// Demo data only.
+
+FakeHttpAdapter _campusApi() => FakeHttpAdapter((RequestOptions o) {
+  return switch (o.path) {
+    '/locations' => FakeHttpResponse(
+      envelope(<Object?>[
+        <String, dynamic>{'slug': 'koethen', 'name': 'Köthen'},
+        <String, dynamic>{'slug': 'bernburg', 'name': 'Bernburg'},
+      ]),
+    ),
+    '/community/categories' => FakeHttpResponse(
+      envelope(<Object?>[
+        <String, dynamic>{'slug': 'freizeit', 'name': 'Freizeit'},
+      ]),
+    ),
+    '/community/group-flags' => FakeHttpResponse(
+      envelope(<String, dynamic>{
+        'recommended': <Object?>[
+          <String, dynamic>{
+            'joinUrl': 'https://cloud.hs-anhalt.de/call/demorec1',
+            'sortOrder': 0,
+          },
+        ],
+        'hidden': <Object?>[],
+      }),
+    ),
+    _ => FakeHttpResponse(envelope(null)),
+  };
+});
+
+void main() {
+  late InMemoryNextcloudCredentialStore credentials;
+  late InMemoryTalkLocalStore local;
+  late FakeTalkApi api;
+
+  setUp(() {
+    credentials = InMemoryNextcloudCredentialStore()
+      ..value = demoTalkCredential;
+    local = InMemoryTalkLocalStore();
+    api = FakeTalkApi();
+  });
+
+  ProviderContainer container() {
+    final ProviderContainer c = ProviderContainer(
+      overrides: [
+        talkCredentialStoreProvider.overrideWithValue(credentials),
+        talkLocalStoreProvider.overrideWithValue(local),
+        talkApiProvider.overrideWithValue(api),
+        apiClientProvider.overrideWithValue(fakeApiClient(_campusApi())),
+        contentCacheProvider.overrideWithValue(MemoryContentCache()),
+      ],
+    );
+    addTearDown(c.dispose);
+    return c;
+  }
+
+  group('my chats', () {
+    test('loads rooms from Talk and caches them encrypted', () async {
+      api.own = <TalkRoom>[demoRoom('demo0001', 'Demo A', unread: 2)];
+      final ProviderContainer c = container();
+      final TalkRoomsState state = await c.read(
+        talkRoomsControllerProvider.future,
+      );
+      expect(state.rooms.single.unreadMessages, 2);
+      expect(state.fromCache, isFalse);
+      expect(local.rooms?.single.token, 'demo0001');
+    });
+
+    test('falls back to the cache when Talk is unreachable', () async {
+      local.rooms = <TalkRoom>[demoRoom('demo0001', 'Demo A')];
+      api.error = const TalkFailure(TalkFailureKind.networkUnavailable);
+      final ProviderContainer c = container();
+      final TalkRoomsState state = await c.read(
+        talkRoomsControllerProvider.future,
+      );
+      expect(state.fromCache, isTrue);
+      expect(state.rooms.single.displayName, 'Demo A');
+    });
+
+    test('without login the list reports notConnected', () async {
+      credentials.value = null;
+      final ProviderContainer c = container();
+      await expectLater(
+        c.read(talkRoomsControllerProvider.future),
+        throwsA(const TalkFailure(TalkFailureKind.notConnected)),
+      );
+      expect(api.calls, isEmpty);
+    });
+
+    test('leaving removes the room and its folder assignment', () async {
+      api.own = <TalkRoom>[demoRoom('demo0001', 'Demo A')];
+      local.folders = ChatFolders.empty
+          .create('Studium', id: 'f1')
+          .assign('demo0001', 'f1');
+      final ProviderContainer c = container();
+      await c.read(talkRoomsControllerProvider.future);
+      await c.read(chatFoldersControllerProvider.future);
+      await c.read(talkRoomsControllerProvider.notifier).leave('demo0001');
+      expect(api.calls, contains('leave:demo0001'));
+      expect(c.read(talkRoomsControllerProvider).value?.rooms, isEmpty);
+      expect(local.folders.folderOf('demo0001'), isNull);
+    });
+
+    test('favourite and notification level update the room', () async {
+      api.own = <TalkRoom>[demoRoom('demo0001', 'Demo A')];
+      final ProviderContainer c = container();
+      await c.read(talkRoomsControllerProvider.future);
+      final TalkRoomsController rooms = c.read(
+        talkRoomsControllerProvider.notifier,
+      );
+      await rooms.setFavorite('demo0001', true);
+      await rooms.setNotificationLevel('demo0001', TalkNotificationLevel.never);
+      final TalkRoom room = c
+          .read(talkRoomsControllerProvider)
+          .value!
+          .rooms
+          .single;
+      expect(room.isFavorite, isTrue);
+      expect(room.notificationLevel, TalkNotificationLevel.never);
+    });
+
+    test('folders are created, assigned and stored locally', () async {
+      final ProviderContainer c = container();
+      await c.read(chatFoldersControllerProvider.future);
+      final ChatFoldersController folders = c.read(
+        chatFoldersControllerProvider.notifier,
+      );
+      final String id = await folders.create('Studium');
+      await folders.assign('demo0001', id);
+      expect(local.folders.folderOf('demo0001'), id);
+    });
+  });
+
+  group('directory', () {
+    test('combines listed and own groups and marks membership', () async {
+      api.listed = <TalkRoom>[
+        demoRoom('demo0002', 'Schach', description: 'Standort: Köthen'),
+        demoRoom('demo0003', 'Ohne Tags'),
+      ];
+      api.own = <TalkRoom>[
+        demoRoom('demorec1', 'Lounge'),
+        demoRoom('demo0004', 'Linux', description: 'Standort: Bernburg'),
+      ];
+      final ProviderContainer c = container();
+      final CommunityDirectoryData data = await c.read(
+        communityDirectoryProvider.future,
+      );
+      final Map<String, CommunityDirectoryEntry> byToken =
+          <String, CommunityDirectoryEntry>{
+            for (final CommunityDirectoryEntry e in data.entries)
+              e.room.token: e,
+          };
+      expect(
+        byToken.keys,
+        unorderedEquals(<String>['demorec1', 'demo0002', 'demo0004']),
+      );
+      expect(byToken['demorec1']!.isRecommended, isTrue);
+      expect(byToken['demorec1']!.isMember, isTrue);
+      expect(byToken['demo0002']!.isMember, isFalse);
+      expect(data.entries.first.room.token, 'demorec1');
+    });
+
+    test('join calls Talk and refreshes my chats', () async {
+      api.listed = <TalkRoom>[
+        demoRoom('demo0002', 'Schach', description: 'Standort: Köthen'),
+      ];
+      final ProviderContainer c = container();
+      await c.read(talkRoomsControllerProvider.future);
+      await c.read(communityGroupServiceProvider).join('demo0002');
+      expect(api.calls, contains('join:demo0002'));
+      final TalkRoomsState rooms = await c.read(
+        talkRoomsControllerProvider.future,
+      );
+      expect(rooms.rooms.map((TalkRoom r) => r.token), contains('demo0002'));
+    });
+  });
+
+  group('create and edit groups', () {
+    const CommunityTagSelection koethen = CommunityTagSelection(
+      locationSlugs: <String>{'koethen'},
+      categorySlugs: <String>{'freizeit'},
+    );
+
+    test('a directory group gets the tag block and is listable', () async {
+      final ProviderContainer c = container();
+      final CommunityVocabulary vocabulary = (await c.read(
+        communityDirectoryProvider.future,
+      )).vocabulary;
+      final TalkRoom room = await c
+          .read(communityGroupServiceProvider)
+          .create(
+            name: 'Demo-Gruppe',
+            description: 'Wir treffen uns.',
+            inDirectory: true,
+            selection: koethen,
+            vocabulary: vocabulary,
+          );
+      expect(
+        api.descriptions[room.token],
+        'Wir treffen uns.\n\n'
+        'Standort: Köthen\nKategorie: Freizeit',
+      );
+      expect(api.calls, contains('setListable:${room.token}:1'));
+    });
+
+    test('a private group gets no tag block and stays unlisted', () async {
+      final ProviderContainer c = container();
+      final CommunityVocabulary vocabulary = (await c.read(
+        communityDirectoryProvider.future,
+      )).vocabulary;
+      final TalkRoom room = await c
+          .read(communityGroupServiceProvider)
+          .create(
+            name: 'Privat',
+            description: 'Nur Einladung\n\nStandort: Köthen',
+            inDirectory: false,
+            selection: koethen,
+            vocabulary: vocabulary,
+          );
+      expect(api.descriptions[room.token], 'Nur Einladung');
+      expect(
+        api.calls.where((String s) => s.startsWith('setListable')),
+        isEmpty,
+      );
+    });
+
+    test('nothing is created without a location', () async {
+      final ProviderContainer c = container();
+      final CommunityVocabulary vocabulary = (await c.read(
+        communityDirectoryProvider.future,
+      )).vocabulary;
+      await expectLater(
+        c
+            .read(communityGroupServiceProvider)
+            .create(
+              name: 'X',
+              description: '',
+              inDirectory: true,
+              selection: const CommunityTagSelection(),
+              vocabulary: vocabulary,
+            ),
+        throwsA(const TalkFailure(TalkFailureKind.noLocation)),
+      );
+      expect(
+        api.calls.where((String s) => s.startsWith('createGroup')),
+        isEmpty,
+      );
+    });
+
+    test('moderators rewrite the tag block', () async {
+      final TalkRoom room = demoRoom(
+        'demo0005',
+        'Demo',
+        description: 'Text\n\nStandort: Köthen',
+        participantType: 2,
+      );
+      api.own = <TalkRoom>[room];
+      final ProviderContainer c = container();
+      final CommunityVocabulary vocabulary = (await c.read(
+        communityDirectoryProvider.future,
+      )).vocabulary;
+      await c
+          .read(communityGroupServiceProvider)
+          .updateTags(
+            room,
+            const CommunityTagSelection(allLocations: true),
+            vocabulary,
+          );
+      expect(api.descriptions['demo0005'], 'Text\n\nStandort: Alle');
+    });
+
+    test('non-moderators cannot rewrite tags', () async {
+      final TalkRoom room = demoRoom('demo0005', 'Demo');
+      final ProviderContainer c = container();
+      await expectLater(
+        c
+            .read(communityGroupServiceProvider)
+            .updateTags(
+              room,
+              const CommunityTagSelection(allLocations: true),
+              const CommunityVocabulary(),
+            ),
+        throwsA(const TalkFailure(TalkFailureKind.permissionDenied)),
+      );
+    });
+
+    test('a second moderator is added and promoted', () async {
+      api.people = const <TalkParticipant>[
+        TalkParticipant(
+          attendeeId: 77,
+          actorType: 'users',
+          actorId: 'demo-friend',
+          displayName: 'Demo Friend',
+          participantType: 3,
+        ),
+      ];
+      final ProviderContainer c = container();
+      await c
+          .read(communityGroupServiceProvider)
+          .addModerator('demo0005', 'demo-friend');
+      expect(
+        api.calls,
+        containsAllInOrder(<String>[
+          'addParticipant:demo0005:demo-friend',
+          'participants:demo0005',
+          'promoteModerator:demo0005:77',
+        ]),
+      );
+    });
+  });
+
+  group('chat', () {
+    TalkMessage m(int id) => TalkMessage(
+      id: id,
+      actorId: 'demo',
+      authorName: 'Demo',
+      timestamp: DateTime.utc(2026, 12, 1),
+      text: 'Demo $id',
+    );
+
+    test('loads, marks read, polls and sends', () async {
+      api.chat = <TalkMessage>[m(2), m(1)];
+      final ProviderContainer c = container();
+      final ProviderSubscription<AsyncValue<TalkChatState>> sub = c.listen(
+        talkChatControllerProvider('demo0001'),
+        (_, _) {},
+      );
+      final TalkChatState state = await c.read(
+        talkChatControllerProvider('demo0001').future,
+      );
+      expect(state.messages.map((TalkMessage x) => x.id), <int>[1, 2]);
+      await pumpEventQueue();
+      expect(api.calls, contains('read:demo0001:2'));
+      expect(api.calls, contains('poll:demo0001'));
+      await c.read(talkChatControllerProvider('demo0001').notifier).send('Hi');
+      expect(
+        c
+            .read(talkChatControllerProvider('demo0001'))
+            .value!
+            .messages
+            .last
+            .text,
+        'Hi',
+      );
+      expect(local.messages['demo0001'], hasLength(3));
+      sub.close();
+    });
+
+    test('shows cached messages when Talk is unreachable', () async {
+      local.messages['demo0001'] = <TalkMessage>[m(1)];
+      api.error = const TalkFailure(TalkFailureKind.networkUnavailable);
+      final ProviderContainer c = container();
+      final TalkChatState state = await c.read(
+        talkChatControllerProvider('demo0001').future,
+      );
+      expect(state.fromCache, isTrue);
+      expect(state.messages.single.id, 1);
+    });
+
+    test('edit replaces the message', () async {
+      api.chat = <TalkMessage>[m(1)];
+      final ProviderContainer c = container();
+      final ProviderSubscription<AsyncValue<TalkChatState>> sub = c.listen(
+        talkChatControllerProvider('demo0001'),
+        (_, _) {},
+      );
+      await c.read(talkChatControllerProvider('demo0001').future);
+      await c
+          .read(talkChatControllerProvider('demo0001').notifier)
+          .edit(1, 'Neu');
+      final TalkMessage edited = c
+          .read(talkChatControllerProvider('demo0001'))
+          .value!
+          .messages
+          .single;
+      expect(edited.text, 'Neu');
+      expect(edited.edited, isTrue);
+      sub.close();
+    });
+  });
+}

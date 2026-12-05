@@ -1,0 +1,390 @@
+// Campus Köthen App · AGPL-3.0-only
+// Copyright © 2026 Leviora Studio and Jona Loreen Sommer
+
+import '../domain/community_flags.dart';
+import '../domain/talk_capabilities.dart';
+import '../domain/talk_failure.dart';
+import '../domain/talk_message.dart';
+import '../domain/talk_room.dart';
+
+/// Typed parsers for every Talk/Nextcloud answer the app reads.
+///
+/// External answers are validated before use (AGENTS.md §4). A malformed
+/// single entry of a list is dropped; a malformed envelope is an
+/// [TalkFailureKind.invalidResponse]. Nothing of the body ever reaches the
+/// thrown error.
+
+const TalkFailure _invalid = TalkFailure(TalkFailureKind.invalidResponse);
+
+Map<String, Object?> _map(Object? value) {
+  if (value is Map) {
+    return <String, Object?>{
+      for (final MapEntry<Object?, Object?> e in value.entries)
+        if (e.key is String) e.key! as String: e.value,
+    };
+  }
+  throw _invalid;
+}
+
+Map<String, Object?>? _mapOrNull(Object? value) {
+  try {
+    return value == null ? null : _map(value);
+  } on TalkFailure {
+    return null;
+  }
+}
+
+String? _string(Object? value, {int max = 100000}) =>
+    value is String && value.length <= max ? value : null;
+
+int? _int(Object? value) => value is int ? value : null;
+
+bool _bool(Object? value, {bool fallback = false}) =>
+    value is bool ? value : fallback;
+
+/// The `ocs.data` of an OCS answer whose `meta` reports success.
+Object? ocsData(Object? body) {
+  final Map<String, Object?> ocs = _map(_map(body)['ocs']);
+  final Map<String, Object?> meta = _map(ocs['meta']);
+  final Object? status = meta['statuscode'];
+  if (status != 100 && status != 200) throw _invalid;
+  return ocs['data'];
+}
+
+TalkCapabilities parseCapabilities(Object? data) {
+  final Map<String, Object?> capabilities = _map(_map(data)['capabilities']);
+  final Map<String, Object?>? spreed = _mapOrNull(capabilities['spreed']);
+  final bool notifications = capabilities['notifications'] is Map;
+  if (spreed == null) {
+    return TalkCapabilities(
+      features: const <String>{},
+      notificationsAvailable: notifications,
+    );
+  }
+  final Object? rawFeatures = spreed['features'];
+  final Set<String> features = <String>{
+    if (rawFeatures is List)
+      for (final Object? f in rawFeatures)
+        if (f is String && f.length <= 100) f,
+  };
+  final Map<String, Object?> config =
+      _mapOrNull(spreed['config']) ?? const <String, Object?>{};
+  final Map<String, Object?> chat =
+      _mapOrNull(config['chat']) ?? const <String, Object?>{};
+  final Map<String, Object?> conversations =
+      _mapOrNull(config['conversations']) ?? const <String, Object?>{};
+  final Map<String, Object?> attachments =
+      _mapOrNull(config['attachments']) ?? const <String, Object?>{};
+  final int? descriptionLength = _int(conversations['description-length']);
+  final int? maxLength = _int(chat['max-length']);
+  final String folder = _string(attachments['folder'], max: 512) ?? '/Talk';
+  return TalkCapabilities(
+    features: Set<String>.unmodifiable(features),
+    descriptionLength: descriptionLength != null && descriptionLength > 0
+        ? descriptionLength
+        : 2000,
+    chatMaxLength: maxLength != null && maxLength > 0 ? maxLength : 32000,
+    canCreate: _bool(conversations['can-create'], fallback: true),
+    attachmentsAllowed: _bool(attachments['allowed'], fallback: true),
+    attachmentsFolder: _validFolder(folder) ? folder : '/Talk',
+    notificationsAvailable: notifications,
+  );
+}
+
+bool _validFolder(String folder) {
+  if (!folder.startsWith('/') || folder.length < 2) return false;
+  return folder
+      .substring(1)
+      .split('/')
+      .every(
+        (String s) =>
+            s.isNotEmpty &&
+            s != '.' &&
+            s != '..' &&
+            !s.contains('\\') &&
+            !RegExp(r'[\x00-\x1f\x7f]').hasMatch(s),
+      );
+}
+
+List<TalkRoom> parseRooms(Object? data, {required String selfUserId}) {
+  if (data is! List) throw _invalid;
+  return <TalkRoom>[
+    for (final Object? raw in data.take(2000))
+      ?_tryRoom(raw, selfUserId: selfUserId),
+  ];
+}
+
+TalkRoom parseRoom(Object? data, {required String selfUserId}) =>
+    _tryRoom(data, selfUserId: selfUserId) ?? (throw _invalid);
+
+TalkRoom? _tryRoom(Object? raw, {required String selfUserId}) {
+  final Map<String, Object?>? room = _mapOrNull(raw);
+  if (room == null) return null;
+  final String? token = _string(room['token'], max: 64);
+  final TalkRoomType type = TalkRoomType.fromValue(_int(room['type']));
+  final String? displayName =
+      _string(room['displayName'], max: 1000) ??
+      _string(room['name'], max: 1000);
+  if (token == null || !isValidTalkToken(token) || displayName == null) {
+    return null;
+  }
+  final int? permissions = _int(room['permissions']);
+  final int? lastActivity = _int(room['lastActivity']);
+  final bool readOnly = _int(room['readOnly']) == 1;
+  final Map<String, Object?>? lastMessage = _mapOrNull(room['lastMessage']);
+  return TalkRoom(
+    token: token,
+    type: type,
+    displayName: displayName,
+    description: _string(room['description'], max: 20000) ?? '',
+    listable: _int(room['listable']) ?? 0,
+    readOnly: readOnly,
+    participantType: _int(room['participantType']) ?? 3,
+    attendeeId: _int(room['attendeeId']),
+    unreadMessages: (_int(room['unreadMessages']) ?? 0).clamp(0, 1 << 30),
+    unreadMention:
+        _bool(room['unreadMention']) || _bool(room['unreadMentionDirect']),
+    lastActivity: lastActivity != null && lastActivity > 0
+        ? DateTime.fromMillisecondsSinceEpoch(lastActivity * 1000, isUtc: true)
+        : null,
+    lastMessagePreview: lastMessage == null ? null : _previewOf(lastMessage),
+    lastReadMessage: _int(room['lastReadMessage']) ?? 0,
+    isFavorite: _bool(room['isFavorite']),
+    isArchived: _bool(room['isArchived']),
+    isSensitive: _bool(room['isSensitive']),
+    notificationLevel: TalkNotificationLevel.fromValue(
+      _int(room['notificationLevel']),
+    ),
+    canLeaveConversation: _bool(room['canLeaveConversation'], fallback: true),
+    canPost:
+        !readOnly &&
+        (permissions == null || permissions == 0 || permissions & 128 != 0),
+    canReact: permissions == null || permissions == 0 || permissions & 256 != 0,
+  );
+}
+
+String? _previewOf(Map<String, Object?> message) {
+  final String? text = _string(message['message']);
+  if (text == null) return null;
+  final String rendered = renderRichText(
+    text,
+    _mapOrNull(message['messageParameters']),
+  ).trim();
+  if (rendered.isEmpty) return null;
+  return rendered.length > 200 ? '${rendered.substring(0, 200)}…' : rendered;
+}
+
+/// Replaces `{placeholder}` with the `name` of its rich object parameter.
+String renderRichText(String text, Map<String, Object?>? parameters) {
+  if (parameters == null || parameters.isEmpty) return text;
+  return text.replaceAllMapped(RegExp(r'\{([A-Za-z0-9_\-]+)\}'), (Match m) {
+    final Map<String, Object?>? parameter = _mapOrNull(parameters[m.group(1)]);
+    final String? name = _string(parameter?['name'], max: 1000);
+    if (name == null) return m.group(0)!;
+    final String? type = _string(parameter?['type'], max: 50);
+    return switch (type) {
+      'user' || 'guest' || 'user-group' || 'group' || 'call' => '@$name',
+      _ => name,
+    };
+  });
+}
+
+/// System messages that only change another message. Their `parent` is the
+/// updated message.
+const Set<String> _updatingSystemMessages = <String>{
+  'message_edited',
+  'message_deleted',
+  'reaction',
+  'reaction_deleted',
+  'reaction_revoked',
+};
+
+/// Messages of one chat answer: new ones and updates of earlier ones.
+class ParsedChat {
+  const ParsedChat({required this.messages, required this.updates});
+
+  final List<TalkMessage> messages;
+  final List<TalkMessage> updates;
+}
+
+ParsedChat parseChat(Object? data, {required String selfUserId}) {
+  if (data is! List) throw _invalid;
+  final List<TalkMessage> messages = <TalkMessage>[];
+  final List<TalkMessage> updates = <TalkMessage>[];
+  for (final Object? raw in data.take(500)) {
+    final Map<String, Object?>? map = _mapOrNull(raw);
+    if (map == null) continue;
+    final String system = _string(map['systemMessage'], max: 100) ?? '';
+    if (_updatingSystemMessages.contains(system)) {
+      final TalkMessage? parent = tryParseMessage(
+        map['parent'],
+        selfUserId: selfUserId,
+      );
+      if (parent != null) updates.add(parent);
+      continue;
+    }
+    final TalkMessage? message = tryParseMessage(map, selfUserId: selfUserId);
+    if (message != null) messages.add(message);
+  }
+  return ParsedChat(messages: messages, updates: updates);
+}
+
+TalkMessage? tryParseMessage(Object? raw, {required String selfUserId}) {
+  final Map<String, Object?>? map = _mapOrNull(raw);
+  if (map == null) return null;
+  final int? id = _int(map['id']);
+  final int? timestamp = _int(map['timestamp']);
+  final String? text = _string(map['message']);
+  final String actorType = _string(map['actorType'], max: 50) ?? '';
+  final String actorId = _string(map['actorId'], max: 512) ?? '';
+  if (id == null || id <= 0 || timestamp == null || text == null) return null;
+  final Map<String, Object?>? parameters = _mapOrNull(map['messageParameters']);
+  final String messageType = _string(map['messageType'], max: 50) ?? '';
+  final String system = _string(map['systemMessage'], max: 100) ?? '';
+  final TalkMessageKind kind = switch (messageType) {
+    'comment' when system.isEmpty => TalkMessageKind.comment,
+    'comment_deleted' => TalkMessageKind.deleted,
+    'system' => TalkMessageKind.system,
+    _ when system.isNotEmpty => TalkMessageKind.system,
+    'comment' => TalkMessageKind.comment,
+    _ => TalkMessageKind.other,
+  };
+  TalkSharedFile? file;
+  bool mentionsSelf = false;
+  if (parameters != null) {
+    for (final MapEntry<String, Object?> entry in parameters.entries) {
+      final Map<String, Object?>? parameter = _mapOrNull(entry.value);
+      if (parameter == null) continue;
+      final String? type = _string(parameter['type'], max: 50);
+      if (type == 'user' && parameter['id'] == selfUserId) mentionsSelf = true;
+      if (entry.key == 'file' && type == 'file') {
+        final String? name = _string(parameter['name'], max: 1000);
+        final String? path = _string(parameter['path'], max: 4096);
+        if (name != null && path != null) {
+          final Object? size = parameter['size'];
+          file = TalkSharedFile(
+            name: name,
+            path: path.startsWith('/') ? path : '/$path',
+            mediaType: _string(parameter['mimetype'], max: 200),
+            sizeBytes: size is int
+                ? size
+                : (size is String ? int.tryParse(size) : null),
+          );
+        }
+      }
+    }
+  }
+  final Map<String, int> reactions = <String, int>{};
+  final Map<String, Object?>? rawReactions = _mapOrNull(map['reactions']);
+  if (rawReactions != null) {
+    for (final MapEntry<String, Object?> entry in rawReactions.entries) {
+      final int? count = _int(entry.value);
+      if (count != null && count > 0 && entry.key.length <= 32) {
+        reactions[entry.key] = count;
+      }
+    }
+  }
+  final Object? rawOwn = map['reactionsSelf'];
+  final Map<String, Object?>? parentMap = _mapOrNull(map['parent']);
+  TalkParentMessage? parent;
+  if (parentMap != null) {
+    final int? parentId = _int(parentMap['id']);
+    if (parentId != null) {
+      parent = TalkParentMessage(
+        id: parentId,
+        deleted: _bool(parentMap['deleted']),
+        authorName: _string(parentMap['actorDisplayName'], max: 1000) ?? '',
+        text: renderRichText(
+          _string(parentMap['message']) ?? '',
+          _mapOrNull(parentMap['messageParameters']),
+        ),
+      );
+    }
+  }
+  return TalkMessage(
+    id: id,
+    actorId: actorId,
+    authorName: _string(map['actorDisplayName'], max: 1000) ?? '',
+    timestamp: DateTime.fromMillisecondsSinceEpoch(
+      timestamp * 1000,
+      isUtc: true,
+    ),
+    text: renderRichText(text, parameters),
+    kind: kind,
+    isOwn: actorType == 'users' && actorId == selfUserId,
+    isReplyable: _bool(map['isReplyable']),
+    edited: _int(map['lastEditTimestamp']) != null,
+    parent: parent,
+    file: file,
+    reactions: Map<String, int>.unmodifiable(reactions),
+    ownReactions: <String>{
+      if (rawOwn is List)
+        for (final Object? r in rawOwn)
+          if (r is String && r.length <= 32) r,
+    },
+    mentionsSelf: mentionsSelf,
+  );
+}
+
+List<TalkUserSuggestion> parseSuggestions(Object? data) {
+  if (data is! List) throw _invalid;
+  return <TalkUserSuggestion>[
+    for (final Object? raw in data.take(50))
+      if (_mapOrNull(raw) case final Map<String, Object?> m
+          when (m['source'] == 'users' || m['source'] == null) &&
+              _string(m['id'], max: 512) != null &&
+              _string(m['label'], max: 1000) != null)
+        TalkUserSuggestion(
+          id: m['id']! as String,
+          label: m['label']! as String,
+        ),
+  ];
+}
+
+List<TalkParticipant> parseParticipants(Object? data) {
+  if (data is! List) throw _invalid;
+  final List<TalkParticipant> result = <TalkParticipant>[];
+  for (final Object? raw in data.take(5000)) {
+    final Map<String, Object?>? map = _mapOrNull(raw);
+    if (map == null) continue;
+    final int? attendeeId = _int(map['attendeeId']);
+    final String? actorType = _string(map['actorType'], max: 50);
+    final String? actorId = _string(map['actorId'], max: 512);
+    if (attendeeId == null || actorType == null || actorId == null) continue;
+    result.add(
+      TalkParticipant(
+        attendeeId: attendeeId,
+        actorType: actorType,
+        actorId: actorId,
+        displayName: _string(map['displayName'], max: 1000) ?? actorId,
+        participantType: _int(map['participantType']) ?? 3,
+      ),
+    );
+  }
+  return result;
+}
+
+/// Talk notifications only (`app == 'spreed'`).
+List<TalkNotification> parseNotifications(Object? data) {
+  if (data is! List) throw _invalid;
+  final List<TalkNotification> result = <TalkNotification>[];
+  for (final Object? raw in data.take(200)) {
+    final Map<String, Object?>? map = _mapOrNull(raw);
+    if (map == null || map['app'] != 'spreed') continue;
+    final int? id = _int(map['notification_id']);
+    final String objectType = _string(map['object_type'], max: 50) ?? '';
+    final String objectId = _string(map['object_id'], max: 200) ?? '';
+    final String token = objectId.split('/').first;
+    if (id == null || !isValidTalkToken(token)) continue;
+    result.add(
+      TalkNotification(
+        id: id,
+        roomToken: token,
+        subject: _string(map['subject'], max: 500) ?? '',
+        message: _string(map['message'], max: 2000) ?? '',
+        objectType: objectType,
+      ),
+    );
+  }
+  return result;
+}

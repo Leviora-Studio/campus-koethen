@@ -1,0 +1,289 @@
+// Campus Köthen App · AGPL-3.0-only
+// Copyright © 2026 Leviora Studio and Jona Loreen Sommer
+
+import 'dart:async';
+import 'dart:typed_data';
+
+import 'package:campus_koethen/core/documents/app_document.dart';
+import 'package:campus_koethen/features/community/domain/community_folders.dart';
+import 'package:campus_koethen/features/community/domain/talk_api.dart';
+import 'package:campus_koethen/features/community/domain/talk_capabilities.dart';
+import 'package:campus_koethen/features/community/domain/talk_failure.dart';
+import 'package:campus_koethen/features/community/domain/talk_local_store.dart';
+import 'package:campus_koethen/features/community/domain/talk_message.dart';
+import 'package:campus_koethen/features/community/domain/talk_room.dart';
+import 'package:campus_koethen/features/nextcloud/domain/nextcloud_account.dart';
+
+/// Synthetic demo credential. Never a real account.
+const NextcloudCredential demoTalkCredential = NextcloudCredential(
+  server: 'https://cloud.hs-anhalt.de',
+  loginName: 'demo-login',
+  userId: 'demo-user',
+  appPassword: 'demo-app-password',
+);
+
+const TalkCapabilities demoTalkCapabilities = TalkCapabilities(
+  features: <String>{
+    'listable-rooms',
+    'room-description',
+    'reactions',
+    'edit-messages',
+    'delete-messages',
+    'chat-replies',
+    'chat-v2',
+    'archived-conversations-v2',
+    'chat-read-marker',
+    'favorites',
+    'notification-levels',
+  },
+  descriptionLength: 2000,
+  canCreate: true,
+);
+
+TalkRoom demoRoom(
+  String token,
+  String name, {
+  String description = '',
+  int listable = 1,
+  TalkRoomType type = TalkRoomType.group,
+  int participantType = 3,
+  int unread = 0,
+}) => TalkRoom(
+  token: token,
+  type: type,
+  displayName: name,
+  description: description,
+  listable: listable,
+  participantType: participantType,
+  attendeeId: 1,
+  unreadMessages: unread,
+);
+
+class InMemoryTalkLocalStore implements TalkLocalStore {
+  List<TalkRoom>? rooms;
+  ChatFolders folders = ChatFolders.empty;
+  final Map<String, List<TalkMessage>> messages = <String, List<TalkMessage>>{};
+  List<int>? notified;
+  int wipes = 0;
+
+  @override
+  Future<List<TalkRoom>?> readRooms() async => rooms;
+  @override
+  Future<void> writeRooms(List<TalkRoom> value) async => rooms = value;
+  @override
+  Future<ChatFolders> readFolders() async => folders;
+  @override
+  Future<void> writeFolders(ChatFolders value) async => folders = value;
+  @override
+  Future<List<TalkMessage>?> readMessages(String token) async =>
+      messages[token];
+  @override
+  Future<void> writeMessages(String token, List<TalkMessage> value) async =>
+      messages[token] = value;
+  @override
+  Future<List<int>?> readNotifiedIds() async => notified;
+  @override
+  Future<void> writeNotifiedIds(List<int> ids) async => notified = ids;
+  @override
+  Future<bool> wipe() async {
+    wipes++;
+    rooms = null;
+    folders = ChatFolders.empty;
+    messages.clear();
+    notified = null;
+    return true;
+  }
+}
+
+/// A scripted Talk server. Records calls by name.
+class FakeTalkApi implements TalkApi {
+  TalkCapabilities caps = demoTalkCapabilities;
+  List<TalkRoom> own = <TalkRoom>[];
+  List<TalkRoom> listed = <TalkRoom>[];
+  List<TalkMessage> chat = <TalkMessage>[];
+  List<TalkNotification> pending = <TalkNotification>[];
+  List<TalkUserSuggestion> users = <TalkUserSuggestion>[];
+  List<TalkParticipant> people = <TalkParticipant>[];
+  Object? error;
+  final List<String> calls = <String>[];
+  final Map<String, String> descriptions = <String, String>{};
+  int _nextId = 1000;
+
+  Future<T> _do<T>(String call, FutureOr<T> Function() body) async {
+    calls.add(call);
+    if (error != null) throw error!;
+    return body();
+  }
+
+  @override
+  Future<TalkCapabilities> capabilities(NextcloudCredential c) =>
+      _do('capabilities', () => caps);
+  @override
+  Future<List<TalkRoom>> rooms(NextcloudCredential c) =>
+      _do('rooms', () => own);
+  @override
+  Future<List<TalkRoom>> listedRooms(
+    NextcloudCredential c, {
+    String searchTerm = '',
+  }) => _do('listedRooms', () => listed);
+  @override
+  Future<TalkRoom> room(NextcloudCredential c, String token) => _do(
+    'room:$token',
+    () => <TalkRoom>[...own, ...listed].firstWhere(
+      (TalkRoom r) => r.token == token,
+      orElse: () => throw const TalkFailure(TalkFailureKind.notFound),
+    ),
+  );
+  @override
+  Future<TalkRoom> join(NextcloudCredential c, String token) => _do(
+    'join:$token',
+    () {
+      final TalkRoom room = listed.firstWhere((TalkRoom r) => r.token == token);
+      listed = listed.where((TalkRoom r) => r.token != token).toList();
+      own = <TalkRoom>[...own, room];
+      return room;
+    },
+  );
+  @override
+  Future<void> leave(NextcloudCredential c, String token) =>
+      _do('leave:$token', () {
+        own = own.where((TalkRoom r) => r.token != token).toList();
+      });
+  @override
+  Future<TalkRoom> createGroup(NextcloudCredential c, String name) =>
+      _do('createGroup:$name', () {
+        final TalkRoom room = demoRoom(
+          'new${own.length}tok',
+          name,
+          listable: 0,
+          participantType: 1,
+        );
+        own = <TalkRoom>[...own, room];
+        return room;
+      });
+  @override
+  Future<void> setDescription(NextcloudCredential c, String t, String d) =>
+      _do('setDescription:$t', () {
+        descriptions[t] = d;
+      });
+  @override
+  Future<void> setListable(NextcloudCredential c, String t, int scope) =>
+      _do('setListable:$t:$scope', () {});
+  @override
+  Future<List<TalkParticipant>> participants(NextcloudCredential c, String t) =>
+      _do('participants:$t', () => people);
+  @override
+  Future<void> addParticipant(NextcloudCredential c, String t, String u) =>
+      _do('addParticipant:$t:$u', () {});
+  @override
+  Future<void> promoteModerator(NextcloudCredential c, String t, int a) =>
+      _do('promoteModerator:$t:$a', () {});
+  @override
+  Future<void> setNotificationLevel(
+    NextcloudCredential c,
+    String t,
+    TalkNotificationLevel l,
+  ) => _do('notify:$t:${l.value}', () {});
+  @override
+  Future<void> setFavorite(NextcloudCredential c, String t, bool f) =>
+      _do('favorite:$t:$f', () {});
+  @override
+  Future<void> setArchived(NextcloudCredential c, String t, bool a) =>
+      _do('archive:$t:$a', () {});
+  @override
+  Future<TalkChatPage> messages(
+    NextcloudCredential c,
+    String token, {
+    int? lastKnownMessageId,
+    bool lookIntoFuture = false,
+    int limit = 100,
+    Future<void>? canceled,
+  }) async {
+    if (lookIntoFuture) {
+      calls.add('poll:$token');
+      // Long poll: wait until canceled.
+      await (canceled ?? Completer<void>().future);
+      return TalkChatPage.empty;
+    }
+    return _do('messages:$token', () => TalkChatPage(messages: chat));
+  }
+
+  @override
+  Future<TalkMessage> send(
+    NextcloudCredential c,
+    String token,
+    String message, {
+    int? replyTo,
+    required String referenceId,
+  }) => _do('send:$token', () {
+    final TalkMessage m = TalkMessage(
+      id: _nextId++,
+      actorId: c.userId,
+      authorName: 'Demo',
+      timestamp: DateTime.utc(2026, 12, 5),
+      text: message,
+      isOwn: true,
+    );
+    chat = <TalkMessage>[...chat, m];
+    return m;
+  });
+  @override
+  Future<TalkMessage> edit(NextcloudCredential c, String t, int id, String m) =>
+      _do('edit:$t:$id', () {
+        final TalkMessage old = chat.firstWhere((TalkMessage x) => x.id == id);
+        return TalkMessage(
+          id: id,
+          actorId: old.actorId,
+          authorName: old.authorName,
+          timestamp: old.timestamp,
+          text: m,
+          isOwn: old.isOwn,
+          edited: true,
+        );
+      });
+  @override
+  Future<void> delete(NextcloudCredential c, String t, int id) =>
+      _do('delete:$t:$id', () {});
+  @override
+  Future<void> setReadMarker(NextcloudCredential c, String t, int id) =>
+      _do('read:$t:$id', () {});
+  @override
+  Future<List<TalkUserSuggestion>> mentionSuggestions(
+    NextcloudCredential c,
+    String t,
+    String s,
+  ) => _do('mentions:$t', () => users);
+  @override
+  Future<List<TalkUserSuggestion>> searchUsers(
+    NextcloudCredential c,
+    String s,
+  ) => _do('searchUsers', () => users);
+  @override
+  Future<void> react(
+    NextcloudCredential c,
+    String t,
+    int id,
+    String r, {
+    required bool add,
+  }) => _do('react:$t:$id:$r:$add', () {});
+  @override
+  Future<void> shareFile(
+    NextcloudCredential c,
+    String t,
+    TalkUploadFile f, {
+    required String folder,
+  }) => _do('shareFile:$t:${f.filename}', () {});
+  @override
+  Future<AppDocument> downloadFile(NextcloudCredential c, TalkSharedFile f) =>
+      _do(
+        'download:${f.path}',
+        () => AppDocument(
+          bytes: Uint8List(0),
+          filename: f.name,
+          mediaType: f.mediaType ?? 'application/octet-stream',
+        ),
+      );
+  @override
+  Future<List<TalkNotification>> notifications(NextcloudCredential c) =>
+      _do('notifications', () => pending);
+}

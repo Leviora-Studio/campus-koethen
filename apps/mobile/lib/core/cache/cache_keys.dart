@@ -97,6 +97,20 @@ abstract final class CacheKeys {
   static String contactArea(String locale, String slug) =>
       'contacts.area.$locale.$slug';
 
+  /// Active campus locations from `/v1/locations` (place names, one list).
+  static const String campusLocations = 'locations.list.v1';
+
+  /// Community categories in one locale (`/v1/community/categories`).
+  static String communityCategories(String locale) =>
+      'community.categories.$locale';
+
+  /// Recommended and hidden community groups (`/v1/community/group-flags`).
+  static const String communityGroupFlags = 'community.flags.v1';
+
+  /// Published community guidelines (`/v1/community/guidelines`).
+  static String communityGuidelines(String locale) =>
+      'community.guidelines.$locale';
+
   /// Canteen list.
   static String canteens(String locale) => 'canteen.list.$locale';
 

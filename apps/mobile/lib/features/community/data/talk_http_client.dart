@@ -1,0 +1,773 @@
+// Campus Köthen App · AGPL-3.0-only
+// Copyright © 2026 Leviora Studio and Jona Loreen Sommer
+
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+
+import 'package:dio/dio.dart';
+
+import '../../../core/documents/app_document.dart';
+import '../../nextcloud/data/nextcloud_dav_gateway.dart';
+import '../../nextcloud/domain/nextcloud_account.dart';
+import '../../nextcloud/domain/nextcloud_entry.dart';
+import '../../nextcloud/domain/nextcloud_failure.dart';
+import '../../nextcloud/domain/nextcloud_gateway.dart';
+import '../../nextcloud/domain/nextcloud_profile.dart';
+import '../domain/community_flags.dart';
+import '../domain/talk_api.dart';
+import '../domain/talk_capabilities.dart';
+import '../domain/talk_failure.dart';
+import '../domain/talk_message.dart';
+import '../domain/talk_room.dart';
+import 'talk_parsers.dart';
+
+/// Sent with every request so the app password shows up recognisably under
+/// "Devices & sessions" in Nextcloud. Login Flow v2 names the app password
+/// after the user agent of the starting request.
+const String kTalkUserAgent = 'Campus Köthen (Community-Gruppen)';
+
+const Duration kTalkConnectTimeout = Duration(seconds: 15);
+const Duration kTalkReceiveTimeout = Duration(seconds: 30);
+
+/// Talk long-polls for up to 30 s; the transport waits a little longer.
+const Duration kTalkLongPollTimeout = Duration(seconds: 45);
+const int kTalkLongPollSeconds = 30;
+
+/// Upper bound of one JSON answer. Talk lists are far smaller.
+const int _maxBodyCharacters = 8 * 1024 * 1024;
+
+/// The Dio configuration of every Talk request: no redirects, no throwing
+/// on status, the Talk user agent.
+Dio talkDio() => Dio(
+  BaseOptions(
+    connectTimeout: kTalkConnectTimeout,
+    sendTimeout: kTalkConnectTimeout,
+    receiveTimeout: kTalkReceiveTimeout,
+    followRedirects: false,
+    maxRedirects: 0,
+    validateStatus: (_) => true,
+    headers: <String, Object?>{HttpHeaders.userAgentHeader: kTalkUserAgent},
+  ),
+);
+
+/// Paths below the instance origin the Talk integration may call
+/// (AGENTS.md §2). Everything else is refused before a request leaves.
+const List<String> _allowedPathPrefixes = <String>[
+  '/ocs/v2.php/cloud/capabilities',
+  '/ocs/v2.php/cloud/user',
+  '/ocs/v2.php/apps/spreed/api/v1/',
+  '/ocs/v2.php/apps/spreed/api/v4/',
+  '/ocs/v2.php/core/autocomplete/get',
+  '/ocs/v2.php/apps/notifications/api/v2/notifications',
+  '/ocs/v2.php/apps/files_sharing/api/v1/shares',
+  '/remote.php/dav/files/',
+];
+
+/// Whether [uri] is on the exact Talk origin and an allowed path.
+bool talkAllows(Uri uri) {
+  if (!const NextcloudProfile().allows(uri) || uri.fragment.isNotEmpty) {
+    return false;
+  }
+  if (uri.pathSegments.any((String s) => s == '..' || s == '.')) return false;
+  return _allowedPathPrefixes.any(uri.path.startsWith);
+}
+
+/// The one component that talks to Nextcloud Talk.
+///
+/// The policy is central and cannot be bypassed:
+///  * only HTTPS on `cloud.hs-anhalt.de`, only allowed paths, checked before
+///    every request;
+///  * redirects are never followed — a `3xx` is refused, so the Basic
+///    credentials can never be replayed elsewhere;
+///  * `OCS-APIRequest: true`, `Accept: application/json`, a recognisable
+///    user agent;
+///  * no app password, poll token, full URL or response body ever reaches a
+///    thrown error — only a [TalkFailure] classification.
+class TalkHttpClient implements TalkApi {
+  TalkHttpClient({Dio? dio, NextcloudGateway? files})
+    : _dio = dio ?? talkDio() {
+    _files =
+        files ??
+        NextcloudDavGateway(profile: const NextcloudProfile(), dio: _dio);
+  }
+
+  final Dio _dio;
+  late final NextcloudGateway _files;
+
+  static final Uri _base = NextcloudProfile.server;
+  static const String _v1 = '/ocs/v2.php/apps/spreed/api/v1';
+  static const String _v4 = '/ocs/v2.php/apps/spreed/api/v4';
+
+  Uri _uri(String path, [Map<String, Object?> query = const {}]) {
+    final Map<String, Object?> all = <String, Object?>{
+      'format': 'json',
+      ...query,
+    };
+    return _base.replace(
+      path: path,
+      queryParameters: <String, Object?>{
+        for (final MapEntry<String, Object?> e in all.entries)
+          if (e.value != null)
+            e.key: e.value is List
+                ? (e.value! as List<Object?>).map((Object? v) => '$v').toList()
+                : '${e.value}',
+      },
+    );
+  }
+
+  static String _room(String token) {
+    if (!isValidTalkToken(token)) {
+      throw const TalkFailure(TalkFailureKind.invalidResponse);
+    }
+    return token;
+  }
+
+  Map<String, String> _headers(NextcloudCredential credential) {
+    final String basic = base64.encode(
+      utf8.encode('${credential.loginName}:${credential.appPassword}'),
+    );
+    return <String, String>{
+      'OCS-APIRequest': 'true',
+      HttpHeaders.acceptHeader: 'application/json',
+      HttpHeaders.authorizationHeader: 'Basic $basic',
+    };
+  }
+
+  /// Performs one OCS request and returns its `ocs.data`.
+  Future<({Object? data, Headers headers, int status})> _ocs(
+    NextcloudCredential credential,
+    String method,
+    Uri uri, {
+    Map<String, Object?>? body,
+    Map<int, TalkFailureKind> statusFailures = const <int, TalkFailureKind>{},
+    Set<int> emptyStatuses = const <int>{},
+    Duration? receiveTimeout,
+    CancelToken? cancelToken,
+  }) async {
+    if (!talkAllows(uri)) {
+      throw const TalkFailure(TalkFailureKind.tlsOrHostRejected);
+    }
+    _checkCredential(credential);
+    final Response<String> response;
+    try {
+      response = await _dio.requestUri<String>(
+        uri,
+        data: body == null ? null : jsonEncode(body),
+        cancelToken: cancelToken,
+        options: Options(
+          method: method,
+          responseType: ResponseType.plain,
+          contentType: body == null ? null : Headers.jsonContentType,
+          receiveTimeout: receiveTimeout,
+          followRedirects: false,
+          headers: _headers(credential),
+        ),
+      );
+    } on DioException catch (error) {
+      throw _mapDio(error);
+    }
+    final int status = response.statusCode ?? 0;
+    if (emptyStatuses.contains(status)) {
+      return (data: null, headers: response.headers, status: status);
+    }
+    final TalkFailureKind? special = statusFailures[status];
+    if (special != null) throw TalkFailure(special);
+    _checkStatus(status);
+    final String text = response.data ?? '';
+    if (text.length > _maxBodyCharacters) {
+      throw const TalkFailure(TalkFailureKind.invalidResponse);
+    }
+    try {
+      return (
+        data: ocsData(jsonDecode(text)),
+        headers: response.headers,
+        status: status,
+      );
+    } on TalkFailure {
+      rethrow;
+    } catch (_) {
+      throw const TalkFailure(TalkFailureKind.invalidResponse);
+    }
+  }
+
+  static void _checkCredential(NextcloudCredential credential) {
+    if (credential.loginName.isEmpty || credential.appPassword.isEmpty) {
+      throw const TalkFailure(TalkFailureKind.notConnected);
+    }
+  }
+
+  static void _checkStatus(int status) {
+    if (status >= 200 && status < 300) return;
+    if (status >= 300 && status < 400) {
+      throw const TalkFailure(TalkFailureKind.redirectRejected);
+    }
+    throw TalkFailure(switch (status) {
+      401 => TalkFailureKind.sessionExpired,
+      403 || 412 => TalkFailureKind.permissionDenied,
+      404 => TalkFailureKind.notFound,
+      409 => TalkFailureKind.conflict,
+      413 => TalkFailureKind.tooLarge,
+      429 => TalkFailureKind.rateLimited,
+      >= 500 => TalkFailureKind.serviceUnavailable,
+      _ => TalkFailureKind.invalidResponse,
+    });
+  }
+
+  static TalkFailure _mapDio(DioException error) {
+    return TalkFailure(switch (error.type) {
+      DioExceptionType.cancel => TalkFailureKind.canceled,
+      DioExceptionType.connectionTimeout ||
+      DioExceptionType.sendTimeout ||
+      DioExceptionType.receiveTimeout => TalkFailureKind.timeout,
+      DioExceptionType.badCertificate => TalkFailureKind.tlsOrHostRejected,
+      DioExceptionType.connectionError => TalkFailureKind.networkUnavailable,
+      _ =>
+        error.error is SocketException || error.error is HandshakeException
+            ? (error.error is HandshakeException
+                  ? TalkFailureKind.tlsOrHostRejected
+                  : TalkFailureKind.networkUnavailable)
+            : TalkFailureKind.unknown,
+    });
+  }
+
+  @override
+  Future<TalkCapabilities> capabilities(NextcloudCredential credential) async {
+    final r = await _ocs(
+      credential,
+      'GET',
+      _uri('/ocs/v2.php/cloud/capabilities'),
+    );
+    return parseCapabilities(r.data);
+  }
+
+  @override
+  Future<List<TalkRoom>> rooms(NextcloudCredential credential) async {
+    final r = await _ocs(
+      credential,
+      'GET',
+      _uri('$_v4/room', <String, Object?>{'noStatusUpdate': 1}),
+    );
+    return parseRooms(r.data, selfUserId: credential.userId);
+  }
+
+  @override
+  Future<List<TalkRoom>> listedRooms(
+    NextcloudCredential credential, {
+    String searchTerm = '',
+  }) async {
+    final r = await _ocs(
+      credential,
+      'GET',
+      _uri('$_v4/listed-room', <String, Object?>{
+        'searchTerm': searchTerm.length > 200
+            ? searchTerm.substring(0, 200)
+            : searchTerm,
+      }),
+    );
+    return parseRooms(r.data, selfUserId: credential.userId);
+  }
+
+  @override
+  Future<TalkRoom> room(NextcloudCredential credential, String token) async {
+    final r = await _ocs(credential, 'GET', _uri('$_v4/room/${_room(token)}'));
+    return parseRoom(r.data, selfUserId: credential.userId);
+  }
+
+  @override
+  Future<TalkRoom> join(NextcloudCredential credential, String token) async {
+    final r = await _ocs(
+      credential,
+      'POST',
+      _uri('$_v4/room/${_room(token)}/participants/active'),
+      body: <String, Object?>{'force': true},
+    );
+    return parseRoom(r.data, selfUserId: credential.userId);
+  }
+
+  @override
+  Future<void> leave(NextcloudCredential credential, String token) async {
+    await _ocs(
+      credential,
+      'DELETE',
+      _uri('$_v4/room/${_room(token)}/participants/self'),
+      statusFailures: const <int, TalkFailureKind>{
+        400: TalkFailureKind.lastModerator,
+      },
+    );
+  }
+
+  @override
+  Future<TalkRoom> createGroup(
+    NextcloudCredential credential,
+    String name,
+  ) async {
+    final String trimmed = name.trim();
+    if (trimmed.isEmpty || trimmed.length > 255) {
+      throw const TalkFailure(TalkFailureKind.invalidResponse);
+    }
+    final r = await _ocs(
+      credential,
+      'POST',
+      _uri('$_v4/room'),
+      body: <String, Object?>{'roomType': 2, 'roomName': trimmed},
+    );
+    if (r.status != 201 && r.status != 200) {
+      throw const TalkFailure(TalkFailureKind.invalidResponse);
+    }
+    return parseRoom(r.data, selfUserId: credential.userId);
+  }
+
+  @override
+  Future<void> setDescription(
+    NextcloudCredential credential,
+    String token,
+    String description,
+  ) async {
+    await _ocs(
+      credential,
+      'PUT',
+      _uri('$_v4/room/${_room(token)}/description'),
+      body: <String, Object?>{'description': description},
+      statusFailures: const <int, TalkFailureKind>{
+        400: TalkFailureKind.descriptionTooLong,
+      },
+    );
+  }
+
+  @override
+  Future<void> setListable(
+    NextcloudCredential credential,
+    String token,
+    int scope,
+  ) async {
+    if (scope != 0 && scope != 1) {
+      throw const TalkFailure(TalkFailureKind.invalidResponse);
+    }
+    await _ocs(
+      credential,
+      'PUT',
+      _uri('$_v4/room/${_room(token)}/listable'),
+      body: <String, Object?>{'scope': scope},
+    );
+  }
+
+  @override
+  Future<List<TalkParticipant>> participants(
+    NextcloudCredential credential,
+    String token,
+  ) async {
+    final r = await _ocs(
+      credential,
+      'GET',
+      _uri('$_v4/room/${_room(token)}/participants'),
+    );
+    return parseParticipants(r.data);
+  }
+
+  @override
+  Future<void> addParticipant(
+    NextcloudCredential credential,
+    String token,
+    String userId,
+  ) async {
+    if (userId.isEmpty || userId.length > 512) {
+      throw const TalkFailure(TalkFailureKind.invalidResponse);
+    }
+    await _ocs(
+      credential,
+      'POST',
+      _uri('$_v4/room/${_room(token)}/participants'),
+      body: <String, Object?>{'newParticipant': userId, 'source': 'users'},
+    );
+  }
+
+  @override
+  Future<void> promoteModerator(
+    NextcloudCredential credential,
+    String token,
+    int attendeeId,
+  ) async {
+    await _ocs(
+      credential,
+      'POST',
+      _uri('$_v4/room/${_room(token)}/moderators'),
+      body: <String, Object?>{'attendeeId': attendeeId},
+    );
+  }
+
+  @override
+  Future<void> setNotificationLevel(
+    NextcloudCredential credential,
+    String token,
+    TalkNotificationLevel level,
+  ) async {
+    await _ocs(
+      credential,
+      'POST',
+      _uri('$_v4/room/${_room(token)}/notify'),
+      body: <String, Object?>{'level': level.value},
+    );
+  }
+
+  @override
+  Future<void> setFavorite(
+    NextcloudCredential credential,
+    String token,
+    bool favorite,
+  ) async {
+    await _ocs(
+      credential,
+      favorite ? 'POST' : 'DELETE',
+      _uri('$_v4/room/${_room(token)}/favorite'),
+    );
+  }
+
+  @override
+  Future<void> setArchived(
+    NextcloudCredential credential,
+    String token,
+    bool archived,
+  ) async {
+    await _ocs(
+      credential,
+      archived ? 'POST' : 'DELETE',
+      _uri('$_v4/room/${_room(token)}/archive'),
+    );
+  }
+
+  @override
+  Future<TalkChatPage> messages(
+    NextcloudCredential credential,
+    String token, {
+    int? lastKnownMessageId,
+    bool lookIntoFuture = false,
+    int limit = 100,
+    Future<void>? canceled,
+  }) async {
+    final CancelToken cancelToken = CancelToken();
+    unawaited(canceled?.then((_) => cancelToken.cancel()));
+    final r = await _ocs(
+      credential,
+      'GET',
+      _uri('$_v1/chat/${_room(token)}', <String, Object?>{
+        'lookIntoFuture': lookIntoFuture ? 1 : 0,
+        'limit': limit.clamp(1, 200),
+        'lastKnownMessageId': lastKnownMessageId,
+        'timeout': lookIntoFuture ? kTalkLongPollSeconds : null,
+        'setReadMarker': 0,
+        'markNotificationsAsRead': 0,
+        'noStatusUpdate': 1,
+      }),
+      emptyStatuses: const <int>{304},
+      receiveTimeout: lookIntoFuture ? kTalkLongPollTimeout : null,
+      cancelToken: cancelToken,
+    );
+    if (r.status == 304) return TalkChatPage.empty;
+    final ParsedChat parsed = parseChat(r.data, selfUserId: credential.userId);
+    return TalkChatPage(
+      messages: parsed.messages,
+      updates: parsed.updates,
+      lastGiven: int.tryParse(r.headers.value('x-chat-last-given') ?? ''),
+    );
+  }
+
+  @override
+  Future<TalkMessage> send(
+    NextcloudCredential credential,
+    String token,
+    String message, {
+    int? replyTo,
+    required String referenceId,
+  }) async {
+    final r = await _ocs(
+      credential,
+      'POST',
+      _uri('$_v1/chat/${_room(token)}'),
+      body: <String, Object?>{
+        'message': message,
+        'referenceId': referenceId,
+        'replyTo': ?replyTo,
+      },
+      statusFailures: const <int, TalkFailureKind>{
+        403: TalkFailureKind.readOnly,
+      },
+    );
+    return tryParseMessage(r.data, selfUserId: credential.userId) ??
+        (throw const TalkFailure(TalkFailureKind.invalidResponse));
+  }
+
+  @override
+  Future<TalkMessage> edit(
+    NextcloudCredential credential,
+    String token,
+    int messageId,
+    String message,
+  ) async {
+    final r = await _ocs(
+      credential,
+      'PUT',
+      _uri('$_v1/chat/${_room(token)}/$messageId'),
+      body: <String, Object?>{'message': message},
+      statusFailures: const <int, TalkFailureKind>{
+        400: TalkFailureKind.permissionDenied,
+        405: TalkFailureKind.permissionDenied,
+      },
+    );
+    return tryParseMessage(r.data, selfUserId: credential.userId) ??
+        (throw const TalkFailure(TalkFailureKind.invalidResponse));
+  }
+
+  @override
+  Future<void> delete(
+    NextcloudCredential credential,
+    String token,
+    int messageId,
+  ) async {
+    await _ocs(
+      credential,
+      'DELETE',
+      _uri('$_v1/chat/${_room(token)}/$messageId'),
+      statusFailures: const <int, TalkFailureKind>{
+        400: TalkFailureKind.permissionDenied,
+        405: TalkFailureKind.permissionDenied,
+      },
+    );
+  }
+
+  @override
+  Future<void> setReadMarker(
+    NextcloudCredential credential,
+    String token,
+    int messageId,
+  ) async {
+    await _ocs(
+      credential,
+      'POST',
+      _uri('$_v1/chat/${_room(token)}/read'),
+      body: <String, Object?>{'lastReadMessage': messageId},
+    );
+  }
+
+  @override
+  Future<List<TalkUserSuggestion>> mentionSuggestions(
+    NextcloudCredential credential,
+    String token,
+    String search,
+  ) async {
+    final r = await _ocs(
+      credential,
+      'GET',
+      _uri('$_v1/chat/${_room(token)}/mentions', <String, Object?>{
+        'search': search,
+        'limit': 10,
+      }),
+    );
+    return parseSuggestions(r.data);
+  }
+
+  @override
+  Future<List<TalkUserSuggestion>> searchUsers(
+    NextcloudCredential credential,
+    String search,
+  ) async {
+    final String trimmed = search.trim();
+    if (trimmed.isEmpty) return const <TalkUserSuggestion>[];
+    final r = await _ocs(
+      credential,
+      'GET',
+      _uri('/ocs/v2.php/core/autocomplete/get', <String, Object?>{
+        'search': trimmed.length > 100 ? trimmed.substring(0, 100) : trimmed,
+        'itemType': 'call',
+        'itemId': 'new',
+        'shareTypes[]': <int>[0],
+        'limit': 10,
+      }),
+    );
+    return parseSuggestions(
+      r.data,
+    ).where((TalkUserSuggestion s) => s.id != credential.userId).toList();
+  }
+
+  @override
+  Future<void> react(
+    NextcloudCredential credential,
+    String token,
+    int messageId,
+    String reaction, {
+    required bool add,
+  }) async {
+    if (reaction.isEmpty || reaction.length > 32) {
+      throw const TalkFailure(TalkFailureKind.invalidResponse);
+    }
+    await _ocs(
+      credential,
+      add ? 'POST' : 'DELETE',
+      _uri('$_v1/reaction/${_room(token)}/$messageId'),
+      body: <String, Object?>{'reaction': reaction},
+    );
+  }
+
+  @override
+  Future<void> shareFile(
+    NextcloudCredential credential,
+    String token,
+    TalkUploadFile file, {
+    required String folder,
+  }) async {
+    _room(token);
+    final String name = file.filename;
+    String? uploaded;
+    for (var attempt = 0; attempt < 5 && uploaded == null; attempt++) {
+      final String candidate = attempt == 0
+          ? name
+          : _numbered(name, attempt + 1);
+      try {
+        await _upload(credential, folder, candidate, file);
+        uploaded = candidate;
+      } on NextcloudFailure catch (failure) {
+        if (failure.kind != NextcloudFailureKind.alreadyExists) {
+          throw _fromFiles(failure);
+        }
+      }
+    }
+    if (uploaded == null) throw const TalkFailure(TalkFailureKind.conflict);
+    await _ocs(
+      credential,
+      'POST',
+      _uri('/ocs/v2.php/apps/files_sharing/api/v1/shares'),
+      body: <String, Object?>{
+        'shareType': 10,
+        'shareWith': token,
+        'path': '$folder/$uploaded',
+        'referenceId': _referenceId(),
+      },
+    );
+  }
+
+  Future<void> _upload(
+    NextcloudCredential credential,
+    String folder,
+    String filename,
+    TalkUploadFile file,
+  ) async {
+    final NextcloudUploadFile upload = NextcloudUploadFile(
+      filename: filename,
+      mediaType: file.mediaType,
+      length: file.length,
+      openRead: file.openRead,
+    );
+    try {
+      await _files.uploadFile(credential, directoryPath: folder, file: upload);
+    } on NextcloudFailure catch (failure) {
+      if (failure.kind != NextcloudFailureKind.uploadFailed) rethrow;
+      // A missing attachment folder answers 409; create it once and retry.
+      await _createFolder(credential, folder);
+      await _files.uploadFile(credential, directoryPath: folder, file: upload);
+    }
+  }
+
+  Future<void> _createFolder(
+    NextcloudCredential credential,
+    String folder,
+  ) async {
+    final Uri uri;
+    try {
+      uri = const NextcloudProfile().davUri(
+        userId: credential.userId,
+        path: folder,
+      );
+    } on ArgumentError {
+      throw const TalkFailure(TalkFailureKind.invalidResponse);
+    }
+    if (!talkAllows(uri)) {
+      throw const TalkFailure(TalkFailureKind.tlsOrHostRejected);
+    }
+    try {
+      final Response<String> response = await _dio.requestUri<String>(
+        uri,
+        options: Options(
+          method: 'MKCOL',
+          responseType: ResponseType.plain,
+          followRedirects: false,
+          headers: _headers(credential),
+        ),
+      );
+      final int status = response.statusCode ?? 0;
+      // 405: the folder exists already.
+      if (status != 201 && status != 405) _checkStatus(status);
+    } on DioException catch (error) {
+      throw _mapDio(error);
+    }
+  }
+
+  static String _numbered(String name, int n) {
+    final int dot = name.lastIndexOf('.');
+    return dot > 0
+        ? '${name.substring(0, dot)} ($n)${name.substring(dot)}'
+        : '$name ($n)';
+  }
+
+  @override
+  Future<AppDocument> downloadFile(
+    NextcloudCredential credential,
+    TalkSharedFile file,
+  ) async {
+    try {
+      return await _files.downloadFile(
+        credential,
+        NextcloudEntry(
+          path: file.path,
+          name: file.name,
+          isDirectory: false,
+          sizeBytes: file.sizeBytes,
+          mediaType: file.mediaType,
+        ),
+      );
+    } on NextcloudFailure catch (failure) {
+      throw _fromFiles(failure);
+    }
+  }
+
+  static TalkFailure _fromFiles(
+    NextcloudFailure failure,
+  ) => TalkFailure(switch (failure.kind) {
+    NextcloudFailureKind.fileTooLarge => TalkFailureKind.tooLarge,
+    NextcloudFailureKind.networkUnavailable =>
+      TalkFailureKind.networkUnavailable,
+    NextcloudFailureKind.timeout => TalkFailureKind.timeout,
+    NextcloudFailureKind.tlsOrHostRejected => TalkFailureKind.tlsOrHostRejected,
+    NextcloudFailureKind.permissionDenied => TalkFailureKind.permissionDenied,
+    NextcloudFailureKind.alreadyExists => TalkFailureKind.conflict,
+    NextcloudFailureKind.invalidFileName ||
+    NextcloudFailureKind.invalidResponse => TalkFailureKind.invalidResponse,
+    NextcloudFailureKind.canceled => TalkFailureKind.canceled,
+    _ => TalkFailureKind.serviceUnavailable,
+  });
+
+  @override
+  Future<List<TalkNotification>> notifications(
+    NextcloudCredential credential,
+  ) async {
+    final r = await _ocs(
+      credential,
+      'GET',
+      _uri('/ocs/v2.php/apps/notifications/api/v2/notifications'),
+      emptyStatuses: const <int>{204},
+    );
+    if (r.status == 204) return const <TalkNotification>[];
+    return parseNotifications(r.data);
+  }
+}
+
+String _referenceId() {
+  final Random random = Random.secure();
+  return List<String>.generate(
+    32,
+    (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+  ).join();
+}
+
+/// A random 64-hex-character reference id, as Talk recommends.
+String newTalkReferenceId() => _referenceId();

@@ -1,0 +1,342 @@
+// Campus Köthen App · AGPL-3.0-only
+// Copyright © 2026 Leviora Studio and Jona Loreen Sommer
+
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/documents/app_document.dart';
+import '../data/talk_http_client.dart';
+import '../domain/chat_timeline.dart';
+import '../domain/talk_api.dart';
+import '../domain/talk_capabilities.dart';
+import '../domain/talk_failure.dart';
+import '../domain/talk_message.dart';
+import 'community_controllers.dart';
+import 'community_providers.dart';
+
+class TalkChatState {
+  const TalkChatState({
+    required this.messages,
+    this.fromCache = false,
+    this.canLoadOlder = true,
+  });
+
+  /// Ascending by id.
+  final List<TalkMessage> messages;
+
+  /// Talk could not be reached; these are the cached messages.
+  final bool fromCache;
+  final bool canLoadOlder;
+
+  TalkChatState copyWith({
+    List<TalkMessage>? messages,
+    bool? fromCache,
+    bool? canLoadOlder,
+  }) => TalkChatState(
+    messages: messages ?? this.messages,
+    fromCache: fromCache ?? this.fromCache,
+    canLoadOlder: canLoadOlder ?? this.canLoadOlder,
+  );
+}
+
+/// One open chat (§ 7.3). While anything listens, a long poll keeps it
+/// current; leaving the chat cancels the request.
+class TalkChatController extends AsyncNotifier<TalkChatState> {
+  TalkChatController(this.token);
+
+  final String token;
+
+  bool _active = false;
+  Timer? _backoff;
+  int? _lastKnown;
+
+  TalkService get _talk => ref.read(talkServiceProvider);
+
+  @override
+  Future<TalkChatState> build() async {
+    ref.watch(talkSessionGenerationProvider);
+    final Completer<void> stop = Completer<void>();
+    _active = true;
+    ref.onDispose(() {
+      _active = false;
+      _backoff?.cancel();
+      if (!stop.isCompleted) stop.complete();
+    });
+    final List<TalkMessage> cached =
+        await ref.read(talkLocalStoreProvider).readMessages(token) ??
+        const <TalkMessage>[];
+    final TalkChatPage page;
+    try {
+      page = await _talk.run((api, c) => api.messages(c, token));
+    } catch (error) {
+      final TalkFailure failure = talkFailureOf(error);
+      if (cached.isNotEmpty &&
+          failure.kind != TalkFailureKind.notConnected &&
+          failure.kind != TalkFailureKind.sessionExpired) {
+        return TalkChatState(messages: cached, fromCache: true);
+      }
+      throw failure;
+    }
+    // The newest page replaces the cache: older cached messages could have
+    // been deleted meanwhile without an update reaching this device.
+    final List<TalkMessage> messages = mergeChatMessages(
+      const <TalkMessage>[],
+      page,
+    );
+    _lastKnown = newestMessageId(messages);
+    await ref.read(talkLocalStoreProvider).writeMessages(token, messages);
+    unawaited(_markRead());
+    unawaited(_poll(stop));
+    return TalkChatState(
+      messages: messages,
+      canLoadOlder: page.messages.length >= 100,
+    );
+  }
+
+  Future<void> _publish(
+    List<TalkMessage> messages, {
+    bool? canLoadOlder,
+  }) async {
+    final TalkChatState? current = state.value;
+    if (current == null || !_active) return;
+    state = AsyncData<TalkChatState>(
+      current.copyWith(messages: messages, canLoadOlder: canLoadOlder),
+    );
+    await ref.read(talkLocalStoreProvider).writeMessages(token, messages);
+  }
+
+  Future<void> _apply(TalkChatPage page) async {
+    final TalkChatState? current = state.value;
+    if (current == null) return;
+    final List<TalkMessage> merged = mergeChatMessages(current.messages, page);
+    final int? newest = newestMessageId(merged);
+    if (newest != null && (_lastKnown == null || newest > _lastKnown!)) {
+      _lastKnown = newest;
+    }
+    await _publish(merged);
+  }
+
+  Future<void> _markRead() async {
+    final int? newest = _lastKnown;
+    if (newest == null) return;
+    try {
+      final TalkCapabilities caps = await ref.read(
+        talkCapabilitiesProvider.future,
+      );
+      if (!caps.canSetReadMarker || !_active) return;
+      await _talk.run((api, c) => api.setReadMarker(c, token, newest));
+      if (_active) {
+        ref.read(talkRoomsControllerProvider.notifier).markRead(token, newest);
+      }
+    } catch (_) {
+      // The read marker is a convenience; the chat stays usable without it.
+    }
+  }
+
+  Future<void> _poll(Completer<void> stop) async {
+    int failures = 0;
+    while (_active && !stop.isCompleted) {
+      try {
+        final TalkChatPage page = await _talk.run(
+          (api, c) => api.messages(
+            c,
+            token,
+            lastKnownMessageId: _lastKnown,
+            lookIntoFuture: true,
+            canceled: stop.future,
+          ),
+        );
+        if (!_active) return;
+        failures = 0;
+        if (page.messages.isNotEmpty || page.updates.isNotEmpty) {
+          await _apply(page);
+          if (page.lastGiven != null &&
+              (_lastKnown == null || page.lastGiven! > _lastKnown!)) {
+            _lastKnown = page.lastGiven;
+          }
+          unawaited(_markRead());
+        }
+      } catch (error) {
+        if (!_active) return;
+        final TalkFailure failure = talkFailureOf(error);
+        if (failure.kind == TalkFailureKind.notConnected ||
+            failure.kind == TalkFailureKind.sessionExpired ||
+            failure.kind == TalkFailureKind.notFound ||
+            failure.kind == TalkFailureKind.permissionDenied) {
+          return;
+        }
+        failures++;
+        await _sleep(Duration(seconds: (5 * failures).clamp(5, 60)), stop);
+      }
+    }
+  }
+
+  Future<void> _sleep(Duration duration, Completer<void> stop) {
+    final Completer<void> done = Completer<void>();
+    _backoff?.cancel();
+    _backoff = Timer(duration, () {
+      if (!done.isCompleted) done.complete();
+    });
+    unawaited(
+      stop.future.then((_) {
+        _backoff?.cancel();
+        if (!done.isCompleted) done.complete();
+      }),
+    );
+    return done.future;
+  }
+
+  Future<void> loadOlder() async {
+    final TalkChatState? current = state.value;
+    final int? oldest = current == null
+        ? null
+        : oldestMessageId(current.messages);
+    if (current == null || oldest == null || !current.canLoadOlder) return;
+    final TalkChatPage page = await _talk.run(
+      (api, c) => api.messages(c, token, lastKnownMessageId: oldest),
+    );
+    final List<TalkMessage> merged = mergeChatMessages(current.messages, page);
+    await _publish(merged, canLoadOlder: page.messages.length >= 100);
+  }
+
+  Future<void> send(String text, {int? replyTo}) async {
+    final String trimmed = text.trim();
+    if (trimmed.isEmpty) return;
+    final TalkCapabilities caps = await ref.read(
+      talkCapabilitiesProvider.future,
+    );
+    if (trimmed.length > caps.chatMaxLength) {
+      throw const TalkFailure(TalkFailureKind.tooLarge);
+    }
+    final TalkMessage sent = await _talk.run(
+      (api, c) => api.send(
+        c,
+        token,
+        trimmed,
+        replyTo: replyTo,
+        referenceId: newTalkReferenceId(),
+      ),
+    );
+    await _apply(TalkChatPage(messages: <TalkMessage>[sent]));
+  }
+
+  Future<void> edit(int messageId, String text) async {
+    final String trimmed = text.trim();
+    if (trimmed.isEmpty) return;
+    final TalkMessage edited = await _talk.run(
+      (api, c) => api.edit(c, token, messageId, trimmed),
+    );
+    final TalkChatState? current = state.value;
+    if (current == null) return;
+    await _publish(replaceChatMessage(current.messages, edited));
+  }
+
+  Future<void> delete(int messageId) async {
+    await _talk.run((api, c) => api.delete(c, token, messageId));
+    final TalkChatState? current = state.value;
+    if (current == null) return;
+    await _publish(<TalkMessage>[
+      for (final TalkMessage m in current.messages)
+        m.id == messageId ? _deleted(m) : m,
+    ]);
+  }
+
+  Future<void> react(
+    int messageId,
+    String reaction, {
+    required bool add,
+  }) async {
+    await _talk.run(
+      (api, c) => api.react(c, token, messageId, reaction, add: add),
+    );
+    final TalkChatState? current = state.value;
+    if (current == null) return;
+    await _publish(<TalkMessage>[
+      for (final TalkMessage m in current.messages)
+        m.id == messageId ? _reacted(m, reaction, add: add) : m,
+    ]);
+  }
+
+  Future<List<TalkUserSuggestion>> mentionSuggestions(String search) =>
+      _talk.run((api, c) => api.mentionSuggestions(c, token, search));
+
+  Future<void> shareFile(TalkUploadFile file) async {
+    final TalkCapabilities caps = await ref.read(
+      talkCapabilitiesProvider.future,
+    );
+    if (!caps.canShareFiles) {
+      throw const TalkFailure(TalkFailureKind.featureUnavailable);
+    }
+    await _talk.run(
+      (api, c) => api.shareFile(c, token, file, folder: caps.attachmentsFolder),
+    );
+  }
+
+  Future<AppDocument> download(TalkSharedFile file) =>
+      _talk.run((api, c) => api.downloadFile(c, file));
+
+  static TalkMessage _copy(
+    TalkMessage m, {
+    String? text,
+    TalkMessageKind? kind,
+    Map<String, int>? reactions,
+    Set<String>? ownReactions,
+    bool dropFile = false,
+  }) => TalkMessage(
+    id: m.id,
+    actorId: m.actorId,
+    authorName: m.authorName,
+    timestamp: m.timestamp,
+    text: text ?? m.text,
+    kind: kind ?? m.kind,
+    isOwn: m.isOwn,
+    isReplyable: m.isReplyable && kind == null,
+    edited: m.edited,
+    parent: m.parent,
+    file: dropFile ? null : m.file,
+    reactions: reactions ?? m.reactions,
+    ownReactions: ownReactions ?? m.ownReactions,
+    mentionsSelf: m.mentionsSelf,
+  );
+
+  static TalkMessage _deleted(TalkMessage m) => _copy(
+    m,
+    text: '',
+    kind: TalkMessageKind.deleted,
+    reactions: const <String, int>{},
+    ownReactions: const <String>{},
+    dropFile: true,
+  );
+
+  static TalkMessage _reacted(
+    TalkMessage m,
+    String reaction, {
+    required bool add,
+  }) {
+    final bool had = m.ownReactions.contains(reaction);
+    if (had == add) return m;
+    final Map<String, int> counts = <String, int>{...m.reactions};
+    final int next = (counts[reaction] ?? 0) + (add ? 1 : -1);
+    if (next <= 0) {
+      counts.remove(reaction);
+    } else {
+      counts[reaction] = next;
+    }
+    return _copy(
+      m,
+      reactions: counts,
+      ownReactions:
+          add
+                ? <String>{...m.ownReactions, reaction}
+                : <String>{...m.ownReactions}
+            ..remove(reaction),
+    );
+  }
+}
+
+final talkChatControllerProvider = AsyncNotifierProvider.autoDispose
+    .family<TalkChatController, TalkChatState, String>(
+      TalkChatController.new,
+      retry: (_, _) => null,
+    );
