@@ -3765,8 +3765,6 @@
   "@communityFileShared": {"placeholders": {"name": {"type": "String"}}},
   "communityOpenFile": "{name} öffnen",
   "@communityOpenFile": {"placeholders": {"name": {"type": "String"}}},
-  "communityCall": "Anruf oder Video in Talk öffnen",
-  "@communityCall": {},
   "communityMentionSuggestions": "Vorschläge für Erwähnungen",
   "@communityMentionSuggestions": {},
   "communityReadOnly": "Dieser Chat ist schreibgeschützt.",

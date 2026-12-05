@@ -2493,7 +2493,6 @@
   "communityAttach": "Send file",
   "communityFileShared": "{name} is being shared in the chat.",
   "communityOpenFile": "Open {name}",
-  "communityCall": "Open call or video in Talk",
   "communityMentionSuggestions": "Mention suggestions",
   "communityReadOnly": "This chat is read-only.",
   "communityYou": "You",

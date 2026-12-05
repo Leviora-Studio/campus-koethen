@@ -268,7 +268,7 @@ final FutureProvider<CommunityDirectoryData> communityDirectoryProvider =
                   .run((api, credential) => api.listedRooms(credential)),
               ref.read(talkRoomsControllerProvider.future),
               catalog.flags(),
-              catalog.vocabulary(),
+              catalog.directoryVocabulary(),
             ]);
         final List<TalkRoom> listed = results[0]! as List<TalkRoom>;
         final TalkRoomsState own = results[1]! as TalkRoomsState;

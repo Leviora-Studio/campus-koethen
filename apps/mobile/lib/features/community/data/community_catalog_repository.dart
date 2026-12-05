@@ -32,27 +32,53 @@ class CommunityCatalogRepository {
   /// names the app writes) and in English (further names it recognises).
   ///
   /// Throws when neither the network nor the cache can deliver them; the
-  /// directory cannot be built without a vocabulary.
+  /// create and edit forms cannot validate tags without a vocabulary.
   Future<CommunityVocabulary> vocabulary() async {
     final (
       List<CampusLocation> locations,
       List<_Category> german,
       List<_Category> english,
     ) = await (
-      _endpoint
-          .load<List<CampusLocation>>(
-            path: '/locations',
-            cacheKey: CacheKeys.campusLocations,
-            locale: 'de',
-            parse: (Object? data) => <CampusLocation>[
-              for (final Object? raw in asList(data))
-                ?CampusLocation.fromJson(raw),
-            ],
-          )
-          .then((l) => l.value),
+      _locations(),
       _categories('de'),
       _categories('en'),
     ).wait;
+    return _combine(locations, german, english);
+  }
+
+  /// The vocabulary for reading the directory. The groups come from Talk;
+  /// locations and categories only label and filter them, so each part that
+  /// the Campus API cannot deliver is left empty instead of failing the whole
+  /// directory — like [flags] without the editorial marks.
+  ///
+  /// The create and edit forms keep using [vocabulary]: they must not write
+  /// tags they cannot validate.
+  Future<CommunityVocabulary> directoryVocabulary() async {
+    Future<List<T>> orEmpty<T>(Future<List<T>> load) async {
+      try {
+        return await load;
+      } catch (_) {
+        return <T>[];
+      }
+    }
+
+    final (
+      List<CampusLocation> locations,
+      List<_Category> german,
+      List<_Category> english,
+    ) = await (
+      orEmpty(_locations()),
+      orEmpty(_categories('de')),
+      orEmpty(_categories('en')),
+    ).wait;
+    return _combine(locations, german, english);
+  }
+
+  static CommunityVocabulary _combine(
+    List<CampusLocation> locations,
+    List<_Category> german,
+    List<_Category> english,
+  ) {
     final Map<String, String> englishBySlug = <String, String>{
       for (final _Category c in english) c.slug: c.name,
     };
@@ -74,6 +100,17 @@ class CommunityCatalogRepository {
       ],
     );
   }
+
+  Future<List<CampusLocation>> _locations() => _endpoint
+      .load<List<CampusLocation>>(
+        path: '/locations',
+        cacheKey: CacheKeys.campusLocations,
+        locale: 'de',
+        parse: (Object? data) => <CampusLocation>[
+          for (final Object? raw in asList(data)) ?CampusLocation.fromJson(raw),
+        ],
+      )
+      .then((l) => l.value);
 
   Future<List<_Category>> _categories(String locale) => _endpoint
       .load<List<_Category>>(

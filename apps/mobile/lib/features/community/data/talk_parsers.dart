@@ -43,11 +43,16 @@ bool _bool(Object? value, {bool fallback = false}) =>
     value is bool ? value : fallback;
 
 /// The `ocs.data` of an OCS answer whose `meta` reports success.
+///
+/// OCS v1 reports success as 100; OCS v2 mirrors the HTTP status, so a sent
+/// message or a created conversation arrives as 201.
 Object? ocsData(Object? body) {
   final Map<String, Object?> ocs = _map(_map(body)['ocs']);
   final Map<String, Object?> meta = _map(ocs['meta']);
   final Object? status = meta['statuscode'];
-  if (status != 100 && status != 200) throw _invalid;
+  if (status is! int || (status != 100 && (status < 200 || status > 299))) {
+    throw _invalid;
+  }
   return ocs['data'];
 }
 

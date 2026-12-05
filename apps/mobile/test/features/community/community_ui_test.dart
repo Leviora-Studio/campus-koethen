@@ -2,6 +2,7 @@
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
 import 'package:campus_koethen/core/network/network_providers.dart';
+import 'package:campus_koethen/core/theme/app_icons.dart';
 import 'package:campus_koethen/core/prefs/key_value_store.dart';
 import 'package:campus_koethen/core/prefs/preference_keys.dart';
 import 'package:campus_koethen/features/community/application/community_providers.dart';
@@ -11,6 +12,8 @@ import 'package:campus_koethen/features/community/presentation/community_directo
 import 'package:campus_koethen/features/community/presentation/community_group_form_screen.dart';
 import 'package:campus_koethen/features/community/presentation/community_screen.dart';
 import 'package:campus_koethen/features/community/presentation/community_widgets.dart';
+import 'package:campus_koethen/features/community/presentation/my_chats_view.dart';
+import 'package:campus_koethen/features/community/presentation/talk_chat_screen.dart';
 import 'package:campus_koethen/features/requests/application/requests_providers.dart';
 import 'package:campus_koethen/features/requests/data/attachment_picker.dart';
 import 'package:campus_koethen/features/requests/domain/feedback_area.dart';
@@ -33,55 +36,57 @@ import '../../support/pump_app.dart';
 const String _published = 'Demo-Regeln aus Strapi';
 const String _publishedBody = 'Demo-Text der veröffentlichten Fassung.';
 
-FakeHttpAdapter _campusApi({bool publishedGuidelines = false}) =>
-    FakeHttpAdapter((RequestOptions o) {
-      return switch (o.path) {
-        '/locations' => FakeHttpResponse(
-          envelope(<Object?>[
-            <String, dynamic>{'slug': 'koethen', 'name': 'Köthen'},
-            <String, dynamic>{'slug': 'bernburg', 'name': 'Bernburg'},
-          ]),
-        ),
-        '/community/categories' => FakeHttpResponse(
-          envelope(<Object?>[
-            <String, dynamic>{'slug': 'freizeit', 'name': 'Freizeit'},
-            <String, dynamic>{'slug': 'lerngruppe', 'name': 'Lerngruppe'},
-          ]),
-        ),
-        '/community/group-flags' => FakeHttpResponse(
-          envelope(<String, dynamic>{
-            'recommended': <Object?>[
-              <String, dynamic>{
-                'joinUrl': 'https://cloud.hs-anhalt.de/call/demorec1',
-                'sortOrder': 0,
-              },
-            ],
-            'hidden': <Object?>[],
-          }),
-        ),
-        '/community/guidelines' => FakeHttpResponse(
-          envelope(
-            publishedGuidelines
-                ? <String, dynamic>{
-                    'title': _published,
-                    'body': <Object?>[
-                      <String, dynamic>{
-                        'type': 'paragraph',
-                        'children': <Object?>[
-                          <String, dynamic>{
-                            'type': 'text',
-                            'text': _publishedBody,
-                          },
-                        ],
-                      },
+FakeHttpAdapter _campusApi({
+  bool publishedGuidelines = false,
+  bool categoriesMissing = false,
+}) => FakeHttpAdapter((RequestOptions o) {
+  if (categoriesMissing && o.path == '/community/categories') {
+    return const FakeHttpResponse(null, statusCode: 404);
+  }
+  return switch (o.path) {
+    '/locations' => FakeHttpResponse(
+      envelope(<Object?>[
+        <String, dynamic>{'slug': 'koethen', 'name': 'Köthen'},
+        <String, dynamic>{'slug': 'bernburg', 'name': 'Bernburg'},
+      ]),
+    ),
+    '/community/categories' => FakeHttpResponse(
+      envelope(<Object?>[
+        <String, dynamic>{'slug': 'freizeit', 'name': 'Freizeit'},
+        <String, dynamic>{'slug': 'lerngruppe', 'name': 'Lerngruppe'},
+      ]),
+    ),
+    '/community/group-flags' => FakeHttpResponse(
+      envelope(<String, dynamic>{
+        'recommended': <Object?>[
+          <String, dynamic>{
+            'joinUrl': 'https://cloud.hs-anhalt.de/call/demorec1',
+            'sortOrder': 0,
+          },
+        ],
+        'hidden': <Object?>[],
+      }),
+    ),
+    '/community/guidelines' => FakeHttpResponse(
+      envelope(
+        publishedGuidelines
+            ? <String, dynamic>{
+                'title': _published,
+                'body': <Object?>[
+                  <String, dynamic>{
+                    'type': 'paragraph',
+                    'children': <Object?>[
+                      <String, dynamic>{'type': 'text', 'text': _publishedBody},
                     ],
-                  }
-                : null,
-          ),
-        ),
-        _ => FakeHttpResponse(envelope(null)),
-      };
-    });
+                  },
+                ],
+              }
+            : null,
+      ),
+    ),
+    _ => FakeHttpResponse(envelope(null)),
+  };
+});
 
 class _RecordingLauncher implements NextcloudLoginLauncher {
   final List<Uri> opened = <Uri>[];
@@ -123,12 +128,20 @@ void main() {
       ..value = demoTalkCredential;
   });
 
-  List<Override> overrides({bool publishedGuidelines = false}) => <Override>[
+  List<Override> overrides({
+    bool publishedGuidelines = false,
+    bool categoriesMissing = false,
+  }) => <Override>[
     talkCredentialStoreProvider.overrideWithValue(credentials),
     talkLocalStoreProvider.overrideWithValue(InMemoryTalkLocalStore()),
     talkApiProvider.overrideWithValue(api),
     apiClientProvider.overrideWithValue(
-      fakeApiClient(_campusApi(publishedGuidelines: publishedGuidelines)),
+      fakeApiClient(
+        _campusApi(
+          publishedGuidelines: publishedGuidelines,
+          categoriesMissing: categoriesMissing,
+        ),
+      ),
     ),
   ];
 
@@ -212,6 +225,59 @@ void main() {
       expect(find.text('Demo Schachclub'), findsOneWidget);
       expect(find.text('Demo Lerngruppe Köthen'), findsNothing);
       expect(find.text('Demo Laufgruppe Bernburg'), findsNothing);
+    });
+  });
+
+  testWidgets(
+    'directory still lists the Talk groups without editorial categories',
+    (WidgetTester tester) async {
+      // The categories are editorial extras from the Campus API; the groups
+      // themselves come from Talk and must not disappear with them.
+      await pumpScreen(
+        tester,
+        const Scaffold(body: CommunityDirectoryView()),
+        overrides: overrides(categoriesMissing: true),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Demo Schachclub'), findsOneWidget);
+      expect(find.text('Demo Lerngruppe Köthen'), findsOneWidget);
+    },
+  );
+
+  group('folders', () {
+    testWidgets('creating a folder closes the dialog without an error', (
+      WidgetTester tester,
+    ) async {
+      await pumpScreen(
+        tester,
+        const Scaffold(body: MyChatsView()),
+        overrides: overrides(),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Ordner verwalten'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Neuer Ordner'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'Demo-Ordner');
+      await tester.tap(find.text('Speichern'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.text('Demo-Ordner'), findsWidgets);
+    });
+  });
+
+  group('chat', () {
+    testWidgets('offers no call button', (WidgetTester tester) async {
+      await pumpScreen(
+        tester,
+        const TalkChatScreen(token: 'demober1'),
+        overrides: overrides(),
+      );
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byIcon(AppIcons.phone_outlined), findsNothing);
+      expect(find.byTooltip('Anruf oder Video in Talk öffnen'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
     });
   });
 

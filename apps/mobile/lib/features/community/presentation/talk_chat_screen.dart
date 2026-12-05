@@ -10,7 +10,6 @@ import 'package:intl/intl.dart';
 
 import '../../../core/documents/app_document.dart';
 import '../../../core/documents/document_viewer_screen.dart';
-import '../../../core/links/safe_link_launcher.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimensions.dart';
 import '../../../core/theme/app_icons.dart';
@@ -22,7 +21,6 @@ import '../../nextcloud/application/nextcloud_providers.dart';
 import '../../nextcloud/domain/nextcloud_gateway.dart';
 import '../application/community_controllers.dart';
 import '../application/talk_chat_controller.dart';
-import '../domain/community_flags.dart';
 import '../domain/talk_api.dart';
 import '../domain/talk_capabilities.dart';
 import '../domain/talk_message.dart';
@@ -32,7 +30,7 @@ import 'community_widgets.dart';
 
 const List<String> _quickReactions = <String>['👍', '❤️', '😂', '😮', '🙏'];
 
-/// § 7.3: one chat. Calls and video are handed to the Talk app or browser.
+/// § 7.3: one chat. The app offers no calls or video (§ 8).
 class TalkChatScreen extends ConsumerStatefulWidget {
   const TalkChatScreen({required this.token, super.key});
 
@@ -184,15 +182,6 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen> {
     });
   }
 
-  Future<void> _openCall() async {
-    final LinkLaunchResult result = await ref
-        .read(linkLauncherProvider)
-        .open(joinUrlForToken(widget.token));
-    if (result != LinkLaunchResult.opened && mounted) {
-      _snack(context.l10n.communityErrorBrowser);
-    }
-  }
-
   Future<void> _actions(
     TalkMessage m,
     TalkCapabilities caps,
@@ -322,11 +311,6 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen> {
       title: room?.displayName ?? l10n.communityTitle,
       compactTitle: true,
       actions: <Widget>[
-        IconButton(
-          tooltip: l10n.communityCall,
-          icon: const Icon(AppIcons.phone_outlined),
-          onPressed: _openCall,
-        ),
         if (room != null && room.type.isGroupLike)
           IconButton(
             tooltip: l10n.communityReport,

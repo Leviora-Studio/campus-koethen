@@ -21,7 +21,8 @@ nötigen Änderungen daran stehen in [§ 9](#9-nötige-änderungen-an-projektreg
 - **Neu:** keine Hierarchie, sondern eine flache Liste von Gruppen mit Tags (Standort, Kategorie),
   filterbar und durchsuchbar.
 - **Abgrenzung:** Die App ersetzt die offizielle Talk-App nicht bei Anrufen und sofortigen
-  Push-Benachrichtigungen. Sie bietet die bessere Übersicht und den einfacheren Einstieg.
+  Push-Benachrichtigungen; Anrufe bietet sie bewusst gar nicht an. Sie bietet die bessere
+  Übersicht und den einfacheren Einstieg.
 
 ## 2. Kernidee
 
@@ -259,6 +260,9 @@ COMMUNITY-GRUPPEN
 2. Kandidaten = offene Unterhaltungen ∪ eigene Unterhaltungen vom Typ Gruppe oder öffentlich mit
    `listable` ≥ 1. Doppelte nach Token zusammenführen; eigene tragen „Bereits Mitglied“.
 3. Tag-Block lesen (§ 2.2). Im Verzeichnis ist, wer einen gültigen Standort hat oder empfohlen ist.
+   Liefert die Campus API Standorte, Kategorien oder Kennzeichnungen nicht (weder Netz noch Cache),
+   bleibt der jeweilige Teil leer; das Verzeichnis selbst wird trotzdem angezeigt. Nur das
+   Erstellen und Bearbeiten braucht das vollständige Vokabular.
 4. Ausgeblendete entfernen.
 5. Empfohlene oben, sortiert nach `sortOrder`, dann Name; übrige alphabetisch.
 
@@ -289,7 +293,8 @@ Verzeichnis einen Hinweis mit Anmeldeknopf, weil Name und Tags live aus Talk kom
 
 Antworten, Erwähnungen, Reaktionen, Bearbeiten und Löschen eigener Nachrichten, Dateien senden und
 öffnen, Lesemarker, Long Polling solange der Chat offen ist. Anrufe, Video und
-Bildschirmfreigabe öffnet die App in der Talk-App bzw. im Browser.
+Bildschirmfreigabe gibt es in der App nicht, auch keinen Knopf, der sie in der Talk-App oder im
+Browser öffnet.
 
 ### 7.4 Eigene Gruppe erstellen
 
@@ -332,11 +337,11 @@ An jeder Community-Gruppe gibt es „Gruppe melden“:
 
 ### 7.6 Funktionsumfang
 
-| Stufe                       | Funktionen                                                                                                                                                                                                                                                                |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Kern                        | Login/Logout, Verzeichnis mit Filtern und Suche, Beitreten, Verlassen, Meine Chats mit Ungelesen-Zähler, Ordner, Chat mit Antworten, Erwähnungen, Reaktionen, Bearbeiten, Löschen, Dateien, Lesemarker, Gruppe erstellen, Tags bearbeiten, Benachrichtigungsstufe, Melden |
-| Ausbau                      | Umfragen, Threads, angepinnte Nachrichten, Moderation (Rechte, Rollen, Entfernen, schreibgeschützt), Beschreibung und Avatar bearbeiten, Sprachnachrichten, Suche im Chat, geplante Nachrichten                                                                           |
-| Abgabe an Talk-App oder Web | Anrufe und Video, Bildschirmfreigabe, Breakout-Räume, Aufzeichnung                                                                                                                                                                                                        |
+| Stufe            | Funktionen                                                                                                                                                                                                                                                                |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Kern             | Login/Logout, Verzeichnis mit Filtern und Suche, Beitreten, Verlassen, Meine Chats mit Ungelesen-Zähler, Ordner, Chat mit Antworten, Erwähnungen, Reaktionen, Bearbeiten, Löschen, Dateien, Lesemarker, Gruppe erstellen, Tags bearbeiten, Benachrichtigungsstufe, Melden |
+| Ausbau           | Umfragen, Threads, angepinnte Nachrichten, Moderation (Rechte, Rollen, Entfernen, schreibgeschützt), Beschreibung und Avatar bearbeiten, Sprachnachrichten, Suche im Chat, geplante Nachrichten                                                                           |
+| Nicht in der App | Anrufe und Video, Bildschirmfreigabe, Breakout-Räume, Aufzeichnung (kein Einstieg aus der App)                                                                                                                                                                            |
 
 ## 8. Benachrichtigungen
 
@@ -445,6 +450,8 @@ Stand 05.12.2026. Code: `apps/cms/src/api/community-*`, `apps/backend/src/module
   letzten guten Stand. Das Backend verwirft einzelne ungültige Einträge ohne Logging.
 - Beim Erstellen werden Name und Tags **vor** dem Anlegen geprüft, damit keine verwaisten Gruppen
   entstehen. Erwähnungen werden als `@"id"` eingefügt.
+- OCS-Antworten gelten mit `statuscode` 100 (OCS v1) oder 200–299 (OCS v2, spiegelt den
+  HTTP-Status) als erfolgreich; eine gesendete Nachricht kommt als `201`.
 - „Gruppe melden“ öffnet das Feedback-Formular per Navigator mit vorausgefülltem Text (Name und
   Beitrittslink); ein Bereich wird nicht vorausgewählt.
 - Das Modul „Gruppen“ steht unter Mehr in der Kategorie Campus; die Tab-Leiste bleibt unverändert.

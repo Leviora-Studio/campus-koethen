@@ -484,38 +484,63 @@ class _FolderPicker extends ConsumerWidget {
   }
 }
 
+/// Owns its text controller, so the controller lives exactly as long as the
+/// field. Disposing it when the dialog's future completes is too early: the
+/// route still animates out with the field mounted, which asserted.
+class _FolderNameDialog extends StatefulWidget {
+  const _FolderNameDialog({required this.initial});
+
+  final String initial;
+
+  @override
+  State<_FolderNameDialog> createState() => _FolderNameDialogState();
+}
+
+class _FolderNameDialogState extends State<_FolderNameDialog> {
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.initial,
+  );
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = context.l10n;
+    return AlertDialog(
+      title: Text(l10n.communityFolderName),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        maxLength: 60,
+        decoration: InputDecoration(labelText: l10n.communityFolderName),
+        onSubmitted: (String v) => Navigator.of(context).pop(v),
+      ),
+      actions: <Widget>[
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(l10n.communityCancel),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(_controller.text),
+          child: Text(l10n.communitySave),
+        ),
+      ],
+    );
+  }
+}
+
 class _FolderManager extends ConsumerWidget {
   const _FolderManager();
 
-  Future<String?> _askName(BuildContext context, {String initial = ''}) {
-    final TextEditingController controller = TextEditingController(
-      text: initial,
-    );
-    final AppLocalizations l10n = context.l10n;
-    return showDialog<String>(
-      context: context,
-      builder: (BuildContext dialogContext) => AlertDialog(
-        title: Text(l10n.communityFolderName),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          maxLength: 60,
-          decoration: InputDecoration(labelText: l10n.communityFolderName),
-          onSubmitted: (String v) => Navigator.of(dialogContext).pop(v),
-        ),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: Text(l10n.communityCancel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(controller.text),
-            child: Text(l10n.communitySave),
-          ),
-        ],
-      ),
-    ).whenComplete(controller.dispose);
-  }
+  Future<String?> _askName(BuildContext context, {String initial = ''}) =>
+      showDialog<String>(
+        context: context,
+        builder: (BuildContext _) => _FolderNameDialog(initial: initial),
+      );
 
   Future<void> _guard(BuildContext context, Future<void> Function() f) async {
     final AppLocalizations l10n = context.l10n;

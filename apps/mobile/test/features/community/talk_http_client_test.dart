@@ -467,7 +467,8 @@ void main() {
             'message': 'Hi',
             'messageType': 'comment',
             'systemMessage': '',
-          }),
+            // OCS v2 mirrors the HTTP status: a created message is 201.
+          }, statuscode: 201),
           status: 201,
         ),
       );
