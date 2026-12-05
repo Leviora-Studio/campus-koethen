@@ -1,0 +1,16 @@
+* text=auto eol=lf
+
+# Binary assets must never be normalised as text.
+*.gif binary
+*.ico binary
+*.jpg binary
+*.jpeg binary
+*.pdf binary
+*.png binary
+*.ttf binary
+*.webp binary
+*.zip binary
+
+
+# A blank context line in a unified patch carries a required leading space.
+*.patch whitespace=-blank-at-eol

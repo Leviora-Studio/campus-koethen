@@ -24,13 +24,25 @@ allowBuilds:
 # them all by bumping a direct dependency. Verify the resulting lockfile with
 # the dependency audit and the affected builds and tests.
 overrides:
-  'cross-spawn@>=7.0.0 <7.1.0': '7.1.0' # GHSA-ghv9-86vm-4v8m
+  # Stay on minimatch 11 and apply fixes for GHSA-cf2h-pxjq-68xw and related advisories.
+  'minimatch@>=11.0.0 <11.0.10': '11.0.10'
+  'cross-spawn@>=7.0.0 <7.1.1': '7.1.1' # GHSA-w3gc-668g-rf8f
   'browserslist@<=4.28.6': '4.28.7' # GHSA-c83g-rgw3-j3cx / GHSA-73wf-gq98-2v4g
   'multer@<2.5.0': '2.5.0' # GHSA-535w-7cp7-47q4; NestJS platform-express
-  'tar@<7.5.21': '>=7.5.21' # GHSA-8qq5-c9xr-p97q / GHSA-r292-9mhp-454m — parse/recursion DoS
+  'tar@<8.0.2': '8.1.3' # GHSA-7c32-79xj-j3jp and related advisories
   'vite@<=6.4.2': '8.1.6' # server.fs.deny bypass on Windows alternate paths (high)
-  'sharp@<0.35.5': '>=0.35.5 <0.36' # inherited libvips/libheif CVEs, including GHSA-rgj7-g3m4-5g8c
+  # Inherited libvips/libheif CVEs (GHSA-rgj7-g3m4-5g8c) and GHSA-wq5f-xc86-pv6w (high), fixed in
+  # 0.35.5. Reaches the CMS runtime via @strapi/upload.
+  'sharp@<0.35.6': '0.35.6'
+  'dompurify@<3.5.0': '3.5.1' # GHSA-hrxw-jjj6-2g2j
+  'ws@>=8.0.0 <8.23.0': '8.23.1' # GHSA-37g9-w4hg-h9qr
   'find-my-way@<9.7.0': '>=9.7.0' # DDoS with HTTP/2 (high); reaches the backend image via prisma
+  # GHSA-jqcg-44mw-7w3h (critical). Reaches the backend runtime through express under
+  # @nestjs/platform-express; the patch stays on the 2.x line.
+  'proxy-addr@<2.0.8': '2.0.8'
+  # GHSA-8r5x-fm3f-whwj / GHSA-p8wg-vrv2-v86f (critical), GHSA-xw65-4hp5-5hc7. Arrives with
+  # ts-jest (backend tests) and the Strapi content-type generators; patched on the 4.x line.
+  'handlebars@<4.7.10': '4.7.10'
   'effect@<3.22.1': '3.22.4' # GHSA-7589-6fvf-x4pw — ReDoS (high); prisma's @prisma/config pins 3.20.0 exactly
   # Two separate js-yaml advisories, one pin per affected major line so no
   # consumer is dragged across a major boundary.
@@ -74,6 +86,8 @@ overrides:
   '@hono/node-server@<1.19.18': '>=1.19.18 <2' # path interpretation at a reverse proxy
   'hono@<4.13.16': '>=4.13.16 <5' # middleware, validation and HTML escaping advisories
   'postcss@<=8.5.22': '>=8.5.23 <9' # GHSA-fxqj-rqcc-2cmp
+  # Patch/minor-only forward pins for CMS build and admin dependencies. These
+  # remain on each package's current major and are covered by CMS tests/build.
   # Stack exhaustion when merging recursive object graphs (high). Comes in under
   # @prisma/config, which ships with prisma and therefore reaches the backend
   # image. The patch is only on the new major; 8.0.1 is a strict superset of the
@@ -84,10 +98,7 @@ overrides:
   'deepmerge-ts@<8.0.0': '>=8.0.0' # GHSA-ggr8-5vv4-36mx
 
   # Release 1.2.5: same-major fixes for the November 2026 release audit.
-  'proxy-addr@<2.0.8': '2.0.8'
   'shell-quote@<1.11.0': '1.11.0'
-  'handlebars@<4.7.10': '4.7.10'
-  'dompurify@<3.4.17': '3.4.17'
   'source-map-js@<1.2.2': '1.2.2'
   '@modelcontextprotocol/sdk@<1.32.0': '1.32.0'
   'markdown-it@<14.3.3': '14.3.3'
@@ -121,11 +132,11 @@ auditConfig:
     # All 130 paths are devDependencies (eslint, jest, @nestjs/cli); none reach a
     # production image.
     - GHSA-mh99-v99m-4gvg
-    # braces 3.0.3 has no published fix for deeply nested patterns yet.
-    # The patch below rejects more than 100 nested braces or parentheses before
-    # the recursive walkers run. The CMS test resolves Strapi's installed copy
-    # and checks both paths. The audit sees the upstream version, not our patch;
-    # remove this one-advisory exception when a fixed release replaces it.
+    # braces 3.0.3 has no published fixed release. The maintained patch below
+    # rejects more than 100 nested braces or parentheses before the recursive
+    # walkers run. The CMS test resolves Strapi's installed copy and checks both
+    # paths. The audit sees the upstream version, not our patch; remove this
+    # one-advisory exception when a fixed release is published.
     - GHSA-vfj7-8cjw-p6xm
     # Strapi requires Zod 3's API. The backend uses fixed Zod >=4.6.6.
     # Our Zod-3 patch rejects oversized arrays/sets before element validation,
@@ -133,7 +144,18 @@ auditConfig:
     # CJS/ESM coverage and runtime regression tests: zod-security-patch.test.ts.
     # Remove this exception when an upstream-compatible Zod-3 fix is available.
     - GHSA-mrhx-c7xc-m3w5
+    # Strapi's v6 router uses the checked local backport below for path
+    # matching and normalization. react-router-paths.test.ts verifies the
+    # actual CommonJS and ESM builds resolved by Strapi.
+    - GHSA-x8j4-g9rr-8j87
 
 patchedDependencies:
+  # Strapi requires React Router 6. Backport the upstream linear path handling
+  # for GHSA-x8j4-g9rr-8j87 into its @remix-run/router package:
+  # https://github.com/remix-run/react-router/commit/308d206e9afe75f8ac20f1028fe93491302bbf8c
+  '@remix-run/router@1.23.4': patches/remix-run__router@1.23.4.patch
   braces@3.0.3: patches/braces@3.0.3.patch
   zod@3.25.76: patches/zod@3.25.76.patch
+
+minimumReleaseAgeExclude:
+  - tar@8.1.3
