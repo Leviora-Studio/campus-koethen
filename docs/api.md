@@ -1239,19 +1239,80 @@ Ohne `If-None-Match` verhält sich der Endpunkt unverändert.
 | `MEDIA_NOT_FOUND`      | 404    |
 | `UPSTREAM_UNAVAILABLE` | 503    |
 
+## 11a. Community-Gruppen
+
+Redaktionelle Steuerdaten für das Gruppenverzeichnis der App
+([community-groups.md](community-groups.md)). Die Gruppen selbst, ihre Namen, Beschreibungen,
+Mitglieder und Nachrichten liegen ausschließlich in Nextcloud Talk und laufen **nicht** über diese
+API. Kein Endpunkt hier kennt eine Person, eine Mitgliedschaft oder einen Chatinhalt. Standorte
+kommen weiterhin aus [`GET /v1/locations`](#get-v1locations).
+
+Alle drei Endpunkte lesen Strapi nur über REST mit dem Read-only-Token, validieren jeden Eintrag
+mit Zod und verwerfen ungültige Einträge stillschweigend (keine Anwendungslogs, AGENTS.md §3). Eine
+fehlgeschlagene oder ungültige Strapi-Antwort ersetzt **nie** den zuletzt erfolgreich gelieferten
+Stand: Nach dem ersten Erfolg antwortet der Endpunkt bei einem CMS-Ausfall mit dem letzten guten
+Bestand. Ohne jeden früheren Erfolg gilt `UPSTREAM_UNAVAILABLE` beziehungsweise
+`UPSTREAM_TIMEOUT`. Eine gültige leere Liste ist dagegen ein echter Zustand und wird geliefert.
+
+### `GET /v1/community/categories`
+
+Aktive, veröffentlichte Kategorien `{ slug, name }`, sortiert nach `sortOrder`, dann `name`.
+Parameter: `locale`. Grundlage ist der deutsche Bestand; die angefragte Sprache wird über den
+nicht lokalisierten Slug überlagert. Fehlt eine Übersetzung, bleibt der deutsche Name und
+`meta.translationFallback` ist `true`. Die App braucht für das Erkennen und Schreiben der Tag-Zeile
+immer auch die deutschen Namen und fragt deshalb zusätzlich `locale=de` ab.
+
+```json
+{
+  "data": [{ "slug": "freizeit", "name": "Freizeit" }],
+  "meta": { "requestedLocale": "de", "resolvedLocale": "de", "translationFallback": false }
+}
+```
+
+### `GET /v1/community/group-flags`
+
+Veröffentlichte Kennzeichnungen, nicht lokalisiert:
+
+```json
+{
+  "data": {
+    "recommended": [{ "joinUrl": "https://cloud.hs-anhalt.de/call/abcd2345", "sortOrder": 0 }],
+    "hidden": [{ "joinUrl": "https://cloud.hs-anhalt.de/call/efgh6789" }]
+  },
+  "meta": { "requestedLocale": "de", "resolvedLocale": "de", "translationFallback": false }
+}
+```
+
+- `joinUrl` ist das **einzige** Feld dieser API mit einer Talk-Kennung (AGENTS.md §7, analog
+  `googleOpenUrl`). Akzeptiert wird nur `https://cloud.hs-anhalt.de/call/<token>`; jeder andere Wert
+  wird verworfen.
+- `editorLabel` und `note` werden nie ausgeliefert (in Strapi zusätzlich `private`).
+- Ist dieselbe Gruppe empfohlen **und** ausgeblendet, steht sie nur unter `hidden`.
+- `recommended` ist nach `sortOrder`, dann `joinUrl` sortiert.
+
+### `GET /v1/community/guidelines`
+
+Die veröffentlichte Fassung der Community-Regeln `{ title, body }` oder `data: null`, wenn keine
+veröffentlicht ist. Parameter: `locale`. `body` sind bereinigte Inhaltsblöcke nach denselben Regeln
+wie News (§ 5); entfernte Blocktypen stehen in `meta.droppedBlockTypes`. Fehlt die englische
+Fassung, kommt die deutsche mit `translationFallback: true`. Bei `data: null` zeigt die App ihren
+eingebauten Standardtext.
+
 ## 12. Was der Client garantiert nicht braucht
 
 - keine Strapi-URL, kein Strapi-Token
 - keine `location_id` und keine Kenntnis der Preisfeld-Nummerierung der Quelle
 - keine WebUntis-URL, keinen WebUntis-Header, keine Schuljahres-ID, keine externe Gruppen-ID
 - keine Google-Kalender-ID, keine ICS-Feed-URL und keinen ETag
+- keine Talk-Token außer dem redaktionellen `joinUrl`, keine Talk-Inhalte, keine Mitgliedschaften
 - keine hartcodierte Kanal-, Mensa-, Bereichs-, Gruppen- oder Kalenderliste
 - keine `RRULE`-Auswertung — Wiederholungen kommen bereits expandiert an
 - keine Kartengeometrie: das SVG und die roomKey→Geometrie-Zuordnung sind gebündelte App-Assets
 
 ## 13. Nicht Teil dieser API
 
-Die persönlichen Dienste **E-Mail**, **Noten** und **Moodle** laufen ausdrücklich **nicht** über
+Die persönlichen Dienste **E-Mail**, **Noten**, **Moodle**, **Nextcloud-Dateien** und
+**Nextcloud Talk** (Community-Gruppen) laufen ausdrücklich **nicht** über
 die Campus API. Die App spricht dafür direkt mit dem jeweiligen offiziellen Anbieter, damit weder
 Campus API noch Strapi noch Worker Zugangsdaten oder persönliche Inhalte erhalten. Es gibt für sie
 weder eine Route noch ein DTO noch eine Tabelle — siehe [architecture.md](architecture.md) §3.6 und

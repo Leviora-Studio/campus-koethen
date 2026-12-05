@@ -1260,6 +1260,114 @@
         ]
       }
     },
+    "/v1/community/categories": {
+      "get": {
+        "description": "The categories a Talk group may name in the \"Kategorie:\" line of its description. Untranslated names fall back to German.",
+        "operationId": "CommunityController_categories_v1",
+        "parameters": [
+          {
+            "name": "locale",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "de",
+                "en"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Ordered by sortOrder, then name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommunityCategoriesResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "List active community group categories.",
+        "tags": [
+          "community"
+        ]
+      }
+    },
+    "/v1/community/group-flags": {
+      "get": {
+        "description": "Published flags only. A join link is the only Talk identifier this API serves. A group that is both recommended and hidden is listed as hidden only.",
+        "operationId": "CommunityController_groupFlags_v1",
+        "parameters": [
+          {
+            "name": "locale",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "de",
+                "en"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommunityGroupFlagsResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Recommended and hidden community groups.",
+        "tags": [
+          "community"
+        ]
+      }
+    },
+    "/v1/community/guidelines": {
+      "get": {
+        "description": "`data` is null when no version is published; the app then shows its built-in text.",
+        "operationId": "CommunityController_guidelines_v1",
+        "parameters": [
+          {
+            "name": "locale",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "de",
+                "en"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommunityGuidelinesResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Published community group guidelines, if any.",
+        "tags": [
+          "community"
+        ]
+      }
+    },
     "/v1/media/uploads/{filename}": {
       "get": {
         "description": "Images only, from the CMS upload directory only. The path is validated against a strict allowlist before anything is fetched, so it cannot be pointed at another target. Cached for a day: editorial images are replaced by uploading a new file, which changes the name. Send the ETag back as `If-None-Match` to revalidate: a still-current image answers 304 without a body instead of being transferred again.",
@@ -3532,6 +3640,152 @@
             "items": {
               "$ref": "#/components/schemas/LocationDto"
             }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ResponseMetaDto"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ]
+      },
+      "CommunityCategoryDto": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "example": "freizeit",
+            "description": "Stable, never localised."
+          },
+          "name": {
+            "type": "string",
+            "example": "Freizeit",
+            "description": "Name in the resolved locale."
+          }
+        },
+        "required": [
+          "slug",
+          "name"
+        ]
+      },
+      "CommunityCategoriesResponseDto": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CommunityCategoryDto"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ResponseMetaDto"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ]
+      },
+      "RecommendedGroupDto": {
+        "type": "object",
+        "properties": {
+          "joinUrl": {
+            "type": "string",
+            "example": "https://cloud.hs-anhalt.de/call/abcd2345"
+          },
+          "sortOrder": {
+            "type": "number",
+            "example": 0,
+            "description": "Order of the recommended groups, ascending."
+          }
+        },
+        "required": [
+          "joinUrl",
+          "sortOrder"
+        ]
+      },
+      "HiddenGroupDto": {
+        "type": "object",
+        "properties": {
+          "joinUrl": {
+            "type": "string",
+            "example": "https://cloud.hs-anhalt.de/call/abcd2345"
+          }
+        },
+        "required": [
+          "joinUrl"
+        ]
+      },
+      "CommunityGroupFlagsDto": {
+        "type": "object",
+        "properties": {
+          "recommended": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecommendedGroupDto"
+            }
+          },
+          "hidden": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HiddenGroupDto"
+            }
+          }
+        },
+        "required": [
+          "recommended",
+          "hidden"
+        ]
+      },
+      "CommunityGroupFlagsResponseDto": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/CommunityGroupFlagsDto"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ResponseMetaDto"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ]
+      },
+      "CommunityGuidelinesDto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "example": "Regeln für Community-Gruppen"
+          },
+          "body": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            },
+            "description": "Sanitised content blocks, same rules as news content."
+          }
+        },
+        "required": [
+          "title",
+          "body"
+        ]
+      },
+      "CommunityGuidelinesResponseDto": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "nullable": true,
+            "description": "Null when no version is published; the app then shows its built-in text.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CommunityGuidelinesDto"
+              }
+            ]
           },
           "meta": {
             "$ref": "#/components/schemas/ResponseMetaDto"

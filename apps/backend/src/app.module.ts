@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { AppConfigModule } from './config/app-config.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { CanteenModule } from './modules/canteen/canteen.module';
+import { CommunityModule } from './modules/community/community.module';
 import { ContactsModule } from './modules/contacts/contacts.module';
 import { HealthModule } from './modules/health/health.module';
 import { LocationsModule } from './modules/locations/locations.module';
@@ -33,6 +34,7 @@ import { UserTestDataModule } from './modules/user-test-data/user-test-data.modu
     PublicCalendarModule,
     RoomsModule,
     LocationsModule,
+    CommunityModule,
     MediaModule,
     UserTestDataModule,
   ],
