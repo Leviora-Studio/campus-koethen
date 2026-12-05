@@ -1,0 +1,403 @@
+<!-- Campus Köthen App · AGPL-3.0-only · Copyright © 2026 Leviora Studio and Jona Loreen Sommer -->
+
+# Community-Gruppen über Nextcloud Talk
+
+**Status:** Konzept, beschlossen am 05.12.2026, noch nicht umgesetzt.
+
+Campus Köthen bekommt ein Verzeichnis von Gruppen-Chats, das auf Nextcloud Talk der Hochschule
+(`https://cloud.hs-anhalt.de`) aufsetzt. Studierende finden Gruppen nach Standort und Kategorie,
+treten mit einem Tipp bei und chatten direkt in der App. Das Campus-Backend erfährt dabei nie, wer
+eine Gruppe erstellt oder welcher Gruppe jemand beitritt.
+
+Maßgeblich bleiben [`../AGENTS.md`](../AGENTS.md), insbesondere §2 (Systemgrenzen), §7 (DTOs) und
+[ADR-0001](adr/0001-push-benachrichtigungen.md) (Benachrichtigungen). Die für dieses Konzept
+nötigen Änderungen daran stehen in [§ 9](#9-nötige-änderungen-an-projektregeln-und-dokumentation).
+
+## 1. Ziel und Abgrenzung
+
+- **Bisher:** WhatsApp-Communities pro Fachbereich mit festen Untergruppen. Telefonnummern sind für
+  alle sichtbar, die Struktur ist starr und hat keinen Bezug zur Infrastruktur der Hochschule.
+- **Neu:** keine Hierarchie, sondern eine flache Liste von Gruppen mit Tags (Standort, Kategorie),
+  filterbar und durchsuchbar.
+- **Abgrenzung:** Die App ersetzt die offizielle Talk-App nicht bei Anrufen und sofortigen
+  Push-Benachrichtigungen. Sie bietet die bessere Übersicht und den einfacheren Einstieg.
+
+## 2. Kernidee
+
+Jede Gruppe ist eine **offene Talk-Unterhaltung**. Talk ist die **einzige Quelle** für Name,
+Beschreibung, Tags und Mitgliedschaft. Strapi legt nur fest, welche Standorte und Kategorien gültig
+sind und welche Gruppen empfohlen oder ausgeblendet werden.
+
+### 2.1 Tag-Zeilen in der Beschreibung
+
+Die Tags stehen als letzte Zeilen der Beschreibung der Talk-Unterhaltung und sind auch in Talk
+selbst lesbar:
+
+```text
+Wir spielen jeden Dienstag Schach.
+
+Standort: Köthen, Bernburg
+Kategorie: Freizeit
+```
+
+- **Standort** (Pflicht für das Verzeichnis): ein oder mehrere Standorte, durch Komma getrennt,
+  oder `Standort: Alle`.
+- **Kategorie** (optional): eine oder mehrere Kategorien, durch Komma getrennt.
+- **Gültige Werte kommen dynamisch aus Strapi:** Standorte aus der bestehenden Collection
+  `location` (`GET /v1/locations`, heute Köthen, Bernburg, Dessau), Kategorien aus der neuen
+  Collection `community-category`. Ein neuer Eintrag erscheint ohne Codeänderung in Filter,
+  Formular und Erkennung.
+- **„Alle“ ist kein Strapi-Eintrag,** sondern fest in der App. Eine Gruppe mit `Standort: Alle`
+  erscheint bei jedem Standortfilter, auch bei später ergänzten Standorten.
+- **Opt-in:** Im Verzeichnis erscheinen nur offene Gruppen mit gültiger `Standort:`-Zeile.
+  Versehentlich offen gestellte Unterhaltungen tauchen nicht auf.
+
+### 2.2 Regeln für Lesen und Schreiben der Tag-Zeilen
+
+**Tag-Block:** die längste zusammenhängende Folge von Tag-Zeilen am Ende der Beschreibung;
+nachfolgende Leerzeilen werden ignoriert. Tag-Zeilen weiter oben im Text gelten nicht.
+
+| Schlüssel (Groß-/Kleinschreibung egal) | Bedeutung  |
+| -------------------------------------- | ---------- |
+| `Standort:` oder `Location:`           | Standorte  |
+| `Kategorie:` oder `Category:`          | Kategorien |
+
+- **Werte** werden an Kommas getrennt, getrimmt und normalisiert: Kleinschreibung, `ä→ae`,
+  `ö→oe`, `ü→ue`, `ß→ss`, Mehrfach-Leerzeichen zu einem.
+- **Abgleich** gegen Slug und Namen (de und en) der Strapi-Einträge, jeweils normalisiert.
+  `Koethen`, `köthen` und `koethen` treffen also alle den Standort Köthen.
+- **„Alle“** für Standorte: `alle`, `alle standorte`, `all`, `all locations`.
+- **Unbekannte Werte** werden ignoriert. Bleibt kein gültiger Standort und auch nicht „Alle“
+  übrig, ist die Gruppe nicht im Verzeichnis (Ausnahme: empfohlene Gruppen, § 2.3).
+- **Angezeigte Beschreibung** = Beschreibung ohne Tag-Block.
+- **Schreiben:** Die App ersetzt einen vorhandenen Tag-Block oder hängt ihn mit einer Leerzeile
+  an. Sie schreibt immer die **deutschen** Schlüssel und Namen (`Standort: Köthen, Bernburg`,
+  `Standort: Alle`, `Kategorie: Freizeit`). Die Kategoriezeile entfällt, wenn keine gewählt ist.
+- Die Gesamtlänge der Beschreibung respektiert das Limit des Servers
+  (`spreed.config.conversations.description-length`, auf der Hochschul-Instanz 2.000 Zeichen).
+
+### 2.3 Empfohlen und Ausgeblendet
+
+Kennzeichnungen sind ein eigener Collection Type in Strapi (`community-group-flag`).
+
+- **Rechte:** Standardmäßig sieht und bearbeitet ihn nur der Super-Admin. Er entscheidet über die
+  Rollenrechte in Strapi, welche Rolle ihn pflegen darf. Es gibt **keine** automatische
+  Rechtevergabe per Bootstrap. Dasselbe gilt für `community-category` und
+  `community-guidelines`.
+- **Empfohlen:** Die Gruppe steht oben im Verzeichnis und trägt ein Badge mit Symbol und dem Text
+  „Empfohlen“ (englisch „Recommended“). Antippen bzw. Screenreader: „Empfohlen von der
+  Studierendenschaft“. Der Begriff „zertifiziert“ wird nicht verwendet, damit nichts wie eine
+  offizielle Hochschulfunktion wirkt (AGENTS.md §1).
+- **Ausgeblendet:** Die App zeigt die Gruppe nicht im Verzeichnis, etwa bei Spam. In Talk
+  existiert sie weiter, Mitglieder bleiben Mitglieder. Löschen kann nur ein Nextcloud-Admin.
+- Fehlt einer empfohlenen Gruppe der Tag-Block, erscheint sie bei jedem Standort- und
+  Kategoriefilter.
+- Ist eine empfohlene Gruppe gelöscht, privat oder nicht mehr offen, überspringt die App sie still.
+- Eine Gruppe, die zugleich empfohlen und ausgeblendet ist, gilt als ausgeblendet.
+
+### 2.4 Was wo liegt
+
+| Daten                                                          | Ort                                             | Wer pflegt                                |
+| -------------------------------------------------------------- | ----------------------------------------------- | ----------------------------------------- |
+| Gruppe, Name, Beschreibung, Tag-Block, Mitglieder, Nachrichten | Nextcloud Talk                                  | Moderatoren der Gruppe                    |
+| Standorte                                                      | Strapi, bestehende Collection `location`        | wie bisher                                |
+| Kategorien                                                     | Strapi, neu: `community-category`               | Rollen, denen der Super-Admin Rechte gibt |
+| Kennzeichnungen „Empfohlen“ / „Ausgeblendet“                   | Strapi, neu: `community-group-flag`             | zunächst nur Super-Admin                  |
+| Regeln für Community-Gruppen                                   | Strapi, neu: Single Type `community-guidelines` | Rollen, denen der Super-Admin Rechte gibt |
+| Eigene Ordner                                                  | nur lokal auf dem Gerät                         | jede Person selbst                        |
+
+## 3. Architektur
+
+```text
+ Strapi (CMS)                 Campus API /v1                App auf dem Gerät              Nextcloud Talk
+ Standorte, Kategorien,  ──▶  locations, community/*  ──▶  Verzeichnis                ◀── cloud.hs-anhalt.de
+ Kennzeichnungen, Regeln      öffentlich, ohne Login        Meine Chats               ◀──▶ Gruppen, Tags,
+                                                            Nur lokal: Ordner, Cache,      Mitglieder, Nachrichten
+                                                            App-Passwort (Keychain)
+                                                                  │
+                                                                  └──▶ Gremiensystem (Feedback, „Gruppe melden“)
+```
+
+- **Strapi → Campus API → App:** Standorte, Kategorien, Kennzeichnungen, Regeln. Öffentlich, ohne
+  Personendaten, offline cachebar. Das Backend liest Strapi wie bisher nur über REST mit dem
+  Read-only-Token.
+- **App ↔ Nextcloud Talk:** offene Gruppen, eigene Unterhaltungen, Beitreten, Chats,
+  Benachrichtigungen. Direkt vom Gerät, kein Proxy, keine serverseitige Speicherung.
+- **App → Gremiensystem:** Meldungen über den bestehenden Feedback-Weg
+  ([`requests.md`](requests.md)).
+- **Nur auf dem Gerät:** eigene Ordner, Chat-Cache, bereits gemeldete Benachrichtigungen.
+
+## 4. Strapi-Modell
+
+Alle neuen Typen folgen dem Muster der bestehenden Typen `tag` und `location` (Slug-Regex
+`^[a-z0-9]+(?:-[a-z0-9]+)*$`, `isActive`, Schema-Tests unter `apps/cms/test`).
+
+**`community-category`** (Collection Type, `draftAndPublish: true`, i18n)
+
+| Feld        | Typ                                   |
+| ----------- | ------------------------------------- |
+| `name`      | string, lokalisiert, Pflicht, max. 80 |
+| `slug`      | string, nicht lokalisiert, eindeutig  |
+| `isActive`  | boolean, Standard `true`              |
+| `sortOrder` | integer, Standard `0`                 |
+
+**`community-group-flag`** (Collection Type, `draftAndPublish: true`, nicht lokalisiert)
+
+| Feld          | Typ                                                                           |
+| ------------- | ----------------------------------------------------------------------------- |
+| `joinUrl`     | string, Pflicht, eindeutig; nur `https://cloud.hs-anhalt.de/call/<token>`     |
+| `kind`        | enumeration `recommended` \| `hidden`                                         |
+| `editorLabel` | string, max. 120, nur zur Orientierung in Strapi, wird **nicht** ausgeliefert |
+| `note`        | text, intern, wird **nicht** ausgeliefert                                     |
+| `sortOrder`   | integer, Standard `0`, Reihenfolge der empfohlenen Gruppen                    |
+
+**`community-guidelines`** (Single Type, `draftAndPublish: true`, i18n): `title` und `body`
+(lokalisiert, Pflicht), im selben Format wie bestehende redaktionelle Texte.
+
+## 5. Campus API
+
+| Endpunkt                        | Inhalt                                                                                 |
+| ------------------------------- | -------------------------------------------------------------------------------------- |
+| `GET /v1/locations`             | besteht bereits: aktive Standorte `{ slug, name }`                                     |
+| `GET /v1/community/categories`  | aktive Kategorien `{ slug, name }`, sortiert nach `sortOrder`, dann `name`             |
+| `GET /v1/community/group-flags` | `{ recommended: [{ joinUrl, sortOrder }], hidden: [{ joinUrl }] }`, nur veröffentlicht |
+| `GET /v1/community/guidelines`  | veröffentlichte Regeln `{ title, body }` oder `data: null`                             |
+
+- Antwortformat, `locale`, `Accept-Language` und Metadaten wie bei den bestehenden Endpunkten
+  (`requestedLocale`, `resolvedLocale`, `translationFallback`).
+- Strapi-Antworten werden mit Zod validiert. Ungültige Einträge (etwa ein `joinUrl` mit fremdem
+  Host) werden verworfen und ohne Secrets geloggt. Eine fehlgeschlagene oder leere Antwort löscht
+  nie den letzten erfolgreichen Bestand (AGENTS.md §4).
+- `joinUrl` ist das einzige Feld, das eine Talk-Kennung enthält. Es ist als Ausnahme in
+  AGENTS.md §7 festzuhalten, analog zur `googleOpenUrl`.
+
+## 6. Anbindung an Nextcloud Talk
+
+### 6.1 Host- und Zugangsdaten-Policy
+
+Wie bei Moodle ([`moodle.md`](moodle.md) § 3), zentral und nicht umgehbar:
+
+- **Nur HTTPS, nur Host `cloud.hs-anhalt.de`**, vor jedem Request geprüft.
+- **Redirects werden nie mit Zugangsdaten verfolgt**; ein `3xx` wird abgelehnt.
+- Header `OCS-APIRequest: true`, `Accept: application/json`, Basic-Auth mit Login-Name und
+  App-Passwort. Ein aussagekräftiger User-Agent, damit das Gerät in Nextcloud unter
+  „Geräte & Sitzungen“ erkennbar ist.
+- App-Passwort und Login-Name nur in `flutter_secure_storage`; Inhalte nur im verschlüsselten
+  `hive_ce`-Cache.
+- In Fehlern, Logs und Crashreports landen weder App-Passwort, Poll-Token, vollständige URLs noch
+  Antwortinhalte, nur klassifizierte Fehlerarten.
+
+### 6.2 Login und Logout
+
+1. `POST /index.php/login/v2` liefert `login` (URL für den Browser) und `poll.{token, endpoint}`.
+   Beide URLs müssen auf den erlaubten Host zeigen.
+2. Die App öffnet `login` im Browser. Die Anmeldung (Hochschulkennung, ggf. 2FA) passiert
+   vollständig auf der Nextcloud-Seite.
+3. Die App pollt `poll.endpoint` mit dem Token, bis `server`, `loginName` und `appPassword`
+   zurückkommen (Abbruch nach 20 Minuten oder durch die Person). `server` muss der erlaubte Host
+   sein.
+4. **Vor** dem Speichern prüft `GET /ocs/v2.php/cloud/user` die Zugangsdaten.
+5. **Abmelden:** `DELETE /ocs/v2.php/core/apppassword` widerruft das App-Passwort auf dem Server,
+   danach werden alle lokalen Talk-Daten gelöscht.
+
+### 6.3 Verwendete Talk-Endpunkte
+
+Pfade nach der Talk-API-Dokumentation (<https://nextcloud-talk.readthedocs.io/>). Vor der
+Implementierung jeden Endpunkt dort und gegen die Capabilities der Instanz prüfen.
+
+| Zweck                            | Endpunkt                                                                              |
+| -------------------------------- | ------------------------------------------------------------------------------------- |
+| Fähigkeiten                      | `GET /ocs/v2.php/cloud/capabilities`                                                  |
+| Eigene Unterhaltungen            | `GET /ocs/v2.php/apps/spreed/api/v4/room`                                             |
+| Offene Unterhaltungen            | `GET /ocs/v2.php/apps/spreed/api/v4/listed-room?searchTerm=`                          |
+| Beitreten / Verlassen            | `POST …/room/{token}/participants/active` · `DELETE …/room/{token}/participants/self` |
+| Gruppe anlegen                   | `POST …/room` (`roomType: 2`, `roomName`)                                             |
+| Beschreibung, offen schalten     | `PUT …/room/{token}/description` · `PUT …/room/{token}/listable` (`scope: 1`)         |
+| Teilnehmende, Moderator          | `POST …/room/{token}/participants` · `POST …/room/{token}/moderators`                 |
+| Benachrichtigungsstufe           | `POST …/room/{token}/notify`                                                          |
+| Nachrichten lesen (Long Polling) | `GET /ocs/v2.php/apps/spreed/api/v1/chat/{token}`                                     |
+| Senden, Bearbeiten, Löschen      | `POST`/`PUT`/`DELETE …/api/v1/chat/{token}[/{messageId}]`                             |
+| Lesemarker                       | `POST …/api/v1/chat/{token}/read`                                                     |
+| Erwähnungen                      | `GET …/api/v1/chat/{token}/mentions`                                                  |
+| Reaktionen                       | `POST`/`DELETE /ocs/v2.php/apps/spreed/api/v1/reaction/{token}/{messageId}`           |
+| Dateien                          | WebDAV-Upload in den Talk-Ordner + Freigabe in die Unterhaltung                       |
+| Personensuche                    | `GET /ocs/v2.php/core/autocomplete/get`                                               |
+| Benachrichtigungen               | `GET /ocs/v2.php/apps/notifications/api/v2/notifications`                             |
+
+Geprüftes Verhalten: Die Liste offener Unterhaltungen (`listed-room`) enthält **keine**
+Unterhaltungen, in denen man schon Mitglied ist, und sucht nur im Namen
+(`Manager::getListedRoomsForUser` im Talk-Quelltext).
+
+## 7. Nutzerführung
+
+Einstieg: eigener Eintrag „Gruppen“ unter „Mehr“, analog zu Moodle. Die Tab-Leiste bleibt
+unverändert.
+
+### 7.1 Verzeichnis „Gruppe hinzufügen“
+
+```text
+[ Suche …  ]  Standort: [Köthen ▾]  Kategorie: [Alle ▾]  [ ] Nur empfohlene
+
+EMPFOHLEN
+  FB6-Chat               Köthen              Empfohlen
+  Student Lounge         Köthen              Empfohlen  · Bereits Mitglied
+
+COMMUNITY-GRUPPEN
+  Schachclub             Köthen · Freizeit
+  Linux-AG               Köthen, Bernburg · AG
+
+                         [ + Eigene Gruppe erstellen ]
+```
+
+**Zusammenstellung der Liste:**
+
+1. Parallel laden: offene Unterhaltungen und eigene Unterhaltungen (Talk), Standorte, Kategorien
+   und Kennzeichnungen (Campus API, gecacht).
+2. Kandidaten = offene Unterhaltungen ∪ eigene Unterhaltungen vom Typ Gruppe oder öffentlich mit
+   `listable` ≥ 1. Doppelte nach Token zusammenführen; eigene tragen „Bereits Mitglied“.
+3. Tag-Block lesen (§ 2.2). Im Verzeichnis ist, wer einen gültigen Standort hat oder empfohlen ist.
+4. Ausgeblendete entfernen.
+5. Empfohlene oben, sortiert nach `sortOrder`, dann Name; übrige alphabetisch.
+
+**Filter (lokal auf dem Gerät):**
+
+- **Standort:** „Alle Standorte“ (vorhandener l10n-Schlüssel `campusAllLocations`) plus die
+  Standorte aus Strapi. „Köthen“ zeigt Gruppen mit Köthen oder `Alle`; empfohlene Gruppen ohne
+  Tag-Block erscheinen immer.
+- **Kategorie:** „Alle“ plus die Kategorien aus Strapi. Gruppen ohne Kategorie fallen bei
+  gesetztem Kategoriefilter heraus, außer empfohlene ohne Tag-Block.
+- **Nur empfohlene.**
+- **Suche** über Name und angezeigte Beschreibung, normalisiert wie § 2.2.
+
+**Beitreten** per Tipp; danach steht die Gruppe unter „Meine Chats“. Ohne Talk-Login zeigt das
+Verzeichnis einen Hinweis mit Anmeldeknopf, weil Name und Tags live aus Talk kommen.
+
+### 7.2 Meine Chats
+
+- Alle Unterhaltungen, in denen man Mitglied ist, inklusive Einzelchats und privater Gruppen, mit
+  Ungelesen-Zähler.
+- **Eigene Ordner:** anlegen, umbenennen, löschen, Chats zuordnen. Nur lokal im verschlüsselten
+  `hive_ce`-Cache, nicht auf dem Server, nicht zwischen Geräten. Neue Chats landen in
+  „Ohne Ordner“; verlassene oder gelöschte verschwinden auch aus Ordnern.
+- Ergänzend die geräteübergreifenden Talk-Funktionen Favorit und Archiv.
+- Gruppe verlassen, Benachrichtigungsstufe pro Gruppe.
+
+### 7.3 Chat
+
+Antworten, Erwähnungen, Reaktionen, Bearbeiten und Löschen eigener Nachrichten, Dateien senden und
+öffnen, Lesemarker, Long Polling solange der Chat offen ist. Anrufe, Video und
+Bildschirmfreigabe öffnet die App in der Talk-App bzw. im Browser.
+
+### 7.4 Eigene Gruppe erstellen
+
+1. Formular: Name, Beschreibung, Standort(e) oder „Alle Standorte“, optional Kategorie(n). Die
+   Auswahl kommt aus Strapi.
+2. Sichtbarkeit:
+   - **Im Verzeichnis anzeigen:** offene Talk-Unterhaltung (`listable` für alle Konten) mit
+     Tag-Block in der Beschreibung.
+   - **Privat:** normale Gruppe nur auf Einladung, ohne Tag-Block, nicht im Verzeichnis.
+3. Bestätigung der Regeln für Community-Gruppen aus Strapi. Sind keine veröffentlicht, zeigt die
+   App nur den Hinweis, dass die Tag-Zeilen die Gruppe im Verzeichnis halten.
+4. Die App schlägt vor, einen zweiten Moderator zu ernennen (Personensuche, hinzufügen,
+   befördern), damit die Gruppe nicht verwaist.
+
+Moderatoren können Standort und Kategorie später in der App ändern; die App schreibt dann den
+Tag-Block neu.
+
+### 7.5 Gruppe melden
+
+An jeder Community-Gruppe gibt es „Gruppe melden“:
+
+1. Hinweis: Um diese Gruppe zu melden, nutze die Feedback-Funktion und wähle den Bereich
+   „Gruppe melden“.
+2. Ein Knopf öffnet direkt das Feedback-Formular der App (`FeedbackFormScreen`). Gruppenname und
+   Beitrittslink sind im Text vorausgefüllt.
+3. Den Bereich „Gruppe melden“ legt die Studierendenschaft im Gremiensystem an. Sobald er
+   freigegeben ist, erscheint er automatisch in der Bereichsauswahl. Die App wählt ihn **nicht**
+   selbst aus (Bereichs-IDs kommen nur vom Server, siehe `requests.md`).
+
+### 7.6 Funktionsumfang
+
+| Stufe                       | Funktionen                                                                                                                                                                                                                                                                |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Kern                        | Login/Logout, Verzeichnis mit Filtern und Suche, Beitreten, Verlassen, Meine Chats mit Ungelesen-Zähler, Ordner, Chat mit Antworten, Erwähnungen, Reaktionen, Bearbeiten, Löschen, Dateien, Lesemarker, Gruppe erstellen, Tags bearbeiten, Benachrichtigungsstufe, Melden |
+| Ausbau                      | Umfragen, Threads, angepinnte Nachrichten, Moderation (Rechte, Rollen, Entfernen, schreibgeschützt), Beschreibung und Avatar bearbeiten, Sprachnachrichten, Suche im Chat, geplante Nachrichten                                                                           |
+| Abgabe an Talk-App oder Web | Anrufe und Video, Bildschirmfreigabe, Breakout-Räume, Aufzeichnung                                                                                                                                                                                                        |
+
+## 8. Benachrichtigungen
+
+Benachrichtigungen entstehen **lokal** auf dem Gerät durch einen Hintergrundabruf. Es gibt keinen
+Push-Server, kein APNs und kein FCM.
+
+- **Opt-in:** eigener Schalter „Benachrichtigungen für Gruppen-Chats“, standardmäßig aus. Wer die
+  offizielle Talk-App nutzt, bekommt sonst doppelte Hinweise.
+- **Bei offener App:** Long Polling im geöffneten Chat, Chatliste aktualisiert sich regelmäßig.
+- **Im Hintergrund:** Abruf von `GET /ocs/v2.php/apps/notifications/api/v2/notifications`,
+  gefiltert auf Talk. Die Einstellungen der Person pro Unterhaltung sind dort schon berücksichtigt.
+  Bereits gemeldete IDs merkt sich die App lokal.
+- Unterhaltungen, die in Talk als „sensibel“ markiert sind, erzeugen nur einen allgemeinen Text
+  ohne Inhalt.
+
+| Plattform | Mechanismus            | Realistische Verzögerung                                                                            |
+| --------- | ---------------------- | --------------------------------------------------------------------------------------------------- |
+| Android   | WorkManager            | 15 Minuten Minimum, meist 15 bis 60 Minuten; im Energiesparmodus und bei manchen Herstellern länger |
+| iOS       | Background App Refresh | kein festes Intervall, vom System gesteuert; kein Abruf nach Wegwischen im App-Umschalter           |
+
+Die App sagt offen, dass Hinweise verzögert kommen können und die offizielle Talk-App für sofortige
+Benachrichtigungen besser ist. App-Passwort und Cache-Schlüssel müssen im Hintergrund lesbar sein
+(iOS: Keychain mit `afterFirstUnlock`). Der Mechanismus wird so gebaut, dass Mail und Moodle ihn
+später mitnutzen können; deren Anbindung gehört nicht zu diesem Konzept.
+
+## 9. Nötige Änderungen an Projektregeln und Dokumentation
+
+| Stelle                                    | Änderung                                                                                              |
+| ----------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| AGENTS.md §2                              | Nextcloud Talk als fünfte ausdrücklich beschlossene Direktanbindung, nur `https://cloud.hs-anhalt.de` |
+| AGENTS.md §7                              | `joinUrl` als erlaubtes DTO-Feld mit Talk-Kennung, analog `googleOpenUrl`                             |
+| ADR-0001 und `notifications.md`           | Nachtrag: lokaler Hintergrundabruf, weiterhin kein Push-Dienst                                        |
+| `architecture.md`, `api.md`               | neue Datenflüsse und Endpunkte                                                                        |
+| `content-editor-guide.md`                 | neue Typen, Rollenrechte, Empfehlen/Ausblenden, Regeln                                                |
+| Datenschutzhinweise (de/en, Docs und App) | Talk-Anbindung, App-Passwort, lokale Ordner, lokale Benachrichtigungen, Meldung über Feedback         |
+| `legal/dependency-licenses.md`            | neue Abhängigkeiten                                                                                   |
+
+## 10. Testergebnis auf cloud.hs-anhalt.de (05.12.2026)
+
+Getestet mit einem normalen Studierendenkonto und App-Passwort. Testnachricht und
+Test-Unterhaltung wurden danach gelöscht.
+
+| Prüfung                                                                  | Ergebnis                                    |
+| ------------------------------------------------------------------------ | ------------------------------------------- |
+| Server-Version                                                           | Nextcloud 34.0.3, Talk 24.0.5, 105 Features |
+| Login per App-Passwort                                                   | funktioniert                                |
+| Unterhaltungen lesen, suchen, Einzelchat anlegen, senden, löschen        | funktioniert                                |
+| Unterhaltungen anlegen (`can-create`)                                    | erlaubt                                     |
+| Offen für alle Konten, öffentlicher Link, schreibgeschützt, Beschreibung | erlaubt                                     |
+| Threads, Umfragen, Anpinnen, Bannen, Reaktionen                          | vorhanden                                   |
+| Push-Schnittstelle (Notifications-App)                                   | aktiv                                       |
+| Teams-App (Circles)                                                      | nicht vorhanden                             |
+| Föderation, Aufzeichnung, Telefon-Einwahl                                | abgeschaltet                                |
+| Bestehende offene Unterhaltungen                                         | nur 2 auf der gesamten Instanz              |
+
+Folgen: Ohne Teams-App gibt es keine automatische Mitgliedschaft über Gruppen. Anhänge landen im
+Ordner `/Talk` der Person und zählen gegen ihren Speicherplatz. Event-Unterhaltungen löscht der
+Server nach 28 Tagen; Community-Gruppen sind deshalb normale Gruppen.
+
+## 11. Organisation
+
+- Empfohlene Gruppen gehören langfristig einem Funktionskonto der Studierendenschaft. Bis dahin
+  werden sie mit einem persönlichen Konto angelegt, mit sofort mindestens einem zweiten Moderator.
+  Später wird das Funktionskonto Moderator; die formale Besitzer-Rolle kann vermutlich nur ein
+  Admin übertragen. Der Beitrittslink ändert sich dabei nicht.
+- Offene Punkte:
+  - [ ] Regeln für Community-Gruppen schreiben und in Strapi veröffentlichen
+  - [ ] Feedback-Bereich „Gruppe melden“ im Gremiensystem anlegen und freigeben
+  - [ ] Kategorien in Strapi anlegen und Rollenrechte für die neuen Typen vergeben
+
+## 12. Nicht im Umfang
+
+- Anrufe, Video, Bildschirmfreigabe, Breakout-Räume und Aufzeichnung in der App.
+- Echte Push-Benachrichtigungen über APNs oder FCM und ein eigener Push-Proxy.
+- Eine Hierarchie aus Communities und Untergruppen.
+- Synchronisierung der eigenen Ordner zwischen Geräten.
+- Löschen von Gruppen durch die Studierendenschaft.
+- Hintergrundabruf für Mail und Moodle.
