@@ -74,4 +74,7 @@ abstract final class AppSizes {
 
   /// Icon size used in empty/error states.
   static const double illustrationIcon = 40;
+
+  /// Round picture at the start of a list row (Talk group pictures).
+  static const double listAvatar = 40;
 }

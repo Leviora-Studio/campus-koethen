@@ -42,10 +42,29 @@ abstract interface class TalkApi {
 
   Future<void> leave(NextcloudCredential credential, String token);
 
+  /// Uploads a square PNG as the group picture (moderators only).
+  Future<TalkRoom> setAvatar(
+    NextcloudCredential credential,
+    String token,
+    Uint8List png,
+  );
+
+  Future<TalkRoom> deleteAvatar(NextcloudCredential credential, String token);
+
+  /// The custom picture as PNG or JPEG bytes; `null` for anything else.
+  Future<Uint8List?> avatar(NextcloudCredential credential, String token);
+
   /// Deletes the conversation for every member (moderators only).
   Future<void> deleteRoom(NextcloudCredential credential, String token);
 
   Future<TalkRoom> createGroup(NextcloudCredential credential, String name);
+
+  /// Sets the default permissions of every non-moderator (moderators only).
+  Future<void> setDefaultPermissions(
+    NextcloudCredential credential,
+    String token,
+    int permissions,
+  );
 
   Future<void> setDescription(
     NextcloudCredential credential,

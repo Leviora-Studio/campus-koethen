@@ -28,6 +28,8 @@ Map<String, Object?> encodeRoom(TalkRoom r) => <String, Object?>{
   'nl': r.notificationLevel.value,
   'cl': r.canLeaveConversation,
   'cd': r.canDeleteConversation,
+  'ca': r.isCustomAvatar,
+  'av': r.avatarVersion,
   'cp': r.canPost,
   'cr': r.canReact,
 };
@@ -63,6 +65,8 @@ TalkRoom? decodeRoom(Object? json) {
     notificationLevel: TalkNotificationLevel.fromValue(as<int>('nl')),
     canLeaveConversation: as<bool>('cl') ?? true,
     canDeleteConversation: as<bool>('cd') ?? false,
+    isCustomAvatar: as<bool>('ca') ?? false,
+    avatarVersion: as<String>('av'),
     canPost: as<bool>('cp') ?? true,
     canReact: as<bool>('cr') ?? true,
   );

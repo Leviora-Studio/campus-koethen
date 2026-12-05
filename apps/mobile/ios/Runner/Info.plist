@@ -49,6 +49,8 @@
 	<true/>
 	<key>NFCReaderUsageDescription</key>
 	<string>Campus Köthen reads the balance when you start a scan and keeps the last balance encrypted on the device. The card identifier is not stored.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Campus Köthen uses the photo you choose as the picture of your group in Nextcloud Talk.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

@@ -158,6 +158,65 @@ class FakeTalkApi implements TalkApi {
         own = own.where((TalkRoom r) => r.token != token).toList();
       });
   @override
+  Future<void> setDefaultPermissions(
+    NextcloudCredential c,
+    String token,
+    int permissions,
+  ) => _do('setDefaultPermissions:$token:$permissions', () {});
+  final Map<String, Uint8List> avatars = <String, Uint8List>{};
+  @override
+  Future<TalkRoom> setAvatar(
+    NextcloudCredential c,
+    String token,
+    Uint8List png,
+  ) => _do('setAvatar:$token', () {
+    avatars[token] = png;
+    return _updateOwn(
+      token,
+      (TalkRoom r) => _withAvatar(r, custom: true, version: 'v${png.length}'),
+    );
+  });
+  @override
+  Future<TalkRoom> deleteAvatar(NextcloudCredential c, String token) =>
+      _do('deleteAvatar:$token', () {
+        avatars.remove(token);
+        return _updateOwn(
+          token,
+          (TalkRoom r) => _withAvatar(r, custom: false, version: null),
+        );
+      });
+  @override
+  Future<Uint8List?> avatar(NextcloudCredential c, String token) =>
+      _do('avatar:$token', () => avatars[token]);
+
+  TalkRoom _updateOwn(String token, TalkRoom Function(TalkRoom) change) {
+    final TalkRoom updated = change(
+      own.firstWhere((TalkRoom r) => r.token == token),
+    );
+    own = <TalkRoom>[
+      for (final TalkRoom r in own) r.token == token ? updated : r,
+    ];
+    return updated;
+  }
+
+  static TalkRoom _withAvatar(
+    TalkRoom r, {
+    required bool custom,
+    required String? version,
+  }) => TalkRoom(
+    token: r.token,
+    type: r.type,
+    displayName: r.displayName,
+    description: r.description,
+    listable: r.listable,
+    participantType: r.participantType,
+    attendeeId: r.attendeeId,
+    unreadMessages: r.unreadMessages,
+    canDeleteConversation: r.canDeleteConversation,
+    isCustomAvatar: custom,
+    avatarVersion: version,
+  );
+  @override
   Future<void> deleteRoom(NextcloudCredential c, String token) =>
       _do('delete-room:$token', () {
         own = own.where((TalkRoom r) => r.token != token).toList();

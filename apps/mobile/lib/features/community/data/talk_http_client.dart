@@ -5,8 +5,10 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
+import 'package:http_parser/http_parser.dart';
 
 import '../../../core/documents/app_document.dart';
 import '../../nextcloud/data/nextcloud_dav_gateway.dart';
@@ -40,6 +42,9 @@ const int kTalkLongPollSeconds = 30;
 
 /// Upper bound of one JSON answer. Talk lists are far smaller.
 const int _maxBodyCharacters = 8 * 1024 * 1024;
+
+/// Talk scales group pictures down; anything larger is not one.
+const int _maxAvatarBytes = 4 * 1024 * 1024;
 
 /// The Dio configuration of every Talk request: no redirects, no throwing
 /// on status, the Talk user agent.
@@ -144,6 +149,7 @@ class TalkHttpClient implements TalkApi {
     String method,
     Uri uri, {
     Map<String, Object?>? body,
+    FormData? form,
     Map<int, TalkFailureKind> statusFailures = const <int, TalkFailureKind>{},
     Set<int> emptyStatuses = const <int>{},
     Duration? receiveTimeout,
@@ -157,7 +163,7 @@ class TalkHttpClient implements TalkApi {
     try {
       response = await _dio.requestUri<String>(
         uri,
-        data: body == null ? null : jsonEncode(body),
+        data: form ?? (body == null ? null : jsonEncode(body)),
         cancelToken: cancelToken,
         options: Options(
           method: method,
@@ -299,6 +305,111 @@ class TalkHttpClient implements TalkApi {
         400: TalkFailureKind.lastModerator,
       },
     );
+  }
+
+  @override
+  Future<void> setDefaultPermissions(
+    NextcloudCredential credential,
+    String token,
+    int permissions,
+  ) async {
+    await _ocs(
+      credential,
+      'PUT',
+      _uri('$_v4/room/${_room(token)}/permissions/default'),
+      body: <String, Object?>{'permissions': permissions},
+      statusFailures: const <int, TalkFailureKind>{
+        400: TalkFailureKind.featureUnavailable,
+      },
+    );
+  }
+
+  @override
+  Future<TalkRoom> setAvatar(
+    NextcloudCredential credential,
+    String token,
+    Uint8List png,
+  ) async {
+    final r = await _ocs(
+      credential,
+      'POST',
+      _uri('$_v1/room/${_room(token)}/avatar'),
+      form: FormData.fromMap(<String, Object?>{
+        'file': MultipartFile.fromBytes(
+          png,
+          filename: 'avatar.png',
+          contentType: MediaType('image', 'png'),
+        ),
+      }),
+      statusFailures: const <int, TalkFailureKind>{
+        400: TalkFailureKind.invalidImage,
+      },
+    );
+    return parseRoom(r.data, selfUserId: credential.userId);
+  }
+
+  @override
+  Future<TalkRoom> deleteAvatar(
+    NextcloudCredential credential,
+    String token,
+  ) async {
+    final r = await _ocs(
+      credential,
+      'DELETE',
+      _uri('$_v1/room/${_room(token)}/avatar'),
+    );
+    return parseRoom(r.data, selfUserId: credential.userId);
+  }
+
+  @override
+  Future<Uint8List?> avatar(
+    NextcloudCredential credential,
+    String token,
+  ) async {
+    final Uri uri = _uri('$_v1/room/${_room(token)}/avatar');
+    if (!talkAllows(uri)) {
+      throw const TalkFailure(TalkFailureKind.tlsOrHostRejected);
+    }
+    _checkCredential(credential);
+    final Response<List<int>> response;
+    try {
+      response = await _dio.requestUri<List<int>>(
+        uri,
+        options: Options(
+          method: 'GET',
+          responseType: ResponseType.bytes,
+          followRedirects: false,
+          headers: <String, String>{
+            ..._headers(credential),
+            HttpHeaders.acceptHeader: 'image/png, image/jpeg',
+          },
+        ),
+      );
+    } on DioException catch (error) {
+      throw _mapDio(error);
+    }
+    _checkStatus(response.statusCode ?? 0);
+    final List<int> bytes = response.data ?? const <int>[];
+    if (bytes.length > _maxAvatarBytes) {
+      throw const TalkFailure(TalkFailureKind.tooLarge);
+    }
+    return _isRasterImage(bytes) ? Uint8List.fromList(bytes) : null;
+  }
+
+  /// PNG or JPEG by signature; the declared content type is not trusted.
+  static bool _isRasterImage(List<int> b) {
+    const List<int> png = <int>[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+    if (b.length >= png.length) {
+      var isPng = true;
+      for (var i = 0; i < png.length; i++) {
+        if (b[i] != png[i]) {
+          isPng = false;
+          break;
+        }
+      }
+      if (isPng) return true;
+    }
+    return b.length >= 3 && b[0] == 0xFF && b[1] == 0xD8 && b[2] == 0xFF;
   }
 
   @override

@@ -1,13 +1,17 @@
 // Campus Köthen App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimensions.dart';
 import '../../../core/theme/app_icons.dart';
 import '../../../l10n/l10n.dart';
 import '../../requests/presentation/feedback_form_screen.dart';
+import '../application/community_controllers.dart';
 import '../domain/community_flags.dart';
 import '../domain/community_tags.dart';
 import '../domain/talk_room.dart';
@@ -148,4 +152,44 @@ Future<void> showCommunityReportDialog(BuildContext context, TalkRoom room) {
       ],
     ),
   );
+}
+
+/// The group's custom picture as a circle, or Talk's kind of icon while it
+/// loads, when there is none, or when it is an emoji picture (SVG is never
+/// rendered from the network). Decorative: the row names the group.
+class TalkRoomAvatar extends ConsumerWidget {
+  const TalkRoomAvatar({super.key, required this.room});
+
+  final TalkRoom room;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final Widget fallback = SizedBox.square(
+      dimension: AppSizes.listAvatar,
+      child: Icon(
+        room.type == TalkRoomType.oneToOne
+            ? AppIcons.person_outline
+            : AppIcons.groups_outlined,
+        color: context.colors.textSecondary,
+      ),
+    );
+    final String? version = room.avatarVersion;
+    if (!room.isCustomAvatar || version == null) return fallback;
+    final Uint8List? bytes = ref
+        .watch(talkAvatarProvider((token: room.token, version: version)))
+        .value;
+    if (bytes == null) return fallback;
+    return ExcludeSemantics(
+      child: ClipOval(
+        child: Image.memory(
+          bytes,
+          width: AppSizes.listAvatar,
+          height: AppSizes.listAvatar,
+          fit: BoxFit.cover,
+          gaplessPlayback: true,
+          errorBuilder: (BuildContext _, Object _, StackTrace? _) => fallback,
+        ),
+      ),
+    );
+  }
 }

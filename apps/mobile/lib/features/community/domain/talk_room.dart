@@ -77,6 +77,8 @@ class TalkRoom {
     this.notificationLevel = TalkNotificationLevel.standard,
     this.canLeaveConversation = true,
     this.canDeleteConversation = false,
+    this.isCustomAvatar = false,
+    this.avatarVersion,
     this.canPost = true,
     this.canReact = true,
   });
@@ -106,6 +108,12 @@ class TalkRoom {
 
   /// Talk lets this account delete the group for every member.
   final bool canDeleteConversation;
+
+  /// An uploaded picture or emoji instead of Talk's generated one.
+  final bool isCustomAvatar;
+
+  /// Changes with every new picture; keys the in-memory image.
+  final String? avatarVersion;
   final bool canPost;
   final bool canReact;
 
@@ -143,6 +151,8 @@ class TalkRoom {
     notificationLevel: notificationLevel ?? this.notificationLevel,
     canLeaveConversation: canLeaveConversation,
     canDeleteConversation: canDeleteConversation,
+    isCustomAvatar: isCustomAvatar,
+    avatarVersion: avatarVersion,
     canPost: canPost,
     canReact: canReact,
   );
@@ -169,6 +179,8 @@ class TalkRoom {
       other.notificationLevel == notificationLevel &&
       other.canLeaveConversation == canLeaveConversation &&
       other.canDeleteConversation == canDeleteConversation &&
+      other.isCustomAvatar == isCustomAvatar &&
+      other.avatarVersion == avatarVersion &&
       other.canPost == canPost &&
       other.canReact == canReact;
 
@@ -193,6 +205,8 @@ class TalkRoom {
     notificationLevel,
     canLeaveConversation,
     canDeleteConversation,
+    isCustomAvatar,
+    avatarVersion,
     canPost,
     canReact,
   ]);

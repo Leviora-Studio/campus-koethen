@@ -84,6 +84,10 @@ dependencies:
   # Native Android/iOS home-screen widget bridge. The widget UI itself remains
   # native; this only writes local payloads and requests a refresh.
   home_widget: ^0.10.0
+  # System photo picker (PHPicker / Android Photo Picker) for group pictures.
+  # Gallery only, no camera; the picked photo never leaves the device except
+  # as the cropped picture sent to Nextcloud Talk.
+  image_picker: ^1.2.4
 
 
 dev_dependencies:

@@ -162,6 +162,8 @@ TalkRoom? _tryRoom(Object? raw, {required String selfUserId}) {
     ),
     canLeaveConversation: _bool(room['canLeaveConversation'], fallback: true),
     canDeleteConversation: _bool(room['canDeleteConversation']),
+    isCustomAvatar: _bool(room['isCustomAvatar']),
+    avatarVersion: _string(room['avatarVersion'], max: 128),
     canPost:
         !readOnly &&
         (permissions == null || permissions == 0 || permissions & 128 != 0),

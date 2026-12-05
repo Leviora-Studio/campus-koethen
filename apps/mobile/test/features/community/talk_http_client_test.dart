@@ -22,6 +22,11 @@ const NextcloudCredential _credential = NextcloudCredential(
   appPassword: 'demo-app-password-xyz',
 );
 
+/// The 8-byte PNG signature plus padding: enough for the type check.
+final Uint8List _png = Uint8List.fromList(<int>[
+  0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, //
+]);
+
 Map<String, Object?> _ocs(Object? data, {int statuscode = 200}) =>
     <String, Object?>{
       'ocs': <String, Object?>{
@@ -68,8 +73,8 @@ class _Adapter implements HttpClientAdapter {
   ) async {
     requests.add(options);
     final _Reply reply = await handler(options);
-    return ResponseBody.fromString(
-      reply.body,
+    return ResponseBody.fromBytes(
+      reply.bytes ?? utf8.encode(reply.body),
       reply.status,
       headers: <String, List<String>>{
         'content-type': <String>['application/json'],
@@ -84,9 +89,18 @@ class _Adapter implements HttpClientAdapter {
 
 class _Reply {
   _Reply(Object? json, {this.status = 200, this.headers = const {}})
-    : body = json is String ? json : jsonEncode(json);
+    : body = json is String ? json : jsonEncode(json),
+      bytes = null;
+
+  _Reply.bytes(Uint8List this.bytes, {required String contentType})
+    : body = '',
+      status = 200,
+      headers = <String, List<String>>{
+        'content-type': <String>[contentType],
+      };
 
   final String body;
+  final Uint8List? bytes;
   final int status;
   final Map<String, List<String>> headers;
 }
@@ -328,6 +342,122 @@ void main() {
         true,
         false,
       ]);
+    });
+
+    test('default permissions are a PUT with the bitmask', () async {
+      final (TalkHttpClient client, _Adapter adapter) = _client(
+        (_) => _Reply(_ocs(null)),
+      );
+      await client.setDefaultPermissions(_credential, 'abcd2345', 405);
+      final RequestOptions request = adapter.requests.single;
+      expect(request.method, 'PUT');
+      expect(
+        request.uri.path,
+        '/ocs/v2.php/apps/spreed/api/v4/room/abcd2345/permissions/default',
+      );
+      expect(jsonDecode(request.data as String), <String, Object?>{
+        'permissions': 405,
+      });
+    });
+
+    test('rooms read the custom avatar flag and version', () async {
+      final (TalkHttpClient client, _) = _client(
+        (_) => _Reply(
+          _ocs(<Object?>[
+            <String, Object?>{
+              ..._roomJson('abcd2345', 'Mit Bild'),
+              'isCustomAvatar': true,
+              'avatarVersion': 'v7demo',
+            },
+            _roomJson('efgh6789', 'Ohne Bild'),
+          ]),
+        ),
+      );
+      final List<TalkRoom> rooms = await client.rooms(_credential);
+      expect(rooms.first.isCustomAvatar, isTrue);
+      expect(rooms.first.avatarVersion, 'v7demo');
+      expect(rooms.last.isCustomAvatar, isFalse);
+      expect(rooms.last.avatarVersion, isNull);
+    });
+
+    test('a new picture is a multipart POST of one PNG file', () async {
+      final (TalkHttpClient client, _Adapter adapter) = _client(
+        (_) => _Reply(
+          _ocs(<String, Object?>{
+            ..._roomJson('abcd2345', 'Mit Bild'),
+            'isCustomAvatar': true,
+            'avatarVersion': 'v8demo',
+          }),
+        ),
+      );
+      final TalkRoom room = await client.setAvatar(
+        _credential,
+        'abcd2345',
+        _png,
+      );
+      expect(room.avatarVersion, 'v8demo');
+      final RequestOptions request = adapter.requests.single;
+      expect(request.method, 'POST');
+      expect(
+        request.uri.path,
+        '/ocs/v2.php/apps/spreed/api/v1/room/abcd2345/avatar',
+      );
+      final FormData form = request.data as FormData;
+      expect(form.files.single.key, 'file');
+      expect(form.files.single.value.contentType.toString(), 'image/png');
+      expect(form.files.single.value.length, _png.length);
+    });
+
+    test('a picture Talk refuses is classified', () async {
+      final (TalkHttpClient client, _) = _client(
+        (_) => _Reply(_ocs(<String, Object?>{'message': 'x'}), status: 400),
+      );
+      await expectLater(
+        client.setAvatar(_credential, 'abcd2345', _png),
+        throwsA(const TalkFailure(TalkFailureKind.invalidImage)),
+      );
+    });
+
+    test('removing the picture is a DELETE on the avatar', () async {
+      final (TalkHttpClient client, _Adapter adapter) = _client(
+        (_) => _Reply(_ocs(_roomJson('abcd2345', 'Ohne Bild'))),
+      );
+      final TalkRoom room = await client.deleteAvatar(_credential, 'abcd2345');
+      expect(room.isCustomAvatar, isFalse);
+      expect(adapter.requests.single.method, 'DELETE');
+      expect(
+        adapter.requests.single.uri.path,
+        '/ocs/v2.php/apps/spreed/api/v1/room/abcd2345/avatar',
+      );
+    });
+
+    test('the picture is read as PNG or JPEG bytes only', () async {
+      final (TalkHttpClient png, _Adapter adapter) = _client(
+        (_) => _Reply.bytes(_png, contentType: 'image/png'),
+      );
+      expect(await png.avatar(_credential, 'abcd2345'), _png);
+      expect(
+        adapter.requests.single.uri.path,
+        '/ocs/v2.php/apps/spreed/api/v1/room/abcd2345/avatar',
+      );
+
+      // Emoji avatars are SVG: never rendered from the network.
+      final (TalkHttpClient svg, _) = _client(
+        (_) => _Reply.bytes(
+          Uint8List.fromList(utf8.encode('<svg xmlns="x"></svg>')),
+          contentType: 'image/svg+xml',
+        ),
+      );
+      expect(await svg.avatar(_credential, 'abcd2345'), isNull);
+
+      // A PNG content type with other bytes is not trusted either.
+      final (TalkHttpClient fake, _) = _client(
+        (_) => _Reply.bytes(
+          Uint8List.fromList(utf8.encode('<html>')),
+          contentType: 'image/png',
+        ),
+      );
+      expect(await fake.avatar(_credential, 'abcd2345'), isNull);
     });
 
     test('deleting a group sends DELETE on the room itself', () async {

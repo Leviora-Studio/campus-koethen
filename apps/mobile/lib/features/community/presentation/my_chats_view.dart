@@ -2,6 +2,7 @@
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -17,6 +18,7 @@ import '../../../core/widgets/state_views.dart';
 import '../../../core/widgets/status_banner.dart';
 import '../../../l10n/l10n.dart';
 import '../application/community_controllers.dart';
+import '../data/group_picture.dart';
 import '../domain/community_folders.dart';
 import '../domain/talk_capabilities.dart';
 import '../domain/talk_room.dart';
@@ -189,12 +191,7 @@ class _RoomTile extends ConsumerWidget {
     ];
     return ListTile(
       minTileHeight: AppSizes.minTouchTarget,
-      leading: Icon(
-        room.type == TalkRoomType.oneToOne
-            ? AppIcons.person_outline
-            : AppIcons.groups_outlined,
-        color: colors.textSecondary,
-      ),
+      leading: TalkRoomAvatar(room: room),
       title: Row(
         children: <Widget>[
           if (room.isFavorite) ...<Widget>[
@@ -270,6 +267,30 @@ class _RoomActions extends ConsumerWidget {
       if (done != null) {
         messenger.showSnackBar(SnackBar(content: Text(done)));
       }
+    } catch (error) {
+      messenger.showSnackBar(
+        SnackBar(content: Text(communityFailureMessage(l10n, error))),
+      );
+    }
+  }
+
+  /// Closes the sheet, lets the user pick a photo and uploads it. A
+  /// cancelled picker changes nothing and says nothing.
+  Future<void> _changePicture(BuildContext context, WidgetRef ref) async {
+    final AppLocalizations l10n = context.l10n;
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(outer);
+    final GroupPicturePicker picker = ref.read(groupPicturePickerProvider);
+    final TalkRoomsController rooms = ref.read(
+      talkRoomsControllerProvider.notifier,
+    );
+    Navigator.of(context).pop();
+    try {
+      final Uint8List? png = await picker.pickGroupPicture();
+      if (png == null) return;
+      await rooms.setAvatar(room.token, png);
+      messenger.showSnackBar(
+        SnackBar(content: Text(l10n.communityPictureUpdated)),
+      );
     } catch (error) {
       messenger.showSnackBar(
         SnackBar(content: Text(communityFailureMessage(l10n, error))),
@@ -388,6 +409,23 @@ class _RoomActions extends ConsumerWidget {
                   );
                 },
               ),
+            if (group && room.isModerator && caps.canSetAvatar) ...<Widget>[
+              ListTile(
+                leading: const Icon(AppIcons.image_outlined),
+                title: Text(l10n.communityPictureChange),
+                onTap: () => _changePicture(context, ref),
+              ),
+              if (room.isCustomAvatar)
+                ListTile(
+                  leading: const Icon(AppIcons.image_not_supported_outlined),
+                  title: Text(l10n.communityPictureRemove),
+                  onTap: () => _run(
+                    context,
+                    () => rooms.removeAvatar(room.token),
+                    done: l10n.communityPictureRemoved,
+                  ),
+                ),
+            ],
             if (group)
               ListTile(
                 leading: const Icon(AppIcons.report_outlined),

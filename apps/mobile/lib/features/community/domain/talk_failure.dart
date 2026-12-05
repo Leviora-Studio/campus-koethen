@@ -24,6 +24,9 @@ enum TalkFailureKind {
   lastModerator,
   featureUnavailable,
   descriptionTooLong,
+
+  /// Talk refused the group picture, or it could not be read.
+  invalidImage,
   noLocation,
   invalidResponse,
   secureStorageUnavailable,

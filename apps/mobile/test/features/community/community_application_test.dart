@@ -1,6 +1,8 @@
 // Campus Köthen App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
+import 'dart:typed_data';
+
 import 'package:campus_koethen/core/cache/cache_providers.dart';
 import 'package:campus_koethen/core/cache/content_cache.dart';
 import 'package:campus_koethen/core/network/network_providers.dart';
@@ -10,6 +12,7 @@ import 'package:campus_koethen/features/community/application/talk_chat_controll
 import 'package:campus_koethen/features/community/domain/community_directory.dart';
 import 'package:campus_koethen/features/community/domain/community_folders.dart';
 import 'package:campus_koethen/features/community/domain/community_tags.dart';
+import 'package:campus_koethen/features/community/domain/talk_capabilities.dart';
 import 'package:campus_koethen/features/community/domain/talk_failure.dart';
 import 'package:campus_koethen/features/community/domain/talk_message.dart';
 import 'package:campus_koethen/features/community/domain/talk_room.dart';
@@ -205,6 +208,59 @@ void main() {
       expect(c.read(talkRoomsControllerProvider).value?.rooms, hasLength(1));
     });
 
+    test('a new group picture updates the room and its image', () async {
+      api.own = <TalkRoom>[demoRoom('demo0001', 'Demo A', participantType: 1)];
+      final ProviderContainer c = container();
+      await c.read(talkRoomsControllerProvider.future);
+      final Uint8List picture = Uint8List.fromList(<int>[1, 2, 3]);
+      await c
+          .read(talkRoomsControllerProvider.notifier)
+          .setAvatar('demo0001', picture);
+      final TalkRoom room = c
+          .read(talkRoomsControllerProvider)
+          .value!
+          .rooms
+          .single;
+      expect(api.calls, contains('setAvatar:demo0001'));
+      expect(room.isCustomAvatar, isTrue);
+      expect(
+        await c.read(
+          talkAvatarProvider((
+            token: room.token,
+            version: room.avatarVersion!,
+          )).future,
+        ),
+        picture,
+      );
+    });
+
+    test('removing the group picture clears the flag', () async {
+      api.own = <TalkRoom>[demoRoom('demo0001', 'Demo A', participantType: 1)];
+      final ProviderContainer c = container();
+      await c.read(talkRoomsControllerProvider.future);
+      final TalkRoomsController rooms = c.read(
+        talkRoomsControllerProvider.notifier,
+      );
+      await rooms.setAvatar('demo0001', Uint8List.fromList(<int>[1]));
+      await rooms.removeAvatar('demo0001');
+      expect(api.calls, contains('deleteAvatar:demo0001'));
+      expect(
+        c.read(talkRoomsControllerProvider).value!.rooms.single.isCustomAvatar,
+        isFalse,
+      );
+    });
+
+    test('a picture that cannot be loaded shows no image', () async {
+      final ProviderContainer c = container();
+      api.error = const TalkFailure(TalkFailureKind.networkUnavailable);
+      expect(
+        await c.read(
+          talkAvatarProvider((token: 'demo0001', version: 'v1')).future,
+        ),
+        isNull,
+      );
+    });
+
     test('favourite and notification level update the room', () async {
       api.own = <TalkRoom>[demoRoom('demo0001', 'Demo A')];
       final ProviderContainer c = container();
@@ -305,6 +361,50 @@ void main() {
         'Standort: Köthen\nKategorie: Freizeit',
       );
       expect(api.calls, contains('setListable:${room.token}:1'));
+    });
+
+    test('new groups get the community default permissions', () async {
+      api.caps = TalkCapabilities(
+        features: <String>{
+          ...demoTalkCapabilities.features,
+          'conversation-permissions',
+          'react-permission',
+        },
+      );
+      final ProviderContainer c = container();
+      final CommunityVocabulary vocabulary = (await c.read(
+        communityDirectoryProvider.future,
+      )).vocabulary;
+      final TalkRoom room = await c
+          .read(communityGroupServiceProvider)
+          .create(
+            name: 'Demo-Gruppe',
+            description: '',
+            inDirectory: false,
+            selection: koethen,
+            vocabulary: vocabulary,
+          );
+      expect(api.calls, contains('setDefaultPermissions:${room.token}:405'));
+    });
+
+    test('without conversation permissions Talk keeps its defaults', () async {
+      final ProviderContainer c = container();
+      final CommunityVocabulary vocabulary = (await c.read(
+        communityDirectoryProvider.future,
+      )).vocabulary;
+      await c
+          .read(communityGroupServiceProvider)
+          .create(
+            name: 'Demo-Gruppe',
+            description: '',
+            inDirectory: false,
+            selection: koethen,
+            vocabulary: vocabulary,
+          );
+      expect(
+        api.calls.where((String s) => s.startsWith('setDefaultPermissions')),
+        isEmpty,
+      );
     });
 
     test('a private group gets no tag block and stays unlisted', () async {

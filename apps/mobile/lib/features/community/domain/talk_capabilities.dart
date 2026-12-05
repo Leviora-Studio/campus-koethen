@@ -35,6 +35,9 @@ class TalkCapabilities {
   bool get isAvailable => features.isNotEmpty;
   bool get canListOpenRooms => has('listable-rooms');
   bool get canEditDescription => has('room-description');
+  bool get canSetDefaultPermissions => has('conversation-permissions');
+  bool get hasReactPermission => has('react-permission');
+  bool get canSetAvatar => has('avatar');
   bool get canCreateGroups => canCreate && has('listable-rooms');
   bool get canReact => has('reactions');
   bool get canEditMessages => has('edit-messages');

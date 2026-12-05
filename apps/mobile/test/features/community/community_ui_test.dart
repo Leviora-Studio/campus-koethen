@@ -1,11 +1,16 @@
 // Campus Köthen App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
+import 'dart:typed_data';
+
 import 'package:campus_koethen/core/network/network_providers.dart';
 import 'package:campus_koethen/core/theme/app_icons.dart';
 import 'package:campus_koethen/core/prefs/key_value_store.dart';
 import 'package:campus_koethen/core/prefs/preference_keys.dart';
+import 'package:campus_koethen/features/community/application/community_controllers.dart';
 import 'package:campus_koethen/features/community/application/community_providers.dart';
+import 'package:campus_koethen/features/community/data/group_picture.dart';
+import 'package:campus_koethen/features/community/domain/talk_capabilities.dart';
 import 'package:campus_koethen/features/community/domain/talk_room.dart';
 import 'package:campus_koethen/features/nextcloud/application/nextcloud_account_controller.dart';
 import 'package:campus_koethen/features/community/presentation/community_directory_view.dart';
@@ -100,6 +105,7 @@ class _RecordingLauncher implements NextcloudLoginLauncher {
 void main() {
   late FakeTalkApi api;
   late InMemoryNextcloudCredentialStore credentials;
+  late _FakePicturePicker picker;
 
   setUp(() {
     api = FakeTalkApi()
@@ -126,6 +132,7 @@ void main() {
       ];
     credentials = InMemoryNextcloudCredentialStore()
       ..value = demoTalkCredential;
+    picker = _FakePicturePicker();
   });
 
   List<Override> overrides({
@@ -135,6 +142,7 @@ void main() {
     talkCredentialStoreProvider.overrideWithValue(credentials),
     talkLocalStoreProvider.overrideWithValue(InMemoryTalkLocalStore()),
     talkApiProvider.overrideWithValue(api),
+    groupPicturePickerProvider.overrideWithValue(picker),
     apiClientProvider.overrideWithValue(
       fakeApiClient(
         _campusApi(
@@ -278,6 +286,63 @@ void main() {
       await tester.tap(find.byTooltip('Aktionen für Demo Laufgruppe Bernburg'));
       await tester.pumpAndSettle();
     }
+
+    testWidgets('moderators change the group picture', (
+      WidgetTester tester,
+    ) async {
+      api
+        ..caps = TalkCapabilities(
+          features: <String>{...demoTalkCapabilities.features, 'avatar'},
+        )
+        ..own = <TalkRoom>[
+          demoRoom('demober1', 'Demo Laufgruppe Bernburg', participantType: 1),
+        ];
+      picker.next = Uint8List.fromList(<int>[1, 2, 3]);
+      await openActions(tester);
+      expect(find.text('Gruppenbild entfernen'), findsNothing);
+      await tester.tap(find.text('Gruppenbild ändern'));
+      await tester.pumpAndSettle();
+      expect(api.calls, contains('setAvatar:demober1'));
+      expect(api.avatars['demober1'], <int>[1, 2, 3]);
+      expect(find.text('Gruppenbild aktualisiert.'), findsOneWidget);
+      // Let the first snackbar go before the next action shows its own.
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Aktionen für Demo Laufgruppe Bernburg'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Gruppenbild entfernen'));
+      await tester.pumpAndSettle();
+      expect(api.calls, contains('deleteAvatar:demober1'));
+      expect(find.text('Gruppenbild entfernt.'), findsOneWidget);
+    });
+
+    testWidgets('cancelling the photo picker changes nothing', (
+      WidgetTester tester,
+    ) async {
+      api
+        ..caps = TalkCapabilities(
+          features: <String>{...demoTalkCapabilities.features, 'avatar'},
+        )
+        ..own = <TalkRoom>[
+          demoRoom('demober1', 'Demo Laufgruppe Bernburg', participantType: 1),
+        ];
+      await openActions(tester);
+      await tester.tap(find.text('Gruppenbild ändern'));
+      await tester.pumpAndSettle();
+      expect(api.calls, isNot(contains('setAvatar:demober1')));
+      expect(find.byType(SnackBar), findsNothing);
+    });
+
+    testWidgets('members without moderation cannot change the picture', (
+      WidgetTester tester,
+    ) async {
+      api.caps = TalkCapabilities(
+        features: <String>{...demoTalkCapabilities.features, 'avatar'},
+      );
+      await openActions(tester);
+      expect(find.text('Gruppenbild ändern'), findsNothing);
+    });
 
     testWidgets('offers no deletion when Talk does not allow it', (
       WidgetTester tester,
@@ -475,4 +540,12 @@ void main() {
       expect(find.text('Demo-Bereich'), findsNothing);
     });
   });
+}
+
+/// Returns [next] as the chosen picture; `null` is a cancelled picker.
+class _FakePicturePicker implements GroupPicturePicker {
+  Uint8List? next;
+
+  @override
+  Future<Uint8List?> pickGroupPicture() async => next;
 }

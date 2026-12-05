@@ -38,6 +38,7 @@ String communityFailureMessage(AppLocalizations l10n, Object? error) {
     TalkFailureKind.lastModerator => l10n.communityErrorLastModerator,
     TalkFailureKind.featureUnavailable => l10n.communityErrorFeatureUnavailable,
     TalkFailureKind.descriptionTooLong => l10n.communityErrorDescriptionTooLong,
+    TalkFailureKind.invalidImage => l10n.communityErrorInvalidImage,
     TalkFailureKind.noLocation => l10n.communityErrorNoLocation,
     TalkFailureKind.invalidResponse => l10n.communityErrorInvalidResponse,
     TalkFailureKind.secureStorageUnavailable =>

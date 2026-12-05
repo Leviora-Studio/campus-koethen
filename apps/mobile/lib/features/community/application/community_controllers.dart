@@ -2,11 +2,13 @@
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/prefs/settings_controller.dart';
 import '../data/community_catalog_repository.dart';
+import '../data/group_picture.dart';
 import '../domain/community_directory.dart';
 import '../domain/community_flags.dart';
 import '../domain/community_folders.dart';
@@ -15,6 +17,7 @@ import '../domain/community_tags.dart';
 import '../domain/talk_capabilities.dart';
 import '../domain/talk_failure.dart';
 import '../domain/talk_message.dart';
+import '../domain/talk_permissions.dart';
 import '../domain/talk_room.dart';
 import 'community_providers.dart';
 
@@ -30,6 +33,31 @@ final FutureProvider<TalkCapabilities> talkCapabilitiesProvider =
       }
       return caps;
     }, retry: (_, _) => null);
+
+/// A group's custom picture, in memory only and keyed by its version, so a
+/// new picture is fetched once and nothing is written to disk. `null` shows
+/// the generated icon: no custom picture, an emoji (SVG) picture, or a
+/// failed load.
+final talkAvatarProvider = FutureProvider.autoDispose
+    .family<Uint8List?, ({String token, String version})>((
+      Ref ref,
+      ({String token, String version}) key,
+    ) async {
+      ref.watch(talkSessionGenerationProvider);
+      try {
+        final Uint8List? bytes = await ref
+            .read(talkServiceProvider)
+            .run((api, credential) => api.avatar(credential, key.token));
+        ref.keepAlive();
+        return bytes;
+      } catch (_) {
+        return null;
+      }
+    }, retry: (_, _) => null);
+
+/// System photo picker for group pictures; replaced in tests.
+final Provider<GroupPicturePicker> groupPicturePickerProvider =
+    Provider<GroupPicturePicker>((Ref ref) => const SystemGroupPicturePicker());
 
 /// Valid locations and categories, for the create and edit forms.
 final FutureProvider<CommunityVocabulary> communityVocabularyProvider =
@@ -127,6 +155,21 @@ class TalkRoomsController extends AsyncNotifier<TalkRoomsState> {
         .read(talkServiceProvider)
         .run((api, credential) => api.deleteRoom(credential, token));
     await _forget(token);
+  }
+
+  /// Uploads an already prepared square PNG (see `prepareGroupPicture`).
+  Future<void> setAvatar(String token, Uint8List png) async {
+    final TalkRoom updated = await ref
+        .read(talkServiceProvider)
+        .run((api, credential) => api.setAvatar(credential, token, png));
+    await _replace(token, (_) => updated);
+  }
+
+  Future<void> removeAvatar(String token) async {
+    final TalkRoom updated = await ref
+        .read(talkServiceProvider)
+        .run((api, credential) => api.deleteAvatar(credential, token));
+    await _replace(token, (_) => updated);
   }
 
   Future<void> _forget(String token) async {
@@ -384,6 +427,14 @@ class CommunityGroupService {
       (api, c) => api.createGroup(c, trimmedName),
     );
     try {
+      if (caps.canSetDefaultPermissions) {
+        final int permissions = TalkPermissions.communityDefault(
+          reactPermission: caps.hasReactPermission,
+        );
+        await _talk.run(
+          (api, c) => api.setDefaultPermissions(c, room.token, permissions),
+        );
+      }
       if (text.isNotEmpty) {
         await _talk.run((api, c) => api.setDescription(c, room.token, text));
       }
