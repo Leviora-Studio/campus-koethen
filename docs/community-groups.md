@@ -349,6 +349,17 @@ Antworten, Erwähnungen, Reaktionen, Bearbeiten und Löschen eigener Nachrichten
 Bildschirmfreigabe gibt es in der App nicht, auch keinen Knopf, der sie in der Talk-App oder im
 Browser öffnet.
 
+Anhänge: Die Büroklammer fragt „Fotos und Videos“ (System-Fotopicker über `image_picker`, nur
+Galerie, keine Kamera, kein Zugriff auf die übrige Mediathek) oder „Dateien“ (Dateien-App über
+`file_selector`). Mehrfachauswahl ist möglich, höchstens 10 Anhänge pro Nachricht. Die Auswahl
+lädt noch nichts hoch: Die Anhänge stehen mit Vorschau, Name und Größe über dem Eingabefeld und
+lassen sich dort entfernen. Erst der Sendepfeil lädt sie nacheinander hoch und teilt sie in den
+Chat, danach geht ein eingegebener Text als eigene Nachricht hinterher. Schlägt ein Upload fehl,
+bleiben der fehlgeschlagene und alle folgenden Anhänge samt Text stehen. Fotos und Videos heißen im
+Chat wie bei einer Kamera `IMG_JJJJMMTT_hhmmss` bzw. `VID_…` (bei mehreren mit `_2`, `_3` …), weil
+der Fotopicker nur technische Namen liefert. Fotos werden sonst unverändert gesendet; vorhandene
+Metadaten wie der Aufnahmeort gehen mit, sofern sie im Fotopicker nicht abgewählt wurden.
+
 ### 7.4 Eigene Gruppe erstellen
 
 1. Formular: Name, Beschreibung, Standort(e) oder „Alle Standorte“, optional Kategorie(n). Die
