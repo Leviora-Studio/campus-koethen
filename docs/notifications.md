@@ -401,8 +401,10 @@ Neben dem Mailjob gibt es einen zweiten nativen Läufer, der nicht an einen Dien
 - Laufzeitgrenze 27 s wie beim Mailjob; danach wird der Lauf beendet und beim nächsten Termin neu
   versucht.
 - N7 `talk.message` (Kanal `talk_channel`, Präfix `n7`) ist eine sofortige Meldung ohne Planer.
-  Titel ist der Name der Unterhaltung, Text der von Nextcloud gelieferte Hinweis. Ist die
-  Unterhaltung in Talk als sensibel markiert oder unbekannt, erscheint nur ein allgemeiner Text.
+  Titel und Text sind Betreff und Nachricht der von Nextcloud gelieferten Talk-Benachrichtigung. Ist
+  die Unterhaltung in Talk als sensibel markiert oder unbekannt, erscheint nur ein allgemeiner Text.
+  Der erste Lauf nach dem Einschalten merkt sich nur die vorhandenen Kennungen (keine Hinweise);
+  danach höchstens fünf Hinweise pro Lauf.
   Bereits gemeldete Benachrichtigungskennungen merkt sich die App verschlüsselt lokal (höchstens
   500).
 - Die tatsächliche Verzögerung bestimmt das Betriebssystem: Android meist 15 bis 60 Minuten, im

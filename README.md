@@ -3,7 +3,7 @@
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
 
 Monorepo für die **Campus Köthen** App — News, Kalender, Mensapläne, Kontakte sowie direkt
-angebundene persönliche Dienste (Studenten-E-Mail, Notenspiegel, Moodle, Nextcloud) für den Campus Köthen.
+angebundene persönliche Dienste (Studenten-E-Mail, Notenspiegel, Moodle, Nextcloud, Community-Gruppen über Nextcloud Talk) für den Campus Köthen.
 
 ---
 
@@ -39,6 +39,7 @@ Dieses Projekt verwendet **keine** Logos, Wappen, Markenassets oder Designsystem
 | Notenspiegel HISinOne und HIS-QIS, zusätzlich auf HISinOne: Bescheinigungen, Personen-/Kontaktdaten und Studiengangsübersicht (direkt vom Gerät) | Globale Volltextsuche                                      |
 | Moodle: Kurse, Materialien, Aufgaben, Ankündigungen                                                                                              | Schreibzugriffe auf Moodle                                 |
 | Nextcloud-Dateiexplorer: Browser-Login, Ordner, Download, Upload, Löschen und nur lesbare öffentliche Freigabelinks                              | Umbenennen, Verschieben oder Hintergrund-Sync in Nextcloud |
+| Community-Gruppen über Nextcloud Talk: Verzeichnis, Beitritt, Chat, eigene Gruppen, lokale Ordner, optionale lokale Hinweise                     | Anrufe/Video in der App, Push über APNs/FCM                |
 | Optionaler zentraler Hochschulzugang, nur lokal                                                                                                  | Gemeinsame SSO-Sitzung oder App-Konto                      |
 | Lokale Aufgabenliste (rein auf dem Gerät)                                                                                                        | Serverseitige Synchronisierung der Aufgaben                |
 | Anträge & Feedback (direkt an das Gremiensystem)                                                                                                 | Serverseitige Ablage von Anträgen                          |
@@ -84,7 +85,7 @@ Flutter ─────────┼──► sscportal.ssc.hs-anhalt.de  HISi
                  │       `/qisserver/rds?state=docdownload`, das per Redirect
                  │       weiter zu untrust-sscportal.ssc.hs-anhalt.de führt
                  ├──► moodle.hs-anhalt.de         Moodle-Webservice (Lesen und bewusste Forenantworten)
-                 ├──► cloud.hs-anhalt.de          Nextcloud Login Flow / OCS / WebDAV
+                 ├──► cloud.hs-anhalt.de          Nextcloud Login Flow / OCS / WebDAV · Talk
                  └──► REQUESTS_BASE_URL           Feedback und bestehende Vorgänge (HTTPS)
 ```
 
@@ -121,7 +122,7 @@ Harte Systemgrenzen:
 
 - Flutter spricht für alle öffentlichen und redaktionellen Daten **ausschließlich** mit der versionierten Campus API unter `/v1` — niemals direkt mit Strapi, meine-mensa.de, WebUntis oder dem Google-ICS-Feed.
 - Das Backend liest Strapi **ausschließlich** über dessen REST-API mit einem serverseitigen Read-only-Token — niemals direkt aus Strapi-Tabellen.
-- Für Mail, Noten, Moodle, Nextcloud sowie Anträge und Feedback gibt es **keinen** Backend-Proxy, **keine** serverseitige Speicherung und **keinen** Analytics-/Logging-Umweg. Das gilt auch für den optionalen zentralen Hochschulzugang.
+- Für Mail, Noten, Moodle, Nextcloud, Talk sowie Anträge und Feedback gibt es **keinen** Backend-Proxy, **keine** serverseitige Speicherung und **keinen** Analytics-/Logging-Umweg. Das gilt auch für den optionalen zentralen Hochschulzugang.
 - Der Kalender führt Stundenplan, Events (Event-Beiträge und öffentliche Kalender der ausgewählten
   Channels), Moodle-Deadlines und nach ausdrücklichem
   Opt-in persönliche Exchange-Termine **ausschließlich lokal auf dem Gerät** zusammen.
@@ -166,6 +167,7 @@ docs/                          Produkt-, Architektur- und Betriebsdokumentation
 | [grades.md](docs/grades.md)                                       | Notenspiegel HIS-QIS **und** HISinOne (direkt vom Gerät)        |
 | [moodle.md](docs/moodle.md)                                       | Moodle-Integration und quellenübergreifender Kalender           |
 | [nextcloud.md](docs/nextcloud.md)                                 | Nextcloud Login Flow v2 und lesender WebDAV-Dateiexplorer       |
+| [community-groups.md](docs/community-groups.md)                   | Community-Gruppen über Nextcloud Talk (direkt vom Gerät)        |
 | [requests.md](docs/requests.md)                                   | Feedback direkt und Link zum Finanzantragsportal                |
 | [local-development.md](docs/local-development.md)                 | Lokaler Stack, Schritt für Schritt                              |
 | [content-editor-guide.md](docs/content-editor-guide.md)           | Handbuch für die Redaktion in Strapi                            |

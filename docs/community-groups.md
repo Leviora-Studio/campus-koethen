@@ -2,7 +2,8 @@
 
 # Community-Gruppen über Nextcloud Talk
 
-**Status:** Konzept, beschlossen am 05.12.2026, noch nicht umgesetzt.
+**Status:** umgesetzt (05.12.2026). Entscheidungen und Abweichungen der Umsetzung stehen in
+[§ 13](#13-umsetzung-entscheidungen-und-abweichungen).
 
 Campus Köthen bekommt ein Verzeichnis von Gruppen-Chats, das auf Nextcloud Talk der Hochschule
 (`https://cloud.hs-anhalt.de`) aufsetzt. Studierende finden Gruppen nach Standort und Kategorie,
@@ -351,25 +352,25 @@ Push-Server, kein APNs und kein FCM.
 
 | Plattform | Mechanismus            | Realistische Verzögerung                                                                            |
 | --------- | ---------------------- | --------------------------------------------------------------------------------------------------- |
-| Android   | WorkManager            | 15 Minuten Minimum, meist 15 bis 60 Minuten; im Energiesparmodus und bei manchen Herstellern länger |
+| Android   | JobScheduler (§ 13)    | 15 Minuten Minimum, meist 15 bis 60 Minuten; im Energiesparmodus und bei manchen Herstellern länger |
 | iOS       | Background App Refresh | kein festes Intervall, vom System gesteuert; kein Abruf nach Wegwischen im App-Umschalter           |
 
 Die App sagt offen, dass Hinweise verzögert kommen können und die offizielle Talk-App für sofortige
 Benachrichtigungen besser ist. App-Passwort und Cache-Schlüssel müssen im Hintergrund lesbar sein
-(iOS: Keychain mit `afterFirstUnlock`). Der Mechanismus wird so gebaut, dass Mail und Moodle ihn
+(iOS: Keychain mit `afterFirstUnlockThisDeviceOnly`). Der Mechanismus wird so gebaut, dass Mail und Moodle ihn
 später mitnutzen können; deren Anbindung gehört nicht zu diesem Konzept.
 
 ## 9. Nötige Änderungen an Projektregeln und Dokumentation
 
-| Stelle                                    | Änderung                                                                                              |
-| ----------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| AGENTS.md §2                              | Nextcloud Talk als fünfte ausdrücklich beschlossene Direktanbindung, nur `https://cloud.hs-anhalt.de` |
-| AGENTS.md §7                              | `joinUrl` als erlaubtes DTO-Feld mit Talk-Kennung, analog `googleOpenUrl`                             |
-| ADR-0001 und `notifications.md`           | Nachtrag: lokaler Hintergrundabruf, weiterhin kein Push-Dienst                                        |
-| `architecture.md`, `api.md`               | neue Datenflüsse und Endpunkte                                                                        |
-| `content-editor-guide.md`                 | neue Typen, Rollenrechte, Empfehlen/Ausblenden, Regeln                                                |
-| Datenschutzhinweise (de/en, Docs und App) | Talk-Anbindung, App-Passwort, lokale Ordner, lokale Benachrichtigungen, Meldung über Feedback         |
-| `legal/dependency-licenses.md`            | neue Abhängigkeiten                                                                                   |
+| Stelle                                    | Änderung                                                                                               |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| AGENTS.md §2                              | Nextcloud Talk als sechste ausdrücklich beschlossene Direktanbindung, nur `https://cloud.hs-anhalt.de` |
+| AGENTS.md §7                              | `joinUrl` als erlaubtes DTO-Feld mit Talk-Kennung, analog `googleOpenUrl`                              |
+| ADR-0001 und `notifications.md`           | Nachtrag: lokaler Hintergrundabruf, weiterhin kein Push-Dienst                                         |
+| `architecture.md`, `api.md`               | neue Datenflüsse und Endpunkte                                                                         |
+| `content-editor-guide.md`                 | neue Typen, Rollenrechte, Empfehlen/Ausblenden, Regeln                                                 |
+| Datenschutzhinweise (de/en, Docs und App) | Talk-Anbindung, App-Passwort, lokale Ordner, lokale Benachrichtigungen, Meldung über Feedback          |
+| `legal/dependency-licenses.md`            | neue Abhängigkeiten                                                                                    |
 
 ## 10. Testergebnis auf cloud.hs-anhalt.de (05.12.2026)
 
@@ -411,3 +412,56 @@ Server nach 28 Tagen; Community-Gruppen sind deshalb normale Gruppen.
 - Synchronisierung der eigenen Ordner zwischen Geräten.
 - Löschen von Gruppen durch die Studierendenschaft.
 - Hintergrundabruf für Mail und Moodle.
+
+## 13. Umsetzung: Entscheidungen und Abweichungen
+
+Stand 05.12.2026. Code: `apps/cms/src/api/community-*`, `apps/backend/src/modules/community`,
+`apps/mobile/lib/features/community`, `apps/mobile/lib/core/background`.
+
+**Abweichungen vom Konzept**
+
+- **Android-Hintergrundabruf mit `JobScheduler` statt WorkManager.** Der bestehende Mailjob nutzt
+  bereits `JobScheduler`; ein zweiter nativer Läufer nach demselben Muster kommt ohne neue
+  Abhängigkeit aus (`BackgroundRefreshJobService`, 15 min, 27 s Laufzeit). Verzögerungen wie in
+  § 8 beschrieben. iOS nutzt `BGAppRefreshTask` mit eigener Kennung `…background-refresh`.
+- **Erster Hintergrundlauf ist nur eine Grundlinie:** Er merkt sich die vorhandenen
+  Benachrichtigungs-IDs, ohne Hinweise zu zeigen, damit nach dem Einschalten keine Flut alter
+  Meldungen erscheint. Höchstens fünf Hinweise pro Lauf; gemerkte IDs höchstens 500.
+- **Unbekannte Unterhaltungen gelten als sensibel:** Ist eine Unterhaltung nicht im lokalen Cache
+  oder als sensibel markiert, zeigt der Hinweis nur den allgemeinen Text.
+
+**Entscheidungen innerhalb des Konzepts**
+
+- Talk hat ein **eigenes App-Passwort** (Präfix `talk.*`), getrennt vom Dateiexplorer. Abmelden
+  bei Talk lässt den Nextcloud-Dateizugang bestehen und umgekehrt.
+- Die Kategorie N7 `talk.message` ist auch nach dem globalen Opt-in **aus**; eingeschaltet wird sie
+  über einen eigenen Schlüssel (`notifications.categories.on.v1`). Der native Job ist nur
+  eingeplant, solange N7 an und Talk verbunden ist.
+- Kategorien werden auf Deutsch und Englisch geladen, damit Tag-Zeilen beider Sprachen erkannt
+  werden. Empfohlene Gruppen ohne Standort-Tag passen zu jedem Standortfilter.
+- Eine gültige, leere Strapi-Liste wird übernommen; Fehler und ungültige Antworten behalten den
+  letzten guten Stand. Das Backend verwirft einzelne ungültige Einträge ohne Logging.
+- Beim Erstellen werden Name und Tags **vor** dem Anlegen geprüft, damit keine verwaisten Gruppen
+  entstehen. Erwähnungen werden als `@"id"` eingefügt.
+- „Gruppe melden“ öffnet das Feedback-Formular per Navigator mit vorausgefülltem Text (Name und
+  Beitrittslink); ein Bereich wird nicht vorausgewählt.
+- Das Modul „Gruppen“ steht unter Mehr in der Kategorie Campus; die Tab-Leiste bleibt unverändert.
+
+**Nicht bestätigt, daher an Capabilities gebunden**
+
+- Zeichensatz des `joinUrl`-Tokens: angenommen `[A-Za-z0-9]{4,64}`.
+- Archiv-Endpunkt (`archived-conversations-v2`) und das Feld `isSensitive`: ohne Capability
+  ausgeblendet beziehungsweise wie „sensibel“ behandelt.
+- Verzeichnis-Sichtbarkeit: `listable = 1` (alle angemeldeten Konten der Instanz).
+
+**Bekannte Lücken**
+
+- Schlägt nach dem Anlegen einer Gruppe das Setzen von Beschreibung, Tags oder Sichtbarkeit fehl,
+  existiert die Gruppe in Talk ohne Tags. Die App bietet dann **nicht** erneut „Erstellen“ an
+  (sonst entstünde eine zweite Gruppe), sondern meldet das, führt wie beim Erfolg zur zweiten
+  Moderation und in den Chat; Standort und Kategorie lassen sich unter „Meine Chats“ nachtragen.
+  Ein automatischer Wiederholversuch fehlt.
+- Nicht mit einem echten Konto geprüft (Vorgabe): Login Flow v2, Verzeichnis, Beitritt, Chat,
+  Erstellen, Tags, Melden, Hinweise und Widerruf. Die manuelle Abnahme steht als Release-Gate in
+  [`product/mvp.md`](product/mvp.md) § 6.
+- Die offenen organisatorischen Punkte aus § 11 bleiben offen.
