@@ -77,6 +77,11 @@ Hochschule Anhalt verbindet. Es gibt bewusst **keinen** serverseitigen Mail-Prox
   Ein optionaler zentraler Hochschulzugang bleibt dabei erhalten; nur dessen separate Aktion
   „Hochschulzugang vollständig löschen“ entfernt ihn nach den Dienst-Wipes.
 
+## Darstellung
+
+Eine geöffnete Nachricht und das Verfassen liegen über der Menüleiste der App; sie erscheint erst
+wieder beim Zurückgehen zum Postfach, das dabei seinen Stand behält.
+
 ## Offline & Synchronisierung
 
 - Der Posteingang wird aus dem Cache angezeigt — sofort und offline. Ein

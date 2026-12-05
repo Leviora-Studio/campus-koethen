@@ -46,6 +46,7 @@ import '../features/settings/presentation/settings_screen.dart';
 import '../features/todos/presentation/todos_screen.dart';
 import '../features/timetable/presentation/timetable_screen.dart';
 import '../core/prefs/settings_controller.dart';
+import 'app_notice_frame.dart';
 import 'app_routes.dart';
 import 'app_shell.dart';
 
@@ -71,7 +72,14 @@ GoRouter createAppRouter({
   String initialLocation = AppRoutes.news,
   bool Function()? needsOnboarding,
 }) {
+  // Pages that cover the navigation bar (a chat, an email) go on this
+  // navigator, above the shell, the way messaging apps push a conversation.
+  // The branch underneath keeps its stack, so going back lands on the list.
+  final GlobalKey<NavigatorState> rootKey = GlobalKey<NavigatorState>(
+    debugLabel: 'root',
+  );
   return GoRouter(
+    navigatorKey: rootKey,
     initialLocation: initialLocation,
     // The first launch goes to the setup instead of the feed. A redirect
     // rather than a different initialLocation, because the flag is only known
@@ -140,18 +148,26 @@ GoRouter createAppRouter({
                   ),
                   GoRoute(
                     path: 'compose',
+                    parentNavigatorKey: rootKey,
                     builder: (BuildContext _, GoRouterState state) =>
-                        MailComposeScreen(
-                          draft: state.extra is ComposeDraft
-                              ? state.extra as ComposeDraft
-                              : null,
+                        AppNoticeFrame(
+                          child: MailComposeScreen(
+                            draft: state.extra is ComposeDraft
+                                ? state.extra as ComposeDraft
+                                : null,
+                          ),
                         ),
                   ),
                   GoRoute(
                     path: 'message/:id',
                     name: AppRoutes.mailMessageName,
+                    parentNavigatorKey: rootKey,
                     builder: (BuildContext _, GoRouterState state) =>
-                        MailMessageScreen(id: state.pathParameters['id'] ?? ''),
+                        AppNoticeFrame(
+                          child: MailMessageScreen(
+                            id: state.pathParameters['id'] ?? '',
+                          ),
+                        ),
                   ),
                 ],
               ),
@@ -370,9 +386,12 @@ GoRouter createAppRouter({
                   GoRoute(
                     path: AppRoutes.communityChatPath,
                     name: AppRoutes.communityChatName,
+                    parentNavigatorKey: rootKey,
                     builder: (BuildContext _, GoRouterState state) =>
-                        TalkChatScreen(
-                          token: state.pathParameters['token'] ?? '',
+                        AppNoticeFrame(
+                          child: TalkChatScreen(
+                            token: state.pathParameters['token'] ?? '',
+                          ),
                         ),
                   ),
                 ],

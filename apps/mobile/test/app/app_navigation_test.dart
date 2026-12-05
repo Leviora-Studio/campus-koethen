@@ -1,7 +1,10 @@
 // Campus Köthen App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
+import 'dart:async';
+
 import 'package:campus_koethen/app/app_router.dart';
+import 'package:campus_koethen/app/app_routes.dart';
 import 'package:campus_koethen/app/campus_app.dart';
 import 'package:campus_koethen/app/takt_navigation_bar.dart';
 import 'package:campus_koethen/core/cache/cache_providers.dart';
@@ -494,4 +497,53 @@ void main() {
       );
     },
   );
+
+  group('full-screen pages', () {
+    /// Goes to [location] through the router, as a list tile would.
+    Future<void> open(WidgetTester tester, String location) async {
+      final GoRouter router = GoRouter.of(
+        tester.element(find.byType(StatefulNavigationShell)),
+      );
+      unawaited(router.push(location));
+      // Without a signed-in account these screens keep a spinner going, so
+      // the transition is given its time instead of waiting for a settle.
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    for (final (String name, String location) in <(String, String)>[
+      ('a chat', AppRoutes.communityChat('demo-token')),
+      ('an email', '/more/mail/message/demo-id'),
+      ('the email composer', AppRoutes.mailCompose),
+    ]) {
+      testWidgets('$name covers the navigation bar until going back', (
+        WidgetTester tester,
+      ) async {
+        await pumpApp(tester, platform: TargetPlatform.iOS);
+        expect(find.byType(TaktNavigationBar), findsOneWidget);
+
+        await open(tester, location);
+        expect(find.byType(TaktNavigationBar), findsNothing);
+
+        await tester.binding.handlePopRoute();
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        expect(find.byType(TaktNavigationBar), findsOneWidget);
+      });
+    }
+
+    testWidgets('the test notice stays on a full-screen page', (
+      WidgetTester tester,
+    ) async {
+      await pumpApp(tester, userTestData: true);
+
+      await open(tester, AppRoutes.communityChat('demo-token'));
+
+      expect(find.byType(TaktNavigationBar), findsNothing);
+      expect(
+        find.text('Testumgebung – Inhalte können synthetisch sein'),
+        findsOneWidget,
+      );
+    });
+  });
 }

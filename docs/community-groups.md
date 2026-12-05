@@ -351,6 +351,9 @@ Antworten, Erwähnungen, Reaktionen, Bearbeiten und Löschen eigener Nachrichten
 Bildschirmfreigabe gibt es in der App nicht, auch keinen Knopf, der sie in der Talk-App oder im
 Browser öffnet.
 
+Ein geöffneter Chat liegt wie bei Messengern über der Menüleiste der App; sie erscheint erst wieder
+beim Zurückgehen zur Chatliste. Die Liste darunter behält dabei ihren Stand.
+
 Bearbeiten und Löschen bietet die App nur an, solange Talk sie annimmt: eigene Textnachrichten
 bearbeiten bis 24 Stunden nach dem Senden (in „Notiz an mich“ ohne Grenze, wenn die Instanz
 `edit-messages-note-to-self` meldet), löschen bis 6 Stunden (ohne Grenze mit

@@ -6,12 +6,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import "package:campus_koethen/core/theme/app_icons.dart";
 
-import '../core/network/api_configuration_notice.dart';
 import '../core/prefs/settings_controller.dart';
-import '../core/environment/app_environment_repository.dart';
-import '../core/widgets/test_environment_notice.dart';
 import '../l10n/l10n.dart';
 import 'app_modules.dart';
+import 'app_notice_frame.dart';
 import 'navigation_config.dart';
 import 'takt_navigation_bar.dart';
 
@@ -45,13 +43,6 @@ class AppShell extends ConsumerWidget {
       settingsProvider.select((AppSettings s) => s.navigation),
     );
     final List<AppModule> tabs = config.tabs;
-    final bool discloseUserTestData =
-        ref.watch(appEnvironmentProvider).value?.value.userTestData ?? false;
-    final bool showApiConfigurationNotice = shouldShowApiConfigurationNotice(
-      ref.watch(apiConfigurationProblemProvider),
-    );
-    final bool topInsetConsumed =
-        discloseUserTestData || showApiConfigurationNotice;
 
     /// Branch index of each bar entry: the four modules, then More.
     int branchOf(int barIndex) =>
@@ -64,40 +55,11 @@ class AppShell extends ConsumerWidget {
     if (selected == -1) selected = tabs.length;
 
     return Scaffold(
-      // The body's own context: there the Scaffold has already taken the
-      // bottom inset away for the navigation bar. Removing the top inset from
-      // the shell's outer context would hand that bottom inset back, and every
-      // screen with a bottom SafeArea would leave the strip empty twice.
-      body: Builder(
-        builder: (BuildContext context) => Column(
-          children: <Widget>[
-            if (discloseUserTestData) const TestEnvironmentNotice(),
-            // A build with no (or a plaintext) Campus API address cannot load
-            // anything. Said once at the top of the shell rather than as a
-            // generic network error on every screen.
-            if (showApiConfigurationNotice)
-              discloseUserTestData
-                  ? MediaQuery.removePadding(
-                      context: context,
-                      removeTop: true,
-                      child: const ApiConfigurationNotice(),
-                    )
-                  : const ApiConfigurationNotice(),
-            // The notice has already spent the status bar inset on itself. Left
-            // in place, every screen below it applies its own `SafeArea` to the
-            // same inset and opens with a second empty strip.
-            Expanded(
-              child: topInsetConsumed
-                  ? MediaQuery.removePadding(
-                      context: context,
-                      removeTop: true,
-                      child: navigationShell,
-                    )
-                  : navigationShell,
-            ),
-          ],
-        ),
-      ),
+      // Inside the body, where the Scaffold has already taken the bottom inset
+      // away for the navigation bar. Built from the shell's outer context, the
+      // frame would hand that inset back, and every screen with a bottom
+      // SafeArea would leave the strip empty twice.
+      body: AppNoticeFrame(child: navigationShell),
       bottomNavigationBar: TaktNavigationBar(
         semanticLabel: l10n.navigationSemanticLabel,
         selectedIndex: selected,
