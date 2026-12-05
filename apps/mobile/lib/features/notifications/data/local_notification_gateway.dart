@@ -183,6 +183,44 @@ class LocalNotificationGateway implements NotificationGateway {
     }
   }
 
+  /// Displays a Talk message hint (N7) without involving the scheduled plan.
+  /// [title] and [body] are already reduced to what may appear on a lock
+  /// screen; for a sensitive conversation they are the generic texts.
+  Future<void> showTalkMessage({
+    required int id,
+    required String title,
+    required String body,
+    required String token,
+  }) async {
+    const NotificationCategory category = NotificationCategory.talkMessage;
+    final NotificationChannelSpec? channel = _channels[category];
+    await _plugin.show(
+      id: id,
+      title: title,
+      body: body,
+      payload: NotificationPayload(
+        category: category,
+        target: token,
+      ).toStorage(),
+      notificationDetails: fln.NotificationDetails(
+        android: fln.AndroidNotificationDetails(
+          category.channelId,
+          channel?.name ?? category.channelId,
+          channelDescription: channel?.description,
+          icon: androidSmallIcon,
+          visibility: fln.NotificationVisibility.private,
+        ),
+        iOS: const fln.DarwinNotificationDetails(
+          presentAlert: true,
+          presentBanner: true,
+          presentList: true,
+          presentSound: true,
+          presentBadge: false,
+        ),
+      ),
+    );
+  }
+
   /// Displays a generic mail alert without involving the scheduled plan.
   Future<void> showNewMail({required int id, required String title}) async {
     const NotificationCategory category = NotificationCategory.newMail;

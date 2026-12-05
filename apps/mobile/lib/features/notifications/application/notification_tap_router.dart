@@ -5,6 +5,7 @@ import 'package:meta/meta.dart';
 
 import '../../../app/app_routes.dart';
 import '../../calendar/domain/calendar_entry.dart';
+import '../../community/domain/community_flags.dart';
 import '../domain/notification_category.dart';
 import '../domain/notification_payload.dart';
 
@@ -107,6 +108,14 @@ class NotificationTapRouter {
         return payload.target == 'inbox'
             ? const NotificationTapTarget(location: AppRoutes.mail)
             : null;
+      case NotificationCategory.talkMessage:
+        // The target is a Talk conversation token. A malformed one opens the
+        // groups overview instead of guessing.
+        return NotificationTapTarget(
+          location: isValidTalkToken(payload.target)
+              ? AppRoutes.communityChat(payload.target)
+              : AppRoutes.community,
+        );
       case NotificationCategory.eventReminder:
         // The payload names a `CalendarEntry.id` and nothing else — no day,
         // no route. The day comes from the entry, which means an event moved

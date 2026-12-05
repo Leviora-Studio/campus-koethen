@@ -240,6 +240,11 @@ class _CategorySwitch extends ConsumerWidget {
         l10n.notificationsCategoryNewMailSubtitle,
         AppIcons.mail_outline,
       ),
+      NotificationCategory.talkMessage => (
+        l10n.notificationsCategoryTalk,
+        l10n.notificationsCategoryTalkSubtitle,
+        AppIcons.forum_outlined,
+      ),
     };
     return _SemanticSwitchTile(
       icon: icon,

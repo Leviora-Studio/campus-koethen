@@ -98,6 +98,13 @@
             android:name=".MailNotificationJobService"
             android:exported="true"
             android:permission="android.permission.BIND_JOB_SERVICE" />
+        <!-- Generischer lokaler Hintergrundabruf (ADR-0001, Nachtrag vom
+             05.12.2026), zuerst für Talk-Gruppenbenachrichtigungen. Kein
+             Push-Dienst; nur JobScheduler darf den Dienst binden. -->
+        <service
+            android:name=".BackgroundRefreshJobService"
+            android:exported="true"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
         <!-- Zustellung der lokal vorausgeplanten Benachrichtigungen. Der erste
              Receiver zeigt einen fälligen Eintrag an, der zweite plant den
              gesamten Bestand nach einem Neustart oder einem App-Update neu

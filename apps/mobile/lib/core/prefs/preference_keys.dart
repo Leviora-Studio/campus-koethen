@@ -207,6 +207,12 @@ abstract final class PreferenceKeys {
   static const String notificationCategoriesDisabled =
       'notifications.categories.off.v1';
 
+  /// The off-by-default categories (N7 `talk.message`) the reader switched
+  /// ON, as category storage values. An on-set, unlike
+  /// [notificationCategoriesDisabled], because these must start switched off.
+  static const String notificationCategoriesEnabledOptIn =
+      'notifications.categories.on.v1';
+
   /// Default lead for public/saved event reminders, in minutes.
   static const String notificationEventReminderMinutes =
       'notifications.eventReminder.minutes.v1';

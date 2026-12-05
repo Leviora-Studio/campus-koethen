@@ -58,6 +58,15 @@ abstract final class AppRoutes {
   static const String moodleCourseName = 'moodle-course';
   static const String moodleCoursePath = 'course/:id';
 
+  // Community groups in Nextcloud Talk (direct integration), under More.
+  static const String community = '/more/groups';
+  static const String communityChatName = 'community-chat';
+  static const String communityChatPath = 'chat/:token';
+  static const String communityCreatePath = 'create';
+  static String communityChat(String token) =>
+      '$community/chat/${Uri.encodeComponent(token)}';
+  static const String communityCreate = '$community/$communityCreatePath';
+
   // Hochschule Anhalt Nextcloud file explorer (direct WebDAV integration).
   static const String nextcloud = '/more/nextcloud';
 

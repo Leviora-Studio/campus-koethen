@@ -124,7 +124,20 @@ void main() {
           'moodle.deadline',
           'grade.change',
           'mail.new',
+          // ADR-0001, addendum of 05.12.2026: local Talk hints from the
+          // generic background refresh, no push service.
+          'talk.message',
         ],
+      );
+    });
+
+    test('only the Talk category starts switched off', () {
+      expect(
+        <NotificationCategory>[
+          for (final NotificationCategory c in NotificationCategory.values)
+            if (c.isOffByDefault) c,
+        ],
+        <NotificationCategory>[NotificationCategory.talkMessage],
       );
     });
 
@@ -203,9 +216,11 @@ void main() {
       },
     );
 
-    test('iOS only declares background fetch for the mail task', () {
+    test('iOS only declares background fetch for the mail task and the generic '
+        'background refresh (ADR-0001, addendum of 05.12.2026)', () {
       final String plist = _sourceOf('ios/Runner/Info.plist');
       expect(plist, isNot(contains('aps-environment')));
+      expect(plist, isNot(contains('remote-notification')));
       expect(
         plist,
         contains(
@@ -214,7 +229,55 @@ void main() {
           ),
         ),
       );
-      expect(plist, contains(r'$(PRODUCT_BUNDLE_IDENTIFIER).mail-refresh'));
+      final RegExpMatch? identifiers = RegExp(
+        r'<key>BGTaskSchedulerPermittedIdentifiers</key>\s*<array>(.*?)</array>',
+        dotAll: true,
+      ).firstMatch(plist);
+      expect(identifiers, isNotNull);
+      expect(
+        RegExp(
+          r'<string>(.*?)</string>',
+        ).allMatches(identifiers!.group(1)!).map((RegExpMatch m) => m[1]),
+        <String>[
+          r'$(PRODUCT_BUNDLE_IDENTIFIER).mail-refresh',
+          r'$(PRODUCT_BUNDLE_IDENTIFIER).background-refresh',
+        ],
+      );
+    });
+
+    test('Android runs the generic background refresh as a job, no push', () {
+      final String manifest = _manifestDeclarations();
+      expect(manifest, contains('.BackgroundRefreshJobService'));
+      expect(
+        RegExp(
+          r'android:name="\.BackgroundRefreshJobService"[^>]*android:permission="android\.permission\.BIND_JOB_SERVICE"',
+          dotAll: true,
+        ).hasMatch(manifest),
+        isTrue,
+      );
+      expect(manifest, isNot(contains('com.google.firebase')));
+      expect(manifest, isNot(contains('c2dm')));
+      expect(
+        _sourceOf('android/app/build.gradle.kts'),
+        isNot(contains('firebase')),
+      );
+    });
+
+    test('the background refresh has no server side either', () {
+      const List<String> forbidden = <String>[
+        'firebase',
+        'Firebase',
+        'apiClient',
+        'ApiClient',
+        'package:dio/',
+      ];
+      final List<String> offenders = <String>[
+        for (final File file in _dartFiles('lib/core/background'))
+          for (final String symbol in forbidden)
+            if (file.readAsStringSync().contains(symbol))
+              '${file.path}: $symbol',
+      ];
+      expect(offenders, isEmpty, reason: offenders.join('\n'));
     });
   });
 }

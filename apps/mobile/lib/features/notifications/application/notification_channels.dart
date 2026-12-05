@@ -44,5 +44,10 @@ List<NotificationChannelSpec> notificationChannelSpecs(AppLocalizations l10n) {
       name: l10n.notificationChannelMailName,
       description: l10n.notificationChannelMailDescription,
     ),
+    NotificationChannelSpec(
+      category: NotificationCategory.talkMessage,
+      name: l10n.notificationChannelTalkName,
+      description: l10n.notificationChannelTalkDescription,
+    ),
   ];
 }

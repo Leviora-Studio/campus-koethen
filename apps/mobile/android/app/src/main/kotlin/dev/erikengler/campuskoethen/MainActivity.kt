@@ -31,15 +31,18 @@ class MainActivity : FlutterActivity() {
             }
         moodleAudio = MoodleAudioBridge(flutterEngine.dartExecutor.binaryMessenger)
         MailNotificationWork.attach(applicationContext, flutterEngine)
+        BackgroundRefreshWork.attach(applicationContext, flutterEngine)
     }
 
     override fun onResume() {
         super.onResume()
         MailNotificationWork.isForeground = true
+        BackgroundRefreshWork.isForeground = true
     }
 
     override fun onPause() {
         MailNotificationWork.isForeground = false
+        BackgroundRefreshWork.isForeground = false
         moodleAudio?.stop()
         pendingScan?.let { finish(it, null, "cancelled") }
         super.onPause()

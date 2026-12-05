@@ -160,9 +160,14 @@ void main() {
 
     expect(gateway.requestCount, 1);
     expect(container.read(notificationSettingsProvider).optedIn, isTrue);
+    // Everything except the off-by-default group chats (ADR-0001 addendum).
     expect(
       container.read(notificationSettingsProvider).enabledCategories,
-      hasLength(NotificationCategory.values.length),
+      hasLength(
+        NotificationCategory.values
+            .where((NotificationCategory c) => !c.isOffByDefault)
+            .length,
+      ),
     );
   });
 

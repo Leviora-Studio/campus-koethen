@@ -7,6 +7,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'app/app_bootstrap.dart';
 import 'app/campus_app.dart';
+import 'core/background/background_refresh.dart';
+import 'core/background/background_refresh_tasks.dart';
 import 'features/mail/data/mail_notification_runtime.dart';
 
 /// Entry point.
@@ -30,6 +32,13 @@ Future<void> mailNotificationEntryPoint() {
   WidgetsFlutterBinding.ensureInitialized();
   _disableRuntimeLogging();
   return runMailNotificationCheck();
+}
+
+@pragma('vm:entry-point')
+Future<void> backgroundRefreshEntryPoint() {
+  WidgetsFlutterBinding.ensureInitialized();
+  _disableRuntimeLogging();
+  return runBackgroundRefresh(backgroundRefreshTasks);
 }
 
 void _disableRuntimeLogging() {

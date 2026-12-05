@@ -165,12 +165,19 @@ class NotificationSettingsController extends Notifier<NotificationPreferences> {
     final List<String>? stored = store.getStringList(
       PreferenceKeys.notificationCategoriesDisabled,
     );
-    if (stored == null) return const <NotificationCategory>{};
+    final Set<String> optedIn =
+        (store.getStringList(
+                  PreferenceKeys.notificationCategoriesEnabledOptIn,
+                ) ??
+                const <String>[])
+            .toSet();
     return <NotificationCategory>{
-      for (final String value in stored)
+      for (final String value in stored ?? const <String>[])
         if (NotificationCategory.fromStorage(value)
-            case final NotificationCategory c)
+            case final NotificationCategory c when !c.isOffByDefault)
           c,
+      for (final NotificationCategory c in NotificationCategory.values)
+        if (c.isOffByDefault && !optedIn.contains(c.storageValue)) c,
     };
   }
 
@@ -205,6 +212,15 @@ class NotificationSettingsController extends Notifier<NotificationPreferences> {
     await _store.setStringList(
       PreferenceKeys.notificationCategoriesDisabled,
       next
+          .where((NotificationCategory c) => !c.isOffByDefault)
+          .map((NotificationCategory c) => c.storageValue)
+          .toList(growable: false),
+    );
+    await _store.setStringList(
+      PreferenceKeys.notificationCategoriesEnabledOptIn,
+      NotificationCategory.values
+          .where((NotificationCategory c) => c.isOffByDefault)
+          .where((NotificationCategory c) => !next.contains(c))
           .map((NotificationCategory c) => c.storageValue)
           .toList(growable: false),
     );

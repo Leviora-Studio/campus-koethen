@@ -9,6 +9,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../app/app_router.dart';
 import '../../../app/app_routes.dart';
+import '../../../core/background/background_refresh.dart';
 import '../../../core/prefs/settings_controller.dart';
 import '../../../l10n/l10n.dart';
 import '../../calendar/application/calendar_providers.dart';
@@ -16,6 +17,7 @@ import '../../calendar/domain/calendar_entry.dart';
 import '../../calendar/presentation/calendar_entry_sheet.dart';
 import '../../canteen/application/canteen_providers.dart';
 import '../../canteen/domain/meal_highlight.dart';
+import '../../community/application/talk_account_controller.dart';
 import '../../mail/application/mail_account_controller.dart';
 import '../../mail/application/mail_folders.dart';
 import '../../mail/data/mail_notification_runtime.dart';
@@ -69,6 +71,7 @@ class _NotificationHostState extends ConsumerState<NotificationHost>
   bool _launchPayloadHandled = false;
   bool _gatewayReady = false;
   bool? _mailNotificationsEnabled;
+  bool? _backgroundRefreshEnabled;
   Future<void> _channelSetup = Future<void>.value();
 
   @override
@@ -111,6 +114,10 @@ class _NotificationHostState extends ConsumerState<NotificationHost>
     if (state != AppLifecycleState.resumed) return;
     final bool? mailEnabled = _mailNotificationsEnabled;
     if (mailEnabled != null) unawaited(configureMailNotifications(mailEnabled));
+    final bool? refreshEnabled = _backgroundRefreshEnabled;
+    if (refreshEnabled != null) {
+      unawaited(configureBackgroundRefresh(refreshEnabled));
+    }
     unawaited(_onResumed());
   }
 
@@ -322,6 +329,26 @@ class _NotificationHostState extends ConsumerState<NotificationHost>
     if (mailEnabled != null && mailEnabled != _mailNotificationsEnabled) {
       _mailNotificationsEnabled = mailEnabled;
       unawaited(configureMailNotifications(mailEnabled));
+    }
+    // The generic background refresh (ADR-0001, addendum of 05.12.2026) has
+    // one task so far: group chat hints. It runs only while that category is
+    // switched on and a Talk account is connected; otherwise the native job is
+    // cancelled, not merely idle.
+    final bool? talkSignedIn = ref.watch(
+      talkAccountControllerProvider.select(
+        (AsyncValue<Object?> account) => account.isLoading && !account.hasValue
+            ? null
+            : account.value != null,
+      ),
+    );
+    final bool? refreshEnabled =
+        preferences.optedIn &&
+            preferences.isCategoryEnabled(NotificationCategory.talkMessage)
+        ? talkSignedIn
+        : false;
+    if (refreshEnabled != null && refreshEnabled != _backgroundRefreshEnabled) {
+      _backgroundRefreshEnabled = refreshEnabled;
+      unawaited(configureBackgroundRefresh(refreshEnabled));
     }
 
     // Channel names are reader-visible strings in the Android system settings,

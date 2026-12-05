@@ -123,7 +123,55 @@ void main() {
       notificationSettingsProvider,
     );
     expect(preferences.optedIn, isTrue);
-    expect(preferences.enabledCategories, NotificationCategory.values.toSet());
+    // N7 `talk.message` is the deliberate exception (ADR-0001, addendum of
+    // 05.12.2026): it stays off until switched on, so readers of the
+    // official Talk app do not get every hint twice.
+    expect(preferences.enabledCategories, <NotificationCategory>{
+      for (final NotificationCategory c in NotificationCategory.values)
+        if (!c.isOffByDefault) c,
+    });
+    expect(
+      preferences.isCategoryEnabled(NotificationCategory.talkMessage),
+      isFalse,
+    );
+  });
+
+  test('group chat notifications stay off until switched on', () async {
+    final KeyValueStore store = InMemoryKeyValueStore();
+    final ProviderContainer first = containerWith(store);
+    await first.read(notificationSettingsProvider.notifier).setOptedIn(true);
+    await first
+        .read(notificationSettingsProvider.notifier)
+        .setCategoryEnabled(NotificationCategory.talkMessage, true);
+    final NotificationPreferences afterRestart = containerWith(
+      store,
+    ).read(notificationSettingsProvider);
+    expect(
+      afterRestart.isCategoryEnabled(NotificationCategory.talkMessage),
+      isTrue,
+    );
+    // Switching another category off must not switch N7 off again, and
+    // N7 never lands in the off-set.
+    await containerWith(store)
+        .read(notificationSettingsProvider.notifier)
+        .setCategoryEnabled(NotificationCategory.canteenFavourite, false);
+    final NotificationPreferences later = containerWith(
+      store,
+    ).read(notificationSettingsProvider);
+    expect(later.isCategoryEnabled(NotificationCategory.talkMessage), isTrue);
+    expect(
+      store.getStringList(PreferenceKeys.notificationCategoriesDisabled),
+      isNot(contains(NotificationCategory.talkMessage.storageValue)),
+    );
+    await containerWith(store)
+        .read(notificationSettingsProvider.notifier)
+        .setCategoryEnabled(NotificationCategory.talkMessage, false);
+    expect(
+      containerWith(store)
+          .read(notificationSettingsProvider)
+          .isCategoryEnabled(NotificationCategory.talkMessage),
+      isFalse,
+    );
   });
 
   test('the opt-in and the category switches survive a restart', () async {
@@ -189,6 +237,8 @@ void main() {
 
     expect(preferences.disabledCategories, <NotificationCategory>{
       NotificationCategory.dailySummary,
+      // Off by default, independent of the stored off-set.
+      NotificationCategory.talkMessage,
     });
   });
 
@@ -203,7 +253,9 @@ void main() {
     ).read(notificationSettingsProvider);
 
     expect(preferences.optedIn, isFalse);
-    expect(preferences.disabledCategories, isEmpty);
+    expect(preferences.disabledCategories, <NotificationCategory>{
+      NotificationCategory.talkMessage,
+    });
   });
 
   test('declining the pre-permission sheet is remembered', () async {

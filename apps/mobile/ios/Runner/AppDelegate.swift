@@ -12,12 +12,14 @@ import flutter_local_notifications
   private let canteenCardReader = CanteenCardReader()
   private var moodleAudioBridge: MoodleAudioBridge?
   private let mailNotifications = MailNotificationWork()
+  private let backgroundRefresh = BackgroundRefreshWork()
 
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
     mailNotifications.register()
+    backgroundRefresh.register()
     // Ohne diese Zeile liefert iOS den Tap auf eine Benachrichtigung nicht an
     // die App aus; das Ziel-Routing bliebe still wirkungslos.
     UNUserNotificationCenter.current().delegate = self
@@ -31,6 +33,7 @@ import flutter_local_notifications
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     let messenger = engineBridge.applicationRegistrar.messenger()
     mailNotifications.attach(to: messenger)
+    backgroundRefresh.attach(to: messenger)
     FlutterMethodChannel(name: "campus_koethen/mensa_card", binaryMessenger: messenger)
       .setMethodCallHandler(canteenCardReader.handle)
     moodleAudioBridge = MoodleAudioBridge(messenger: messenger)

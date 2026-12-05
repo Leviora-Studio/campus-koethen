@@ -6,14 +6,15 @@
 /// The set is closed. Adding a value here is a product decision, not a
 /// refactoring. Moodle deadline reminders and grade-change alerts were added
 /// by the academic-updates plan after ADR-0001's initial three categories; new
-/// mail is an immediate, privacy-neutral signal added on top of them.
+/// mail is an immediate, privacy-neutral signal added on top of them; Talk
+/// community messages (N7) by the ADR-0001 addendum of 05.12.2026.
 ///
 /// Every category carries its own identity in three places, and all three are
 /// stable across app updates because they end up inside data the operating
 /// system keeps:
 ///
 /// * [key] — what a notification payload names (`v1|<key>|<target>`),
-/// * [keyPrefix] — the first segment of a notification key (`n1:` … `n4:`),
+/// * [keyPrefix] — the first segment of a notification key (`n1:` … `n7:`),
 /// * [channelId] — the Android notification channel.
 ///
 /// [order] is the tie-breaker of the planner's deterministic sort, so two
@@ -83,6 +84,20 @@ enum NotificationCategory {
     storageValue: 'mail',
     order: 5,
     windowPolicy: DeliveryWindowPolicy.anyLocalTime,
+  ),
+
+  /// N7 · `talk.message` — a local hint about a new message in a Nextcloud
+  /// Talk community group, produced by the generic background refresh
+  /// (ADR-0001, addendum of 05.12.2026). No push service. Unlike N1–N6 it is
+  /// **off** until the reader switches it on ([isOffByDefault]): readers of
+  /// the official Talk app would otherwise get every hint twice.
+  talkMessage(
+    key: 'talk.message',
+    keyPrefix: 'n7',
+    channelId: 'talk_channel',
+    storageValue: 'talk',
+    order: 6,
+    windowPolicy: DeliveryWindowPolicy.anyLocalTime,
   );
 
   const NotificationCategory({
@@ -114,6 +129,10 @@ enum NotificationCategory {
 
   /// How the delivery window (P7) applies to this category.
   final DeliveryWindowPolicy windowPolicy;
+
+  /// Categories that stay off after the general opt-in until the reader
+  /// switches them on explicitly. Stored in an on-set instead of the off-set.
+  bool get isOffByDefault => this == NotificationCategory.talkMessage;
 
   static NotificationCategory? fromKey(String? value) {
     for (final NotificationCategory category in NotificationCategory.values) {

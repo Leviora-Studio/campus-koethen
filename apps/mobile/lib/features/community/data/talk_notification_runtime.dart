@@ -1,0 +1,76 @@
+// Campus Köthen App · AGPL-3.0-only
+// Copyright © 2026 Leviora Studio and Jona Loreen Sommer
+
+import '../../../core/locale/locale_mode.dart';
+import '../../../core/prefs/key_value_store.dart';
+import '../../../core/prefs/preference_keys.dart';
+import '../../../core/security/app_secure_storage.dart';
+import '../../../l10n/l10n.dart';
+import '../../nextcloud/data/secure_nextcloud_credential_store.dart';
+import '../../nextcloud/domain/nextcloud_account.dart';
+import '../../notifications/data/local_notification_gateway.dart';
+import '../../notifications/domain/notification_category.dart';
+import '../../notifications/domain/notification_gateway.dart';
+import '../application/talk_notification_check.dart';
+import 'encrypted_talk_cache.dart';
+import 'talk_http_client.dart';
+
+NotificationChannelSpec talkChannel(AppLocalizations l10n) =>
+    NotificationChannelSpec(
+      category: NotificationCategory.talkMessage,
+      name: l10n.notificationChannelTalkName,
+      description: l10n.notificationChannelTalkDescription,
+    );
+
+/// The task `talk.notifications` of the generic background refresh.
+///
+/// Runs on a headless engine: reads the opt-in from SharedPreferences, the
+/// Talk app password from the keychain/keystore (readable after first
+/// unlock), asks only `cloud.hs-anhalt.de` and shows local notifications.
+/// Nothing is sent anywhere else.
+Future<void> runTalkNotificationTask() async {
+  final SharedPreferencesStore preferences = await SharedPreferencesStore.open(
+    reload: true,
+  );
+  final bool enabled =
+      preferences.getInt(PreferenceKeys.notificationsOptedIn) == 1 &&
+      (preferences
+              .getStringList(PreferenceKeys.notificationCategoriesEnabledOptIn)
+              ?.contains(NotificationCategory.talkMessage.storageValue) ??
+          false);
+  if (!enabled) return;
+
+  final NextcloudCredential? credential =
+      await SecureNextcloudCredentialStore.talk(appSecureStorage()).read();
+  if (credential == null) return;
+
+  final LocalNotificationGateway notifications = LocalNotificationGateway();
+  if (!(await notifications.permissionStatus()).allowsDelivery) return;
+  if ((await notifications.mutedCategories()).contains(
+    NotificationCategory.talkMessage,
+  )) {
+    return;
+  }
+  final AppLocalizations strings = await AppLocalizations.delegate.load(
+    LocaleMode.fromStorage(
+      preferences.getString(PreferenceKeys.localeMode),
+    ).locale,
+  );
+  await notifications.ensureChannels(<NotificationChannelSpec>[
+    talkChannel(strings),
+  ]);
+
+  final TalkHttpClient talk = TalkHttpClient();
+  await checkTalkNotifications(
+    fetch: () => talk.notifications(credential),
+    store: EncryptedTalkCache(),
+    genericTitle: strings.notificationTalkGenericTitle,
+    genericBody: strings.notificationTalkGenericBody,
+    notify: (TalkNotificationContent content) => notifications.showTalkMessage(
+      id: content.notificationId,
+      title: content.title,
+      body: content.body,
+      token: content.token,
+    ),
+  );
+}
