@@ -77,6 +77,51 @@ void main() {
     return c;
   }
 
+  group('Campus API boundary', () {
+    test('nothing of Talk reaches the Campus API', () async {
+      api.own = <TalkRoom>[
+        demoRoom('demo0001', 'Demo Geheimgruppe', description: 'Demo privat'),
+      ];
+      api.listed = <TalkRoom>[demoRoom('demo0002', 'Demo Offen')];
+      final FakeHttpAdapter campus = _campusApi();
+      final ProviderContainer c = ProviderContainer(
+        overrides: [
+          talkCredentialStoreProvider.overrideWithValue(credentials),
+          talkLocalStoreProvider.overrideWithValue(local),
+          talkApiProvider.overrideWithValue(api),
+          apiClientProvider.overrideWithValue(fakeApiClient(campus)),
+          contentCacheProvider.overrideWithValue(MemoryContentCache()),
+        ],
+      );
+      addTearDown(c.dispose);
+      await c.read(communityDirectoryProvider.future);
+      await c.read(communityGuidelinesProvider('de').future);
+
+      expect(campus.requests, isNotEmpty);
+      for (final RequestOptions o in campus.requests) {
+        expect(o.method, 'GET', reason: o.path);
+        expect(o.data, isNull, reason: o.path);
+        expect(
+          o.queryParameters.keys.toSet().difference(<String>{'locale'}),
+          isEmpty,
+          reason: o.path,
+        );
+        final String sent = '${o.uri} ${o.headers}';
+        for (final String secret in <String>[
+          demoTalkCredential.appPassword,
+          demoTalkCredential.loginName,
+          demoTalkCredential.userId,
+          'demo0001',
+          'demo0002',
+          'Geheimgruppe',
+          'Demo Offen',
+        ]) {
+          expect(sent, isNot(contains(secret)), reason: o.path);
+        }
+      }
+    });
+  });
+
   group('my chats', () {
     test('loads rooms from Talk and caches them encrypted', () async {
       api.own = <TalkRoom>[demoRoom('demo0001', 'Demo A', unread: 2)];
