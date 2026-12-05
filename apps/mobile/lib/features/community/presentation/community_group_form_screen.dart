@@ -1,6 +1,8 @@
 // Campus Köthen App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -42,6 +44,9 @@ class _CommunityGroupFormScreenState
   Set<String> _locations = <String>{};
   Set<String> _categories = <String>{};
   bool _accepted = false;
+
+  /// An optional picture, set on the group right after it is created.
+  Uint8List? _picture;
   bool _busy = false;
   bool _showErrors = false;
   bool _seeded = false;
@@ -120,6 +125,7 @@ class _CommunityGroupFormScreenState
               inDirectory: _inDirectory,
               selection: selection,
               vocabulary: vocabulary,
+              picture: _picture,
             );
         created = l10n.communityCreated(room.displayName);
       } on CommunityGroupIncomplete catch (incomplete) {
@@ -137,6 +143,20 @@ class _CommunityGroupFormScreenState
         _busy = false;
         _error = communityFailureMessage(l10n, error);
       });
+    }
+  }
+
+  Future<void> _pickPicture() async {
+    try {
+      final Uint8List? png = await ref
+          .read(groupPicturePickerProvider)
+          .pickGroupPicture();
+      if (png != null && mounted) setState(() => _picture = png);
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(communityFailureMessage(context.l10n, error))),
+      );
     }
   }
 
@@ -202,6 +222,16 @@ class _CommunityGroupFormScreenState
               alignLabelWithHint: true,
             ),
           ),
+          if (ref.watch(talkCapabilitiesProvider).value?.canSetAvatar ??
+              false) ...<Widget>[
+            const SizedBox(height: AppSpacing.md),
+            _PictureField(
+              picture: _picture,
+              enabled: !_busy,
+              onPick: _pickPicture,
+              onRemove: () => setState(() => _picture = null),
+            ),
+          ],
           const SizedBox(height: AppSpacing.lg),
           Semantics(
             header: true,
@@ -419,6 +449,82 @@ class CommunityGuidelinesPanel extends ConsumerWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Choose, show and drop the optional picture of a new group.
+class _PictureField extends StatelessWidget {
+  const _PictureField({
+    required this.picture,
+    required this.enabled,
+    required this.onPick,
+    required this.onRemove,
+  });
+
+  final Uint8List? picture;
+  final bool enabled;
+  final VoidCallback onPick;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = context.l10n;
+    final AppColors colors = context.colors;
+    final Uint8List? bytes = picture;
+    return Row(
+      children: <Widget>[
+        Semantics(
+          container: true,
+          image: bytes != null,
+          label: bytes != null ? l10n.communityGroupPictureChosen : null,
+          excludeSemantics: true,
+          child: ClipOval(
+            child: SizedBox.square(
+              dimension: AppSizes.minTouchTarget,
+              child: bytes != null
+                  ? Image.memory(bytes, fit: BoxFit.cover)
+                  : ColoredBox(
+                      color: colors.outline,
+                      child: Icon(
+                        AppIcons.groups_outlined,
+                        size: AppSizes.iconSmall,
+                        color: colors.textSecondary,
+                      ),
+                    ),
+            ),
+          ),
+        ),
+        const SizedBox(width: AppSpacing.md),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                l10n.communityGroupPicture,
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
+              Wrap(
+                children: <Widget>[
+                  TextButton(
+                    onPressed: enabled ? onPick : null,
+                    child: Text(
+                      bytes == null
+                          ? l10n.communityGroupPictureChoose
+                          : l10n.communityPictureChange,
+                    ),
+                  ),
+                  if (bytes != null)
+                    TextButton(
+                      onPressed: enabled ? onRemove : null,
+                      child: Text(l10n.communityPictureRemove),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

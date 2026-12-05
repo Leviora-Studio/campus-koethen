@@ -146,29 +146,12 @@ class _RoomActions extends ConsumerWidget {
                 ListTile(
                   leading: const Icon(AppIcons.notifications_outlined),
                   title: Text(l10n.communityNotificationLevel),
-                  subtitle: Text(_levelLabel(l10n, room.notificationLevel)),
+                  subtitle: Text(
+                    notificationLevelLabel(l10n, room.notificationLevel),
+                  ),
                   onTap: () async {
                     final TalkNotificationLevel? level =
-                        await showDialog<TalkNotificationLevel>(
-                          context: context,
-                          builder: (BuildContext dialogContext) => SimpleDialog(
-                            title: Text(l10n.communityNotificationLevel),
-                            children: <Widget>[
-                              for (final TalkNotificationLevel l
-                                  in TalkNotificationLevel.values)
-                                ListTile(
-                                  leading: Icon(
-                                    l == room.notificationLevel
-                                        ? AppIcons.radio_button_checked
-                                        : AppIcons.radio_button_unchecked,
-                                  ),
-                                  title: Text(_levelLabel(l10n, l)),
-                                  onTap: () =>
-                                      Navigator.of(dialogContext).pop(l),
-                                ),
-                            ],
-                          ),
-                        );
+                        await pickNotificationLevel(context, room);
                     if (level == null || !context.mounted) return;
                     await _run(
                       context,
@@ -223,32 +206,8 @@ class _RoomActions extends ConsumerWidget {
                     group ? l10n.communityLeave : l10n.chatsLeaveChat,
                   ),
                   onTap: () async {
-                    final bool? ok = await showDialog<bool>(
-                      context: context,
-                      builder: (BuildContext dialogContext) => AlertDialog(
-                        title: Text(l10n.communityLeaveTitle(room.displayName)),
-                        content: Text(
-                          group
-                              ? l10n.communityLeaveBody
-                              : l10n.chatsLeaveChatBody,
-                        ),
-                        actions: <Widget>[
-                          TextButton(
-                            onPressed: () =>
-                                Navigator.of(dialogContext).pop(false),
-                            child: Text(l10n.communityCancel),
-                          ),
-                          FilledButton(
-                            onPressed: () =>
-                                Navigator.of(dialogContext).pop(true),
-                            child: Text(
-                              group ? l10n.communityLeave : l10n.chatsLeaveChat,
-                            ),
-                          ),
-                        ],
-                      ),
-                    );
-                    if (ok != true || !context.mounted) return;
+                    final bool ok = await confirmLeaveChat(context, room);
+                    if (!ok || !context.mounted) return;
                     await _run(
                       context,
                       () => rooms.leave(room.token),
@@ -263,41 +222,8 @@ class _RoomActions extends ConsumerWidget {
                     group ? l10n.communityDeleteGroup : l10n.chatsDeleteChat,
                   ),
                   onTap: () async {
-                    final bool? ok = await showDialog<bool>(
-                      context: context,
-                      builder: (BuildContext dialogContext) {
-                        final ColorScheme scheme = Theme.of(
-                          dialogContext,
-                        ).colorScheme;
-                        return AlertDialog(
-                          title: Text(
-                            l10n.communityDeleteGroupTitle(room.displayName),
-                          ),
-                          content: Text(
-                            group
-                                ? l10n.communityDeleteGroupBody
-                                : l10n.chatsDeleteChatBody,
-                          ),
-                          actions: <Widget>[
-                            TextButton(
-                              onPressed: () =>
-                                  Navigator.of(dialogContext).pop(false),
-                              child: Text(l10n.communityCancel),
-                            ),
-                            FilledButton(
-                              style: FilledButton.styleFrom(
-                                backgroundColor: scheme.error,
-                                foregroundColor: scheme.onError,
-                              ),
-                              onPressed: () =>
-                                  Navigator.of(dialogContext).pop(true),
-                              child: Text(l10n.communityDeleteGroupConfirm),
-                            ),
-                          ],
-                        );
-                      },
-                    );
-                    if (ok != true || !context.mounted) return;
+                    final bool ok = await confirmDeleteChat(context, room);
+                    if (!ok || !context.mounted) return;
                     await _run(
                       context,
                       () => rooms.delete(room.token),
@@ -313,13 +239,98 @@ class _RoomActions extends ConsumerWidget {
   }
 }
 
-String _levelLabel(AppLocalizations l10n, TalkNotificationLevel level) =>
-    switch (level) {
-      TalkNotificationLevel.standard => l10n.communityNotifyDefault,
-      TalkNotificationLevel.always => l10n.communityNotifyAlways,
-      TalkNotificationLevel.mention => l10n.communityNotifyMention,
-      TalkNotificationLevel.never => l10n.communityNotifyNever,
-    };
+/// Asks for the Talk notification level of [room].
+Future<TalkNotificationLevel?> pickNotificationLevel(
+  BuildContext context,
+  TalkRoom room,
+) {
+  final AppLocalizations l10n = context.l10n;
+  return showDialog<TalkNotificationLevel>(
+    context: context,
+    builder: (BuildContext dialogContext) => SimpleDialog(
+      title: Text(l10n.communityNotificationLevel),
+      children: <Widget>[
+        for (final TalkNotificationLevel l in TalkNotificationLevel.values)
+          ListTile(
+            leading: Icon(
+              l == room.notificationLevel
+                  ? AppIcons.radio_button_checked
+                  : AppIcons.radio_button_unchecked,
+            ),
+            title: Text(notificationLevelLabel(l10n, l)),
+            onTap: () => Navigator.of(dialogContext).pop(l),
+          ),
+      ],
+    ),
+  );
+}
+
+/// Confirms leaving [room]; `true` only on an explicit yes.
+Future<bool> confirmLeaveChat(BuildContext context, TalkRoom room) async {
+  final AppLocalizations l10n = context.l10n;
+  final bool group = room.type.isGroupLike;
+  final bool? ok = await showDialog<bool>(
+    context: context,
+    builder: (BuildContext dialogContext) => AlertDialog(
+      title: Text(l10n.communityLeaveTitle(room.displayName)),
+      content: Text(group ? l10n.communityLeaveBody : l10n.chatsLeaveChatBody),
+      actions: <Widget>[
+        TextButton(
+          onPressed: () => Navigator.of(dialogContext).pop(false),
+          child: Text(l10n.communityCancel),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(dialogContext).pop(true),
+          child: Text(group ? l10n.communityLeave : l10n.chatsLeaveChat),
+        ),
+      ],
+    ),
+  );
+  return ok ?? false;
+}
+
+/// Confirms deleting [room] for everyone; `true` only on an explicit yes.
+Future<bool> confirmDeleteChat(BuildContext context, TalkRoom room) async {
+  final AppLocalizations l10n = context.l10n;
+  final bool group = room.type.isGroupLike;
+  final bool? ok = await showDialog<bool>(
+    context: context,
+    builder: (BuildContext dialogContext) {
+      final ColorScheme scheme = Theme.of(dialogContext).colorScheme;
+      return AlertDialog(
+        title: Text(l10n.communityDeleteGroupTitle(room.displayName)),
+        content: Text(
+          group ? l10n.communityDeleteGroupBody : l10n.chatsDeleteChatBody,
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(l10n.communityCancel),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: scheme.error,
+              foregroundColor: scheme.onError,
+            ),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(l10n.communityDeleteGroupConfirm),
+          ),
+        ],
+      );
+    },
+  );
+  return ok ?? false;
+}
+
+String notificationLevelLabel(
+  AppLocalizations l10n,
+  TalkNotificationLevel level,
+) => switch (level) {
+  TalkNotificationLevel.standard => l10n.communityNotifyDefault,
+  TalkNotificationLevel.always => l10n.communityNotifyAlways,
+  TalkNotificationLevel.mention => l10n.communityNotifyMention,
+  TalkNotificationLevel.never => l10n.communityNotifyNever,
+};
 
 /// Picture, name and the sections the chat is in.
 class _Heading extends StatelessWidget {

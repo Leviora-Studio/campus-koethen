@@ -540,6 +540,52 @@ void main() {
       expect(api.descriptions['demo0005'], 'Text\n\nStandort: Alle');
     });
 
+    test('a moderator changes the text and keeps the tags', () async {
+      final TalkRoom room = demoRoom(
+        'demo0005',
+        'Demo',
+        description: 'Alt\n\nStandort: Köthen',
+        participantType: 1,
+      );
+      api.own = <TalkRoom>[room];
+      final ProviderContainer c = container();
+      await c
+          .read(communityGroupServiceProvider)
+          .updateDescription(room, 'Neu');
+      expect(api.descriptions['demo0005'], 'Neu\n\nStandort: Köthen');
+    });
+
+    test('non-moderators cannot change the description', () async {
+      final TalkRoom room = demoRoom('demo0005', 'Demo');
+      final ProviderContainer c = container();
+      await expectLater(
+        c.read(communityGroupServiceProvider).updateDescription(room, 'Neu'),
+        throwsA(const TalkFailure(TalkFailureKind.permissionDenied)),
+      );
+    });
+
+    test('a picture chosen in the form is set on the new group', () async {
+      api.caps = TalkCapabilities(
+        features: <String>{...demoTalkCapabilities.features, 'avatar'},
+      );
+      final ProviderContainer c = container();
+      final CommunityVocabulary vocabulary = (await c.read(
+        communityDirectoryProvider.future,
+      )).vocabulary;
+      final TalkRoom room = await c
+          .read(communityGroupServiceProvider)
+          .create(
+            name: 'Demo-Gruppe',
+            description: '',
+            inDirectory: false,
+            selection: koethen,
+            vocabulary: vocabulary,
+            picture: Uint8List.fromList(<int>[1, 2, 3]),
+          );
+      expect(api.calls, contains('setAvatar:${room.token}'));
+      expect(api.avatars[room.token], <int>[1, 2, 3]);
+    });
+
     test('non-moderators cannot rewrite tags', () async {
       final TalkRoom room = demoRoom('demo0005', 'Demo');
       final ProviderContainer c = container();

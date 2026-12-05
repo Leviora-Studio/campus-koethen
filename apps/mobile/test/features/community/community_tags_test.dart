@@ -345,4 +345,25 @@ void main() {
       expect(stripCommunityTagBlock('Nur Text'), 'Nur Text');
     });
   });
+
+  group('replaceCommunityDescriptionText', () {
+    test('changes the text and keeps the tag block as it is', () {
+      expect(
+        replaceCommunityDescriptionText(
+          'Alt\n\nStandort: Köthen\nKategorie: AG',
+          '  Neu  ',
+        ),
+        'Neu\n\nStandort: Köthen\nKategorie: AG',
+      );
+    });
+
+    test('works without a block and with empty text', () {
+      expect(replaceCommunityDescriptionText('Alt', 'Neu'), 'Neu');
+      expect(
+        replaceCommunityDescriptionText('Alt\n\nStandort: Köthen', ''),
+        'Standort: Köthen',
+      );
+      expect(replaceCommunityDescriptionText(null, 'Neu'), 'Neu');
+    });
+  });
 }

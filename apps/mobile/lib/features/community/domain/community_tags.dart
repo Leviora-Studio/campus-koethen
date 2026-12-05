@@ -297,6 +297,16 @@ String? _match(List<CommunityTagOption> options, String term) {
 String stripCommunityTagBlock(String? description) =>
     _joinText(_split(description).text).trim();
 
+/// Replaces the free text of [description] with [text] and keeps its tag
+/// block exactly as it is, so editing the description never moves a group
+/// in or out of the directory.
+String replaceCommunityDescriptionText(String? description, String text) {
+  final String block = _split(description).tagLines.join('\n');
+  final String trimmed = text.trim();
+  if (block.isEmpty) return trimmed;
+  return trimmed.isEmpty ? block : '$trimmed\n\n$block';
+}
+
 /// Replaces (or appends) the tag block with German keys and names.
 ///
 /// Throws [CommunityDescriptionException] when the selection names no

@@ -32,6 +32,7 @@ import '../domain/talk_poll.dart';
 import '../domain/talk_room.dart';
 import 'community_messages.dart';
 import 'community_widgets.dart';
+import 'talk_chat_info_screen.dart';
 import 'talk_poll_widgets.dart';
 
 const List<String> _quickReactions = <String>['👍', '❤️', '😂', '😮', '🙏'];
@@ -604,6 +605,15 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen> {
       title: room?.displayName ?? l10n.communityTitle,
       compactTitle: true,
       titleLeading: room == null ? null : TalkRoomAvatar(room: room),
+      titleTapHint: l10n.communityInfoOpen,
+      onTitleTap: room == null
+          ? null
+          : () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (BuildContext _) =>
+                    TalkChatInfoScreen(token: widget.token),
+              ),
+            ),
       actions: <Widget>[
         if (room != null && room.type.isGroupLike)
           IconButton(

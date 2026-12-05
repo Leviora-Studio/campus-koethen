@@ -59,6 +59,15 @@ final talkAvatarProvider = FutureProvider.autoDispose
       }
     }, retry: (_, _) => null);
 
+/// The members of a group, for its info screen; fetched while shown.
+final talkParticipantsProvider = FutureProvider.autoDispose
+    .family<List<TalkParticipant>, String>((Ref ref, String token) {
+      ref.watch(talkSessionGenerationProvider);
+      return ref
+          .read(talkServiceProvider)
+          .run((api, credential) => api.participants(credential, token));
+    }, retry: (_, _) => null);
+
 /// System photo picker for group pictures; replaced in tests.
 final Provider<GroupPicturePicker> groupPicturePickerProvider =
     Provider<GroupPicturePicker>((Ref ref) => const SystemGroupPicturePicker());
@@ -482,6 +491,7 @@ class CommunityGroupService {
     required bool inDirectory,
     required CommunityTagSelection selection,
     required CommunityVocabulary vocabulary,
+    Uint8List? picture,
   }) async {
     final String trimmedName = name.trim();
     if (trimmedName.isEmpty) {
@@ -518,6 +528,9 @@ class CommunityGroupService {
       if (inDirectory) {
         await _talk.run((api, c) => api.setListable(c, room.token, 1));
       }
+      if (picture != null && caps.canSetAvatar) {
+        await _talk.run((api, c) => api.setAvatar(c, room.token, picture));
+      }
     } catch (error) {
       // The room exists in Talk now. Offering "create" again would make a
       // second one, so the caller learns which room is left incomplete.
@@ -548,6 +561,22 @@ class CommunityGroupService {
       maxLength: caps.descriptionLength,
     );
     await _talk.run((api, c) => api.setDescription(c, room.token, text));
+    _refreshLists();
+  }
+
+  /// Moderators change the group's own text; the tag block stays.
+  Future<void> updateDescription(TalkRoom room, String text) async {
+    if (!room.isModerator) {
+      throw const TalkFailure(TalkFailureKind.permissionDenied);
+    }
+    final TalkCapabilities caps = await _ref.read(
+      talkCapabilitiesProvider.future,
+    );
+    final String next = replaceCommunityDescriptionText(room.description, text);
+    if (next.length > caps.descriptionLength) {
+      throw const TalkFailure(TalkFailureKind.descriptionTooLong);
+    }
+    await _talk.run((api, c) => api.setDescription(c, room.token, next));
     _refreshLists();
   }
 

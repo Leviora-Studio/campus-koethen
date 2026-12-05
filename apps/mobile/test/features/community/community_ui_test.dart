@@ -1163,6 +1163,130 @@ void main() {
     });
   });
 
+  group('chat info', () {
+    Future<void> openInfo(
+      WidgetTester tester,
+      String token,
+      String name,
+    ) async {
+      await pumpScreen(
+        tester,
+        TalkChatScreen(token: token),
+        overrides: overrides(),
+      );
+      await tester.pump(const Duration(seconds: 1));
+      await tester.tap(find.text(name).first);
+      await tester.pumpAndSettle();
+    }
+
+    const List<TalkParticipant> demoPeople = <TalkParticipant>[
+      TalkParticipant(
+        attendeeId: 1,
+        actorType: 'users',
+        actorId: 'demo-friend',
+        displayName: 'Demo Friend',
+        participantType: 1,
+      ),
+      TalkParticipant(
+        attendeeId: 2,
+        actorType: 'users',
+        actorId: 'demo-member',
+        displayName: 'Demo Member',
+        participantType: 3,
+      ),
+    ];
+
+    testWidgets('the header opens the group info with members', (
+      WidgetTester tester,
+    ) async {
+      api.people = demoPeople;
+      await openInfo(tester, 'demober1', 'Demo Laufgruppe Bernburg');
+
+      expect(find.text('Gruppeninfo'), findsOneWidget);
+      expect(find.text('Demo.'), findsOneWidget);
+      expect(find.textContaining('Standort:'), findsNothing);
+      await tester.scrollUntilVisible(
+        find.text('Demo Member'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('2 Mitglieder'), findsOneWidget);
+      expect(find.text('Demo Friend'), findsOneWidget);
+      expect(find.text('Moderation'), findsOneWidget);
+      // Only moderators change picture and description.
+      expect(find.text('Gruppenbild ändern'), findsNothing);
+      expect(find.text('Beschreibung bearbeiten'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('settings in the info change the chat', (
+      WidgetTester tester,
+    ) async {
+      await openInfo(tester, 'demober1', 'Demo Laufgruppe Bernburg');
+      await tester.tap(find.text('Favorit'));
+      await tester.pumpAndSettle();
+      expect(api.calls, contains('favorite:demober1:true'));
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a moderator changes picture and description', (
+      WidgetTester tester,
+    ) async {
+      api
+        ..caps = TalkCapabilities(
+          features: <String>{...demoTalkCapabilities.features, 'avatar'},
+        )
+        ..own = <TalkRoom>[
+          demoRoom(
+            'demober1',
+            'Demo Laufgruppe Bernburg',
+            description: 'Demo.\n\nStandort: Bernburg\nKategorie: Freizeit',
+            participantType: 1,
+          ),
+        ];
+      picker.next = _demoPng;
+      await openInfo(tester, 'demober1', 'Demo Laufgruppe Bernburg');
+
+      await tester.tap(find.text('Gruppenbild ändern'));
+      await tester.pumpAndSettle();
+      expect(api.calls, contains('setAvatar:demober1'));
+
+      await tester.tap(find.text('Beschreibung bearbeiten'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.byType(TextField),
+        ),
+        'Neu',
+      );
+      await tester.tap(find.widgetWithText(FilledButton, 'Speichern'));
+      await tester.pumpAndSettle();
+      expect(
+        api.descriptions['demober1'],
+        'Neu\n\nStandort: Bernburg\nKategorie: Freizeit',
+      );
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a direct chat shows the person, without members', (
+      WidgetTester tester,
+    ) async {
+      api.own = <TalkRoom>[
+        ...api.own,
+        demoRoom('demodir1', 'Demo Person', type: TalkRoomType.oneToOne),
+      ];
+      await openInfo(tester, 'demodir1', 'Demo Person');
+
+      expect(find.text('Kontaktinfo'), findsOneWidget);
+      expect(find.text('Direktchat'), findsOneWidget);
+      expect(find.textContaining('Mitglied'), findsNothing);
+      expect(find.text('Favorit'), findsOneWidget);
+      expect(find.text('Chat verlassen'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+  });
+
   group('moderator sheet', () {
     testWidgets('names the new group inside the sheet, not in a snack bar', (
       WidgetTester tester,
@@ -1199,6 +1323,45 @@ void main() {
 
   group('create form', () {
     Finder createButton() => find.widgetWithText(FilledButton, 'Erstellen');
+
+    testWidgets('an optional group picture can be chosen and dropped', (
+      WidgetTester tester,
+    ) async {
+      api.caps = TalkCapabilities(
+        features: <String>{...demoTalkCapabilities.features, 'avatar'},
+      );
+      picker.next = _demoPng;
+      await pumpScreen(
+        tester,
+        const CommunityGroupFormScreen(),
+        overrides: overrides(),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Gruppenbild (optional)'), findsOneWidget);
+      await tester.tap(find.text('Bild auswählen'));
+      await tester.pumpAndSettle();
+      expect(find.text('Gruppenbild ändern'), findsOneWidget);
+      final SemanticsHandle semantics = tester.ensureSemantics();
+      await tester.pump();
+      expect(find.bySemanticsLabel('Gruppenbild ausgewählt'), findsOneWidget);
+      semantics.dispose();
+      await tester.tap(find.text('Gruppenbild entfernen'));
+      await tester.pumpAndSettle();
+      expect(find.text('Bild auswählen'), findsOneWidget);
+    });
+
+    testWidgets('without group pictures the form offers none', (
+      WidgetTester tester,
+    ) async {
+      await pumpScreen(
+        tester,
+        const CommunityGroupFormScreen(),
+        overrides: overrides(),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Gruppenbild (optional)'), findsNothing);
+    });
 
     testWidgets('cannot create before the guidelines are confirmed', (
       WidgetTester tester,
