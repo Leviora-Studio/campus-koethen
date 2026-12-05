@@ -2251,9 +2251,6 @@
     "description": "Screenreader-Beschreibung der Karte."
   },
   "campusMapSelectCampus": "Standort auswählen",
-  "campusMapCampusKoethen": "Köthen",
-  "campusMapCampusBernburg": "Bernburg",
-  "campusMapCampusDessau": "Dessau",
   "campusMapOverviewSemantic": "Campus {campus}, zoombare Übersicht",
   "@campusMapOverviewSemantic": {
     "placeholders": {

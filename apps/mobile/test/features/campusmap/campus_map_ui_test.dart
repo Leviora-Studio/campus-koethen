@@ -329,7 +329,10 @@ void main() {
       useTallSurface(tester);
       final ProviderContainer container = ProviderContainer(
         overrides: <Override>[
-          keyValueStoreProvider.overrideWithValue(InMemoryKeyValueStore()),
+          keyValueStoreProvider.overrideWithValue(
+            InMemoryKeyValueStore()
+              ..setString(PreferenceKeys.campusSite, 'dessau'),
+          ),
           contentCacheProvider.overrideWithValue(
             SafeContentCache(MemoryContentCache()),
           ),
@@ -373,8 +376,45 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Hauptgebäude'), findsOneWidget);
       expect(find.textContaining('Sprachenzentrum'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Schließen'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Köthen'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Etagenpläne und Raumsuche'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(CampusMapScreen), findsOneWidget);
+      expect(find.byType(FloorMapView), findsOneWidget);
     },
   );
+
+  testWidgets('the overview opens on the preferred campus', (
+    WidgetTester tester,
+  ) async {
+    final InMemoryKeyValueStore store = InMemoryKeyValueStore()
+      ..setString(PreferenceKeys.campusSite, 'dessau');
+
+    await pumpScreen(
+      tester,
+      const CampusOverviewScreen(),
+      keyValueStore: store,
+    );
+    await tester.pumpAndSettle();
+
+    ChoiceChip campus(String name) =>
+        tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, name));
+
+    expect(campus('Dessau').selected, isTrue);
+    expect(find.text('Etagenpläne und Raumsuche'), findsNothing);
+
+    await tester.tap(find.text('Köthen'));
+    await tester.pumpAndSettle();
+
+    expect(campus('Köthen').selected, isTrue);
+    expect(find.text('Etagenpläne und Raumsuche'), findsOneWidget);
+    expect(store.getString(PreferenceKeys.campusSite), 'dessau');
+  });
 
   testWidgets('campus zoom resets when changing site on a narrow screen', (
     WidgetTester tester,

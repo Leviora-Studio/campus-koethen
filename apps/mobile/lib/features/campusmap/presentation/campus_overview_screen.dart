@@ -5,43 +5,36 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../app/app_routes.dart';
+import '../../../core/prefs/settings_controller.dart';
+import '../../../core/site/campus_site.dart';
 import '../../../core/theme/app_dimensions.dart';
 import '../../../core/theme/app_icons.dart';
 import '../../../core/widgets/state_views.dart';
 import '../../../l10n/l10n.dart';
+import '../application/campus_map_providers.dart';
 
-enum _Campus {
-  koethen,
-  bernburg,
-  dessau;
-
-  String get assetPrefix => 'assets/maps/campus/$name';
-
-  String label(AppLocalizations l10n) => switch (this) {
-    koethen => l10n.campusMapCampusKoethen,
-    bernburg => l10n.campusMapCampusBernburg,
-    dessau => l10n.campusMapCampusDessau,
-  };
-}
+const String _campusAssets = 'assets/maps/campus';
 
 /// Offline campus diagrams, with a scalable native building directory.
-class CampusOverviewScreen extends StatefulWidget {
+class CampusOverviewScreen extends ConsumerStatefulWidget {
   const CampusOverviewScreen({super.key});
 
   @override
-  State<CampusOverviewScreen> createState() => _CampusOverviewScreenState();
+  ConsumerState<CampusOverviewScreen> createState() =>
+      _CampusOverviewScreenState();
 }
 
-class _CampusOverviewScreenState extends State<CampusOverviewScreen> {
-  _Campus _campus = _Campus.koethen;
+class _CampusOverviewScreenState extends ConsumerState<CampusOverviewScreen> {
+  CampusSite? _selectedCampus;
 
-  Future<void> _openDirectory() async {
+  Future<void> _openDirectory(CampusSite campus) async {
     final AssetBundle bundle = DefaultAssetBundle.of(context);
-    final String asset = '${_campus.assetPrefix}.json';
+    final String asset = '$_campusAssets/${campus.storageValue}.json';
     final String? building = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
@@ -57,9 +50,19 @@ class _CampusOverviewScreenState extends State<CampusOverviewScreen> {
     }
   }
 
+  void _openFloorPlans(CampusSite campus) {
+    ref.read(visibleSiteProvider.notifier).show(campus);
+    context.push(AppRoutes.campusMapFloors);
+  }
+
   @override
   Widget build(BuildContext context) {
     final AppLocalizations l10n = context.l10n;
+    final CampusSite? preferredCampus = ref.watch(
+      settingsProvider.select((AppSettings settings) => settings.campusSite),
+    );
+    final CampusSite campus =
+        _selectedCampus ?? preferredCampus ?? CampusSite.koethen;
     return Scaffold(
       appBar: AppBar(title: Text(l10n.campusMapTitle)),
       body: SafeArea(
@@ -75,14 +78,16 @@ class _CampusOverviewScreenState extends State<CampusOverviewScreen> {
                     child: Wrap(
                       spacing: AppSpacing.sm,
                       children: <Widget>[
-                        for (final _Campus campus in _Campus.values)
+                        for (final CampusSite option in CampusSite.values)
                           ChoiceChip(
-                            label: Text(campus.label(l10n)),
-                            selected: campus == _campus,
+                            label: Text(option.label(l10n)),
+                            selected: option == campus,
                             showCheckmark: true,
                             materialTapTargetSize: MaterialTapTargetSize.padded,
                             onSelected: (bool selected) {
-                              if (selected) setState(() => _campus = campus);
+                              if (selected) {
+                                setState(() => _selectedCampus = option);
+                              }
                             },
                           ),
                       ],
@@ -100,8 +105,8 @@ class _CampusOverviewScreenState extends State<CampusOverviewScreen> {
                       ),
                     ),
                     child: _CampusDiagram(
-                      key: ValueKey<_Campus>(_campus),
-                      campus: _campus,
+                      key: ValueKey<CampusSite>(campus),
+                      campus: campus,
                     ),
                   ),
                   const SizedBox(height: AppSpacing.sm),
@@ -110,14 +115,13 @@ class _CampusOverviewScreenState extends State<CampusOverviewScreen> {
                     runSpacing: AppSpacing.sm,
                     children: <Widget>[
                       OutlinedButton.icon(
-                        onPressed: _openDirectory,
+                        onPressed: () => _openDirectory(campus),
                         icon: const Icon(AppIcons.menu_book_outlined),
                         label: Text(l10n.campusMapBuildingDirectory),
                       ),
-                      if (_campus == _Campus.koethen)
+                      if (campus == CampusSite.koethen)
                         FilledButton.tonalIcon(
-                          onPressed: () =>
-                              context.push(AppRoutes.campusMapFloors),
+                          onPressed: () => _openFloorPlans(campus),
                           icon: const Icon(AppIcons.layers_outlined),
                           label: Text(l10n.campusMapFloorPlans),
                         ),
@@ -135,7 +139,7 @@ class _CampusOverviewScreenState extends State<CampusOverviewScreen> {
 class _CampusDiagram extends StatefulWidget {
   const _CampusDiagram({required this.campus, super.key});
 
-  final _Campus campus;
+  final CampusSite campus;
 
   @override
   State<_CampusDiagram> createState() => _CampusDiagramState();
@@ -210,7 +214,7 @@ class _CampusDiagramState extends State<_CampusDiagram> {
                 maxScale: _maxZoom,
                 child: SizedBox.expand(
                   child: SvgPicture.asset(
-                    '${widget.campus.assetPrefix}.svg',
+                    '$_campusAssets/${widget.campus.storageValue}.svg',
                     semanticsLabel: l10n.campusMapOverviewSemantic(
                       widget.campus.label(l10n),
                     ),

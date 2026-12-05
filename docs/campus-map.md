@@ -35,7 +35,8 @@ zusätzliches anklickbares Badge; Hinweise innerhalb der kanonischen SVG-Pläne 
 unberührt.
 
 > **Standorte:** Jedes Gebäude trägt einen `siteKey` (`koethen`, `bernburg`, `dessau`); alle bisherigen
-> Pläne gehören zu Köthen. Die Karte gruppiert nach Standort, Details in [sites.md](sites.md).
+> Etagenpläne gehören zu Köthen. Für jeden Standort gibt es eine eigene Übersicht. Details in
+> [sites.md](sites.md).
 
 ## 1. Datenfluss
 
@@ -227,8 +228,9 @@ Sprung in den Lageplan, ohne Strapi-ID.
 
 ## 7. App
 
-„Lageplan“ öffnet die Standortübersicht mit Köthen als Vorauswahl. Bernburg und
-Dessau lassen sich dort auswählen. Die Übersichten sind zoombar und funktionieren
+„Lageplan“ öffnet die Übersicht des in den Einstellungen gewählten Standorts. Ohne
+Standortwahl beginnt sie in Köthen. Auf der Karte kannst du den Standort wechseln,
+ohne deine Einstellung zu ändern. Die Übersichten sind zoombar und funktionieren
 offline. „Gebäudeverzeichnis“ öffnet die Beschriftungen und Gebäudebeschreibungen
 als Liste, die der Schriftgröße der App folgt. Die Namen und Beschreibungen aus
 den Plänen bleiben in Deutsch. In Köthen führen die Einträge 01, 02, 03 und 23
@@ -240,6 +242,12 @@ Lagepläne der Hochschule Anhalt. Die kanonischen Dateien liegen unter
 `packages/campus-map/campuses/`. `pnpm --filter @campus/map generate` leitet daraus
 die Kartenausschnitte und Gebäudeverzeichnisse im App-Bundle ab. Die Standortdaten
 sind unabhängig vom Raumkatalog der Campus API.
+
+Die ursprünglichen vollständigen SVG-Fassungen mit Legende und Gebäudeverzeichnis
+stehen im Repository zum Ansehen und Drucken bereit.
+[Bernburg](../artifacts/standortplaene/standortplan-bernburg.svg) ·
+[Dessau](../artifacts/standortplaene/standortplan-dessau.svg) ·
+[Köthen](../artifacts/standortplaene/standortplan-koethen.svg)
 
 Der Etagenplan ist **vollflächig**; alles andere schwebt darüber. Die Karte ist der
 Inhalt, kein Vorschaubild zwischen Formularfeldern.

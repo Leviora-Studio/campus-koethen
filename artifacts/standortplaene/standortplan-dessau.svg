@@ -1,0 +1,200 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="970" viewBox="0 0 1440 970" role="img" aria-labelledby="map-title map-details" font-family="Arial, Helvetica, sans-serif">
+<title id="map-title">Campus Dessau · Standortplan</title>
+<desc id="map-details">Übersicht rund um die Bauhausstraße mit Seminarplatz, Mensa, Bibliotheken und Bahnhof als Orientierungspunkten.</desc>
+<metadata>Eigene schematische Standortübersicht. Quelle der Gebäudezuordnung: Hochschule Anhalt, Campusplan_Hochschule_Anhalt_Dessau.pdf.</metadata>
+<rect x="0" y="0" width="1440" height="970" fill="#f5f3ea"/>
+<rect x="40" y="39" width="34" height="5" rx="2.5" fill="#185a53"/>
+<text x="40" y="94" font-size="51" font-weight="700" fill="#193638" text-anchor="start">Campus Dessau</text>
+<text x="43" y="125" font-size="18" font-weight="400" fill="#465e5c" text-anchor="start">Campus am Bauhaus und Seminarplatz</text>
+<rect x="40" y="151" width="949" height="757" rx="22" fill="#f8f7f0" stroke="#d4dcd2" stroke-width="1.4"/>
+<g id="site-map" transform="translate(40 151)">
+<rect x="160" y="150" width="601" height="477" rx="24" fill="#ebefe5"/>
+<rect x="208" y="279" width="264" height="286" rx="24" fill="#ebefe5"/>
+<rect x="308" y="337" width="63" height="69" rx="11" fill="#e0e9db" stroke="#d0ddcc"/>
+<rect x="297" y="544" width="99" height="55" rx="11" fill="#e0e9db" stroke="#d0ddcc"/>
+<rect x="506" y="231" width="74" height="39" rx="11" fill="#e0e9db" stroke="#d0ddcc"/>
+<rect x="692" y="182" width="113" height="62" rx="11" fill="#e0e9db" stroke="#d0ddcc"/><text x="748.5" y="217.0" font-size="12.5" font-weight="700" fill="#476249" text-anchor="middle">Seminarplatz</text>
+<path d="M 136 180 L 235 433 L 311 670" fill="none" stroke="#d6dacd" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/><path d="M 234 433 L 407 364 L 654 260 Q 677 251 677 227 L 671 167 L 713 79" fill="none" stroke="#d6dacd" stroke-width="28" stroke-linecap="round" stroke-linejoin="round"/><path d="M 407 365 L 448 484 Q 474 556 590 582" fill="none" stroke="#d6dacd" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/><path d="M 590 582 L 672 396 L 740 295" fill="none" stroke="#d6dacd" stroke-width="25" stroke-linecap="round" stroke-linejoin="round"/><path d="M 676 239 Q 711 260 739 292 L 876 353" fill="none" stroke="#d6dacd" stroke-width="25" stroke-linecap="round" stroke-linejoin="round"/><path d="M 312 671 L 459 606 Q 480 601 516 606 L 590 625 L 646 645" fill="none" stroke="#d6dacd" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/><path d="M 136 180 L 235 433 L 311 670" fill="none" stroke="#fffdf6" stroke-width="23.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M 234 433 L 407 364 L 654 260 Q 677 251 677 227 L 671 167 L 713 79" fill="none" stroke="#fffdf6" stroke-width="25.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M 407 365 L 448 484 Q 474 556 590 582" fill="none" stroke="#fffdf6" stroke-width="21.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M 590 582 L 672 396 L 740 295" fill="none" stroke="#fffdf6" stroke-width="22.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M 676 239 Q 711 260 739 292 L 876 353" fill="none" stroke="#fffdf6" stroke-width="22.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M 312 671 L 459 606 Q 480 601 516 606 L 590 625 L 646 645" fill="none" stroke="#fffdf6" stroke-width="21.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 889 211 L 780 674" fill="none" stroke="#9ca9a1" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="9 9"/>
+<rect x="273" y="468" width="125" height="61" rx="13" fill="#e4ebe5" stroke="#bbc9bd"/>
+<path d="M 824 354 L 872 373" fill="none" stroke="#70857a" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4 5"/><path d="M 862 364 L 872 373 L 859 375" fill="none" stroke="#70857a" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/>
+<g id="buildings">
+<g id="building-01">
+<title>12 · Gästehaus</title>
+<rect x="256.0" y="195.5" width="58" height="45" rx="9" fill="#cfe3d9" stroke="#9fbdb1" stroke-width="1.25"/>
+<rect x="269.0" y="205" width="32" height="26" rx="6" fill="#185a53"/>
+<text x="285" y="223" font-size="14" font-weight="700" fill="#ffffff" text-anchor="middle">12</text>
+</g>
+<g id="building-02">
+<title>05 · Roebling-Haus</title>
+<rect x="479.0" y="137.5" width="102" height="63" rx="9" fill="#cfe3d9" stroke="#9fbdb1" stroke-width="1.25"/>
+<rect x="514.0" y="156" width="32" height="26" rx="6" fill="#185a53"/>
+<text x="530" y="174" font-size="14" font-weight="700" fill="#ffffff" text-anchor="middle">05</text>
+</g>
+<g id="building-03">
+<title>M · Mensa</title>
+<rect x="592.0" y="165.0" width="70" height="52" rx="9" fill="#f7ead0" stroke="#e2c585" stroke-width="1.25"/>
+<rect x="613.0" y="178" width="28" height="26" rx="6" fill="#f3d894"/>
+<text x="627" y="196" font-size="14" font-weight="700" fill="#503917" text-anchor="middle">M</text>
+</g>
+<g id="building-04">
+<title>06 · Geomatikum</title>
+<rect x="461.0" y="216.5" width="54" height="47" rx="9" fill="#cfe3d9" stroke="#9fbdb1" stroke-width="1.25"/>
+<rect x="472.0" y="227" width="32" height="26" rx="6" fill="#185a53"/>
+<text x="488" y="245" font-size="14" font-weight="700" fill="#ffffff" text-anchor="middle">06</text>
+</g>
+<g id="building-05">
+<title>04 · Bill-Haus</title>
+<rect x="534.0" y="241.5" width="70" height="43" rx="9" fill="#cfe3d9" stroke="#9fbdb1" stroke-width="1.25"/>
+<rect x="553.0" y="250" width="32" height="26" rx="6" fill="#185a53"/>
+<text x="569" y="268" font-size="14" font-weight="700" fill="#ffffff" text-anchor="middle">04</text>
+</g>
+<g id="building-06">
+<title>07 · Gauß-Haus</title>
+<rect x="438.0" y="290.0" width="56" height="38" rx="9" fill="#cfe3d9" stroke="#9fbdb1" stroke-width="1.25"/>
+<rect x="450.0" y="296" width="32" height="26" rx="6" fill="#185a53"/>
+<text x="466" y="314" font-size="14" font-weight="700" fill="#ffffff" text-anchor="middle">07</text>
+</g>
+<g id="building-07">
+<title>E · Expo-Wurm</title>
+<rect x="369.5" y="298.0" width="45" height="34" rx="9" fill="#cfe3d9" stroke="#9fbdb1" stroke-width="1.25"/>
+<rect x="378.0" y="302" width="28" height="26" rx="6" fill="#185a53"/>
+<text x="392" y="320" font-size="14" font-weight="700" fill="#ffffff" text-anchor="middle">E</text>
+</g>
+<g id="building-08">
+<title>10 · Bauhaus</title>
+<rect x="240.5" y="356.5" width="65" height="43" rx="9" fill="#cfe3d9" stroke="#9fbdb1" stroke-width="1.25"/>
+<rect x="257.0" y="365" width="32" height="26" rx="6" fill="#185a53"/>
+<text x="273" y="383" font-size="14" font-weight="700" fill="#ffffff" text-anchor="middle">10</text>
+</g>
+<g id="building-09">
+<title>W · Wohnheime</title>
+<rect x="298.0" y="278.0" width="52" height="40" rx="9" fill="#e7eae1" stroke="#b6c3b7" stroke-width="1.25"/>
+<rect x="310.0" y="285" width="28" height="26" rx="6" fill="#475e56"/>
+<text x="324" y="303" font-size="14" font-weight="700" fill="#ffffff" text-anchor="middle">W</text>
+</g>
+<g id="building-10">
+<title>08 · Audi Max</title>
+<rect x="440.0" y="365.5" width="78" height="63" rx="9" fill="#cfe3d9" stroke="#9fbdb1" stroke-width="1.25"/>
+<rect x="463.0" y="384" width="32" height="26" rx="6" fill="#185a53"/>
+<text x="479" y="402" font-size="14" font-weight="700" fill="#ffffff" text-anchor="middle">08</text>
+</g>
+<g id="building-11">
+<title>03 · Richter-Haus</title>
+<rect x="573.5" y="310.0" width="95" height="48" rx="9" fill="#cfe3d9" stroke="#9fbdb1" stroke-width="1.25"/>
+<rect x="605.0" y="321" width="32" height="26" rx="6" fill="#185a53"/>
+<text x="621" y="339" font-size="14" font-weight="700" fill="#ffffff" text-anchor="middle">03</text>
+</g>
+<g id="building-12">
+<title>15 · Dicker-Haus</title>
+<rect x="509.0" y="452.5" width="72" height="51" rx="9" fill="#cfe3d9" stroke="#9fbdb1" stroke-width="1.25"/>
+<rect x="529.0" y="465" width="32" height="26" rx="6" fill="#185a53"/>
+<text x="545" y="483" font-size="14" font-weight="700" fill="#ffffff" text-anchor="middle">15</text>
+</g>
+<g id="building-13">
+<title>16 · Statz-Haus</title>
+<rect x="488.5" y="512.0" width="55" height="36" rx="9" fill="#cfe3d9" stroke="#9fbdb1" stroke-width="1.25"/>
+<rect x="500.0" y="517" width="32" height="26" rx="6" fill="#185a53"/>
+<text x="516" y="535" font-size="14" font-weight="700" fill="#ffffff" text-anchor="middle">16</text>
+</g>
+<g id="building-14">
+<title>13 · Basedow-Haus</title>
+<rect x="438.0" y="552.0" width="66" height="38" rx="9" fill="#cfe3d9" stroke="#9fbdb1" stroke-width="1.25"/>
+<rect x="455.0" y="558" width="32" height="26" rx="6" fill="#185a53"/>
+<text x="471" y="576" font-size="14" font-weight="700" fill="#ffffff" text-anchor="middle">13</text>
+</g>
+<g id="building-15">
+<title>17 · Bibliotheken am Bauhaus</title>
+<rect x="312.0" y="588.0" width="68" height="48" rx="9" fill="#f7ead0" stroke="#e2c585" stroke-width="1.25"/>
+<rect x="330.0" y="599" width="32" height="26" rx="6" fill="#f3d894"/>
+<text x="346" y="617" font-size="14" font-weight="700" fill="#503917" text-anchor="middle">17</text>
+</g>
+<g id="building-16">
+<title>02 · Polysius-Haus</title>
+<rect x="705.5" y="403.5" width="79" height="51" rx="9" fill="#cfe3d9" stroke="#9fbdb1" stroke-width="1.25"/>
+<rect x="729.0" y="416" width="32" height="26" rx="6" fill="#185a53"/>
+<text x="745" y="434" font-size="14" font-weight="700" fill="#ffffff" text-anchor="middle">02</text>
+</g>
+<g id="building-17">
+<title>01 · Lyzeum</title>
+<rect x="775.5" y="243.0" width="85" height="56" rx="9" fill="#cfe3d9" stroke="#9fbdb1" stroke-width="1.25"/>
+<rect x="802.0" y="258" width="32" height="26" rx="6" fill="#185a53"/>
+<text x="818" y="276" font-size="14" font-weight="700" fill="#ffffff" text-anchor="middle">01</text>
+</g>
+</g>
+<text x="173" y="280" font-size="14" font-weight="700" fill="#495751" text-anchor="middle" transform="rotate(68 173 280)" paint-order="stroke" stroke-width="3.6" stroke="#fffdf6" stroke-linejoin="round">Gropiusallee</text>
+<text x="538" y="314" font-size="14" font-weight="700" fill="#495751" text-anchor="middle" transform="rotate(-23 538 314)" paint-order="stroke" stroke-width="3.6" stroke="#fffdf6" stroke-linejoin="round">Bauhausstraße</text>
+<text x="436" y="443" font-size="14" font-weight="700" fill="#495751" text-anchor="middle" transform="rotate(71 436 443)" paint-order="stroke" stroke-width="3.6" stroke="#fffdf6" stroke-linejoin="round">Hardenbergstraße</text>
+<text x="652" y="449" font-size="14" font-weight="700" fill="#495751" text-anchor="middle" transform="rotate(-66 652 449)" paint-order="stroke" stroke-width="3.6" stroke="#fffdf6" stroke-linejoin="round">Jahnstraße</text>
+<text x="786" y="316" font-size="14" font-weight="700" fill="#495751" text-anchor="middle" transform="rotate(23 786 316)" paint-order="stroke" stroke-width="3.6" stroke="#fffdf6" stroke-linejoin="round">Schwabestraße</text>
+<text x="691" y="133" font-size="14" font-weight="700" fill="#495751" text-anchor="middle" transform="rotate(-65 691 133)" paint-order="stroke" stroke-width="3.6" stroke="#fffdf6" stroke-linejoin="round">Kleiststraße</text>
+<text x="385" y="641" font-size="14" font-weight="700" fill="#495751" text-anchor="middle" transform="rotate(-23 385 641)" paint-order="stroke" stroke-width="3.6" stroke="#fffdf6" stroke-linejoin="round">Liebknechtstraße</text>
+<text x="335.5" y="505" font-size="18" font-weight="700" fill="#185a53" text-anchor="middle">Bauhaus</text>
+<text x="629" y="149" font-size="13.5" font-weight="700" fill="#503917" text-anchor="middle">Mensa</text>
+<rect x="876" y="378" width="26" height="26" rx="6" fill="#e5e9df" stroke="#becbc0"/><text x="889" y="396" font-size="13" font-weight="700" fill="#465e5c" text-anchor="middle">Bf</text>
+<text x="910" y="420" font-size="12.5" font-weight="700" fill="#465e5c" text-anchor="end">Bahnhof</text>
+<path d="M 345 586 L 356 570" fill="none" stroke="#185a53" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/><text x="365" y="567" font-size="14" font-weight="700" fill="#185a53" text-anchor="end">Bibliotheken</text>
+</g>
+<rect x="1011" y="151" width="389" height="757" rx="22" fill="#fffdf8" stroke="#d4dcd2" stroke-width="1.4"/>
+<text x="1038" y="193" font-size="24" font-weight="700" fill="#193638" text-anchor="start">Gebäudeverzeichnis</text>
+<path d="M 1038 209 H 1371" fill="none" stroke="#d4dcd2" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1038" y="238" font-size="12" font-weight="700" fill="#185a53" text-anchor="start" letter-spacing="1.35">CAMPUS AM BAUHAUS</text>
+<rect x="1038" y="248" width="41" height="22" rx="5" fill="#e4eee8"/>
+<text x="1058.5" y="264" font-size="12" font-weight="700" fill="#185a53" text-anchor="middle">01</text>
+<text x="1090" y="264" font-size="15" font-weight="700" fill="#193638" text-anchor="start">Lyzeum</text>
+<rect x="1038" y="277" width="41" height="22" rx="5" fill="#e4eee8"/>
+<text x="1058.5" y="293" font-size="12" font-weight="700" fill="#185a53" text-anchor="middle">02</text>
+<text x="1090" y="293" font-size="15" font-weight="700" fill="#193638" text-anchor="start">Polysius-Haus</text>
+<rect x="1038" y="306" width="41" height="22" rx="5" fill="#e4eee8"/>
+<text x="1058.5" y="322" font-size="12" font-weight="700" fill="#185a53" text-anchor="middle">03</text>
+<text x="1090" y="322" font-size="15" font-weight="700" fill="#193638" text-anchor="start">Richter-Haus</text>
+<rect x="1038" y="335" width="41" height="22" rx="5" fill="#e4eee8"/>
+<text x="1058.5" y="351" font-size="12" font-weight="700" fill="#185a53" text-anchor="middle">04</text>
+<text x="1090" y="351" font-size="15" font-weight="700" fill="#193638" text-anchor="start">Bill-Haus</text>
+<rect x="1038" y="364" width="41" height="22" rx="5" fill="#e4eee8"/>
+<text x="1058.5" y="380" font-size="12" font-weight="700" fill="#185a53" text-anchor="middle">05</text>
+<text x="1090" y="380" font-size="15" font-weight="700" fill="#193638" text-anchor="start">Roebling-Haus</text>
+<rect x="1038" y="393" width="41" height="22" rx="5" fill="#e4eee8"/>
+<text x="1058.5" y="409" font-size="12" font-weight="700" fill="#185a53" text-anchor="middle">06</text>
+<text x="1090" y="409" font-size="15" font-weight="700" fill="#193638" text-anchor="start">Geomatikum</text>
+<rect x="1038" y="422" width="41" height="22" rx="5" fill="#e4eee8"/>
+<text x="1058.5" y="438" font-size="12" font-weight="700" fill="#185a53" text-anchor="middle">07</text>
+<text x="1090" y="438" font-size="15" font-weight="700" fill="#193638" text-anchor="start">Gauß-Haus</text>
+<rect x="1038" y="451" width="41" height="22" rx="5" fill="#e4eee8"/>
+<text x="1058.5" y="467" font-size="12" font-weight="700" fill="#185a53" text-anchor="middle">08</text>
+<text x="1090" y="467" font-size="15" font-weight="700" fill="#193638" text-anchor="start">Audi Max</text>
+<rect x="1038" y="480" width="41" height="22" rx="5" fill="#e4eee8"/>
+<text x="1058.5" y="496" font-size="12" font-weight="700" fill="#185a53" text-anchor="middle">E</text>
+<text x="1090" y="496" font-size="15" font-weight="700" fill="#193638" text-anchor="start">Expo-Wurm</text>
+<rect x="1038" y="509" width="41" height="22" rx="5" fill="#e4eee8"/>
+<text x="1058.5" y="525" font-size="12" font-weight="700" fill="#185a53" text-anchor="middle">09</text>
+<text x="1090" y="525" font-size="15" font-weight="700" fill="#193638" text-anchor="start">Marx-Haus / Bibliothek</text>
+<rect x="1038" y="538" width="41" height="22" rx="5" fill="#e4eee8"/>
+<text x="1058.5" y="554" font-size="12" font-weight="700" fill="#185a53" text-anchor="middle">10</text>
+<text x="1090" y="554" font-size="15" font-weight="700" fill="#193638" text-anchor="start">Bauhaus</text>
+<rect x="1038" y="567" width="41" height="22" rx="5" fill="#e4eee8"/>
+<text x="1058.5" y="583" font-size="12" font-weight="700" fill="#185a53" text-anchor="middle">12</text>
+<text x="1090" y="583" font-size="15" font-weight="700" fill="#193638" text-anchor="start">Gästehaus</text>
+<rect x="1038" y="596" width="41" height="22" rx="5" fill="#e4eee8"/>
+<text x="1058.5" y="612" font-size="12" font-weight="700" fill="#185a53" text-anchor="middle">13</text>
+<text x="1090" y="612" font-size="15" font-weight="700" fill="#193638" text-anchor="start">Basedow-Haus</text>
+<rect x="1038" y="625" width="41" height="22" rx="5" fill="#e4eee8"/>
+<text x="1058.5" y="641" font-size="12" font-weight="700" fill="#185a53" text-anchor="middle">15</text>
+<text x="1090" y="641" font-size="15" font-weight="700" fill="#193638" text-anchor="start">Dicker-Haus</text>
+<rect x="1038" y="654" width="41" height="22" rx="5" fill="#e4eee8"/>
+<text x="1058.5" y="670" font-size="12" font-weight="700" fill="#185a53" text-anchor="middle">16</text>
+<text x="1090" y="670" font-size="15" font-weight="700" fill="#193638" text-anchor="start">Statz-Haus</text>
+<rect x="1038" y="683" width="41" height="22" rx="5" fill="#e4eee8"/>
+<text x="1058.5" y="699" font-size="12" font-weight="700" fill="#185a53" text-anchor="middle">17</text>
+<text x="1090" y="699" font-size="15" font-weight="700" fill="#193638" text-anchor="start">Bibliotheken am Bauhaus</text>
+<rect x="1038" y="712" width="41" height="22" rx="5" fill="#f3d894"/>
+<text x="1058.5" y="728" font-size="12" font-weight="700" fill="#503917" text-anchor="middle">M</text>
+<text x="1090" y="728" font-size="15" font-weight="700" fill="#193638" text-anchor="start">Mensa</text>
+<rect x="1038" y="741" width="41" height="22" rx="5" fill="#e4eee8"/>
+<text x="1058.5" y="757" font-size="12" font-weight="700" fill="#185a53" text-anchor="middle">W</text>
+<text x="1090" y="757" font-size="15" font-weight="700" fill="#193638" text-anchor="start">Wohnheime</text>
+<path d="M 40 930 H 1400" fill="none" stroke="#d4dcd2" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="40" y="951" font-size="13" font-weight="700" fill="#465e5c" text-anchor="start">Schematische Darstellung · ohne Maßstab</text>
+<text x="1400" y="951" font-size="13" font-weight="400" fill="#465e5c" text-anchor="end">Gebäudezuordnung nach Lageplan der Hochschule Anhalt</text>
+</svg>
