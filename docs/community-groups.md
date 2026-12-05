@@ -499,6 +499,24 @@ An jeder Community-Gruppe gibt es „Gruppe melden“:
 | Ausbau           | Threads, angepinnte Nachrichten, Moderation (Rechte, Rollen, Entfernen, schreibgeschützt), Suche im Chat, geplante Nachrichten, Standort teilen, Kontakte teilen, Teilen aus Nextcloud                                                                                                                                                                                                                                                                                                                                                                     |
 | Nicht in der App | Anrufe und Video, Bildschirmfreigabe, Breakout-Räume, Aufzeichnung (kein Einstieg aus der App)                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 
+### 7.7 Direktchat aus einer Kontaktkarte
+
+Unter Mehr → „Das bin ich“ kann die Person „Chat-Kontakt mitgeben“ wählen. Der QR-Code
+enthält dafür ausschließlich die eigene Nutzer-ID aus dem aktuell verbundenen Talk-Konto
+(`cloud/user`). Die Freigabe ist unabhängig vom Profilbild und an die Talk-Sitzung gebunden.
+Nach Trennung oder Kontowechsel muss die ID für eine neu geteilte Karte erneut ausgewählt
+werden.
+
+Empfangene IDs gelten als unbestätigte Kontaktangaben und können verschlüsselt mit der Karte
+auf dem Gerät gespeichert werden. Die App prüft die ID auf zulässige Länge und Zeichen sowie
+gegen die eigene Talk-Nutzer-ID. Erst der Tipp auf „In Campus Köthen chatten“ startet
+`startDirectChat(userId)` gegen die feste Hochschul-Nextcloud und öffnet die bestehende
+Chat-Route. Talk gibt für einen vorhandenen Direktchat dessen Raum zurück. Ohne verbundenes
+Konto verweist die Aktion auf den bestehenden Login. Scannen und Speichern erstellen keine
+Unterhaltung und senden keine Nachricht. Campus API, Strapi, Telemetrie und Protokolle
+erhalten die ID nicht. Das Trennen von Talk entfernt den Talk-Cache. Bewusst gespeicherte
+Kontaktkarten werden über „Das bin ich“ gelöscht.
+
 ## 8. Benachrichtigungen
 
 Benachrichtigungen entstehen **lokal** auf dem Gerät durch einen Hintergrundabruf. Es gibt keinen

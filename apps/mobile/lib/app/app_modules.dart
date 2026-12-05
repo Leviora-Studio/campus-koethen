@@ -154,8 +154,18 @@ enum AppModule {
     selectedIcon: AppIcons.forum_outlined,
   ),
 
+  contactCard(
+    storageValue: 'contact-card',
+    route: AppRoutes.contactCard,
+    category: ModuleCategory.campus,
+    sortOrder: 8,
+    pinnable: false,
+    icon: AppIcons.account_circle_outlined,
+    selectedIcon: AppIcons.account_circle_outlined,
+  ),
+
   // --- App -----------------------------------------------------------------
-  // Neither of these can be pinned: they are how the app is configured and
+  // Settings and About stay under More: they are how the app is configured and
   // explained, not places to spend time in.
   settings(
     storageValue: 'settings',
@@ -217,6 +227,7 @@ enum AppModule {
     AppModule.requests => l10n.requestsTitle,
     AppModule.library => l10n.libraryTitle,
     AppModule.community => l10n.communityTitle,
+    AppModule.contactCard => l10n.contactCardTitle,
     AppModule.settings => l10n.moreSettings,
     AppModule.about => l10n.aboutTitle,
   };
@@ -245,6 +256,7 @@ enum AppModule {
     AppModule.requests => l10n.requestsSubtitle,
     AppModule.library => l10n.librarySubtitle,
     AppModule.community => l10n.communitySubtitle,
+    AppModule.contactCard => l10n.contactCardSubtitle,
     _ => null,
   };
 

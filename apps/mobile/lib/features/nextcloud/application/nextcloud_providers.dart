@@ -10,6 +10,7 @@ import '../data/nextcloud_upload_picker.dart';
 import '../data/secure_nextcloud_credential_store.dart';
 import '../data/secure_nextcloud_favourite_store.dart';
 import '../domain/nextcloud_account.dart';
+import '../domain/nextcloud_contact_image.dart';
 import '../domain/nextcloud_entry.dart';
 import '../domain/nextcloud_failure.dart';
 import '../domain/nextcloud_favourite_store.dart';
@@ -29,11 +30,17 @@ final Provider<NextcloudFavouriteStore> nextcloudFavouriteStoreProvider =
       (Ref ref) => SecureNextcloudFavouriteStore(),
     );
 
-final Provider<NextcloudGateway> nextcloudGatewayProvider =
-    Provider<NextcloudGateway>(
-      (Ref ref) =>
-          NextcloudDavGateway(profile: ref.watch(nextcloudProfileProvider)),
-    );
+final _nextcloudDavGatewayProvider = Provider<NextcloudDavGateway>(
+  (ref) => NextcloudDavGateway(profile: ref.watch(nextcloudProfileProvider)),
+);
+
+final nextcloudGatewayProvider = Provider<NextcloudGateway>(
+  (ref) => ref.watch(_nextcloudDavGatewayProvider),
+);
+
+final nextcloudContactImagesProvider = Provider<NextcloudContactImages>(
+  (ref) => ref.watch(_nextcloudDavGatewayProvider),
+);
 
 final Provider<NextcloudUploadPicker> nextcloudUploadPickerProvider =
     Provider<NextcloudUploadPicker>(

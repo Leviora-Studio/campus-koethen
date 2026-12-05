@@ -65,6 +65,7 @@ void main() {
         AppModule.requests,
         AppModule.library,
         AppModule.community,
+        AppModule.contactCard,
       ]);
       expect(AppModule.inCategory(ModuleCategory.app), <AppModule>[
         AppModule.settings,
@@ -83,7 +84,8 @@ void main() {
       }
     });
 
-    test('settings and about cannot be pinned', () {
+    test('contact card, settings and about cannot be pinned', () {
+      expect(AppModule.contactCard.pinnable, isFalse);
       expect(AppModule.settings.pinnable, isFalse);
       expect(AppModule.about.pinnable, isFalse);
       expect(AppModule.pinnableModules, isNot(contains(AppModule.settings)));
@@ -133,6 +135,7 @@ void main() {
         AppModule.requests,
         AppModule.library,
         AppModule.community,
+        AppModule.contactCard,
       ]);
       expect(modulesUnder(entries, ModuleCategory.app), <AppModule>[
         AppModule.settings,

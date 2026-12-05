@@ -9,6 +9,7 @@ import 'dart:typed_data';
 import 'package:campus_koethen/features/nextcloud/data/nextcloud_dav_gateway.dart';
 import 'package:campus_koethen/features/nextcloud/domain/nextcloud_account.dart';
 import 'package:campus_koethen/features/nextcloud/domain/nextcloud_entry.dart';
+import 'package:campus_koethen/features/nextcloud/domain/nextcloud_contact_image.dart';
 import 'package:campus_koethen/features/nextcloud/domain/nextcloud_failure.dart';
 import 'package:campus_koethen/features/nextcloud/domain/nextcloud_gateway.dart';
 import 'package:campus_koethen/features/nextcloud/domain/nextcloud_profile.dart';
@@ -655,6 +656,221 @@ void main() {
       );
     },
   );
+  test(
+    'contact image shares require an exact confirmed expiry and read-only access',
+    () async {
+      const filename = 'contact-card-00000000000000000000000000000000.png';
+      final expiry = ContactImageExpiry.afterCreation(DateTime(2026, 12, 31));
+      for (final (expiration, permissions) in [
+        ('2027-01-03 00:00:00', 1),
+        ('2027-01-04 00:00:00', 1),
+        (null, 1),
+        ('2027-01-03 00:00:00', 3),
+      ]) {
+        final gateway = _gateway(
+          _Adapter((request) {
+            expect(request.data, {
+              'path': '$contactImageDirectory/$filename',
+              'shareType': '3',
+              'permissions': '1',
+              'expireDate': '2027-01-03',
+            });
+            return _Response.json({
+              'ocs': {
+                'meta': {'statuscode': 200},
+                'data': {
+                  'id': 42,
+                  'url': 'https://cloud.hs-anhalt.de/s/DemoToken',
+                  'share_type': 3,
+                  'uid_file_owner': _credential.userId,
+                  'item_type': 'file',
+                  'permissions': permissions,
+                  'path': '$contactImageDirectory/$filename',
+                  'expiration': expiration,
+                },
+              },
+            });
+          }),
+        );
+        final result = gateway.shareContactImage(_credential, filename, expiry);
+        if (expiration == '2027-01-03 00:00:00' && permissions == 1) {
+          expect((await result).shareId, 42);
+        } else {
+          await expectLater(result, throwsA(isA<NextcloudFailure>()));
+        }
+      }
+    },
+  );
+
+  test(
+    'contact image retrieval rejects expiry, wrong type and redirect targets',
+    () async {
+      final link = Uri.parse('https://cloud.hs-anhalt.de/s/DemoToken');
+      for (final response in [
+        const _Response('', 404),
+        const _Response('<html>', 200, {
+          'content-type': ['text/html'],
+        }),
+        const _Response('not an image', 200, {
+          'content-type': ['image/png'],
+        }),
+        const _Response('', 200, {
+          'content-type': ['image/png'],
+          'content-length': ['2097153'],
+        }),
+        const _Response('', 302, {
+          'location': ['https://example.org/public.php/dav/files/DemoToken'],
+        }),
+        const _Response('', 302, {
+          'location': ['/public.php/dav/files/OtherToken'],
+        }),
+      ]) {
+        var calls = 0;
+        final gateway = _gateway(
+          _Adapter((request) {
+            calls++;
+            expect(request.uri.path, '/s/DemoToken/download');
+            expect(request.headers['authorization'], isNull);
+            return response;
+          }),
+        );
+        await expectLater(
+          gateway.downloadContactImage(link),
+          throwsA(isA<NextcloudFailure>()),
+        );
+        expect(calls, 1);
+      }
+    },
+  );
+
+  test(
+    'contact image download follows only public DAV on the same origin',
+    () async {
+      final png = base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a+YQAAAAASUVORK5CYII=',
+      );
+      final calls = <String>[];
+      final gateway = _gateway(
+        _Adapter((request) {
+          expect(request.headers['authorization'], isNull);
+          expect(request.headers['cookie'], isNull);
+          expect(request.followRedirects, isFalse);
+          calls.add(request.uri.path);
+          if (calls.length == 1) {
+            return const _Response('', 302, {
+              'location': [
+                'https://cloud.hs-anhalt.de/public.php/dav/files/DemoToken',
+              ],
+            });
+          }
+          return _Response.bytes(png, 200, {
+            'content-type': ['image/png'],
+            'content-length': ['${png.length}'],
+          });
+        }),
+      );
+      expect(
+        await gateway.downloadContactImage(
+          Uri.parse('https://cloud.hs-anhalt.de/index.php/s/DemoToken'),
+        ),
+        png,
+      );
+      expect(calls, [
+        '/index.php/s/DemoToken/download',
+        '/public.php/dav/files/DemoToken',
+      ]);
+    },
+  );
+
+  test(
+    'contact upload creates its dedicated folder and never overwrites',
+    () async {
+      final png = base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a+YQAAAAASUVORK5CYII=',
+      );
+      const filename = 'contact-card-00000000000000000000000000000000.png';
+      final methods = <String>[];
+      final adapter = _Adapter((request) {
+        expect(request.headers['authorization'], startsWith('Basic '));
+        expect(request.followRedirects, isFalse);
+        methods.add(request.method);
+        if (request.method == 'MKCOL') {
+          expect(request.uri.pathSegments.last, 'Campus Koethen Kontaktbilder');
+          return const _Response('', 405);
+        }
+        expect(request.headers['If-None-Match'], '*');
+        expect(request.uri.pathSegments.last, filename);
+        return const _Response('', 201);
+      });
+      await _gateway(adapter).uploadContactImage(_credential, filename, png);
+      expect(methods, ['MKCOL', 'PUT']);
+      expect(adapter.requestBytes, png);
+    },
+  );
+
+  test(
+    'contact cleanup treats an absent copy as success and never deletes a folder',
+    () async {
+      var calls = 0;
+      final gateway = _gateway(
+        _Adapter((request) {
+          calls++;
+          expect(request.method, 'HEAD');
+          expect(request.uri.pathSegments, [
+            'remote.php',
+            'dav',
+            'files',
+            'student-id',
+            'Campus Koethen Kontaktbilder',
+            'contact-card-00000000000000000000000000000000.png',
+          ]);
+          return const _Response('', 404);
+        }),
+      );
+      await gateway.deleteContactImage(
+        _credential,
+        'contact-card-00000000000000000000000000000000.png',
+      );
+      await expectLater(
+        gateway.deleteContactImage(_credential, '../Documents'),
+        throwsA(isA<NextcloudFailure>()),
+      );
+      expect(calls, 1);
+    },
+  );
+  test(
+    'contact cleanup skips a replaced file or folder and pins the delete ETag',
+    () async {
+      const filename = 'contact-card-00000000000000000000000000000000.png';
+      for (final (contentType, etag, remove) in [
+        ('httpd/unix-directory', '"demo-etag"', false),
+        ('image/png', '"replacement"', false),
+        ('image/png', '"demo-etag"', true),
+      ]) {
+        final methods = <String>[];
+        final gateway = _gateway(
+          _Adapter((request) {
+            methods.add(request.method);
+            if (request.method == 'HEAD') {
+              return _Response('', 200, {
+                'content-type': [contentType],
+                'etag': [etag],
+              });
+            }
+            expect(request.method, 'DELETE');
+            expect(request.headers['If-Match'], '"demo-etag"');
+            return const _Response('', 204);
+          }),
+        );
+        await gateway.deleteContactImage(
+          _credential,
+          filename,
+          expectedEtag: '"demo-etag"',
+        );
+        expect(methods, ['HEAD', if (remove) 'DELETE']);
+      }
+    },
+  );
 }
 
 NextcloudDavGateway _gateway(_Adapter adapter) {
@@ -690,7 +906,7 @@ class _Adapter implements HttpClientAdapter {
     requestBytes = bytes.takeBytes();
     final _Response response = await handler(options);
     return ResponseBody.fromBytes(
-      utf8.encode(response.body),
+      response.bytes ?? utf8.encode(response.body),
       response.status,
       headers: response.headers,
     );
@@ -705,7 +921,9 @@ class _Response {
     this.body,
     this.status, [
     this.headers = const <String, List<String>>{},
-  ]);
+  ]) : bytes = null;
+
+  const _Response.bytes(this.bytes, this.status, this.headers) : body = '';
 
   factory _Response.json(Object body, {int status = 200}) =>
       _Response(jsonEncode(body), status, const <String, List<String>>{
@@ -713,6 +931,7 @@ class _Response {
       });
 
   final String body;
+  final List<int>? bytes;
   final int status;
   final Map<String, List<String>> headers;
 }

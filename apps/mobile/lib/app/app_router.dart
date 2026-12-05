@@ -29,6 +29,7 @@ import '../features/community/presentation/talk_chat_screen.dart';
 import '../features/moodle/presentation/moodle_course_screen.dart';
 import '../features/moodle/presentation/moodle_screen.dart';
 import '../features/nextcloud/presentation/nextcloud_screen.dart';
+import '../features/contact_card/contact_card_screen.dart';
 import '../features/more/presentation/more_screen.dart';
 import '../features/onboarding/presentation/onboarding_screen.dart';
 import '../features/news/presentation/news_channel_screen.dart';
@@ -62,8 +63,8 @@ import 'app_shell.dart';
 /// the bar changes would throw that stack away — and would also rebuild the
 /// whole widget tree for what is a presentation change.
 ///
-/// Settings and About are not branches: they cannot be pinned, so they live as
-/// nested routes of More, which is where they are reached from.
+/// Areas that cannot be pinned, including the contact card and settings,
+/// live as nested routes of More.
 ///
 /// The personal services keep their `/more/...` paths even though they are
 /// branches of their own: the paths are deep-linked from contacts and tests,
@@ -407,6 +408,11 @@ GoRouter createAppRouter({
                 builder: (BuildContext _, GoRouterState _) =>
                     const MoreScreen(),
                 routes: <RouteBase>[
+                  GoRoute(
+                    path: AppRoutes.contactCardPath,
+                    builder: (BuildContext _, GoRouterState _) =>
+                        const ContactCardScreen(),
+                  ),
                   GoRoute(
                     path: 'settings',
                     builder: (BuildContext _, GoRouterState _) =>

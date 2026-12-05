@@ -85,7 +85,17 @@ Diese Datei ist für automatisierte und menschliche Beiträge gleichermaßen ver
      Bestätigung darf die OCS-Share-API einen nur lesbaren öffentlichen Link (`shareType=3`,
      `permissions=1`) erzeugen. Der Link bleibt flüchtig, wird nie geloggt oder persistiert und
      darf nur an das OS-Share-Sheet übergeben werden. Keine Umbenennungen, Verschiebungen,
-     Hintergrundmutationen oder frei konfigurierbaren Nextcloud-Server. `−` versucht den
+     Hintergrundmutationen oder frei konfigurierbaren Nextcloud-Server. Für **„Das bin ich“**
+     darf der Dateizugang nach separater Bestätigung eine verkleinerte Kopie ohne Kamerametadaten
+     im eigenen Ordner `/Campus Koethen Kontaktbilder` anlegen und einen öffentlichen Nur-Lese-Link
+     mit bestätigtem Ablaufdatum drei Kalendertage später erzeugen. Ausschließlich dieser Link
+     darf in den QR-Code. Empfänger dürfen das Bild nach einem bewussten Tipp anonym über die
+     erlaubten öffentlichen Pfade derselben Origin laden und Link und Bild geschützt mit der
+     Kontaktkarte speichern. Die App speichert die nötigen Angaben für Widerruf und Löschung
+     geschützt und kontogebunden. Sie darf nur die hierfür angelegten Kopien nach bestätigtem
+     Widerruf oder beim App-Start nach Ablauf beziehungsweise nach einem fehlgeschlagenen Vorgang
+     entfernen. Campus-Backend, Strapi, Telemetrie und Protokolle erhalten weder Bild noch Link.
+     `−` versucht den
      serverseitigen Widerruf und löscht die lokale Berechtigung auch dann verifiziert, wenn der
      Server nicht erreichbar ist. Details: [`docs/nextcloud.md`](docs/nextcloud.md).
    - **Feedback** → direkt an die öffentliche API des Gremiensystems des Studierendenrats.
@@ -116,7 +126,12 @@ Diese Datei ist für automatisierte und menschliche Beiträge gleichermaßen ver
      `joinUrl` und keine Talk-Zugangsdaten erreichen ein Campus-Köthen-Backend oder Strapi.**
      Benachrichtigungen entstehen nur nach ausdrücklichem Opt-in durch einen lokalen
      Hintergrundabruf ohne Push-Dienst (ADR-0001, Nachtrag vom 05.12.2026). `−` widerruft das
-     App-Passwort serverseitig und löscht alle lokalen Talk-Daten. Details:
+     App-Passwort serverseitig und löscht die lokalen Daten der Talk-Integration. Für
+     **„Das bin ich“** darf die eigene vom aktuell verbundenen Talk-Konto gelieferte Nutzer-ID
+     freiwillig im QR-Code stehen. Empfänger dürfen sie als unbestätigtes Kontaktfeld geschützt
+     auf dem Gerät speichern. Ausschließlich ein bewusst ausgelöster Direktchat über
+     `startDirectChat(userId)` sendet sie an die feste Hochschul-Nextcloud. Scannen und
+     Speichern lösen keinen Chat und keine Nachricht aus. Details:
      [`docs/community-groups.md`](docs/community-groups.md).
      Für diese Ausnahmen gilt: **kein** Backend-Proxy, **keine** serverseitige Speicherung, **kein**
      Analytics-/Logging-Umweg. Zugangsdaten nur im Keychain/Keystore, sensible Inhalte nur

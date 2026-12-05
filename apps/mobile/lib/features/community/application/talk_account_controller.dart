@@ -16,6 +16,7 @@ import 'community_providers.dart';
 /// in the keychain/keystore, logout revokes it and wipes every local datum.
 class TalkAccountController extends AsyncNotifier<NextcloudAccount?> {
   Completer<void>? _cancellation;
+  Future<void>? _disconnection;
   NextcloudAccount? _before;
   int _generation = 0;
 
@@ -53,7 +54,11 @@ class TalkAccountController extends AsyncNotifier<NextcloudAccount?> {
   }
 
   Future<void> connect() async {
-    if (_cancellation != null || state.value != null) return;
+    if (_cancellation != null ||
+        _disconnection != null ||
+        state.value != null) {
+      return;
+    }
     _readFailed = false;
     final int generation = ++_generation;
     final Completer<void> cancellation = Completer<void>();
@@ -123,8 +128,13 @@ class TalkAccountController extends AsyncNotifier<NextcloudAccount?> {
 
   /// Revocation is best effort; the local wipe is mandatory and also runs
   /// when the server cannot be reached.
-  Future<void> disconnect() async {
+  Future<void> disconnect() => _disconnection ??= _disconnect().whenComplete(
+    () => _disconnection = null,
+  );
+
+  Future<void> _disconnect() async {
     cancelPendingLogin();
+    state = const AsyncLoading<NextcloudAccount?>();
     NextcloudCredential? credential;
     try {
       credential = await ref.read(talkCredentialStoreProvider).read();

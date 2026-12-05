@@ -74,6 +74,8 @@ void main() {
       AppModule.contacts,
       AppModule.requests,
       AppModule.library,
+      AppModule.community,
+      AppModule.contactCard,
       AppModule.settings,
       AppModule.about,
     ]) {

@@ -12,6 +12,7 @@ import '../features/calendar/application/calendar_event_providers.dart';
 import '../features/calendar/application/calendar_providers.dart';
 import '../features/calendar/application/public_calendar_providers.dart';
 import '../features/contacts/application/contacts_providers.dart';
+import '../features/contact_card/contact_card_providers.dart';
 import '../features/mail/application/exchange_calendar_providers.dart';
 import '../features/mail/application/mail_account_controller.dart';
 import '../features/mail/application/mail_sync_controller.dart';
@@ -91,6 +92,11 @@ class _AppSyncHostState extends ConsumerState<AppSyncHost>
         scheduler.start();
       }
       unawaited(_mailLiveSync.start());
+      unawaited(
+        ref.read(contactImageServiceProvider).cleanup().whenComplete(() {
+          if (mounted) ref.invalidate(contactImagePublicationsProvider);
+        }),
+      );
     });
   }
 

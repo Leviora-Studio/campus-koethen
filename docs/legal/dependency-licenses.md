@@ -206,3 +206,19 @@ Weitergabe eines CMS-Images mit diesen Dateien bedarf einer gesonderten Klärung
 Diese Prüfung gilt auch für Images, die Strapi im Community-Modus starten.
 
 [Strapi-Lizenz für v5.65.0](https://github.com/strapi/strapi/blob/v5.65.0/LICENSE)
+
+## Kontaktkarten und QR-Codes
+
+- `flutter_zxing` 4.0.0 (MIT) erstellt und liest die Kontaktkarten-QR-Codes lokal.
+  Der native Build-Hook kompiliert ZXing-C++ (Apache-2.0) einschließlich der verwendeten
+  Teile von libzint und libzueci (BSD-3-Clause) und stb_image (MIT-Alternative).
+- Die Kamera-Anbindung stammt aus dem Flutter-Paket `camera` und seinen Plattformpaketen
+  (BSD-3-Clause). Die App verwendet die Kamera nach Öffnen des Scanners. Bilder und
+  QR-Inhalte werden lokal verarbeitet.
+- Die Flutter-Lizenzanzeige enthält die Lizenzhinweise der Flutter-Pakete und der
+  eingebetteten nativen Bibliotheken.
+
+Quellen: [flutter_zxing](https://pub.dev/packages/flutter_zxing/versions/4.0.0),
+[ZXing-C++](https://github.com/zxing-cpp/zxing-cpp),
+[Zint](https://github.com/zint/zint), [libzueci](https://github.com/gitlost/libzueci),
+[stb](https://github.com/nothings/stb), [camera](https://pub.dev/packages/camera).

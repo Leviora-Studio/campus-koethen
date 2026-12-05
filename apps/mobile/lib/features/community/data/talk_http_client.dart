@@ -314,7 +314,9 @@ class TalkHttpClient implements TalkApi {
     NextcloudCredential credential,
     String userId,
   ) async {
-    if (userId.isEmpty || userId.length > 512 || userId == credential.userId) {
+    if (userId.isEmpty ||
+        userId.length > 512 ||
+        userId.toLowerCase() == credential.userId.toLowerCase()) {
       throw const TalkFailure(TalkFailureKind.invalidResponse);
     }
     final r = await _ocs(

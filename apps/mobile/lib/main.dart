@@ -2,6 +2,7 @@
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -18,6 +19,17 @@ import 'features/mail/data/mail_notification_runtime.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   _disableRuntimeLogging();
+  LicenseRegistry.addLicense(() async* {
+    final license = await rootBundle.loadString(
+      'assets/licenses/flutter_zxing-native.txt',
+    );
+    yield LicenseEntryWithLineBreaks(const [
+      'ZXing-C++',
+      'libzint',
+      'libzueci',
+      'stb_image',
+    ], license);
+  });
 
   runApp(
     ProviderScope(

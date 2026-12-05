@@ -31,6 +31,7 @@ final Provider<NextcloudLoginLauncher> nextcloudLoginLauncherProvider =
 
 class NextcloudAccountController extends AsyncNotifier<NextcloudAccount?> {
   Completer<void>? _loginCancellation;
+  Future<void>? _disconnection;
   NextcloudAccount? _accountBeforeLogin;
   var _generation = 0;
 
@@ -41,7 +42,7 @@ class NextcloudAccountController extends AsyncNotifier<NextcloudAccount?> {
       (await ref.read(nextcloudCredentialStoreProvider).read())?.toAccount();
 
   Future<void> connect({bool replace = false}) async {
-    if (_loginCancellation != null) return;
+    if (_loginCancellation != null || _disconnection != null) return;
     if (!replace && state.value != null) return;
     final int generation = ++_generation;
     final Completer<void> cancellation = Completer<void>();
@@ -178,8 +179,13 @@ class NextcloudAccountController extends AsyncNotifier<NextcloudAccount?> {
   }
 
   /// Revocation is best effort, but the local credential wipe is mandatory.
-  Future<void> disconnect() async {
+  Future<void> disconnect() => _disconnection ??= _disconnect().whenComplete(
+    () => _disconnection = null,
+  );
+
+  Future<void> _disconnect() async {
     cancelPendingLogin();
+    state = const AsyncLoading<NextcloudAccount?>();
     final NextcloudCredentialStore store = ref.read(
       nextcloudCredentialStoreProvider,
     );

@@ -353,6 +353,27 @@ class EncryptedBox {
     }
   }
 
+  Future<List<String>> keysChecked() async {
+    final Box<String>? box = await _open();
+    if (box == null) throw const EncryptedBoxUnavailable();
+    try {
+      return box.keys.whereType<String>().toList();
+    } catch (_) {
+      throw const EncryptedBoxUnavailable();
+    }
+  }
+
+  Future<void> deleteChecked(String key) async {
+    final Box<String>? box = await _open();
+    if (box == null) throw const EncryptedBoxUnavailable();
+    try {
+      await box.delete(key);
+      if (box.containsKey(key)) throw const EncryptedBoxUnavailable();
+    } catch (_) {
+      throw const EncryptedBoxUnavailable();
+    }
+  }
+
   /// Deletes the key and the box and verifies both are gone.
   ///
   /// Waits for an open that is already running. Afterwards the next read or

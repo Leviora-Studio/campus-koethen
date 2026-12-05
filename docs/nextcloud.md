@@ -108,7 +108,48 @@ ist oder den Widerruf nicht bestätigt, wird die lokale Berechtigung verifiziert
 laufender Browserlogin wird vor der Gesamtlöschung abgebrochen; ein Generationsschutz verhindert,
 dass eine verspätete Poll-Antwort das App-Passwort danach erneut schreibt.
 
-## 5. Tests und manuelle Abnahme
+## 5. Profilbilder für Kontaktkarten
+
+„Das bin ich“ verwendet den bestehenden Nextcloud-Dateizugang. Das ausgewählte Profilbild
+bleibt zunächst lokal und wird für die Karte als quadratisches PNG mit höchstens 512 × 512
+Pixeln ohne Kamerametadaten neu kodiert. Vor dem Upload muss die Person bestätigen, dass jede
+Person mit dem Link die Kopie abrufen kann. Die App legt bei Bedarf den eigenen Ordner
+`/Campus Koethen Kontaktbilder` mit `MKCOL` an und lädt für jede Freigabe eine eigene
+`contact-card-<zufällige 128-Bit-ID>.png` per WebDAV mit `If-None-Match: *` hoch.
+
+Die OCS-Share-API erhält `shareType=3`, `permissions=1` und `expireDate=YYYY-MM-DD`
+(drei Kalendertage nach Erstellung). Die App zeigt das bestätigte Datum und nimmt nur den
+öffentlichen Link in den QR-Code auf. Die OCS-Antwort muss das erwartete Datum, den exakten
+Dateipfad, das eigene Konto als Dateieigentümer und eine öffentliche Nur-Lese-Freigabe für
+eine Datei bestätigen. Die Karte kann
+ohne Bild freigegeben werden, wenn Nextcloud die Freigabe ablehnt.
+
+Der öffentliche Abruf erfolgt erst nach „Profilbild laden“, ohne Dateizugang und nur von
+`https://cloud.hs-anhalt.de`. Die App akzeptiert `/s/{Token}` und `/index.php/s/{Token}`
+mit alphanumerischem Token, fügt `/download` an und folgt höchstens einer von Nextcloud
+zurückgegebenen Weiterleitung auf `/public.php/dav/files/{derselbe Token}` derselben Origin.
+Sie akzeptiert nur lesbare quadratische PNGs bis 512 Pixel und 2 MiB. Beim bewussten
+Speichern liegen Karte, Link und die optionale Bildkopie verschlüsselt auf dem Gerät.
+Die übrigen Felder und eine bereits gespeicherte Bildkopie sind auch nach Ablauf offline
+verfügbar. Der Link und das Bild gelangen weder an Campus API, Strapi, Telemetrie noch an
+App-Protokolle.
+
+Die App hält vor dem Upload einen verschlüsselten Eintrag mit zugehöriger Nutzer-ID und
+eindeutigem Dateinamen fest. Wenn der Upload einen ETag liefert, wird er gespeichert. Bei
+erfolgreicher Freigabe kommen Ablaufdatum und OCS-Freigabe-ID hinzu. Fehlgeschlagene oder unterbrochene Vorgänge bleiben zur Bereinigung vorgemerkt. Die App
+entfernt beim nächsten Start fällige Kopien, wenn das zugehörige Konto verbunden ist. Ein
+fehlender Zugang oder eine nicht erreichbare Cloud lässt den Eintrag für spätere Starts bestehen.
+Eine bereits fehlende Datei gilt als bereinigt. Vor dem Löschen prüft die App Dateityp und
+ETag mit `HEAD`. Ein bedingtes `DELETE` schützt vor Änderungen zwischen Prüfung und
+Löschung. Bei frühzeitigem, bestätigtem Beenden widerruft die App die Freigabe und entfernt
+die Datei. Die Kopie kann zunächst im Nextcloud-Papierkorb
+liegen. Der Ordner selbst und sonstige Dateien sind von der Bereinigung ausgenommen.
+
+Die Abnahme auf der Hochschulinstanz muss öffentliche Downloads ohne Anmeldung, erlaubte
+Drei-Tages-Freigaben, den genauen Ablauf in der Kontozone, OCS-Antwort, Weiterleitung und
+Papierkorbverhalten bestätigen.
+
+## 6. Tests und manuelle Abnahme
 
 Automatisiert geprüft werden mindestens:
 
@@ -130,7 +171,7 @@ persönlichen Nextcloud-Sicherheitseinstellungen. Zusätzlich zu prüfen sind Up
 Datei samt Abbruch, Konflikt mit bestehendem Namen, rekursives Löschen eines Testordners und das
 Öffnen eines erzeugten Read-only-Links in einem abgemeldeten Browser.
 
-## 6. Primärquellen
+## 7. Primärquellen
 
 - [Nextcloud Login Flow v2](https://docs.nextcloud.com/server/stable/developer_manual/client_apis/LoginFlow/index.html)
 - [Nextcloud WebDAV API](https://docs.nextcloud.com/server/stable/developer_manual/client_apis/WebDAV/basic.html)

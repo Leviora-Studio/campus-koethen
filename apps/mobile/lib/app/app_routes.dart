@@ -42,6 +42,8 @@ abstract final class AppRoutes {
   /// "Mehr" is the fixed fifth destination. Settings and the about page live
   /// underneath it and can never be pinned to the bar.
   static const String more = '/more';
+  static const String contactCardPath = 'contact-card';
+  static const String contactCard = '$more/$contactCardPath';
 
   // Student email client, nested under More.
   static const String mail = '/more/mail';

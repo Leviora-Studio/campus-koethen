@@ -1,5 +1,5 @@
 /* Campus Köthen App · AGPL-3.0-only */
 "NFCReaderUsageDescription" = "Campus Köthen liest das Guthaben nach deinem ausdrücklichen Start und speichert das letzte Guthaben verschlüsselt auf dem Gerät. Die Kartenkennung wird nicht gespeichert.";
-"NSCameraUsageDescription" = "Campus Köthen öffnet die Kamera, wenn du ein Foto für einen Chat aufnimmst. Gesendet wird nur das Foto, das du übernimmst, und erst, wenn du auf Senden tippst.";
+"NSCameraUsageDescription" = "Campus Köthen nutzt die Kamera, um Kontaktkarten-QR-Codes auf dem Gerät zu lesen oder ein Chatfoto aufzunehmen. Chatfotos werden erst gesendet, wenn du auf Senden tippst.";
 "NSMicrophoneUsageDescription" = "Campus Köthen nutzt das Mikrofon nur, während du eine Sprachnachricht für einen Chat aufnimmst. Gesendet wird die Aufnahme erst, wenn du auf Senden tippst.";
-"NSPhotoLibraryUsageDescription" = "Campus Köthen sendet die ausgewählten Fotos und Videos in einen Chat oder verwendet ein Foto als Bild deiner Gruppe in Nextcloud Talk.";
+"NSPhotoLibraryUsageDescription" = "Campus Köthen verwendet ausgewählte Fotos oder Videos für Chats, Gruppenbilder oder deine Kontaktkarte.";

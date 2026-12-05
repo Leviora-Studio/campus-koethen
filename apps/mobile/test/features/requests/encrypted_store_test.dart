@@ -55,6 +55,18 @@ class RecordingBox implements EncryptedBox {
   }
 
   @override
+  Future<List<String>> keysChecked() async {
+    if (unavailable) throw const EncryptedBoxUnavailable();
+    return entries.keys.toList();
+  }
+
+  @override
+  Future<void> deleteChecked(String key) async {
+    if (unavailable) throw const EncryptedBoxUnavailable();
+    entries.remove(key);
+  }
+
+  @override
   Future<EncryptedBoxWipeResult> wipeAndSeal() => wipeChecked();
 
   @override
