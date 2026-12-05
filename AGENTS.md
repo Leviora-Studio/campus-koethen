@@ -98,10 +98,10 @@ Diese Datei ist für automatisierte und menschliche Beiträge gleichermaßen ver
      bewusste Aktion öffnet einen zuvor gegen die konfigurierte Origin geprüften Statuslink
      im Browser. Quittungs- und Dokumentlinks werden gleich behandelt. Der native Statusabruf
      sendet den Link als JSON-Body eines `POST`. Details: [`docs/requests.md`](docs/requests.md).
-   Für diese Ausnahmen gilt: **kein** Backend-Proxy, **keine** serverseitige Speicherung, **kein**
-   Analytics-/Logging-Umweg. Zugangsdaten nur im Keychain/Keystore, sensible Inhalte nur
-   verschlüsselt lokal. Dies ist **keine** allgemeine Erlaubnis für beliebige direkte
-   Drittanbieterzugriffe — jede weitere Ausnahme muss hier ausdrücklich ergänzt werden.
+     Für diese Ausnahmen gilt: **kein** Backend-Proxy, **keine** serverseitige Speicherung, **kein**
+     Analytics-/Logging-Umweg. Zugangsdaten nur im Keychain/Keystore, sensible Inhalte nur
+     verschlüsselt lokal. Dies ist **keine** allgemeine Erlaubnis für beliebige direkte
+     Drittanbieterzugriffe — jede weitere Ausnahme muss hier ausdrücklich ergänzt werden.
 
    Die optionale zentrale `UniversityIdentity` ist eine lokale Eingabehilfe für E-Mail,
    Moodle und Noten. Hochschul-E-Mail-Adresse, Benutzername und Passwort liegen nach
