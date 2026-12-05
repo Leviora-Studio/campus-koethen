@@ -181,8 +181,10 @@ Wie bei Moodle ([`moodle.md`](moodle.md) § 3), zentral und nicht umgehbar:
 - **Nur HTTPS, nur Host `cloud.hs-anhalt.de`**, vor jedem Request geprüft.
 - **Redirects werden nie mit Zugangsdaten verfolgt**; ein `3xx` wird abgelehnt.
 - Header `OCS-APIRequest: true`, `Accept: application/json`, Basic-Auth mit Login-Name und
-  App-Passwort. Ein aussagekräftiger User-Agent, damit das Gerät in Nextcloud unter
-  „Geräte & Sitzungen“ erkennbar ist.
+  App-Passwort. Ein aussagekräftiger User-Agent (`Campus Koethen (Community-Gruppen)`), damit
+  das Gerät in Nextcloud unter „Geräte & Sitzungen“ erkennbar ist. Der User-Agent besteht nur
+  aus druckbarem ASCII: `dart:io` sendet ein „ö“ als einzelnes Latin-1-Byte, und die
+  Hochschul-Nextcloud beantwortet den Start von Login Flow v2 darauf mit `500`.
 - App-Passwort und Login-Name nur in `flutter_secure_storage`; Inhalte nur im verschlüsselten
   `hive_ce`-Cache.
 - In Fehlern, Logs und Crashreports landen weder App-Passwort, Poll-Token, vollständige URLs noch

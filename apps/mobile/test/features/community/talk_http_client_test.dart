@@ -150,6 +150,18 @@ void main() {
       expect(request.followRedirects, isFalse);
     });
 
+    test('sends a user agent of printable ASCII only', () {
+      // dart:io writes each UTF-16 code unit of a header as one byte, so
+      // "ö" leaves the device as the Latin-1 byte 0xF6. The university's
+      // Nextcloud answers Login Flow v2 with 500 to that, which the app
+      // showed as "Talk derzeit nicht verfügbar".
+      expect(
+        kTalkUserAgent.codeUnits.every((int c) => c >= 0x20 && c <= 0x7E),
+        isTrue,
+        reason: kTalkUserAgent,
+      );
+    });
+
     test('refuses a redirect instead of following it', () async {
       final (TalkHttpClient client, _Adapter adapter) = _client(
         (_) => _Reply(

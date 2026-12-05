@@ -26,7 +26,10 @@ import 'talk_parsers.dart';
 /// Sent with every request so the app password shows up recognisably under
 /// "Devices & sessions" in Nextcloud. Login Flow v2 names the app password
 /// after the user agent of the starting request.
-const String kTalkUserAgent = 'Campus Köthen (Community-Gruppen)';
+///
+/// ASCII only, hence "Koethen": dart:io sends a header's code units as raw
+/// bytes, and the university's Nextcloud answers a Latin-1 "ö" with 500.
+const String kTalkUserAgent = 'Campus Koethen (Community-Gruppen)';
 
 const Duration kTalkConnectTimeout = Duration(seconds: 15);
 const Duration kTalkReceiveTimeout = Duration(seconds: 30);
