@@ -58,15 +58,15 @@ Sensibilität der Daten.
         └── Zugangsdaten/Token: Keychain / Keystore · Inhalte: verschlüsselter lokaler Cache
 ```
 
-Diese fünf Dienste laufen **bewusst am Backend vorbei**, damit weder Campus API noch Strapi noch
-Worker jemals Zugangsdaten oder persönliche Inhalte erhalten. Es sind **genau fünf** ausdrücklich
+Diese sechs Dienste laufen **bewusst am Backend vorbei**, damit weder Campus API noch Strapi noch
+Worker jemals Zugangsdaten oder persönliche Inhalte erhalten. Es sind **genau sechs** ausdrücklich
 beschlossene Ausnahmen — jede weitere muss in [`../AGENTS.md`](../AGENTS.md) §2 ergänzt werden.
 
 Besonderheiten, die aus dem Diagramm allein nicht hervorgehen:
 
 - Der **Notenspiegel** ermittelt HISinOne oder HIS-QIS beim Einrichten. Bestehende Konten
   bleiben auf ihrem Portal mit einer getrennten Host-Policy ([grades.md](grades.md)).
-- Die **Antragstellung** ist als einzige der fünf **nicht nutzerauthentifiziert**. Ausschlaggebend
+- Die **Antragstellung** ist als einzige der sechs **nicht nutzerauthentifiziert**. Ausschlaggebend
   ist hier der Inhalt statt der Anmeldung: eine Einreichung trägt den Namen der antragstellenden
   Person und eine **Kopie des Studierendenausweises**. Der zurückgegebene **Statuslink ist ein
   Geheimnis** und der einzige Zugang zum Vorgang ([requests.md](requests.md)).

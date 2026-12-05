@@ -3,9 +3,28 @@
 > **Aktueller Stand:** N6 `mail.new` ist ein neutraler lokaler Hinweis. Ein separater
 > nativer Hintergrundjob prüft nur das Mailkonto und öffnet beim Antippen den
 > Posteingang. IMAP IDLE im Vordergrund kann die Prüfung frühzeitig anstoßen.
+> N7 `talk.message` nutzt seit dem 05.12.2026 einen generischen lokalen
+> Hintergrundabruf (Nachtrag unten), ebenfalls ohne Push-Dienst.
 > [Technischer Vertrag](../notifications.md)
 
 Campus Köthen App · `AGPL-3.0-only` · Copyright © 2026 Leviora Studio and Jona Loreen Sommer
+
+**Nachtrag vom 05.12.2026 — lokaler Hintergrundabruf:** Für die Community-Gruppen
+([`../community-groups.md`](../community-groups.md) § 8) ist ein zweiter, **generischer** lokaler
+Hintergrundabruf freigegeben. Er nutzt dieselben Systemfunktionen wie der Mailabruf: Android
+`JobScheduler` (die Systemfunktion, auf der auch WorkManager aufsetzt; keine zusätzliche
+Abhängigkeit) mit 15 Minuten Mindestintervall und Apple `BGAppRefreshTask` (Background App
+Refresh, Background Mode `fetch`). Er führt registrierte, lokal implementierte Aufgaben aus; heute
+ist das nur der Abruf der Nextcloud-Talk-Benachrichtigungen (N7 `talk.message`). Mail und Moodle
+können ihn später mitnutzen, ihre Anbindung ist nicht Teil dieses Nachtrags. Unverändert gilt:
+**kein Push-Dienst, kein APNs, kein FCM, kein Gerätetoken, kein Server, keine Registrierung.** Die
+App fragt direkt beim Anbieter, merkt sich bereits gemeldete Kennungen lokal und zeigt eine lokale
+Meldung über `flutter_local_notifications`. Die Kategorie ist ein eigener Opt-in und standardmäßig
+**aus**. Die App weist darauf hin, dass Hinweise je nach Betriebssystem 15 bis 60 Minuten und
+länger verzögert sein können und die offizielle Talk-App für sofortige Hinweise besser geeignet
+ist. Für in Talk als sensibel markierte Unterhaltungen erscheint nur ein allgemeiner Text ohne
+Inhalt. Die früheren Aussagen „kein Code bei geschlossener App“ (S1) und „Hintergrund-Sync
+ausgeschlossen“ sind für diese freigegebenen Aufgaben ersetzt.
 
 **Änderung vom 24.09.2026:** Die Uhrzeit der Tagesübersicht N2 ist nun im Onboarding und in den
 Benachrichtigungseinstellungen frei wählbar (Standard 08:00 Uhr, Ortszeit). Das allgemeine

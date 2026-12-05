@@ -92,7 +92,7 @@ Vorhandene HIS-QIS-Verbindungen bleiben nutzbar. Neue Verbindungen ermitteln das
 
 Damit erhalten weder Campus API, Strapi noch Worker jemals Zugangsdaten oder persönliche Inhalte.
 Zugangsdaten liegen ausschließlich im Keychain/Keystore, zwischengespeicherte Inhalte nur
-verschlüsselt auf dem Gerät. Dies sind **genau fünf** ausdrücklich beschlossene Ausnahmen — keine
+verschlüsselt auf dem Gerät. Dies sind **genau sechs** ausdrücklich beschlossene Ausnahmen — keine
 allgemeine Erlaubnis für beliebige Direktzugriffe (siehe [AGENTS.md](AGENTS.md) §2).
 
 Der optionale zentrale Hochschulzugang speichert genau eine Kennung (Benutzername oder vollständige

@@ -381,3 +381,31 @@ Andere Quellen werden beim Öffnen, bei expliziter Aktualisierung oder im
 Vordergrund abgeglichen. Die lokale Vorschauplanung kann bereits geplante
 Erinnerungen durch das Betriebssystem zustellen lassen. Exchange-Termine
 werden weder in Widgets angezeigt noch für Erinnerungen verwendet.
+
+## 7. Generischer Hintergrundabruf (Nachtrag zu ADR-0001 vom 05.12.2026)
+
+Neben dem Mailjob gibt es einen zweiten nativen Läufer, der nicht an einen Dienst gebunden ist:
+
+| Plattform | Mechanismus                                             | Kennung                                                          |
+| --------- | ------------------------------------------------------- | ---------------------------------------------------------------- |
+| Android   | `JobScheduler`, periodisch 15 min, Netz erforderlich    | `BackgroundRefreshJobService`, Job-ID `0x42475246`               |
+| iOS       | `BGAppRefreshTask`, frühester Start nach 15 min         | `$(PRODUCT_BUNDLE_IDENTIFIER).background-refresh`                |
+| Dart      | Einstiegspunkt `backgroundRefreshEntryPoint` (headless) | Kanal `campus_koethen/background_refresh`, Aufgabenregistrierung |
+
+- Der Läufer startet eine headless Flutter-Engine und führt nacheinander alle **registrierten
+  Aufgaben** aus (`lib/core/background/background_refresh_tasks.dart`). Heute ist das nur
+  `talk.notifications`. Mail und Moodle können sich später registrieren; ihre Anbindung gehört
+  nicht zu diesem Nachtrag.
+- Der Job ist nur eingeplant, solange mindestens eine Aufgabe aktiv ist (Talk: angemeldet **und**
+  Schalter „Benachrichtigungen für Gruppen-Chats“ an **und** globales Opt-in erteilt).
+- Laufzeitgrenze 27 s wie beim Mailjob; danach wird der Lauf beendet und beim nächsten Termin neu
+  versucht.
+- N7 `talk.message` (Kanal `talk_channel`, Präfix `n7`) ist eine sofortige Meldung ohne Planer.
+  Titel ist der Name der Unterhaltung, Text der von Nextcloud gelieferte Hinweis. Ist die
+  Unterhaltung in Talk als sensibel markiert oder unbekannt, erscheint nur ein allgemeiner Text.
+  Bereits gemeldete Benachrichtigungskennungen merkt sich die App verschlüsselt lokal (höchstens
+  500).
+- Die tatsächliche Verzögerung bestimmt das Betriebssystem: Android meist 15 bis 60 Minuten, im
+  Energiesparmodus länger; iOS ohne festes Intervall und nach dem Wegwischen im App-Umschalter
+  gar nicht. Die Einstellung sagt das offen und empfiehlt für sofortige Hinweise die offizielle
+  Talk-App.

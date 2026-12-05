@@ -35,7 +35,7 @@ Diese Datei ist für automatisierte und menschliche Beiträge gleichermaßen ver
    **Eng begrenzte, ausdrücklich beschlossene Ausnahme (nur diese):** Persönliche, besonders
    sensible Dienste dürfen aus Datenschutzgründen **direkt** vom Gerät an den jeweiligen
    offiziellen Anbieter angebunden werden, damit weder Campus-Backend noch Strapi Zugangsdaten
-   oder personenbezogene Inhalte erhalten. Aktuell sind das **genau fünf**:
+   oder personenbezogene Inhalte erhalten. Aktuell sind das **genau sechs**:
    - der **Studenten-Mailclient** → direkt zu `mail.hs-anhalt.de` (IMAPS/SMTP; ausschließlich für
      die authentifizierte Empfängersuche EWS `ResolveNames` am festen HTTPS-Endpunkt
      `https://mail.hs-anhalt.de/EWS/Exchange.asmx`, kein Autodiscover und keine beliebigen
@@ -98,6 +98,24 @@ Diese Datei ist für automatisierte und menschliche Beiträge gleichermaßen ver
      bewusste Aktion öffnet einen zuvor gegen die konfigurierte Origin geprüften Statuslink
      im Browser. Quittungs- und Dokumentlinks werden gleich behandelt. Der native Statusabruf
      sendet den Link als JSON-Body eines `POST`. Details: [`docs/requests.md`](docs/requests.md).
+   - **Nextcloud Talk (Community-Gruppen)** → direkt und **nur** zur exakten Origin
+     `https://cloud.hs-anhalt.de`. Anmeldung ausschließlich über Nextcloud Login Flow v2 im
+     Systembrowser, mit eigenem, vom Dateiexplorer getrennten App-Passwort; das zentrale
+     Hochschulpasswort erhält die App nie. App-Passwort und `loginName` liegen ausschließlich im
+     gerätegebundenen Keychain/Keystore (im Hintergrund lesbar, `first_unlock_this_device`).
+     Erlaubt sind Login Flow v2, `cloud/user`, `cloud/capabilities`, der Widerruf des eigenen
+     App-Passworts, die Talk-Endpunkte unter `/ocs/v2.php/apps/spreed/api/{v1,v4}`, die
+     Personensuche `core/autocomplete/get`, die Notifications-API
+     `/ocs/v2.php/apps/notifications/api/v2/notifications` sowie für bewusst gesendete Dateien
+     ein WebDAV-Upload unter `/remote.php/dav/files/{eigene Nutzer-ID}/Talk` und die Freigabe in
+     die Unterhaltung (`shareType=10`). Keine Redirects mit Zugangsdaten. Chat-Inhalte,
+     Unterhaltungslisten und lokale Ordner liegen nur im verschlüsselten `hive_ce`-Cache.
+     **Kein Talk-Inhalt, keine Mitgliedschaft, keine Talk-Kennung außer dem redaktionellen
+     `joinUrl` und keine Talk-Zugangsdaten erreichen ein Campus-Köthen-Backend oder Strapi.**
+     Benachrichtigungen entstehen nur nach ausdrücklichem Opt-in durch einen lokalen
+     Hintergrundabruf ohne Push-Dienst (ADR-0001, Nachtrag vom 05.12.2026). `−` widerruft das
+     App-Passwort serverseitig und löscht alle lokalen Talk-Daten. Details:
+     [`docs/community-groups.md`](docs/community-groups.md).
      Für diese Ausnahmen gilt: **kein** Backend-Proxy, **keine** serverseitige Speicherung, **kein**
      Analytics-/Logging-Umweg. Zugangsdaten nur im Keychain/Keystore, sensible Inhalte nur
      verschlüsselt lokal. Dies ist **keine** allgemeine Erlaubnis für beliebige direkte
@@ -203,7 +221,9 @@ Diese Datei ist für automatisierte und menschliche Beiträge gleichermaßen ver
   mit Lockfile; `--frozen-lockfile` in CI.
 - Öffentliche DTOs leaken **keine** Strapi-Internas (`data`, `attributes`, `documentId`,
   `populate`-Metadaten) und keine internen Fremd-IDs wie WebUntis-IDs, `location_id` oder eine
-  Google-Kalender-ID als eigenständiges Feld.
+  Google-Kalender-ID als eigenständiges Feld. Einzige Ausnahme mit Talk-Kennung ist, analog zur
+  `googleOpenUrl`, das redaktionelle Feld `joinUrl` (`https://cloud.hs-anhalt.de/call/<token>`)
+  der Community-Kennzeichnungen unter `/v1/community/group-flags`.
 - Query-Parameter werden validiert und begrenzt (insbesondere `pageSize` und Datumsbereiche).
 - Flutter: Riverpod, go_router, dio, `hive_ce` für den Inhaltscache.
   `SharedPreferences` **nur** für kleine skalare Einstellungen — kein JSON-Großspeicher.
