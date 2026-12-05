@@ -33,7 +33,10 @@ Versionsverwaltung, Synchronisation im Hintergrund und frei konfigurierbare Serv
 
 Campus Köthen verwendet [Nextcloud Login Flow v2](https://docs.nextcloud.com/server/stable/developer_manual/client_apis/LoginFlow/index.html):
 
-1. Die App sendet einen anonymen `POST` an `/index.php/login/v2`.
+1. Die App sendet einen anonymen `POST` an `/index.php/login/v2`. Ihr User-Agent
+   `Campus Koethen (Dateien)` wird zum Namen des App-Passworts unter „Geräte & Sitzungen“.
+   Er besteht nur aus druckbarem ASCII, weil `dart:io` ein „ö“ als einzelnes Latin-1-Byte sendet
+   und die Hochschul-Nextcloud darauf mit `500` antwortet.
 2. Login- und Poll-URL werden vollständig validiert und müssen auf der exakten erlaubten Origin
    liegen. Die Login-URL wird im **Systembrowser** geöffnet.
 3. Die App pollt den zurückgegebenen Endpunkt im vorgesehenen Ein-Sekunden-Abstand. `404` bedeutet

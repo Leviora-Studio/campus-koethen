@@ -23,6 +23,30 @@ const NextcloudCredential _credential = NextcloudCredential(
 );
 
 void main() {
+  group('user agent', () {
+    // Login Flow v2 names the app password after the user agent of the
+    // starting request; without one Nextcloud listed a cryptic
+    // "Dart/… (dart:io)" under "Geräte & Sitzungen".
+    test('the default client names the app', () {
+      final Dio dio = NextcloudDavGateway.defaultDio();
+      expect(
+        dio.options.headers[HttpHeaders.userAgentHeader],
+        kNextcloudUserAgent,
+      );
+      expect(kNextcloudUserAgent, startsWith('Campus Koethen'));
+    });
+
+    test('is printable ASCII only', () {
+      // dart:io sends a header's code units as raw bytes; the university's
+      // Nextcloud answers a Latin-1 "ö" with 500.
+      expect(
+        kNextcloudUserAgent.codeUnits.every((int c) => c >= 0x20 && c <= 0x7E),
+        isTrue,
+        reason: kNextcloudUserAgent,
+      );
+    });
+  });
+
   test('login flow pins both returned URLs to the configured origin', () async {
     final _Adapter adapter = _Adapter((RequestOptions request) {
       return _Response.json(<String, Object?>{

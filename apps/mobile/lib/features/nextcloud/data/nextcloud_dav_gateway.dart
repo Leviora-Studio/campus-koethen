@@ -16,6 +16,14 @@ import '../domain/nextcloud_failure.dart';
 import '../domain/nextcloud_gateway.dart';
 import '../domain/nextcloud_profile.dart';
 
+/// Sent with every request of the file explorer. Login Flow v2 names the app
+/// password after the user agent of the starting request, so this is what
+/// students see under "Geräte & Sitzungen" in Nextcloud.
+///
+/// ASCII only, hence "Koethen": dart:io sends a header's code units as raw
+/// bytes, and the university's Nextcloud answers a Latin-1 "ö" with 500.
+const String kNextcloudUserAgent = 'Campus Koethen (Dateien)';
+
 class NextcloudDavGateway implements NextcloudGateway {
   NextcloudDavGateway({
     required this._profile,
@@ -23,7 +31,7 @@ class NextcloudDavGateway implements NextcloudGateway {
     this.pollInterval = const Duration(seconds: 1),
     this.maxPollAttempts = 1200,
     this.loginTimeout = const Duration(minutes: 20),
-  }) : _dio = dio ?? _defaultDio();
+  }) : _dio = dio ?? defaultDio();
 
   final NextcloudProfile _profile;
   final Dio _dio;
@@ -31,13 +39,16 @@ class NextcloudDavGateway implements NextcloudGateway {
   final int maxPollAttempts;
   final Duration loginTimeout;
 
-  static Dio _defaultDio() => Dio(
+  static Dio defaultDio() => Dio(
     BaseOptions(
       connectTimeout: const Duration(seconds: 15),
       sendTimeout: const Duration(seconds: 15),
       receiveTimeout: const Duration(seconds: 30),
       followRedirects: false,
       validateStatus: (_) => true,
+      headers: <String, Object?>{
+        HttpHeaders.userAgentHeader: kNextcloudUserAgent,
+      },
     ),
   );
 
