@@ -18,12 +18,12 @@ import '../application/talk_account_controller.dart';
 import '../domain/talk_capabilities.dart';
 import '../domain/talk_message.dart';
 import '../domain/talk_room.dart';
-import 'chat_sections.dart';
 import 'community_directory_view.dart';
 import 'community_messages.dart';
 
-/// The "+" in the Chats header: a chat with a person, the group directory,
-/// a new group and a new section.
+/// The "+" in the Chats header: a chat with a person, the group directory
+/// and a new group. A section is made by adding a chat to it, as in Talk
+/// (§ 7.2), so "+" offers none.
 class NewChatButton extends StatelessWidget {
   const NewChatButton({super.key});
 
@@ -79,13 +79,6 @@ class _NewSheet extends ConsumerWidget {
                 title: l10n.chatsCreateGroup,
                 hint: l10n.chatsCreateGroupHint,
                 onTap: () => then(() => outer.push(AppRoutes.communityCreate)),
-              ),
-            if (caps.canTagConversations)
-              _Choice(
-                icon: AppIcons.playlist_add,
-                title: l10n.chatsNewSection,
-                hint: l10n.chatsNewSectionHint,
-                onTap: () => then(() => createSection(outer, ref)),
               ),
           ],
         ),

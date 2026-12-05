@@ -319,12 +319,12 @@ WEITERE CHATS  5 ─────────────────────
 - **„+“:** „Chat mit Person starten“ (Personensuche im Adressbuch der Hochschul-Nextcloud ab zwei
   Zeichen, die eigene Person wird nicht angeboten; Talk liefert einen vorhandenen Direktchat
   zurück statt eines zweiten), „Gruppe finden und beitreten“ (§ 7.1), „Neue Gruppe erstellen“
-  (§ 7.4, nur mit passender Capability) und „Neuer Abschnitt“.
+  (§ 7.4, nur mit passender Capability). Einen Abschnitt bietet „+“ nicht an (siehe unten).
 - **Suche** über den Namen der Chats, **Reiter** „Alle“, „Personen“ (Einzelchats, auch frühere)
   und „Gruppen“ (Gruppen und öffentliche Gruppen). Suche und Reiter werden nicht gespeichert.
 - **Abschnitte** sind die Schlagworte („conversation tags“) von Nextcloud Talk, nur mit der
-  Capability `conversation-tags` (Talk 24 und neuer): anlegen, umbenennen, verschieben, löschen,
-  ein- und ausklappen (Pfeil am Abschnittskopf oder Tipp darauf). Talk speichert Namen,
+  Capability `conversation-tags` (Talk 24 und neuer): umbenennen, verschieben, löschen, ein- und
+  ausklappen (Pfeil am Abschnittskopf oder Tipp darauf). Talk speichert Namen,
   Reihenfolge, Einklappen und Zuordnung pro Konto auf der Instanz; dieselben Abschnitte erscheinen
   daher in Talk im Browser und auf anderen Geräten. Die Gliederung folgt Talk im Browser: Sobald
   es einen eigenen Abschnitt gibt, steht die Liste in Abschnitten; „Favoriten“ (Chats mit Stern)
@@ -339,7 +339,9 @@ WEITERE CHATS  5 ─────────────────────
   Änderungen gehen nur online. Abschnitte, die frühere Versionen nur lokal gespeichert haben,
   überträgt die App beim ersten Laden mit frischer Chatliste einmalig nach Talk (gleichnamige
   Schlagworte werden wiederverwendet) und löscht sie danach lokal; schlägt die Übertragung fehl,
-  bleiben sie für den nächsten Versuch erhalten.
+  bleiben sie für den nächsten Versuch erhalten. Einen neuen Abschnitt legt man wie in Talk an,
+  indem man einen Chat zuordnet: „Zu Abschnitt hinzufügen“ → „Neuen Abschnitt erstellen“ legt das
+  Schlagwort an und ordnet den Chat sofort zu. Leere Abschnitte ohne Chat entstehen so nicht.
 - **Langer Druck auf einen Chat** öffnet seine Optionen, darunter „Zu Abschnitt hinzufügen“
   (Mehrfachauswahl der Abschnitte und „Neuen Abschnitt erstellen“).
 - Ergänzend die geräteübergreifenden Talk-Funktionen Favorit und Archiv.

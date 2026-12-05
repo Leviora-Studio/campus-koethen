@@ -2625,8 +2625,6 @@
   "@chatsCreateGroupHint": {},
   "chatsNewSection": "New section",
   "@chatsNewSection": {},
-  "chatsNewSectionHint": "Arrange chats your way",
-  "@chatsNewSectionHint": {},
   "chatsPersonSearch": "Search by name",
   "@chatsPersonSearch": {},
   "chatsPersonHint": "From two characters on, the university Nextcloud's address book is searched.",

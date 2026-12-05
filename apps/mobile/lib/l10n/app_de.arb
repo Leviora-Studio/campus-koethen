@@ -3973,8 +3973,6 @@
   "@chatsCreateGroupHint": {},
   "chatsNewSection": "Neuer Abschnitt",
   "@chatsNewSection": {},
-  "chatsNewSectionHint": "Chats nach eigenem Wunsch ordnen",
-  "@chatsNewSectionHint": {},
   "chatsPersonSearch": "Name suchen",
   "@chatsPersonSearch": {},
   "chatsPersonHint": "Ab zwei Zeichen wird im Adressbuch der Hochschul-Nextcloud gesucht.",

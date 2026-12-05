@@ -447,6 +447,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Umbenennen'), findsNothing);
       expect(find.text('Abschnitt löschen'), findsNothing);
+      expect(find.text('Neuer Abschnitt'), findsNothing);
       await tester.tap(find.text('Nach unten verschieben'));
       await tester.pumpAndSettle();
       expect(api.calls, contains('reorderTags:100,1,2'));
@@ -482,6 +483,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Neuer Chat oder Gruppe'));
       await tester.pumpAndSettle();
+      // Talk makes a section by tagging a chat, so "+" offers none.
+      expect(find.text('Neuer Abschnitt'), findsNothing);
       await tester.tap(find.text('Chat mit Person starten'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField).last, 'Demo');

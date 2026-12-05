@@ -62,8 +62,10 @@ Future<String?> askSectionName(
       _SectionNameDialog(initial: initial, creating: creating),
 );
 
-/// Asks for a name and creates the section; returns its id.
-Future<String?> createSection(BuildContext context, WidgetRef ref) async {
+/// Asks for a name and creates the section; returns its id. Only the
+/// picker of a chat calls it, which then adds the chat: Talk makes a
+/// section by tagging a chat.
+Future<String?> _createSection(BuildContext context, WidgetRef ref) async {
   final String? name = await askSectionName(context);
   if (name == null || !context.mounted) return null;
   String? id;
@@ -237,7 +239,7 @@ class _SectionPicker extends ConsumerWidget {
                     leading: const Icon(AppIcons.add),
                     title: Text(l10n.chatsSectionCreate),
                     onTap: () async {
-                      final String? id = await createSection(context, ref);
+                      final String? id = await _createSection(context, ref);
                       if (id == null || !context.mounted) return;
                       await _guard(
                         context,
@@ -367,11 +369,6 @@ class _SectionMenu extends ConsumerWidget {
               l10n.chatsSectionsExpandAll,
               () => change(() => controller.setAllCollapsed(false)),
             ),
-            if (id == null)
-              item(AppIcons.add, l10n.chatsNewSection, () async {
-                close();
-                await createSection(outer, ref);
-              }),
             if (id != null) ...<Widget>[
               const Padding(
                 padding: EdgeInsets.symmetric(horizontal: AppSpacing.xl),
