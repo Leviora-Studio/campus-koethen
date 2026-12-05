@@ -363,6 +363,7 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen> {
     return ScreenScaffold(
       title: room?.displayName ?? l10n.communityTitle,
       compactTitle: true,
+      titleLeading: room == null ? null : TalkRoomAvatar(room: room),
       actions: <Widget>[
         if (room != null && room.type.isGroupLike)
           IconButton(

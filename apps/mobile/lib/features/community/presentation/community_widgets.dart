@@ -168,14 +168,21 @@ String chatInitials(String name) {
       : first(words.first) + first(words.last);
 }
 
-/// The chat's custom picture as a circle. Without one — while it loads,
-/// when there is none, or for emoji pictures (SVG is never rendered from
-/// the network) — a soft round plate with the person's initials or an icon
-/// for the kind of chat. Decorative: the row names the chat.
+/// The chat's picture as a circle: a group's custom picture, or in a
+/// direct chat the other person's Nextcloud profile picture (Talk serves it
+/// as the room avatar). Without one — while it loads, when there is none,
+/// or for emoji pictures (SVG is never rendered from the network) — a soft
+/// round plate with the person's initials or an icon for the kind of chat.
+/// Decorative: the row names the chat.
 class TalkRoomAvatar extends ConsumerWidget {
-  const TalkRoomAvatar({super.key, required this.room});
+  const TalkRoomAvatar({
+    super.key,
+    required this.room,
+    this.size = AppSizes.listAvatar,
+  });
 
   final TalkRoom room;
+  final double size;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -191,7 +198,7 @@ class TalkRoomAvatar extends ConsumerWidget {
           shape: BoxShape.circle,
         ),
         child: SizedBox.square(
-          dimension: AppSizes.listAvatar,
+          dimension: size,
           child: Center(
             child: initials.isNotEmpty
                 ? Text(
@@ -217,8 +224,9 @@ class TalkRoomAvatar extends ConsumerWidget {
         ),
       ),
     );
-    final String? version = room.avatarVersion;
-    if (!room.isCustomAvatar || version == null) return fallback;
+    final bool direct = room.type == TalkRoomType.oneToOne;
+    final String? version = room.avatarVersion ?? (direct ? '' : null);
+    if (version == null || !(room.isCustomAvatar || direct)) return fallback;
     final Uint8List? bytes = ref
         .watch(talkAvatarProvider((token: room.token, version: version)))
         .value;
@@ -227,8 +235,8 @@ class TalkRoomAvatar extends ConsumerWidget {
       child: ClipOval(
         child: Image.memory(
           bytes,
-          width: AppSizes.listAvatar,
-          height: AppSizes.listAvatar,
+          width: size,
+          height: size,
           fit: BoxFit.cover,
           gaplessPlayback: true,
           errorBuilder: (BuildContext _, Object _, StackTrace? _) => fallback,

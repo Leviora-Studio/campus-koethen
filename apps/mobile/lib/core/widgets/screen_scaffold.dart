@@ -40,11 +40,23 @@ class ScreenHeader extends StatelessWidget {
     this.singleLineTitle = false,
     this.compactTitle = false,
     this.rule = true,
+    this.titleLeading,
+    this.onTitleTap,
+    this.titleTapHint,
     super.key,
   });
 
   /// What this screen is. Set in the display face.
   final String title;
+
+  /// A small picture before the title, such as a chat's avatar. Decorative:
+  /// the title names the screen.
+  final Widget? titleLeading;
+
+  /// Makes the title (with [titleLeading]) a button, for example to open
+  /// details of what the screen shows. [titleTapHint] says what it opens.
+  final VoidCallback? onTitleTap;
+  final String? titleTapHint;
 
   /// Where you are — usually the module's category. Optional, because a screen
   /// reached from one place only has nothing to disambiguate.
@@ -84,6 +96,9 @@ class ScreenHeader extends StatelessWidget {
       title: singleLineTitle ? null : title,
       back: back,
       actionCount: trailing.length,
+      leadingWidth: titleLeading == null
+          ? 0
+          : AppSizes.listAvatar + AppSpacing.md,
     );
     final bool stacked = (back || trailing.isNotEmpty) && !inlineControls;
 
@@ -118,6 +133,36 @@ class ScreenHeader extends StatelessWidget {
         ),
       ],
     );
+
+    Widget titleBlock = heading;
+    if (titleLeading != null) {
+      titleBlock = Row(
+        children: <Widget>[
+          ExcludeSemantics(child: titleLeading),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(child: heading),
+        ],
+      );
+    }
+    if (onTitleTap != null) {
+      titleBlock = Semantics(
+        button: true,
+        onTapHint: titleTapHint,
+        child: InkWell(
+          onTap: onTitleTap,
+          borderRadius: BorderRadius.circular(AppRadius.card),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              minHeight: AppSizes.minTouchTarget,
+            ),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: titleBlock,
+            ),
+          ),
+        ),
+      );
+    }
 
     return Padding(
       padding: EdgeInsets.fromLTRB(
@@ -154,7 +199,7 @@ class ScreenHeader extends StatelessWidget {
                   padding: const EdgeInsets.only(right: AppSpacing.sm),
                   child: _BackButton(enabled: backEnabled),
                 ),
-              Expanded(child: heading),
+              Expanded(child: titleBlock),
               if (!stacked && trailing.isNotEmpty) ...<Widget>[
                 const SizedBox(width: AppSpacing.sm),
                 ...trailing,
@@ -197,6 +242,7 @@ bool _controlsFitBesideTitle(
   required String? title,
   required bool back,
   required int actionCount,
+  double leadingWidth = 0,
 }) {
   final scaler = MediaQuery.textScalerOf(context);
   if (scaler.scale(100) >= 135) return false;
@@ -208,7 +254,8 @@ bool _controlsFitBesideTitle(
       (back ? AppSizes.minTouchTarget + AppSpacing.sm : 0) +
       (actionCount > 0
           ? AppSpacing.sm + actionCount * AppSizes.minTouchTarget
-          : 0);
+          : 0) +
+      leadingWidth;
   final remainder = available - controls;
   if (remainder < scaler.scale(style?.fontSize ?? 24) * 5) return false;
   if (title == null) return true;
@@ -264,10 +311,16 @@ class ScreenScaffold extends StatelessWidget {
     this.compactTitle = false,
     this.controls,
     this.floatingActionButton,
+    this.titleLeading,
+    this.onTitleTap,
+    this.titleTapHint,
     super.key,
   });
 
   final String title;
+  final Widget? titleLeading;
+  final VoidCallback? onTitleTap;
+  final String? titleTapHint;
   final String? eyebrow;
   final List<Widget>? actions;
   final bool? showBack;
@@ -307,6 +360,9 @@ class ScreenScaffold extends StatelessWidget {
               backEnabled: backEnabled,
               singleLineTitle: singleLineTitle,
               compactTitle: compactTitle,
+              titleLeading: titleLeading,
+              onTitleTap: onTitleTap,
+              titleTapHint: titleTapHint,
             ),
             ?controls,
             Expanded(

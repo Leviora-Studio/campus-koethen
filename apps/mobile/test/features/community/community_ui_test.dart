@@ -570,6 +570,32 @@ void main() {
     Iterable<String> shared() =>
         api.calls.where((String c) => c.startsWith('shareFile'));
 
+    testWidgets('a direct chat shows the person\'s picture in its header', (
+      WidgetTester tester,
+    ) async {
+      api.own = <TalkRoom>[
+        ...api.own,
+        demoRoom('demodir1', 'Demo Person', type: TalkRoomType.oneToOne),
+      ];
+      api.avatars['demodir1'] = _demoPng;
+      await pumpScreen(
+        tester,
+        const TalkChatScreen(token: 'demodir1'),
+        overrides: overrides(),
+      );
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+
+      expect(api.calls, contains('avatar:demodir1'));
+      final Finder avatar = find.byType(TalkRoomAvatar);
+      expect(avatar, findsOneWidget);
+      expect(
+        find.descendant(of: avatar, matching: find.byType(Image)),
+        findsOneWidget,
+      );
+      await tester.pumpWidget(const SizedBox());
+    });
+
     testWidgets('offers photos and files; nothing is sent on choosing', (
       WidgetTester tester,
     ) async {
@@ -874,3 +900,13 @@ class _FakeAttachmentPicker implements TalkAttachmentPicker {
     return files;
   }
 }
+
+/// A valid 1×1 PNG, so the avatar decodes in widget tests.
+final Uint8List _demoPng = Uint8List.fromList(<int>[
+  0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, //
+  0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+  0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4, 0x89, 0x00, 0x00, 0x00,
+  0x0D, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x63, 0x00, 0x01, 0x00, 0x00,
+  0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00, 0x00, 0x00, 0x00, 0x49,
+  0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
+]);
