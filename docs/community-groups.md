@@ -354,7 +354,12 @@ Browser öffnet.
 Bearbeiten und Löschen bietet die App nur an, solange Talk sie annimmt: eigene Textnachrichten
 bearbeiten bis 24 Stunden nach dem Senden (in „Notiz an mich“ ohne Grenze, wenn die Instanz
 `edit-messages-note-to-self` meldet), löschen bis 6 Stunden (ohne Grenze mit
-`delete-messages-unlimited`).
+`delete-messages-unlimited`; Talk 24 auf `cloud.hs-anhalt.de` meldet das immer, dort gilt also nur
+die Grenze fürs Bearbeiten). Die App blendet beide Aktionen schon **5 Minuten vor** Talks Grenze aus,
+als Puffer für eine nachgehende Geräteuhr und fürs Tippen. Lehnt Talk trotzdem ab (`400`
+`{"error":"age"}`), meldet die App das als „zu alt“ statt als fehlende Berechtigung. Beim Bearbeiten
+verlässt sie dann den Bearbeitungsmodus und lässt den Text im Eingabefeld stehen, sodass er sich als
+neue Nachricht senden lässt; nichts Getipptes geht verloren.
 
 Kopfzeile: Gruppen- oder Profilbild und Name. Ein Tipp darauf öffnet die **Gruppeninfo** bzw.
 **Kontaktinfo**: Bild, Name, Art des Chats, Beschreibung, Favorit, Benachrichtigungsstufe, Archiv,

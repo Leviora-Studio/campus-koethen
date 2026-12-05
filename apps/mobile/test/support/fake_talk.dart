@@ -111,7 +111,8 @@ class FakeTalkApi implements TalkApi {
   List<TalkParticipant> people = <TalkParticipant>[];
   Object? error;
 
-  /// Calls whose name starts with this fail with [error] or a network error.
+  /// Calls whose name starts with this fail with [error] or a network error;
+  /// with it set, [error] hits only those calls.
   String? failOn;
   final List<String> calls = <String>[];
   final Map<String, String> descriptions = <String, String>{};
@@ -122,7 +123,7 @@ class FakeTalkApi implements TalkApi {
     if (failOn != null && call.startsWith(failOn!)) {
       throw error ?? const TalkFailure(TalkFailureKind.networkUnavailable);
     }
-    if (error != null) throw error!;
+    if (failOn == null && error != null) throw error!;
     return body();
   }
 

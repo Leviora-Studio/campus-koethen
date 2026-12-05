@@ -26,6 +26,7 @@ import '../data/talk_attachment_picker.dart';
 import '../data/voice_recorder.dart';
 import '../domain/talk_api.dart';
 import '../domain/talk_capabilities.dart';
+import '../domain/talk_failure.dart';
 import '../domain/talk_message.dart';
 import '../domain/talk_message_rules.dart';
 import '../domain/talk_poll.dart';
@@ -131,7 +132,17 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen> {
     } on _LocationNotRemoved catch (error) {
       if (mounted) _snack(context.l10n.communityLocationNotRemoved(error.name));
     } catch (error) {
-      if (mounted) _snack(communityFailureMessage(context.l10n, error));
+      if (!mounted) return;
+      if (editing != null &&
+          error is TalkFailure &&
+          error.kind == TalkFailureKind.messageTooOld) {
+        // Talk's window closed while the user typed: the text stays in the
+        // input, now as a new message, so nothing typed is lost.
+        setState(() => _editing = null);
+        _snack(context.l10n.communityEditExpired);
+      } else {
+        _snack(communityFailureMessage(context.l10n, error));
+      }
     } finally {
       if (mounted) setState(() => _sending = false);
     }

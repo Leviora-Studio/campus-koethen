@@ -18,6 +18,7 @@ import 'package:campus_koethen/features/community/data/talk_attachment_picker.da
 import 'package:campus_koethen/features/community/data/voice_recorder.dart';
 import 'package:campus_koethen/features/community/domain/talk_api.dart';
 import 'package:campus_koethen/features/community/domain/talk_capabilities.dart';
+import 'package:campus_koethen/features/community/domain/talk_failure.dart';
 import 'package:campus_koethen/features/community/domain/talk_message.dart';
 import 'package:campus_koethen/features/community/domain/talk_poll.dart';
 import 'package:campus_koethen/features/community/domain/talk_room.dart';
@@ -563,6 +564,53 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       expect(find.byIcon(AppIcons.phone_outlined), findsNothing);
       expect(find.byTooltip('Anruf oder Video in Talk öffnen'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('an edit Talk finds too old keeps the text to send anew', (
+      WidgetTester tester,
+    ) async {
+      api.chat = <TalkMessage>[
+        TalkMessage(
+          id: 7,
+          actorId: 'demo-user',
+          authorName: 'Demo Ich',
+          timestamp: DateTime.now().subtract(const Duration(hours: 23)),
+          text: 'Demo alt',
+          isOwn: true,
+        ),
+      ];
+      api
+        ..failOn = 'edit'
+        ..error = const TalkFailure(TalkFailureKind.messageTooOld);
+      await pumpScreen(
+        tester,
+        const TalkChatScreen(token: 'demober1'),
+        overrides: overrides(),
+      );
+      await tester.pump(const Duration(seconds: 1));
+      await tester.longPress(find.text('Demo alt'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Bearbeiten'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'Demo neu');
+      await tester.pump();
+      await tester.tap(find.byTooltip('Senden'));
+      await tester.pump(const Duration(milliseconds: 500));
+
+      expect(api.calls, contains('edit:demober1:7'));
+      expect(
+        find.text(
+          'Die Zeit zum Bearbeiten ist abgelaufen. Dein Text steht noch im '
+          'Eingabefeld und lässt sich als neue Nachricht senden.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Nachricht bearbeiten'), findsNothing);
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        'Demo neu',
+      );
       await tester.pumpWidget(const SizedBox());
     });
 

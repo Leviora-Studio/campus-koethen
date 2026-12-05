@@ -658,7 +658,7 @@ class TalkHttpClient implements TalkApi {
       _uri('$_v1/chat/${_room(token)}/$messageId'),
       body: <String, Object?>{'message': message},
       statusFailures: const <int, TalkFailureKind>{
-        400: TalkFailureKind.permissionDenied,
+        400: TalkFailureKind.messageTooOld,
         405: TalkFailureKind.permissionDenied,
       },
     );
@@ -677,7 +677,7 @@ class TalkHttpClient implements TalkApi {
       'DELETE',
       _uri('$_v1/chat/${_room(token)}/$messageId'),
       statusFailures: const <int, TalkFailureKind>{
-        400: TalkFailureKind.permissionDenied,
+        400: TalkFailureKind.messageTooOld,
         405: TalkFailureKind.permissionDenied,
       },
     );

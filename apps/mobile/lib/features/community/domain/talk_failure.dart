@@ -25,6 +25,10 @@ enum TalkFailureKind {
   featureUnavailable,
   descriptionTooLong,
 
+  /// Talk refused an edit or deletion because the message is too old
+  /// (400 `age`).
+  messageTooOld,
+
   /// Talk refused the group picture, or it could not be read.
   invalidImage,
   noLocation,

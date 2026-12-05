@@ -577,6 +577,20 @@ void main() {
       );
     });
 
+    test('an edit or deletion Talk finds too old is classified', () async {
+      final (TalkHttpClient client, _) = _client(
+        (_) => _Reply(_ocs(<String, Object?>{'error': 'age'}), status: 400),
+      );
+      await expectLater(
+        client.edit(_credential, 'abcd2345', 7, 'Demo'),
+        throwsA(const TalkFailure(TalkFailureKind.messageTooOld)),
+      );
+      await expectLater(
+        client.delete(_credential, 'abcd2345', 7),
+        throwsA(const TalkFailure(TalkFailureKind.messageTooOld)),
+      );
+    });
+
     test('a too long description is classified', () async {
       final (TalkHttpClient client, _) = _client(
         (_) => _Reply(_ocs(null), status: 400),

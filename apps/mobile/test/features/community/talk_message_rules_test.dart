@@ -31,10 +31,10 @@ void main() {
   );
 
   group('edit', () {
-    test('own messages until 24 hours after posting', () {
+    test('own messages until 5 minutes before Talk\'s 24 hours end', () {
       expect(
         canEditTalkMessage(
-          message(age: const Duration(hours: 23, minutes: 59)),
+          message(age: const Duration(hours: 23, minutes: 54)),
           caps: caps,
           roomType: TalkRoomType.group,
           now: now,
@@ -43,7 +43,7 @@ void main() {
       );
       expect(
         canEditTalkMessage(
-          message(age: const Duration(hours: 24, minutes: 1)),
+          message(age: const Duration(hours: 23, minutes: 56)),
           caps: caps,
           roomType: TalkRoomType.group,
           now: now,
@@ -107,10 +107,10 @@ void main() {
   });
 
   group('delete', () {
-    test('own messages until 6 hours, or always when unlimited', () {
+    test('own messages until 5 minutes before 6 hours, or always', () {
       expect(
         canDeleteTalkMessage(
-          message(age: const Duration(hours: 5, minutes: 59)),
+          message(age: const Duration(hours: 5, minutes: 54)),
           caps: caps,
           now: now,
         ),
@@ -118,7 +118,7 @@ void main() {
       );
       expect(
         canDeleteTalkMessage(
-          message(age: const Duration(hours: 6, minutes: 1)),
+          message(age: const Duration(hours: 5, minutes: 56)),
           caps: caps,
           now: now,
         ),

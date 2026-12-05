@@ -8,8 +8,14 @@ import 'talk_room.dart';
 /// Talk refuses edits after this (`ChatController::editMessage`, 400 age).
 const Duration kTalkEditWindow = Duration(hours: 24);
 
-/// Talk refuses deletions after this unless `delete-messages-unlimited`.
+/// Talk refuses deletions after this unless `delete-messages-unlimited`
+/// (older servers only; Talk 24 always offers it).
 const Duration kTalkDeleteWindow = Duration(hours: 6);
+
+/// The app stops offering edit and delete this long before Talk's limit:
+/// room for a device clock that runs behind the server and for typing.
+/// What still arrives too late is caught as `TalkFailureKind.messageTooOld`.
+const Duration kTalkActionMargin = Duration(minutes: 5);
 
 /// Whether Talk still accepts an edit of [m]: own text messages within
 /// [kTalkEditWindow], in a note to self without limit when the instance
@@ -28,7 +34,7 @@ bool canEditTalkMessage(
       caps.has('edit-messages-note-to-self')) {
     return true;
   }
-  return now.difference(m.timestamp) < kTalkEditWindow;
+  return now.difference(m.timestamp) < kTalkEditWindow - kTalkActionMargin;
 }
 
 /// Whether Talk still accepts deleting [m]: own messages within
@@ -40,5 +46,5 @@ bool canDeleteTalkMessage(
 }) {
   if (!caps.canDeleteMessages || !m.isOwn || !m.isComment) return false;
   if (caps.has('delete-messages-unlimited')) return true;
-  return now.difference(m.timestamp) < kTalkDeleteWindow;
+  return now.difference(m.timestamp) < kTalkDeleteWindow - kTalkActionMargin;
 }
