@@ -22,6 +22,9 @@ import '../features/mail/presentation/mail_message_screen.dart';
 import '../features/mail/presentation/mail_screen.dart';
 import '../features/mail/presentation/mail_search_screen.dart';
 import '../features/grades/presentation/grades_screen.dart';
+import '../features/community/presentation/community_group_form_screen.dart';
+import '../features/community/presentation/community_screen.dart';
+import '../features/community/presentation/talk_chat_screen.dart';
 import '../features/moodle/presentation/moodle_course_screen.dart';
 import '../features/moodle/presentation/moodle_screen.dart';
 import '../features/nextcloud/presentation/nextcloud_screen.dart';
@@ -342,6 +345,31 @@ GoRouter createAppRouter({
                 path: AppRoutes.library,
                 builder: (BuildContext _, GoRouterState _) =>
                     const LibraryScreen(),
+              ),
+            ],
+          ),
+          // AppModule.community
+          StatefulShellBranch(
+            routes: <RouteBase>[
+              GoRoute(
+                path: AppRoutes.community,
+                builder: (BuildContext _, GoRouterState _) =>
+                    const CommunityScreen(),
+                routes: <RouteBase>[
+                  GoRoute(
+                    path: AppRoutes.communityCreatePath,
+                    builder: (BuildContext _, GoRouterState _) =>
+                        const CommunityGroupFormScreen(),
+                  ),
+                  GoRoute(
+                    path: AppRoutes.communityChatPath,
+                    name: AppRoutes.communityChatName,
+                    builder: (BuildContext _, GoRouterState state) =>
+                        TalkChatScreen(
+                          token: state.pathParameters['token'] ?? '',
+                        ),
+                  ),
+                ],
               ),
             ],
           ),

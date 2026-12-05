@@ -145,6 +145,14 @@ enum AppModule {
     icon: AppIcons.library_outlined,
     selectedIcon: AppIcons.library_outlined,
   ),
+  community(
+    storageValue: 'community',
+    route: AppRoutes.community,
+    category: ModuleCategory.campus,
+    sortOrder: 7,
+    icon: AppIcons.groups_outlined,
+    selectedIcon: AppIcons.groups_outlined,
+  ),
 
   // --- App -----------------------------------------------------------------
   // Neither of these can be pinned: they are how the app is configured and
@@ -208,6 +216,7 @@ enum AppModule {
     AppModule.contacts => l10n.moduleContactsTitle,
     AppModule.requests => l10n.requestsTitle,
     AppModule.library => l10n.libraryTitle,
+    AppModule.community => l10n.communityTitle,
     AppModule.settings => l10n.moreSettings,
     AppModule.about => l10n.aboutTitle,
   };
@@ -235,6 +244,7 @@ enum AppModule {
     AppModule.contacts => l10n.moreContactsSubtitle,
     AppModule.requests => l10n.requestsSubtitle,
     AppModule.library => l10n.librarySubtitle,
+    AppModule.community => l10n.communitySubtitle,
     _ => null,
   };
 
@@ -243,7 +253,7 @@ enum AppModule {
   /// A property of the module itself, so no caller has to remember the list.
   bool get isPersonalService => switch (this) {
     AppModule.mail || AppModule.grades || AppModule.moodle => true,
-    AppModule.nextcloud => true,
+    AppModule.nextcloud || AppModule.community => true,
     _ => false,
   };
 

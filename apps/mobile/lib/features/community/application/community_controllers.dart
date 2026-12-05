@@ -31,6 +31,13 @@ final FutureProvider<TalkCapabilities> talkCapabilitiesProvider =
       return caps;
     }, retry: (_, _) => null);
 
+/// Valid locations and categories, for the create and edit forms.
+final FutureProvider<CommunityVocabulary> communityVocabularyProvider =
+    FutureProvider<CommunityVocabulary>(
+      (Ref ref) => ref.watch(communityCatalogRepositoryProvider).vocabulary(),
+      retry: (_, _) => null,
+    );
+
 /// The published guidelines for one locale, or null for the built-in text.
 final communityGuidelinesProvider = FutureProvider.autoDispose
     .family<CommunityGuidelines?, String>(

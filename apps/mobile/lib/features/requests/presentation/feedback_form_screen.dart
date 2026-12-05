@@ -28,9 +28,15 @@ import '../../../core/widgets/screen_scaffold.dart';
 /// No title field — the receiving system derives the card title from the text
 /// itself — and no attachments, because the endpoint takes none.
 class FeedbackFormScreen extends ConsumerStatefulWidget {
-  const FeedbackFormScreen({this.draftId, super.key});
+  const FeedbackFormScreen({this.draftId, this.initialText, super.key});
 
   final String? draftId;
+
+  /// Prefills the text of a **new** draft, e.g. the name and join link of a
+  /// reported community group. Never selects an area: area ids come only
+  /// from the server (`docs/requests.md`). Ignored when [draftId] continues
+  /// an existing draft.
+  final String? initialText;
 
   @override
   ConsumerState<FeedbackFormScreen> createState() => _FeedbackFormScreenState();
@@ -84,9 +90,18 @@ class _FeedbackFormScreenState extends ConsumerState<FeedbackFormScreen> {
     }
     final String? id = widget.draftId;
     final RequestDraft? existing = id == null ? null : controller.byId(id);
+    final String? initialText = widget.initialText;
     final FeedbackDraft draft = existing is FeedbackDraft
         ? existing
-        : controller.createFeedback(now: DateTime.now());
+        : initialText == null || initialText.trim().isEmpty
+        ? controller.createFeedback(now: DateTime.now())
+        : controller
+              .createFeedback(now: DateTime.now())
+              .copyWith(
+                feedback: initialText.length > FeedbackDraft.textMaxLength
+                    ? initialText.substring(0, FeedbackDraft.textMaxLength)
+                    : initialText,
+              );
     if (!mounted) return;
     setState(() {
       _draft = draft;

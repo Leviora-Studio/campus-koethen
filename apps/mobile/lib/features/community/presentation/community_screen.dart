@@ -1,0 +1,219 @@
+// Campus Köthen App · AGPL-3.0-only
+// Copyright © 2026 Leviora Studio and Jona Loreen Sommer
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/theme/app_dimensions.dart';
+import '../../../core/theme/app_icons.dart';
+import '../../../core/widgets/screen_scaffold.dart';
+import '../../../core/widgets/state_views.dart';
+import '../../../l10n/l10n.dart';
+import '../../nextcloud/domain/nextcloud_account.dart';
+import '../application/community_controllers.dart';
+import '../application/talk_account_controller.dart';
+import 'community_directory_view.dart';
+import 'community_messages.dart';
+import 'community_notification_toggle.dart';
+import 'my_chats_view.dart';
+
+/// Entry "Gruppen" under More (`docs/community-groups.md` § 7).
+class CommunityScreen extends ConsumerWidget {
+  const CommunityScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AppLocalizations l10n = context.l10n;
+    final AsyncValue<NextcloudAccount?> account = ref.watch(
+      talkAccountControllerProvider,
+    );
+    final TalkAccountController controller = ref.read(
+      talkAccountControllerProvider.notifier,
+    );
+    final NextcloudAccount? connected = account.value;
+    final Widget body;
+    if (account.isLoading && controller.loginPending) {
+      body = _LoginPending(onCancel: controller.cancelPendingLogin);
+    } else if (account.isLoading) {
+      body = const LoadingView();
+    } else if (connected == null) {
+      body = _SignedOut(error: account.error, onConnect: controller.connect);
+    } else {
+      body = _Connected(account: connected);
+    }
+    return ScreenScaffold(
+      title: l10n.communityTitle,
+      actions: connected == null ? null : <Widget>[_Menu(account: connected)],
+      body: body,
+    );
+  }
+}
+
+class _SignedOut extends StatelessWidget {
+  const _SignedOut({required this.error, required this.onConnect});
+
+  final Object? error;
+  final VoidCallback onConnect;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = context.l10n;
+    return EmptyView(
+      icon: error == null ? AppIcons.groups_outlined : AppIcons.error_outline,
+      title: error == null ? l10n.communityTitle : null,
+      message: error == null
+          ? '${l10n.communitySignedOutBody}\n\n${l10n.communityDirectoryNeedsLogin}'
+          : communityFailureMessage(l10n, error),
+      action: FilledButton.icon(
+        onPressed: onConnect,
+        icon: const Icon(AppIcons.login),
+        label: Text(error == null ? l10n.communityConnect : l10n.actionRetry),
+      ),
+    );
+  }
+}
+
+class _LoginPending extends StatelessWidget {
+  const _LoginPending({required this.onCancel});
+
+  final VoidCallback onCancel;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = context.l10n;
+    return Semantics(
+      liveRegion: true,
+      label: l10n.communityConnecting,
+      child: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(AppSpacing.xl),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              const CircularProgressIndicator(),
+              const SizedBox(height: AppSpacing.lg),
+              Text(l10n.communityConnecting, textAlign: TextAlign.center),
+              const SizedBox(height: AppSpacing.lg),
+              OutlinedButton(
+                onPressed: onCancel,
+                child: Text(l10n.communityCancelLogin),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Connected extends ConsumerWidget {
+  const _Connected({required this.account});
+
+  final NextcloudAccount account;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AppLocalizations l10n = context.l10n;
+    final AsyncValue<Object> caps = ref.watch(talkCapabilitiesProvider);
+    if (caps.hasError && !caps.hasValue) {
+      return EmptyView(
+        icon: AppIcons.error_outline,
+        message: communityFailureMessage(l10n, caps.error),
+        action: FilledButton.icon(
+          onPressed: () => ref.invalidate(talkCapabilitiesProvider),
+          icon: const Icon(AppIcons.refresh),
+          label: Text(l10n.actionRetry),
+        ),
+      );
+    }
+    return DefaultTabController(
+      length: 2,
+      child: Column(
+        children: <Widget>[
+          TabBar(
+            tabs: <Widget>[
+              Tab(text: l10n.communityTabChats),
+              Tab(text: l10n.communityTabDirectory),
+            ],
+          ),
+          const Expanded(
+            child: TabBarView(
+              children: <Widget>[MyChatsView(), CommunityDirectoryView()],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+enum _MenuAction { notifications, disconnect }
+
+class _Menu extends ConsumerWidget {
+  const _Menu({required this.account});
+
+  final NextcloudAccount account;
+
+  Future<void> _disconnect(BuildContext context, WidgetRef ref) async {
+    final AppLocalizations l10n = context.l10n;
+    final bool? confirmed = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) => AlertDialog(
+        title: Text(l10n.communityDisconnectTitle),
+        content: Text(l10n.communityDisconnectBody),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(l10n.communityCancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(l10n.communityDisconnectConfirm),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    try {
+      await ref.read(talkAccountControllerProvider.notifier).disconnect();
+    } catch (_) {
+      messenger.showSnackBar(
+        SnackBar(content: Text(l10n.communityDisconnectFailed)),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AppLocalizations l10n = context.l10n;
+    return PopupMenuButton<_MenuAction>(
+      tooltip: l10n.communityMenu,
+      icon: const Icon(AppIcons.more_horiz),
+      onSelected: (_MenuAction action) => switch (action) {
+        _MenuAction.notifications => showCommunityNotificationSettings(context),
+        _MenuAction.disconnect => _disconnect(context, ref),
+      },
+      itemBuilder: (BuildContext _) => <PopupMenuEntry<_MenuAction>>[
+        PopupMenuItem<_MenuAction>(
+          enabled: false,
+          child: Text(l10n.communityConnectedAs(account.loginName)),
+        ),
+        PopupMenuItem<_MenuAction>(
+          value: _MenuAction.notifications,
+          child: ListTile(
+            leading: const Icon(AppIcons.notifications_outlined),
+            title: Text(l10n.communityNotificationsSetting),
+          ),
+        ),
+        PopupMenuItem<_MenuAction>(
+          value: _MenuAction.disconnect,
+          child: ListTile(
+            leading: const Icon(AppIcons.logout),
+            title: Text(l10n.communityDisconnect),
+          ),
+        ),
+      ],
+    );
+  }
+}

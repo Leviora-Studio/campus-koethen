@@ -1,0 +1,319 @@
+// Campus Köthen App · AGPL-3.0-only
+// Copyright © 2026 Leviora Studio and Jona Loreen Sommer
+
+import 'package:campus_koethen/core/network/network_providers.dart';
+import 'package:campus_koethen/core/prefs/key_value_store.dart';
+import 'package:campus_koethen/core/prefs/preference_keys.dart';
+import 'package:campus_koethen/features/community/application/community_providers.dart';
+import 'package:campus_koethen/features/community/domain/talk_room.dart';
+import 'package:campus_koethen/features/community/presentation/community_directory_view.dart';
+import 'package:campus_koethen/features/community/presentation/community_group_form_screen.dart';
+import 'package:campus_koethen/features/community/presentation/community_widgets.dart';
+import 'package:campus_koethen/features/requests/application/requests_providers.dart';
+import 'package:campus_koethen/features/requests/data/attachment_picker.dart';
+import 'package:campus_koethen/features/requests/domain/feedback_area.dart';
+import 'package:campus_koethen/features/requests/domain/gremio_origin.dart';
+import 'package:campus_koethen/features/requests/presentation/feedback_form_screen.dart';
+import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
+import 'package:flutter_test/flutter_test.dart';
+
+import '../../support/fake_gremio.dart';
+import '../../support/fake_http_adapter.dart';
+import '../../support/fake_nextcloud.dart';
+import '../../support/fake_talk.dart';
+import '../../support/pump_app.dart';
+
+// Synthetic demo groups only, modelled on the Talk documentation examples.
+
+const String _published = 'Demo-Regeln aus Strapi';
+const String _publishedBody = 'Demo-Text der veröffentlichten Fassung.';
+
+FakeHttpAdapter _campusApi({bool publishedGuidelines = false}) =>
+    FakeHttpAdapter((RequestOptions o) {
+      return switch (o.path) {
+        '/locations' => FakeHttpResponse(
+          envelope(<Object?>[
+            <String, dynamic>{'slug': 'koethen', 'name': 'Köthen'},
+            <String, dynamic>{'slug': 'bernburg', 'name': 'Bernburg'},
+          ]),
+        ),
+        '/community/categories' => FakeHttpResponse(
+          envelope(<Object?>[
+            <String, dynamic>{'slug': 'freizeit', 'name': 'Freizeit'},
+            <String, dynamic>{'slug': 'lerngruppe', 'name': 'Lerngruppe'},
+          ]),
+        ),
+        '/community/group-flags' => FakeHttpResponse(
+          envelope(<String, dynamic>{
+            'recommended': <Object?>[
+              <String, dynamic>{
+                'joinUrl': 'https://cloud.hs-anhalt.de/call/demorec1',
+                'sortOrder': 0,
+              },
+            ],
+            'hidden': <Object?>[],
+          }),
+        ),
+        '/community/guidelines' => FakeHttpResponse(
+          envelope(
+            publishedGuidelines
+                ? <String, dynamic>{
+                    'title': _published,
+                    'body': <Object?>[
+                      <String, dynamic>{
+                        'type': 'paragraph',
+                        'children': <Object?>[
+                          <String, dynamic>{
+                            'type': 'text',
+                            'text': _publishedBody,
+                          },
+                        ],
+                      },
+                    ],
+                  }
+                : null,
+          ),
+        ),
+        _ => FakeHttpResponse(envelope(null)),
+      };
+    });
+
+void main() {
+  late FakeTalkApi api;
+  late InMemoryNextcloudCredentialStore credentials;
+
+  setUp(() {
+    api = FakeTalkApi()
+      ..listed = <TalkRoom>[
+        demoRoom(
+          'demorec1',
+          'Demo Schachclub',
+          description: 'Demo.\n\nStandort: Köthen\nKategorie: Freizeit',
+          participantType: 0,
+        ),
+        demoRoom(
+          'demokoe1',
+          'Demo Lerngruppe Köthen',
+          description: 'Demo.\n\nStandort: Köthen\nKategorie: Lerngruppe',
+          participantType: 0,
+        ),
+      ]
+      ..own = <TalkRoom>[
+        demoRoom(
+          'demober1',
+          'Demo Laufgruppe Bernburg',
+          description: 'Demo.\n\nStandort: Bernburg\nKategorie: Freizeit',
+        ),
+      ];
+    credentials = InMemoryNextcloudCredentialStore()
+      ..value = demoTalkCredential;
+  });
+
+  List<Override> overrides({bool publishedGuidelines = false}) => <Override>[
+    talkCredentialStoreProvider.overrideWithValue(credentials),
+    talkLocalStoreProvider.overrideWithValue(InMemoryTalkLocalStore()),
+    talkApiProvider.overrideWithValue(api),
+    apiClientProvider.overrideWithValue(
+      fakeApiClient(_campusApi(publishedGuidelines: publishedGuidelines)),
+    ),
+  ];
+
+  group('directory', () {
+    Future<void> pumpDirectory(
+      WidgetTester tester, {
+      String? preferredSite,
+    }) async {
+      await pumpScreen(
+        tester,
+        const Scaffold(body: CommunityDirectoryView()),
+        overrides: overrides(),
+        keyValueStore: InMemoryKeyValueStore(<String, Object>{
+          PreferenceKeys.campusSite: ?preferredSite,
+        }),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('shows recommended groups first, with a labelled badge', (
+      WidgetTester tester,
+    ) async {
+      final SemanticsHandle semantics = tester.ensureSemantics();
+      await pumpDirectory(tester);
+
+      expect(find.text('Empfohlen'), findsWidgets);
+      expect(
+        find.bySemanticsLabel(RegExp('Empfohlen von der Studierendenschaft')),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining(RegExp('zertifiziert|offiziell')),
+        findsNothing,
+      );
+      final double recommended = tester
+          .getTopLeft(find.text('Demo Schachclub'))
+          .dy;
+      final double other = tester
+          .getTopLeft(find.text('Demo Lerngruppe Köthen'))
+          .dy;
+      expect(recommended, lessThan(other));
+      semantics.dispose();
+    });
+
+    testWidgets('marks groups the user already belongs to', (
+      WidgetTester tester,
+    ) async {
+      await pumpDirectory(tester);
+      final Finder tile = find.ancestor(
+        of: find.text('Demo Laufgruppe Bernburg'),
+        matching: find.byType(ListTile),
+      );
+      expect(
+        find.descendant(of: tile, matching: find.text('Bereits Mitglied')),
+        findsOneWidget,
+      );
+      expect(find.text('Bereits Mitglied'), findsOneWidget);
+    });
+
+    testWidgets('starts on the preferred location', (
+      WidgetTester tester,
+    ) async {
+      await pumpDirectory(tester, preferredSite: 'bernburg');
+      expect(find.text('Demo Laufgruppe Bernburg'), findsOneWidget);
+      expect(find.text('Demo Lerngruppe Köthen'), findsNothing);
+
+      // "Alle Standorte" brings the other groups back.
+      await tester.tap(find.text('Bernburg').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Alle Standorte').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Demo Lerngruppe Köthen'), findsOneWidget);
+    });
+
+    testWidgets('"Nur empfohlene" hides everything else', (
+      WidgetTester tester,
+    ) async {
+      await pumpDirectory(tester);
+      await tester.tap(find.text('Nur empfohlene'));
+      await tester.pumpAndSettle();
+      expect(find.text('Demo Schachclub'), findsOneWidget);
+      expect(find.text('Demo Lerngruppe Köthen'), findsNothing);
+      expect(find.text('Demo Laufgruppe Bernburg'), findsNothing);
+    });
+  });
+
+  group('create form', () {
+    Finder createButton() => find.widgetWithText(FilledButton, 'Erstellen');
+
+    testWidgets('cannot create before the guidelines are confirmed', (
+      WidgetTester tester,
+    ) async {
+      await pumpScreen(
+        tester,
+        const CommunityGroupFormScreen(),
+        overrides: overrides(),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(
+        createButton(),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Regeln für Community-Gruppen'), findsOneWidget);
+      expect(tester.widget<FilledButton>(createButton()).onPressed, isNull);
+
+      await tester.tap(
+        find.text('Ich habe die Regeln gelesen und halte mich daran.'),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.widget<FilledButton>(createButton()).onPressed, isNotNull);
+      expect(
+        api.calls.where((String c) => c.startsWith('createGroup')),
+        isEmpty,
+      );
+    });
+
+    testWidgets('the published version replaces the built-in text', (
+      WidgetTester tester,
+    ) async {
+      await pumpScreen(
+        tester,
+        const CommunityGroupFormScreen(),
+        overrides: overrides(publishedGuidelines: true),
+      );
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Ich habe die Regeln gelesen und halte mich daran.'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+
+      expect(find.text(_published), findsOneWidget);
+      expect(find.textContaining(_publishedBody), findsOneWidget);
+      expect(find.text('Regeln für Community-Gruppen'), findsNothing);
+      // The confirmation stays under the published text.
+      final double body = tester
+          .getTopLeft(find.textContaining(_publishedBody))
+          .dy;
+      final double confirm = tester
+          .getTopLeft(
+            find.text('Ich habe die Regeln gelesen und halte mich daran.'),
+          )
+          .dy;
+      expect(body, lessThan(confirm));
+    });
+  });
+
+  group('report', () {
+    testWidgets('opens the feedback form prefilled, without an area', (
+      WidgetTester tester,
+    ) async {
+      final TalkRoom room = demoRoom('demorep1', 'Demo Gruppe');
+      await pumpScreen(
+        tester,
+        Scaffold(
+          body: Builder(
+            builder: (BuildContext context) => TextButton(
+              onPressed: () => showCommunityReportDialog(context, room),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+        overrides: <Override>[
+          requestStoreProvider.overrideWithValue(FlakyRequestStore()),
+          attachmentStoreProvider.overrideWithValue(FakeAttachmentStore()),
+          requestsOriginProvider.overrideWithValue(
+            GremioOrigin.parse(kFakeBaseUrl),
+          ),
+          requestsEndpointConfiguredProvider.overrideWithValue(true),
+          feedbackAreasProvider.overrideWith(
+            (Ref ref) async => const <FeedbackArea>[
+              FeedbackArea(id: 1, name: 'Demo-Bereich'),
+            ],
+          ),
+        ],
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Gruppe melden'), findsOneWidget);
+      await tester.tap(find.text('Feedback-Formular öffnen'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(FeedbackFormScreen), findsOneWidget);
+      final EditableText feedback = tester.widget<EditableText>(
+        find.byType(EditableText).last,
+      );
+      expect(feedback.controller.text, contains('Demo Gruppe'));
+      expect(
+        feedback.controller.text,
+        contains('https://cloud.hs-anhalt.de/call/demorep1'),
+      );
+      // No area is preselected: the reader chooses it.
+      expect(find.text('Demo-Bereich'), findsNothing);
+    });
+  });
+}

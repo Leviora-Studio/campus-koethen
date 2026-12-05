@@ -64,6 +64,7 @@ void main() {
         AppModule.contacts,
         AppModule.requests,
         AppModule.library,
+        AppModule.community,
       ]);
       expect(AppModule.inCategory(ModuleCategory.app), <AppModule>[
         AppModule.settings,
@@ -86,7 +87,7 @@ void main() {
       expect(AppModule.settings.pinnable, isFalse);
       expect(AppModule.about.pinnable, isFalse);
       expect(AppModule.pinnableModules, isNot(contains(AppModule.settings)));
-      expect(AppModule.pinnableModules, hasLength(13));
+      expect(AppModule.pinnableModules, hasLength(14));
     });
 
     test('the pinnable modules are the leading values of the enum', () {
@@ -131,6 +132,7 @@ void main() {
         AppModule.contacts,
         AppModule.requests,
         AppModule.library,
+        AppModule.community,
       ]);
       expect(modulesUnder(entries, ModuleCategory.app), <AppModule>[
         AppModule.settings,
