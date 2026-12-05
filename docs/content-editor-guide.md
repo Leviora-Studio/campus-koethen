@@ -271,3 +271,56 @@ Ganztägige Termine werden mit UTC-Mitternacht und exklusivem Enddatum gepflegt;
 Details und das Website-API-Beispiel stehen in [public-calendars.md](public-calendars.md#editorial-calendars-125).
 Eigene Termine haben bei gleichem Titel und vollständigem Zeitraum Vorrang vor
 Event-Posts und Google-Terminen. Wiederholungen und Einladungen sind nicht vorgesehen.
+
+## 10. Community-Gruppen (Nextcloud Talk)
+
+Die Gruppen selbst leben in Nextcloud Talk der Hochschule (`https://cloud.hs-anhalt.de`). Name,
+Beschreibung, Mitglieder und Nachrichten pflegen die Moderatoren der jeweiligen Gruppe dort. In
+Strapi liegen nur drei kleine Typen, mit denen die Studierendenschaft das Verzeichnis in der App
+steuert. Hintergrund: [community-groups.md](community-groups.md).
+
+### Rechte
+
+Die Typen **Community-Kategorie**, **Community-Kennzeichnung** und **Community-Regeln** sind nach
+dem Einspielen zunächst **nur für den Super-Admin** sichtbar. Es gibt bewusst keine automatische
+Rechtevergabe. Der Super-Admin entscheidet unter _Settings → Administration Panel → Roles_, welche
+Rolle welchen Typ lesen, anlegen, bearbeiten und veröffentlichen darf. Empfehlung: Kennzeichnungen
+nur einer kleinen Rolle geben, weil „Ausgeblendet“ eine Gruppe aus dem Verzeichnis nimmt.
+
+### Kategorien
+
+Unter **Community-Kategorie** je Kategorie einen Eintrag anlegen: Name (Deutsch und Englisch),
+Slug (klein, mit Bindestrichen, ändert sich nie), `sortOrder` und `isActive`. Veröffentlichen. Die
+Kategorie erscheint danach ohne App-Update im Filter, im Formular „Gruppe erstellen“ und in der
+Erkennung der Zeile `Kategorie:` in Talk. Eine Kategorie stilllegen: `isActive` aus; Gruppen mit
+dieser Kategorie bleiben im Verzeichnis, nur der Filter entfällt.
+
+Standorte sind keine neue Liste: Es gilt die bestehende Collection **Location** (§ 4).
+
+### Gruppe empfehlen oder ausblenden
+
+1. In Talk die Unterhaltung öffnen, _Unterhaltungseinstellungen_ bzw. _Link kopieren_ wählen. Der
+   Link hat die Form `https://cloud.hs-anhalt.de/call/abcd2345`.
+2. In Strapi unter **Community-Kennzeichnung** einen Eintrag anlegen und den Link genau so in
+   `joinUrl` einfügen — ohne Leerzeichen, ohne `/index.php`, ohne `#…` am Ende. Strapi lehnt jeden
+   anderen Host und jede andere Form ab.
+3. `kind` wählen:
+   - **recommended** — die Gruppe steht oben im Verzeichnis mit dem Badge „Empfohlen“. Sie
+     erscheint auch ohne Standortzeile bei jedem Filter. `sortOrder` bestimmt die Reihenfolge der
+     empfohlenen Gruppen.
+   - **hidden** — die App zeigt die Gruppe nicht im Verzeichnis (z. B. Spam). In Talk existiert
+     sie weiter; löschen kann nur ein Nextcloud-Admin.
+4. `editorLabel` und `note` sind nur zur Orientierung in Strapi und werden **nie** ausgeliefert.
+5. Veröffentlichen. Die App übernimmt die Änderung beim nächsten Laden des Verzeichnisses.
+
+Eine Gruppe, die zugleich empfohlen und ausgeblendet ist, gilt als ausgeblendet. Ist eine
+empfohlene Gruppe in Talk gelöscht, privat oder nicht mehr offen, überspringt die App sie still.
+Niemals „offiziell“ oder „zertifiziert“ in Beschreibungen verwenden: die App ist keine
+Hochschul-App (AGENTS.md §1).
+
+### Regeln überschreiben
+
+Die App zeigt vor dem Erstellen einer Gruppe eingebaute Regeln für Community-Gruppen. Unter
+**Community-Regeln** (Single Type) lassen sich Titel und Text in Deutsch und Englisch ersetzen.
+Erst die **veröffentlichte** Fassung gilt; ohne veröffentlichten Eintrag zeigt die App wieder den
+eingebauten Text. Fehlt die englische Fassung, zeigt die englische App die deutsche.

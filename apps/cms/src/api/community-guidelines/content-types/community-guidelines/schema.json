@@ -1,0 +1,39 @@
+{
+  "kind": "singleType",
+  "collectionName": "community_guidelines",
+  "info": {
+    "singularName": "community-guidelines",
+    "pluralName": "community-guidelines-entries",
+    "displayName": "Community-Regeln",
+    "description": "Optional override of the community group guidelines the app shows before a group is created. Without a published entry the app shows its built-in text."
+  },
+  "options": {
+    "draftAndPublish": true
+  },
+  "pluginOptions": {
+    "i18n": {
+      "localized": true
+    }
+  },
+  "attributes": {
+    "title": {
+      "type": "string",
+      "required": true,
+      "maxLength": 120,
+      "pluginOptions": {
+        "i18n": {
+          "localized": true
+        }
+      }
+    },
+    "body": {
+      "type": "blocks",
+      "required": true,
+      "pluginOptions": {
+        "i18n": {
+          "localized": true
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,47 @@
+{
+  "kind": "collectionType",
+  "collectionName": "community_group_flags",
+  "info": {
+    "singularName": "community-group-flag",
+    "pluralName": "community-group-flags",
+    "displayName": "Community-Kennzeichnung",
+    "description": "Marks one Nextcloud Talk group as recommended or hidden in the app's group directory. Paste the join link copied in Talk; it is the only Talk identifier the Campus API serves."
+  },
+  "options": {
+    "draftAndPublish": true
+  },
+  "pluginOptions": {
+    "i18n": {
+      "localized": false
+    }
+  },
+  "attributes": {
+    "joinUrl": {
+      "type": "string",
+      "required": true,
+      "unique": true,
+      "maxLength": 120,
+      "regex": "^https://cloud\\.hs-anhalt\\.de/call/[A-Za-z0-9]{4,64}$"
+    },
+    "kind": {
+      "type": "enumeration",
+      "enum": ["recommended", "hidden"],
+      "required": true,
+      "default": "recommended"
+    },
+    "editorLabel": {
+      "type": "string",
+      "maxLength": 120,
+      "private": true
+    },
+    "note": {
+      "type": "text",
+      "private": true
+    },
+    "sortOrder": {
+      "type": "integer",
+      "default": 0,
+      "required": true
+    }
+  }
+}
