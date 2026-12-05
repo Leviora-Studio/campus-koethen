@@ -129,9 +129,10 @@ damit die App das Hochschulpasswort nie erhält und nur ein widerrufbares App-Pa
 - **Nextcloud-Dateiexplorer** (`cloud.hs-anhalt.de`): Login Flow v2 im Systembrowser, Ordnernavigation
   und bewusstes Laden von Dateien bis 25 MiB über WebDAV — **ausschließlich lesend**, ohne
   persistenten Datei- oder Metadatencache. Das App-Passwort liegt nur im Keychain/Keystore.
-- **Community-Gruppen** über Nextcloud Talk (`cloud.hs-anhalt.de`, eigenes App-Passwort per Login
-  Flow v2): Verzeichnis offener Gruppen mit Standort- und Kategoriefilter, Empfehlungen der
-  Studierendenschaft, Beitritt, „Meine Chats“ mit lokalen Ordnern, Chat, eigene Gruppen mit
+- **Chats und Community-Gruppen** über Nextcloud Talk (`cloud.hs-anhalt.de`, eigenes App-Passwort
+  per Login Flow v2): Verzeichnis offener Gruppen mit Standort- und Kategoriefilter, Empfehlungen
+  der Studierendenschaft, Beitritt, Direktchats mit Personen, Chatliste mit Reitern, Suche, Filter
+  und lokalen, einklappbaren Abschnitten, Chat, eigene Gruppen mit
   Gruppenregeln und zweitem Moderator, Tags bearbeiten, Melden über das Feedback-Formular und
   optionale lokale Hinweise ohne Push-Dienst ([community-groups.md](../community-groups.md))
 - **Zentraler Hochschulzugang**: optionale lokale Eingabehilfe für Mail, Moodle und Noten mit

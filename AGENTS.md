@@ -98,8 +98,8 @@ Diese Datei ist für automatisierte und menschliche Beiträge gleichermaßen ver
      bewusste Aktion öffnet einen zuvor gegen die konfigurierte Origin geprüften Statuslink
      im Browser. Quittungs- und Dokumentlinks werden gleich behandelt. Der native Statusabruf
      sendet den Link als JSON-Body eines `POST`. Details: [`docs/requests.md`](docs/requests.md).
-   - **Nextcloud Talk (Community-Gruppen)** → direkt und **nur** zur exakten Origin
-     `https://cloud.hs-anhalt.de`. Anmeldung ausschließlich über Nextcloud Login Flow v2 im
+   - **Nextcloud Talk (Chats: Community-Gruppen und Direktchats mit Personen)** → direkt und
+     **nur** zur exakten Origin `https://cloud.hs-anhalt.de`. Anmeldung ausschließlich über Nextcloud Login Flow v2 im
      Systembrowser, mit eigenem, vom Dateiexplorer getrennten App-Passwort; das zentrale
      Hochschulpasswort erhält die App nie. App-Passwort und `loginName` liegen ausschließlich im
      gerätegebundenen Keychain/Keystore (im Hintergrund lesbar, `first_unlock_this_device`).

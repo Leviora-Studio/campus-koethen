@@ -1,6 +1,6 @@
 <!-- Campus Köthen App · AGPL-3.0-only · Copyright © 2026 Leviora Studio and Jona Loreen Sommer -->
 
-# Community-Gruppen über Nextcloud Talk
+# Chats und Community-Gruppen über Nextcloud Talk
 
 **Status:** umgesetzt (05.12.2026). Entscheidungen und Abweichungen der Umsetzung stehen in
 [§ 13](#13-umsetzung-entscheidungen-und-abweichungen).
@@ -8,7 +8,8 @@
 Campus Köthen bekommt ein Verzeichnis von Gruppen-Chats, das auf Nextcloud Talk der Hochschule
 (`https://cloud.hs-anhalt.de`) aufsetzt. Studierende finden Gruppen nach Standort und Kategorie,
 treten mit einem Tipp bei und chatten direkt in der App. Das Campus-Backend erfährt dabei nie, wer
-eine Gruppe erstellt oder welcher Gruppe jemand beitritt.
+eine Gruppe erstellt oder welcher Gruppe jemand beitritt. Im selben Bereich „Chats“ lassen sich
+auch private Direktchats mit einzelnen Personen beginnen (§ 7.2).
 
 Maßgeblich bleiben [`../AGENTS.md`](../AGENTS.md), insbesondere §2 (Systemgrenzen), §7 (DTOs) und
 [ADR-0001](adr/0001-push-benachrichtigungen.md) (Benachrichtigungen). Die für dieses Konzept
@@ -108,15 +109,15 @@ Kennzeichnungen sind ein eigener Collection Type in Strapi (`community-group-fla
 | Kennzeichnungen „Empfohlen“ / „Ausgeblendet“                   | Strapi, neu: `community-group-flag`                                                     | zunächst nur Super-Admin                  |
 | Regeln für Community-Gruppen                                   | Standard in ARB, optional überschrieben durch Strapi-Single-Type `community-guidelines` | Rollen, denen der Super-Admin Rechte gibt |
 | Gruppenbild                                                    | Nextcloud Talk; in der App nur im Arbeitsspeicher                                       | Moderatoren der Gruppe                    |
-| Eigene Ordner                                                  | nur lokal auf dem Gerät                                                                 | jede Person selbst                        |
+| Eigene Abschnitte der Chatliste                                | nur lokal auf dem Gerät                                                                 | jede Person selbst                        |
 
 ## 3. Architektur
 
 ```text
  Strapi (CMS)                 Campus API /v1                App auf dem Gerät              Nextcloud Talk
  Standorte, Kategorien,  ──▶  locations, community/*  ──▶  Verzeichnis                ◀── cloud.hs-anhalt.de
- Kennzeichnungen, Regeln      öffentlich, ohne Login        Meine Chats               ◀──▶ Gruppen, Tags,
-                                                            Nur lokal: Ordner, Cache,      Mitglieder, Nachrichten
+ Kennzeichnungen, Regeln      öffentlich, ohne Login        Chats                     ◀──▶ Gruppen, Tags,
+                                                            Nur lokal: Abschnitte, Cache,  Mitglieder, Nachrichten
                                                             App-Passwort (Keychain)
                                                                   │
                                                                   └──▶ Gremiensystem (Feedback, „Gruppe melden“)
@@ -129,7 +130,7 @@ Kennzeichnungen sind ein eigener Collection Type in Strapi (`community-group-fla
   Benachrichtigungen. Direkt vom Gerät, kein Proxy, keine serverseitige Speicherung.
 - **App → Gremiensystem:** Meldungen über den bestehenden Feedback-Weg
   ([`requests.md`](requests.md)).
-- **Nur auf dem Gerät:** eigene Ordner, Chat-Cache, bereits gemeldete Benachrichtigungen.
+- **Nur auf dem Gerät:** eigene Abschnitte der Chatliste, Chat-Cache, bereits gemeldete Benachrichtigungen.
 
 ## 4. Strapi-Modell
 
@@ -219,6 +220,7 @@ Implementierung jeden Endpunkt dort und gegen die Capabilities der Instanz prüf
 | Beitreten / Verlassen            | `POST …/room/{token}/participants/active` · `DELETE …/room/{token}/participants/self` |
 | Gruppe löschen (Moderierende)    | `DELETE …/room/{token}`                                                               |
 | Gruppe anlegen                   | `POST …/room` (`roomType: 2`, `roomName`)                                             |
+| Direktchat mit einer Person      | `POST …/room` (`roomType: 1`, `invite`: Nutzer-ID); 200 = schon vorhanden, 201 = neu  |
 | Standardrechte neuer Gruppen     | `PUT …/room/{token}/permissions/default` (`permissions`)                              |
 | Gruppenbild                      | `POST`/`DELETE`/`GET …/api/v1/room/{token}/avatar`                                    |
 | Beschreibung, offen schalten     | `PUT …/room/{token}/description` · `PUT …/room/{token}/listable` (`scope: 1`)         |
@@ -239,10 +241,12 @@ Unterhaltungen, in denen man schon Mitglied ist, und sucht nur im Namen
 
 ## 7. Nutzerführung
 
-Einstieg: eigener Eintrag „Gruppen“ unter „Mehr“, analog zu Moodle. Die Tab-Leiste bleibt
+Einstieg: eigener Eintrag „Chats“ unter „Mehr“, analog zu Moodle. Die Tab-Leiste bleibt
 unverändert.
 
-### 7.1 Verzeichnis „Gruppe hinzufügen“
+### 7.1 Verzeichnis „Gruppe finden“
+
+Erreichbar über „+“ → „Gruppe finden und beitreten“ als eigene Seite (`/more/chats/directory`).
 
 ```text
 [ Suche …  ]  Standort: [Köthen ▾]  Kategorie: [Alle ▾]  [ ] Nur empfohlene
@@ -281,18 +285,51 @@ COMMUNITY-GRUPPEN
 - **Nur empfohlene.**
 - **Suche** über Name und angezeigte Beschreibung, normalisiert wie § 2.2.
 
-**Beitreten** per Tipp; danach steht die Gruppe unter „Meine Chats“. Ohne Talk-Login zeigt das
+**Beitreten** per Tipp; danach steht die Gruppe in der Chatliste. Ohne Talk-Login zeigt das
 Verzeichnis einen Hinweis mit Anmeldeknopf, weil Name und Tags live aus Talk kommen.
 
-### 7.2 Meine Chats
+### 7.2 Chats
 
-- Alle Unterhaltungen, in denen man Mitglied ist, inklusive Einzelchats und privater Gruppen, mit
-  Ungelesen-Zähler.
-- **Eigene Ordner:** anlegen, umbenennen, löschen, Chats zuordnen. Nur lokal im verschlüsselten
-  `hive_ce`-Cache, nicht auf dem Server, nicht zwischen Geräten. Neue Chats landen in
-  „Ohne Ordner“; verlassene oder gelöschte verschwinden auch aus Ordnern.
+```text
+Chats                                   [Filter] [+] [⋯]
+══════════════════════════════════════════════════════
+[ 🔍 Chats durchsuchen                               ]
+[  Alle 2  |  Personen 1  |  Gruppen  ]
+
+STUDIUM  3 ─────────────────────────────────────── ⌄
+  (AB) Anna Beispiel                         14:05
+       Bis morgen in der Bibliothek            (2)
+  (◎)  Lerngruppe Mathe                     Gestern
+WEITERE CHATS  5 ───────────────────────────────── ⌄
+  …
+```
+
+- Alle Unterhaltungen, in denen man Mitglied ist: Direktchats, Gruppen, private Gruppen und
+  „Notizen an dich“, mit Ungelesen-Zähler, Zeit der letzten Aktivität und Vorschau.
+- **Kopf:** Titel „Chats“, daneben **Filter** (Sortierung nach letzter Aktivität, Ungelesenen oder
+  Name; Favoriten oben; archivierte Chats; nur ungelesene), **„+“** und das Kontomenü
+  (Benachrichtigungen, Abmelden). Ein angepasster Filter zeigt ein gefülltes Symbol mit Punkt und
+  sagt es im Tooltip. Sortierung, Favoriten oben und Archiv bleiben als kleine Einstellungen
+  gespeichert; „nur ungelesene“ ist ein flüchtiger Blick und wird nicht gespeichert.
+- **„+“:** „Chat mit Person starten“ (Personensuche im Adressbuch der Hochschul-Nextcloud ab zwei
+  Zeichen, die eigene Person wird nicht angeboten; Talk liefert einen vorhandenen Direktchat
+  zurück statt eines zweiten), „Gruppe finden und beitreten“ (§ 7.1), „Neue Gruppe erstellen“
+  (§ 7.4, nur mit passender Capability) und „Neuer Abschnitt“.
+- **Suche** über den Namen der Chats, **Reiter** „Alle“, „Personen“ (Einzelchats, auch frühere)
+  und „Gruppen“ (Gruppen und öffentliche Gruppen). Suche und Reiter werden nicht gespeichert.
+- **Abschnitte** statt Ordnern: anlegen, umbenennen, verschieben, löschen, ein- und ausklappen
+  (Pfeil am Abschnittskopf oder Tipp darauf). Ein Chat kann in mehreren Abschnitten stehen;
+  Chats ohne Abschnitt stehen unter „Weitere Chats“, sobald es Abschnitte gibt. Ein langer Druck
+  auf den Abschnittskopf öffnet Umbenennen, Chats auswählen, Nach oben/unten, Alle einklappen,
+  Alle ausklappen und Löschen (mit Bestätigung; die Chats bleiben). Bei aktivem Reiter, Suche
+  oder „nur ungelesene“ verschwinden Abschnitte ohne passende Chats; während einer Suche sind
+  alle Abschnitte aufgeklappt. Abschnitte liegen nur lokal im verschlüsselten `hive_ce`-Cache,
+  nicht auf dem Server, nicht zwischen Geräten; ältere Ordnerdaten werden übernommen. Verlassene
+  oder gelöschte Chats verschwinden auch aus Abschnitten.
+- **Langer Druck auf einen Chat** öffnet seine Optionen, darunter „Zu Abschnitt hinzufügen“
+  (Mehrfachauswahl der Abschnitte und „Neuen Abschnitt erstellen“).
 - Ergänzend die geräteübergreifenden Talk-Funktionen Favorit und Archiv.
-- Gruppe verlassen, Benachrichtigungsstufe pro Gruppe.
+- Gruppe oder Direktchat verlassen, Benachrichtigungsstufe pro Chat.
 - Gruppe löschen: nur wenn Talk `canDeleteConversation` meldet (eigene Gruppe, Moderationsrechte).
   Ein Bestätigungsdialog nennt die Wirkung für alle Mitglieder und dass es endgültig ist. Talk löscht
   den Chatverlauf; geteilte Dateien bleiben bei der hochladenden Person. Lehnt Talk ab (400/403),
@@ -360,11 +397,11 @@ An jeder Community-Gruppe gibt es „Gruppe melden“:
 
 ### 7.6 Funktionsumfang
 
-| Stufe            | Funktionen                                                                                                                                                                                                                                                                                                                 |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Kern             | Login/Logout, Verzeichnis mit Filtern und Suche, Beitreten, Verlassen, Gruppe löschen, Meine Chats mit Ungelesen-Zähler, Ordner, Chat mit Antworten, Erwähnungen, Reaktionen, Bearbeiten, Löschen, Dateien, Lesemarker, Gruppe erstellen mit Standardrechten, Gruppenbild, Tags bearbeiten, Benachrichtigungsstufe, Melden |
-| Ausbau           | Umfragen, Threads, angepinnte Nachrichten, Moderation (Rechte, Rollen, Entfernen, schreibgeschützt), Beschreibung bearbeiten, Sprachnachrichten, Suche im Chat, geplante Nachrichten                                                                                                                                       |
-| Nicht in der App | Anrufe und Video, Bildschirmfreigabe, Breakout-Räume, Aufzeichnung (kein Einstieg aus der App)                                                                                                                                                                                                                             |
+| Stufe            | Funktionen                                                                                                                                                                                                                                                                                                                                                                        |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Kern             | Login/Logout, Verzeichnis mit Filtern und Suche, Beitreten, Verlassen, Gruppe löschen, Chatliste mit Reitern, Suche, Filter und Ungelesen-Zähler, Abschnitte, Direktchats mit Personen, Chat mit Antworten, Erwähnungen, Reaktionen, Bearbeiten, Löschen, Dateien, Lesemarker, Gruppe erstellen mit Standardrechten, Gruppenbild, Tags bearbeiten, Benachrichtigungsstufe, Melden |
+| Ausbau           | Umfragen, Threads, angepinnte Nachrichten, Moderation (Rechte, Rollen, Entfernen, schreibgeschützt), Beschreibung bearbeiten, Sprachnachrichten, Suche im Chat, geplante Nachrichten                                                                                                                                                                                              |
+| Nicht in der App | Anrufe und Video, Bildschirmfreigabe, Breakout-Räume, Aufzeichnung (kein Einstieg aus der App)                                                                                                                                                                                                                                                                                    |
 
 ## 8. Benachrichtigungen
 
@@ -399,7 +436,7 @@ später mitnutzen können; deren Anbindung gehört nicht zu diesem Konzept.
 | ADR-0001 und `notifications.md`           | Nachtrag: lokaler Hintergrundabruf, weiterhin kein Push-Dienst                                         |
 | `architecture.md`, `api.md`               | neue Datenflüsse und Endpunkte                                                                         |
 | `content-editor-guide.md`                 | neue Typen, Rollenrechte, Empfehlen/Ausblenden, Regeln                                                 |
-| Datenschutzhinweise (de/en, Docs und App) | Talk-Anbindung, App-Passwort, lokale Ordner, lokale Benachrichtigungen, Meldung über Feedback          |
+| Datenschutzhinweise (de/en, Docs und App) | Talk-Anbindung, App-Passwort, lokale Abschnitte, lokale Benachrichtigungen, Meldung über Feedback      |
 | `legal/dependency-licenses.md`            | neue Abhängigkeiten                                                                                    |
 
 ## 10. Testergebnis auf cloud.hs-anhalt.de (05.12.2026)
@@ -439,7 +476,7 @@ Server nach 28 Tagen; Community-Gruppen sind deshalb normale Gruppen.
 - Anrufe, Video, Bildschirmfreigabe, Breakout-Räume und Aufzeichnung in der App.
 - Echte Push-Benachrichtigungen über APNs oder FCM und ein eigener Push-Proxy.
 - Eine Hierarchie aus Communities und Untergruppen.
-- Synchronisierung der eigenen Ordner zwischen Geräten.
+- Synchronisierung der eigenen Abschnitte zwischen Geräten.
 - Löschen von Gruppen durch die Studierendenschaft.
 - Hintergrundabruf für Mail und Moodle.
 
@@ -477,7 +514,7 @@ Stand 05.12.2026. Code: `apps/cms/src/api/community-*`, `apps/backend/src/module
   HTTP-Status) als erfolgreich; eine gesendete Nachricht kommt als `201`.
 - „Gruppe melden“ öffnet das Feedback-Formular per Navigator mit vorausgefülltem Text (Name und
   Beitrittslink); ein Bereich wird nicht vorausgewählt.
-- Das Modul „Gruppen“ steht unter Mehr in der Kategorie Campus; die Tab-Leiste bleibt unverändert.
+- Das Modul „Chats“ steht unter Mehr in der Kategorie Campus; die Tab-Leiste bleibt unverändert.
 
 **Nicht bestätigt, daher an Capabilities gebunden**
 
@@ -491,7 +528,8 @@ Stand 05.12.2026. Code: `apps/cms/src/api/community-*`, `apps/backend/src/module
 - Schlägt nach dem Anlegen einer Gruppe das Setzen von Beschreibung, Tags oder Sichtbarkeit fehl,
   existiert die Gruppe in Talk ohne Tags. Die App bietet dann **nicht** erneut „Erstellen“ an
   (sonst entstünde eine zweite Gruppe), sondern meldet das, führt wie beim Erfolg zur zweiten
-  Moderation und in den Chat; Standort und Kategorie lassen sich unter „Meine Chats“ nachtragen.
+  Moderation und in den Chat; Standort und Kategorie lassen sich über die Optionen der Gruppe (langer Druck in der Chatliste)
+  nachtragen.
   Ein automatischer Wiederholversuch fehlt.
 - Nicht mit einem echten Konto geprüft (Vorgabe): Login Flow v2, Verzeichnis, Beitritt, Chat,
   Erstellen, Tags, Melden, Hinweise und Widerruf. Die manuelle Abnahme steht als Release-Gate in
