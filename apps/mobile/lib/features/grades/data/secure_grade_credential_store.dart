@@ -23,11 +23,6 @@ class SecureGradeCredentialStore implements GradeCredentialStore {
   static const String _userKey = 'grades.qis.username';
   static const String _passwordKey = 'grades.qis.password';
 
-  /// Returns `null` ONLY for a confirmed absence. A keystore that fails to
-  /// read throws [GradeFailureKind.secureStorageUnavailable]: reporting that
-  /// as "signed out" sent the account controller down its signed-out path,
-  /// whose catch-up wipe deletes the wallet and student-service data of an
-  /// account that still exists.
   @override
   Future<GradeCredentials?> read() async {
     final String? username;

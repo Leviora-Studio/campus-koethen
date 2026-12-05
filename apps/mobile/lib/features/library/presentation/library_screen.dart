@@ -31,6 +31,7 @@ class LibraryScreen extends ConsumerWidget {
           const SizedBox(height: AppSpacing.md),
           for (final LibraryResource resource in libraryResources)
             Card(
+              margin: const EdgeInsets.only(bottom: AppSpacing.md),
               child: ListTile(
                 minVerticalPadding: AppSpacing.md,
                 leading: Icon(resource.icon),

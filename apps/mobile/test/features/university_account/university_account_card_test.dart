@@ -19,7 +19,8 @@ import '../../support/pump_app.dart';
 import '../../support/fake_nextcloud.dart';
 
 const UniversityIdentity _identity = UniversityIdentity(
-  identifier: 'student@hs-anhalt.de',
+  email: 'student@hs-anhalt.de',
+  username: 'student',
   password: 'secret',
 );
 
@@ -65,6 +66,7 @@ class _Adapter implements UniversityServiceAdapter {
 
   @override
   Future<void> disconnect() async => disconnects++;
+
 }
 
 List<Override> _overrides({
@@ -119,11 +121,10 @@ void main() {
     await tester.pump();
 
     expect(find.text('Hochschulzugang'), findsOneWidget);
-    expect(find.textContaining('student@hs-anhalt.de'), findsOneWidget);
+    expect(find.text('Hochschulzugang hinterlegt'), findsOneWidget);
     expect(find.text('Verbunden'), findsOneWidget);
-    // HSA-GPT is temporarily unavailable and therefore not offered.
+
     expect(find.text('Nicht verbunden'), findsNWidgets(3));
-    expect(find.byTooltip('HSA-GPT verbinden'), findsNothing);
     expect(find.byTooltip('Studentische E-Mail trennen'), findsOneWidget);
     expect(find.byTooltip('Moodle verbinden'), findsOneWidget);
 
@@ -131,30 +132,6 @@ void main() {
     await tester.pump();
     expect(adapters[DirectService.mail]!.disconnects, 1);
     expect(store.value, _identity);
-  });
-
-  testWidgets('a temporarily unavailable HSA-GPT keeps only its minus while '
-      'an old connection still exists', (WidgetTester tester) async {
-    final _MemoryIdentityStore store = _MemoryIdentityStore()
-      ..value = _identity;
-    final Map<DirectService, _Adapter> adapters = <DirectService, _Adapter>{
-      for (final DirectService service in DirectService.values)
-        service: _Adapter(),
-    };
-    await _pump(
-      tester,
-      store: store,
-      adapters: adapters,
-      connected: const <DirectService>[DirectService.hsaKi],
-    );
-    await tester.pump();
-
-    final Finder minus = find.ancestor(
-      of: find.byTooltip('HSA-GPT trennen'),
-      matching: find.byType(IconButton),
-    );
-    expect(minus, findsOneWidget);
-    expect(tester.widget<IconButton>(minus).onPressed, isNotNull);
   });
 
   testWidgets('first plus validates and stores only after explicit consent', (
@@ -173,19 +150,16 @@ void main() {
     expect(find.text('Hochschulzugang einrichten'), findsOneWidget);
 
     await tester.enterText(
-      find.widgetWithText(
-        TextFormField,
-        'Hochschul-Benutzername oder -Mailadresse',
-      ),
-      'student@hs-anhalt.de',
+      find.widgetWithText(TextFormField, 'Benutzername'),
+      'student',
     );
     await tester.enterText(
       find.widgetWithText(TextFormField, 'Hochschul-Passwort'),
       'secret',
     );
 
-    await tester.ensureVisible(find.text('Prüfen und sicher hinterlegen'));
-    await tester.tap(find.text('Prüfen und sicher hinterlegen'));
+    await tester.ensureVisible(find.text('Zugangsdaten speichern'));
+    await tester.tap(find.text('Zugangsdaten speichern'));
     await tester.pump();
     expect(store.writes, 0);
     expect(
@@ -194,12 +168,12 @@ void main() {
     );
 
     await tester.tap(find.byType(CheckboxListTile));
-    await tester.ensureVisible(find.text('Prüfen und sicher hinterlegen'));
-    await tester.tap(find.text('Prüfen und sicher hinterlegen'));
+    await tester.ensureVisible(find.text('Zugangsdaten speichern'));
+    await tester.tap(find.text('Zugangsdaten speichern'));
     await tester.pumpAndSettle();
 
-    expect(adapters[DirectService.moodle]!.identity, _identity);
-    expect(store.value, _identity);
+    expect(adapters[DirectService.moodle]!.identity?.username, 'student');
+    expect(store.value?.username, 'student');
     expect(store.writes, 1);
     expect(find.text('Hochschulzugang einrichten'), findsNothing);
   });
@@ -220,10 +194,7 @@ void main() {
     await tester.pumpAndSettle();
     for (final ({String label, String value}) field
         in <({String label, String value})>[
-          (
-            label: 'Hochschul-Benutzername oder -Mailadresse',
-            value: 'student@hs-anhalt.de',
-          ),
+          (label: 'Benutzername', value: 'student'),
           (label: 'Hochschul-Passwort', value: 'secret'),
         ]) {
       await tester.enterText(
@@ -232,8 +203,8 @@ void main() {
       );
     }
     await tester.tap(find.byType(CheckboxListTile));
-    await tester.ensureVisible(find.text('Prüfen und sicher hinterlegen'));
-    await tester.tap(find.text('Prüfen und sicher hinterlegen'));
+    await tester.ensureVisible(find.text('Zugangsdaten speichern'));
+    await tester.tap(find.text('Zugangsdaten speichern'));
     await tester.pumpAndSettle();
 
     expect(find.textContaining('Verbindung fehlgeschlagen'), findsOneWidget);
@@ -259,19 +230,16 @@ void main() {
     await tester.tap(find.byTooltip('Moodle verbinden'));
     await tester.pumpAndSettle();
     await tester.enterText(
-      find.widgetWithText(
-        TextFormField,
-        'Hochschul-Benutzername oder -Mailadresse',
-      ),
-      'student@hs-anhalt.de',
+      find.widgetWithText(TextFormField, 'Benutzername'),
+      'student',
     );
     await tester.enterText(
       find.widgetWithText(TextFormField, 'Hochschul-Passwort'),
       'secret',
     );
     await tester.tap(find.byType(CheckboxListTile));
-    await tester.ensureVisible(find.text('Prüfen und sicher hinterlegen'));
-    await tester.tap(find.text('Prüfen und sicher hinterlegen'));
+    await tester.ensureVisible(find.text('Zugangsdaten speichern'));
+    await tester.tap(find.text('Zugangsdaten speichern'));
     await connectStarted.future;
     await tester.pump();
 
@@ -314,10 +282,7 @@ void main() {
     await tester.tap(find.text('Zugangsdaten aktualisieren'));
     await tester.pumpAndSettle();
     await tester.enterText(
-      find.widgetWithText(
-        TextFormField,
-        'Hochschul-Benutzername oder -Mailadresse',
-      ),
+      find.widgetWithText(TextFormField, 'E-Mail-Adresse'),
       identifier,
     );
     await tester.enterText(
@@ -325,8 +290,8 @@ void main() {
       password,
     );
     await tester.tap(find.byType(CheckboxListTile));
-    await tester.ensureVisible(find.text('Prüfen und sicher hinterlegen'));
-    await tester.tap(find.text('Prüfen und sicher hinterlegen'));
+    await tester.ensureVisible(find.text('Zugangsdaten speichern'));
+    await tester.tap(find.text('Zugangsdaten speichern'));
     await tester.pumpAndSettle();
   }
 
@@ -355,7 +320,7 @@ void main() {
       password: 'new-secret',
     );
 
-    expect(store.value?.identifier, 'replacement@hs-anhalt.de');
+    expect(store.value?.email, 'replacement@hs-anhalt.de');
     // Mail validated the new account; Moodle waits for an explicit plus.
     expect(
       find.textContaining('Mit dem neuen Konto erst nach deiner Zustimmung'),
@@ -389,7 +354,7 @@ void main() {
 
     await submitUpdate(
       tester,
-      identifier: _identity.identifier,
+      identifier: _identity.email,
       password: 'changed-secret',
     );
 
@@ -401,7 +366,7 @@ void main() {
   });
 
   testWidgets(
-    'the generic account sheet never offers HSA-GPT as validating service',
+    'the account sheet offers Nextcloud and the other direct services',
     (WidgetTester tester) async {
       final _MemoryIdentityStore store = _MemoryIdentityStore()
         ..value = _identity;
@@ -423,7 +388,7 @@ void main() {
       final List<DirectService?> offered = dropdown.items!
           .map((DropdownMenuItem<DirectService> item) => item.value)
           .toList();
-      expect(offered, isNot(contains(DirectService.hsaKi)));
+      expect(offered, contains(DirectService.nextcloud));
       expect(offered, contains(DirectService.mail));
     },
   );

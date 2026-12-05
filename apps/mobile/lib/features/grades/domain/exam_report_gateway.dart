@@ -4,11 +4,6 @@
 import 'exam_report.dart';
 import 'grade_credentials.dart';
 
-/// The HISinOne-only boundary for downloading one of the exam overview's own
-/// fixed "Bescheinigungen" print buttons. Unlike [GradesGateway], which both
-/// portals implement, this capability exists only on HISinOne — the legacy
-/// portal has no such section — so it is its own interface rather than an
-/// addition to the shared one, exactly like `StudentServiceGateway`.
 abstract interface class ExamReportGateway {
   /// Logs in with [credentials] — the SAME credentials grades already
   /// verified — re-reads the exam overview fresh, refuses if [offer] is no

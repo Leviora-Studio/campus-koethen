@@ -25,12 +25,15 @@ class GradeCredentials {
   int get hashCode => Object.hash(username, password);
 
   @override
-  String toString() => 'GradeCredentials(<redacted> for $username)';
+  String toString() => 'GradeCredentials(<redacted>)';
 }
 
 /// Trims surrounding whitespace; the login is otherwise used verbatim.
 String normalizeUsername(String raw) => raw.trim();
 
-bool isValidUsername(String? raw) => (raw ?? '').trim().isNotEmpty;
+bool isValidUsername(String? raw) {
+  final String username = (raw ?? '').trim();
+  return username.isNotEmpty && !username.contains('@');
+}
 
 bool isValidPassword(String? raw) => (raw ?? '').isNotEmpty;

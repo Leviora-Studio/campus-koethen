@@ -161,10 +161,7 @@ class _NavigationSettingsScreenState
     bool full,
   ) {
     final List<AppModule> modules = AppModule.inCategory(category)
-        .where(
-          (AppModule m) =>
-              m.pinnable && !m.isTemporarilyUnavailable && !chosen.contains(m),
-        )
+        .where((AppModule m) => m.pinnable && !chosen.contains(m))
         .toList(growable: false);
     if (modules.isEmpty) return const <Widget>[];
     return <Widget>[

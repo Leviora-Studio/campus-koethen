@@ -9,8 +9,7 @@ enum DirectService {
   mail,
   moodle,
   grades,
-  nextcloud,
-  hsaKi;
+  nextcloud;
 
   /// Nextcloud intentionally uses Login Flow v2 instead of receiving the
   /// centrally retained university password.

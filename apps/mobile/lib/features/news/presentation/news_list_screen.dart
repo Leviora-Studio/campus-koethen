@@ -57,7 +57,6 @@ class _NewsListScreenState extends ConsumerState<NewsListScreen>
     final NewsFeedArrangement arrangement = arrangeNewsFeed(
       state.articles,
       now: now,
-      sort: ref.watch(newsFeedSortProvider),
       showEnded: ref.watch(
         newsShowEndedEventsProvider(NewsFeedScopeKey.mainFeed),
       ),

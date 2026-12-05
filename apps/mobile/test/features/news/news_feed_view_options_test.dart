@@ -2,10 +2,8 @@
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
 import 'package:campus_koethen/core/prefs/key_value_store.dart';
-import 'package:campus_koethen/core/prefs/preference_keys.dart';
 import 'package:campus_koethen/core/prefs/settings_controller.dart';
 import 'package:campus_koethen/features/news/application/news_feed_view_options.dart';
-import 'package:campus_koethen/features/news/domain/news_feed_arrangement.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
@@ -19,35 +17,6 @@ ProviderContainer containerWith(KeyValueStore store) {
 }
 
 void main() {
-  group('newsFeedSortProvider', () {
-    test('defaults to the editorial order', () {
-      final ProviderContainer c = containerWith(InMemoryKeyValueStore());
-      expect(c.read(newsFeedSortProvider), NewsFeedSort.newest);
-    });
-
-    test('persists the choice as a small scalar', () async {
-      final InMemoryKeyValueStore store = InMemoryKeyValueStore();
-      final ProviderContainer c = containerWith(store);
-      await c
-          .read(newsFeedSortProvider.notifier)
-          .select(NewsFeedSort.chronological);
-      expect(c.read(newsFeedSortProvider), NewsFeedSort.chronological);
-      expect(store.getString(PreferenceKeys.newsFeedSort), 'chronological');
-
-      final ProviderContainer reopened = containerWith(store);
-      expect(reopened.read(newsFeedSortProvider), NewsFeedSort.chronological);
-    });
-
-    test('an unknown stored value falls back to the editorial order', () async {
-      final InMemoryKeyValueStore store = InMemoryKeyValueStore();
-      await store.setString(PreferenceKeys.newsFeedSort, 'bogus');
-      expect(
-        containerWith(store).read(newsFeedSortProvider),
-        NewsFeedSort.newest,
-      );
-    });
-  });
-
   group('newsShowEndedEventsProvider', () {
     test('is off by default, toggles, and is scoped per feed', () {
       final ProviderContainer c = containerWith(InMemoryKeyValueStore());

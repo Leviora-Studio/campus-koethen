@@ -22,7 +22,6 @@ import '../domain/event_source_label.dart';
 import '../domain/event_visibility.dart';
 import '../domain/saved_event_snapshot.dart';
 import '../domain/unified_event.dart';
-import 'event_sort_order.dart';
 import 'event_source_filter.dart';
 import 'event_visibility_scheduler.dart';
 import 'saved_events_controller.dart';
@@ -227,7 +226,7 @@ eventPastCalendarsProvider = FutureProvider<Loaded<List<PublicCalendarEvent>>>((
       );
 }, retry: (_, _) => null);
 
-/// One filter option per channel or standalone calendar, shared by both views.
+/// One selectable source per channel or standalone calendar.
 final FutureProvider<List<EventSourceOption>> eventSourceOptionsProvider =
     FutureProvider<List<EventSourceOption>>((Ref ref) async {
       final filter = ref.read(eventSourceFilterProvider.notifier);
@@ -405,7 +404,6 @@ eventOverviewClockProvider =
 class EventOverviewData {
   const EventOverviewData({
     required this.events,
-    required this.sourceOptions,
     this.postsLoading = false,
     this.hasPostsError = false,
     this.postsFromCache = false,
@@ -413,7 +411,6 @@ class EventOverviewData {
     this.calendarsLoading = false,
     this.hasCalendarError = false,
     this.calendarsFromCache = false,
-    this.sortOrder = EventSortOrder.chronological,
     this.showPast = false,
     this.pastEvents = const <UnifiedEvent>[],
     this.pastPostsLoading = false,
@@ -426,7 +423,6 @@ class EventOverviewData {
   /// Visible (running/upcoming), filtered, deduplicated, deterministically
   /// sorted events — ready to render as-is.
   final List<UnifiedEvent> events;
-  final List<EventSourceOption> sourceOptions;
 
   final bool postsLoading;
   final bool hasPostsError;
@@ -440,7 +436,6 @@ class EventOverviewData {
   final bool calendarsFromCache;
 
   /// The order both [events] and [pastEvents] are sorted in.
-  final EventSortOrder sortOrder;
 
   /// Whether the reader asked for "Ältere anzeigen".
   final bool showPast;
@@ -474,38 +469,11 @@ eventOverviewProvider = Provider<EventOverviewData>((Ref ref) {
   );
   final AsyncValue<Loaded<List<PublicCalendarEvent>>> calendarsAsync = ref
       .watch(eventCalendarsOverviewProvider);
-  final AsyncValue<List<EventSourceOption>> optionsAsync = ref.watch(
-    eventSourceOptionsProvider,
-  );
-  final List<EventSourceOption> options =
-      optionsAsync.value ?? const <EventSourceOption>[];
-
-  final EventSourceFilterState filterState = ref.watch(
-    eventSourceFilterProvider,
-  );
-  final Set<String> selectedKeys = EventSourceFilterRules.effectiveSelection(
-    available: eventOptionsAtLocation(
-      options,
-      ref.watch(eventLocationFilterProvider),
-    ),
-    selected: filterState.selectedKeys,
-  );
-  // The catalogue has not resolved yet: show everything rather than an empty
-  // list that would look like "no events" while the real filter is loading.
-  final Set<String>? sourceKeys = options.isEmpty ? null : selectedKeys;
-
-  // Raw, i.e. not yet deduplicated: the duplicate rule only compares entries
-  // of the selected sources.
   final List<UnifiedEvent> merged = ref.watch(rawUnifiedEventsProvider);
-  final List<UnifiedEvent> filtered = selectAndMergeEvents(merged, sourceKeys);
-
+  final List<UnifiedEvent> events = selectAndMergeEvents(merged, null);
   final DateTime now = ref.watch(eventOverviewClockProvider);
-  final EventSortOrder sortOrder = ref.watch(eventSortOrderProvider);
-  final List<UnifiedEvent> visible = visibleEventsInOverview(
-    filtered,
-    now: now,
-  );
-  final List<UnifiedEvent> sorted = sortCurrentEvents(visible, sortOrder);
+  final List<UnifiedEvent> visible = visibleEventsInOverview(events, now: now);
+  final List<UnifiedEvent> sorted = sortedUnifiedEvents(visible);
 
   final bool showPast = ref.watch(eventShowPastProvider);
   AsyncValue<EventPostsResult>? pastPostsAsync;
@@ -530,17 +498,15 @@ eventOverviewProvider = Provider<EventOverviewData>((Ref ref) {
         .toList();
     final List<UnifiedEvent> candidates = selectAndMergeEvents(
       unionEventsByRef(primary: merged, secondary: pastOnly),
-      sourceKeys,
+      null,
     );
-    pastSorted = sortPastEvents(
+    pastSorted = sortedUnifiedEvents(
       pastEventsInOverview(candidates, now: now),
-      sortOrder,
     );
   }
 
   return EventOverviewData(
     events: sorted,
-    sourceOptions: options,
     postsLoading: postsAsync.isLoading,
     hasPostsError: postsAsync.hasError,
     postsFromCache: postsAsync.value?.fromCache ?? false,
@@ -553,7 +519,6 @@ eventOverviewProvider = Provider<EventOverviewData>((Ref ref) {
     calendarsLoading: calendarsAsync.isLoading,
     hasCalendarError: calendarsAsync.hasError,
     calendarsFromCache: calendarsAsync.value?.fromCache ?? false,
-    sortOrder: sortOrder,
     showPast: showPast,
     pastEvents: pastSorted,
     pastPostsLoading: pastPostsAsync?.isLoading ?? false,

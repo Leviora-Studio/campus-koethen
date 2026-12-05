@@ -8,7 +8,7 @@ import '../../../core/network/campus_location.dart';
 import '../../../core/prefs/preference_keys.dart';
 import '../../../core/prefs/settings_controller.dart';
 
-/// One selectable option in the event overview's source filter: a channel
+/// One selectable event source in the personal calendar: a channel
 /// (with its mapped calendar folded in, if any) or an unmapped calendar,
 /// keyed by `UnifiedEvent.filterSourceKey`.
 class EventSourceOption {
@@ -38,7 +38,7 @@ class EventSourceOption {
       Object.hash(key, label, colorHex, location?.slug, location?.name);
 }
 
-/// Persisted multi-select state of the event overview's source filter.
+/// Persisted event source selection for the personal calendar.
 ///
 /// Same seen/selected shape as [ChannelSubscriptionState] and
 /// [PublicCalendarSelectionState] on purpose — same defaulting semantics —

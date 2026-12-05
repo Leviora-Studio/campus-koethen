@@ -55,10 +55,7 @@ void main() {
         AppModule.moodle,
         AppModule.nextcloud,
         AppModule.grades,
-        AppModule.studentService,
-        AppModule.documentWallet,
         AppModule.todos,
-        AppModule.hsaKi,
       ]);
       expect(AppModule.inCategory(ModuleCategory.campus), <AppModule>[
         AppModule.news,
@@ -89,7 +86,7 @@ void main() {
       expect(AppModule.settings.pinnable, isFalse);
       expect(AppModule.about.pinnable, isFalse);
       expect(AppModule.pinnableModules, isNot(contains(AppModule.settings)));
-      expect(AppModule.pinnableModules, hasLength(16));
+      expect(AppModule.pinnableModules, hasLength(13));
     });
 
     test('the pinnable modules are the leading values of the enum', () {
@@ -127,10 +124,7 @@ void main() {
         AppModule.moodle,
         AppModule.nextcloud,
         AppModule.grades,
-        AppModule.studentService,
-        AppModule.documentWallet,
         AppModule.todos,
-        AppModule.hsaKi,
       ]);
       expect(modulesUnder(entries, ModuleCategory.campus), <AppModule>[
         AppModule.campusMap,

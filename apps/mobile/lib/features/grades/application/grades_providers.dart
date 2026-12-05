@@ -20,20 +20,6 @@ import '../domain/his_in_one_profile.dart';
 import '../domain/legacy_qis_profile.dart';
 import 'grade_account_controller.dart';
 
-/// One personal-data store whose lifetime is tied to the grades account.
-///
-/// The callback must first invalidate and drain its own in-flight writers and
-/// only then perform a verified wipe. Runtime wiring registers the HISinOne
-/// student-service cache; the empty default keeps the grades feature reusable
-/// and makes the dependency explicit in tests.
-typedef GradeLinkedPersonalDataWiper = Future<void> Function();
-
-final Provider<List<GradeLinkedPersonalDataWiper>>
-gradeLinkedPersonalDataWipersProvider =
-    Provider<List<GradeLinkedPersonalDataWiper>>(
-      (Ref ref) => const <GradeLinkedPersonalDataWiper>[],
-    );
-
 /// The pinned legacy HIS-QIS endpoints (host allowlist).
 final Provider<LegacyQisProfile> legacyQisProfileProvider =
     Provider<LegacyQisProfile>((Ref ref) => const LegacyQisProfile());
@@ -62,10 +48,6 @@ final Provider<GradesGateway> hisInOneGatewayProvider = Provider<GradesGateway>(
   (Ref ref) => HisInOneGradesGateway(ref.watch(hisInOneProfileProvider)),
 );
 
-/// The exam-overview page's own "Bescheinigungen" print buttons — HISinOne
-/// only, exactly like `studentServiceGatewayProvider` is HISinOne only. The
-/// UI gates on `GradeAccountState.activePortal == GradePortal.hisInOne`
-/// before ever using this, the same way it gates student-service.
 final Provider<ExamReportGateway> examReportGatewayProvider =
     Provider<ExamReportGateway>(
       (Ref ref) => HisInOneGradesGateway(ref.watch(hisInOneProfileProvider)),

@@ -400,6 +400,12 @@ class _MoodleEmbeddedImageState extends ConsumerState<_MoodleEmbeddedImage> {
   bool _failed = false;
 
   @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+  }
+
+  @override
   void dispose() {
     _cancel?.cancel();
     _image?.evict();
@@ -529,11 +535,11 @@ class _MoodleEmbeddedImageState extends ConsumerState<_MoodleEmbeddedImage> {
             label: l10n.commonLoadingSemanticLabel,
             child: const CircularProgressIndicator(),
           )
-        else
+        else if (_failed)
           TextButton.icon(
             onPressed: _load,
-            icon: const Icon(AppIcons.image_outlined),
-            label: Text(l10n.moodleImageLoad),
+            icon: const Icon(AppIcons.refresh),
+            label: Text(l10n.moodleRefresh),
           ),
       ],
     );

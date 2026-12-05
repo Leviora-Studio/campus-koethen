@@ -53,14 +53,6 @@ abstract final class AppRoutes {
   // Student grades (HIS-QIS), nested under More.
   static const String grades = '/more/grades';
 
-  /// Read-only HISinOne functions (Bescheinigungen, Personen-/Kontaktdaten,
-  /// Studiengangsübersicht). Rides on the grades connection — no sign-in of
-  /// its own, see `AGENTS.md` §2.
-  static const String studentService = '/more/student-service';
-
-  /// Encrypted, device-local PDFs saved explicitly from HISinOne.
-  static const String documentWallet = '/more/document-wallet';
-
   // Moodle (direct integration), nested under More.
   static const String moodle = '/more/moodle';
   static const String moodleCourseName = 'moodle-course';
@@ -72,10 +64,6 @@ abstract final class AppRoutes {
   // Local, on-device to-do list, nested under More.
   static const String todosPath = 'todos';
   static const String todos = '/more/todos';
-
-  /// HSA-GPT (HAWKI) chat, nested under More. Direct integration, see
-  /// `AGENTS.md` §2.
-  static const String hsaKi = '/more/hsa-ki';
 
   // Campus map, nested under More.
   static const String campusMapPath = 'campus-map';

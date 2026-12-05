@@ -3,45 +3,45 @@
 
 import 'package:meta/meta.dart';
 
-/// The shared local university identity entered by the user.
-///
-/// The university's own login accepts either the account's username or its
-/// email address interchangeably, for every direct service (mail, Moodle,
-/// HISinOne/HIS-QIS) — there are not two separate secrets to collect. This
-/// holds exactly the one string the user typed, in whichever form they had
-/// it, plus the one password that goes with it. Moodle and grades receive
-/// [identifier] unchanged. Mail requires a complete sender address as well as
-/// a login, so only its adapter expands a bare identifier to
-/// `<identifier>@hs-anhalt.de`; an already complete address remains unchanged.
-///
-/// This is a credential convenience, not an SSO session. Each connected
-/// service still creates and deletes its own protocol-specific credentials.
-/// Instances may only cross the application/storage boundary and must never be
-/// put into public Riverpod state, logs, analytics or error messages.
+/// Service-specific identifiers and their password, held only for a secure
+/// storage operation or an explicitly requested connection.
 @immutable
 class UniversityIdentity {
-  const UniversityIdentity({required this.identifier, required this.password});
+  const UniversityIdentity({
+    this.email = '',
+    this.username = '',
+    required this.password,
+  });
 
-  /// The account's username or email address, exactly as entered.
-  final String identifier;
+  final String email;
+  final String username;
   final String password;
 
-  UniversityIdentity get normalized =>
-      UniversityIdentity(identifier: identifier.trim(), password: password);
+  UniversityIdentity get normalized => UniversityIdentity(
+    email: email.trim(),
+    username: username.trim(),
+    password: password,
+  );
 
-  bool get isValid {
-    final UniversityIdentity value = normalized;
-    return value.identifier.isNotEmpty && value.password.isNotEmpty;
-  }
+  bool get hasEmail =>
+      RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email.trim());
+  bool get hasUsername => RegExp(r'^[^@\s]+$').hasMatch(username.trim());
+
+  bool get isValid =>
+      password.isNotEmpty &&
+      (hasEmail || hasUsername) &&
+      (email.trim().isEmpty || hasEmail) &&
+      (username.trim().isEmpty || hasUsername);
 
   @override
   bool operator ==(Object other) =>
       other is UniversityIdentity &&
-      other.identifier == identifier &&
+      other.email == email &&
+      other.username == username &&
       other.password == password;
 
   @override
-  int get hashCode => Object.hash(identifier, password);
+  int get hashCode => Object.hash(email, username, password);
 
   @override
   String toString() => 'UniversityIdentity(<redacted>)';

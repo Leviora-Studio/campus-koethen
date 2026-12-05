@@ -13,7 +13,9 @@
     </style>
 
     <style name="CalendarWidgetTime">
-        <item name="android:layout_width">92dp</item>
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:paddingEnd">4dp</item>
         <item name="android:layout_height">wrap_content</item>
         <item name="android:ellipsize">end</item>
         <item name="android:maxLines">1</item>
@@ -24,7 +26,7 @@
     <style name="CalendarWidgetEvent">
         <item name="android:layout_width">0dp</item>
         <item name="android:layout_height">wrap_content</item>
-        <item name="android:layout_weight">1</item>
+        <item name="android:layout_weight">2</item>
         <item name="android:ellipsize">end</item>
         <item name="android:maxLines">1</item>
         <item name="android:textColor">@color/calendar_widget_primary</item>
@@ -40,4 +42,6 @@
     <string name="calendar_widget_tomorrow">Morgen</string>
     <string name="calendar_widget_all_day">ganztägig</string>
     <string name="calendar_widget_updated">Stand: %1$s</string>
+    <string name="calendar_widget_small_name">Campus-Kalender (klein)</string>
+    <string name="calendar_widget_large_name">Campus-Kalender (groß)</string>
 </resources>

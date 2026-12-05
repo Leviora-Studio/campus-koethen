@@ -5,13 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimensions.dart';
 import '../../../core/theme/app_icons.dart';
 import '../../../core/widgets/panel.dart';
 import '../../../l10n/l10n.dart';
-import '../../hsa_ki/application/hsa_ki_providers.dart';
-import '../../hsa_ki/presentation/hsa_ki_connect_flow.dart';
 import '../../settings/application/sign_out_everywhere_controller.dart';
 import '../../settings/domain/direct_service.dart';
 import '../../nextcloud/application/nextcloud_account_controller.dart';
@@ -28,19 +25,23 @@ import '../../university_account/presentation/university_account_setup_sheet.dar
 /// service has positively validated it through [UniversityServiceConnector].
 class OnboardingUniversityAccessStep extends ConsumerStatefulWidget {
   const OnboardingUniversityAccessStep({
-    required this.identifier,
+    required this.username,
+    required this.email,
     required this.password,
     required this.consent,
-    required this.onIdentifierChanged,
+    required this.onUsernameChanged,
+    required this.onEmailChanged,
     required this.onPasswordChanged,
     required this.onConsentChanged,
     super.key,
   });
 
-  final String identifier;
+  final String username;
+  final String email;
   final String password;
   final bool consent;
-  final ValueChanged<String> onIdentifierChanged;
+  final ValueChanged<String> onUsernameChanged;
+  final ValueChanged<String> onEmailChanged;
   final ValueChanged<String> onPasswordChanged;
   final ValueChanged<bool> onConsentChanged;
 
@@ -51,20 +52,23 @@ class OnboardingUniversityAccessStep extends ConsumerStatefulWidget {
 
 class _OnboardingUniversityAccessStepState
     extends ConsumerState<OnboardingUniversityAccessStep> {
-  late final TextEditingController _identifier;
+  late final TextEditingController _username;
+  late final TextEditingController _email;
   late final TextEditingController _password;
   bool _obscurePassword = true;
 
   @override
   void initState() {
     super.initState();
-    _identifier = TextEditingController(text: widget.identifier);
+    _username = TextEditingController(text: widget.username);
+    _email = TextEditingController(text: widget.email);
     _password = TextEditingController(text: widget.password);
   }
 
   @override
   void dispose() {
-    _identifier.dispose();
+    _username.dispose();
+    _email.dispose();
     _password.dispose();
     super.dispose();
   }
@@ -76,16 +80,14 @@ class _OnboardingUniversityAccessStepState
       universityAccountControllerProvider,
     );
     final UniversityAccountState? stored = account.value;
-    if (stored?.hasIdentity ?? false) {
+    if (stored?.hasCompleteIdentity ?? false) {
       return Panel(
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             const Icon(AppIcons.check_circle_outline),
             const SizedBox(width: AppSpacing.sm),
-            Expanded(
-              child: Text(l10n.universityAccountStoredFor(stored!.identifier!)),
-            ),
+            Expanded(child: Text(l10n.universityAccountStored)),
           ],
         ),
       );
@@ -96,21 +98,34 @@ class _OnboardingUniversityAccessStepState
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           TextField(
-            key: const ValueKey<String>('onboarding-university-identifier'),
-            controller: _identifier,
+            key: const ValueKey<String>('onboarding-university-email'),
+            controller: _email,
+            enabled: !account.isLoading,
+            autocorrect: false,
+            enableSuggestions: false,
+            keyboardType: TextInputType.emailAddress,
+            textInputAction: TextInputAction.next,
+            autofillHints: const <String>[AutofillHints.email],
+            decoration: InputDecoration(
+              labelText: l10n.mailSetupEmailLabel,
+              prefixIcon: const Icon(AppIcons.mail_outline),
+            ),
+            onChanged: widget.onEmailChanged,
+          ),
+          const SizedBox(height: AppSpacing.md),
+          TextField(
+            key: const ValueKey<String>('onboarding-university-username'),
+            controller: _username,
             enabled: !account.isLoading,
             autocorrect: false,
             enableSuggestions: false,
             textInputAction: TextInputAction.next,
-            autofillHints: const <String>[
-              AutofillHints.username,
-              AutofillHints.email,
-            ],
+            autofillHints: const <String>[AutofillHints.username],
             decoration: InputDecoration(
-              labelText: l10n.universityAccountIdentifierLabel,
+              labelText: l10n.universityAccountUsernameLabel,
               prefixIcon: const Icon(AppIcons.person_outline),
             ),
-            onChanged: widget.onIdentifierChanged,
+            onChanged: widget.onUsernameChanged,
           ),
           const SizedBox(height: AppSpacing.md),
           TextField(
@@ -161,13 +176,6 @@ class _OnboardingUniversityAccessStepState
                 ),
               ),
             ),
-          const SizedBox(height: AppSpacing.sm),
-          Text(
-            l10n.onboardingUniversityDraftHint,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: context.colors.textSecondary,
-            ),
-          ),
         ],
       ),
     );
@@ -177,9 +185,6 @@ class _OnboardingUniversityAccessStepState
 /// Lets the reader deliberately choose which protocol-specific services are
 /// connected with the one local credential draft.
 ///
-/// HSA-GPT is deliberately not one of the checkboxes: `AGENTS.md` §2 requires
-/// its own explicit consent screen instead of a checkbox in this wizard, so it
-/// gets a separate action that runs [connectHsaKiWithOnboarding].
 class OnboardingUniversityServicesStep extends ConsumerStatefulWidget {
   const OnboardingUniversityServicesStep({
     required this.identity,
@@ -211,50 +216,21 @@ class _OnboardingUniversityServicesStepState
     super.dispose();
   }
 
-  static final List<DirectService> _checkboxServices = DirectService.values
-      .where((DirectService service) => service != DirectService.hsaKi)
-      .toList(growable: false);
-
-  Future<void> _connectHsaKi() async {
-    if (_busy) return;
-    const DirectService service = DirectService.hsaKi;
-    setState(() {
-      _busy = true;
-      _activeService = service;
-      _generalError = null;
-      _errors.remove(service);
-    });
-    widget.onBusyChanged(true);
-    try {
-      await connectHsaKiWithOnboarding(context, ref, draft: widget.identity);
-    } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _errors[service] = universityAccountErrorMessage(
-          context.l10n,
-          service,
-          error,
-        );
-      });
-    } finally {
-      if (mounted) {
-        setState(() {
-          _busy = false;
-          _activeService = null;
-        });
-        widget.onBusyChanged(false);
-      }
-    }
-  }
-
-  Future<void> _connectSelected() async {
-    if (_busy || _selected.isEmpty) return;
+  Future<void> _connectSelected({bool nextcloudOnly = false}) async {
+    final Set<DirectService> selection = nextcloudOnly
+        ? const <DirectService>{DirectService.nextcloud}
+        : _selected;
+    if (_busy || selection.isEmpty) return;
     final UniversityAccountState? account = ref
         .read(universityAccountControllerProvider)
         .value;
     bool hasStoredIdentity = account?.hasIdentity ?? false;
     final UniversityIdentity? draft = widget.identity;
-    final bool needsUniversityIdentity = _selected.any(
+    bool useDraft =
+        draft != null &&
+        draft.isValid &&
+        !(account?.hasCompleteIdentity ?? false);
+    final bool needsUniversityIdentity = selection.any(
       (DirectService service) => service.usesUniversityIdentity,
     );
     if (needsUniversityIdentity &&
@@ -277,8 +253,8 @@ class _OnboardingUniversityServicesStepState
       universityServiceConnectorProvider,
     );
     try {
-      for (final DirectService service in _checkboxServices) {
-        if (!_selected.contains(service) || _connectedHere.contains(service)) {
+      for (final DirectService service in DirectService.values) {
+        if (!selection.contains(service) || _connectedHere.contains(service)) {
           continue;
         }
         if (mounted) setState(() => _activeService = service);
@@ -297,6 +273,14 @@ class _OnboardingUniversityServicesStepState
             );
             if (nextcloud.hasError) throw nextcloud.error!;
             if (nextcloud.value == null) continue;
+          } else if (useDraft && hasStoredIdentity && draft != null) {
+            await connector.replaceIdentityAndReconnect(
+              service,
+              draft,
+              displayName: displayName,
+            );
+            useDraft = false;
+            TextInput.finishAutofillContext();
           } else if (hasStoredIdentity) {
             await connector.connect(service, displayName: displayName);
           } else {
@@ -343,25 +327,21 @@ class _OnboardingUniversityServicesStepState
           ..addAll(_connectedHere);
     final bool canUseIdentity =
         (account?.hasIdentity ?? false) || (widget.identity?.isValid ?? false);
-    final bool canConnectSelection = _selected.any(
-      (DirectService service) =>
-          service == DirectService.nextcloud || canUseIdentity,
-    );
+    final bool canConnectSelection = _selected.isNotEmpty && canUseIdentity;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         if (!canUseIdentity)
           Panel(child: Text(l10n.onboardingUniversityMissingDraft)),
-        for (final DirectService service in _checkboxServices) ...<Widget>[
+        for (final DirectService service
+            in DirectService.universityIdentityServices) ...<Widget>[
           CheckboxListTile(
             value:
                 alreadyConnected.contains(service) ||
                 _selected.contains(service),
             enabled:
-                !_busy &&
-                !alreadyConnected.contains(service) &&
-                (service == DirectService.nextcloud || canUseIdentity),
+                !_busy && !alreadyConnected.contains(service) && canUseIdentity,
             controlAffinity: ListTileControlAffinity.leading,
             secondary: Icon(_serviceIcon(service)),
             title: Text(universityServiceLabel(l10n, service)),
@@ -459,21 +439,22 @@ class _OnboardingUniversityServicesStepState
           ),
         ],
         const SizedBox(height: AppSpacing.md),
-        // HSA-GPT has its own consent entry instead of a generic service
-        // checkbox; the availability flag remains a future safety switch.
-        if (!ref.watch(hsaKiTemporarilyUnavailableProvider) ||
-            alreadyConnected.contains(DirectService.hsaKi))
-          _HsaKiConsentEntry(
-            connected: alreadyConnected.contains(DirectService.hsaKi),
-            error: _errors[DirectService.hsaKi],
-            onConnect: _busy || !canUseIdentity ? null : _connectHsaKi,
+        OutlinedButton.icon(
+          onPressed: _busy || alreadyConnected.contains(DirectService.nextcloud)
+              ? null
+              : () => _connectSelected(nextcloudOnly: true),
+          icon: const Icon(AppIcons.cloud_outlined),
+          label: Text(
+            alreadyConnected.contains(DirectService.nextcloud)
+                ? l10n.universityAccountConnected
+                : l10n.nextcloudConnect,
           ),
-        Text(
-          l10n.onboardingUniversitySeparateSessions,
-          style: Theme.of(
-            context,
-          ).textTheme.bodySmall?.copyWith(color: context.colors.textSecondary),
         ),
+        if (_errors[DirectService.nextcloud] case final String error)
+          Text(
+            error,
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
       ],
     );
   }
@@ -483,63 +464,5 @@ class _OnboardingUniversityServicesStepState
     DirectService.moodle => AppIcons.school_outlined,
     DirectService.grades => AppIcons.grade_outlined,
     DirectService.nextcloud => AppIcons.cloud_outlined,
-    DirectService.hsaKi => AppIcons.message_2,
   };
-}
-
-/// HSA-GPT's place in the wizard: a pointer to its own consent screen, never a
-/// checkbox (`AGENTS.md` §2).
-class _HsaKiConsentEntry extends StatelessWidget {
-  const _HsaKiConsentEntry({
-    required this.connected,
-    required this.error,
-    required this.onConnect,
-  });
-
-  final bool connected;
-  final String? error;
-  final VoidCallback? onConnect;
-
-  @override
-  Widget build(BuildContext context) {
-    final AppLocalizations l10n = context.l10n;
-    final String label = universityServiceLabel(l10n, DirectService.hsaKi);
-    final String? failure = error;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          ListTile(
-            leading: const Icon(AppIcons.message_2),
-            title: Text(label),
-            subtitle: failure != null
-                ? Semantics(
-                    liveRegion: true,
-                    child: Text(
-                      failure,
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
-                      ),
-                    ),
-                  )
-                : Text(
-                    connected
-                        ? l10n.universityAccountConnected
-                        : l10n.onboardingHsaKiSeparateConsent,
-                  ),
-          ),
-          if (!connected)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-              child: OutlinedButton.icon(
-                onPressed: onConnect,
-                icon: const Icon(AppIcons.add_circle_outline),
-                label: Text(l10n.universityAccountConnectService(label)),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
 }

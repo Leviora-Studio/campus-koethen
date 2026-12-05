@@ -190,12 +190,6 @@ class HisInOneGradesGateway implements GradesGateway, ExamReportGateway {
     }
   }
 
-  /// Submits the full-POST [request] and streams the result through every
-  /// same-host redirect hop (the real portal's one-time download, confirmed
-  /// 2026-10-04) — the same verified-document contract as
-  /// `HisInOneStudentServiceGateway._fetchDocument`: exact content-type,
-  /// a size budget enforced while streaming (never after fully buffering),
-  /// and a real PDF-magic check on the bytes that actually arrived.
   Future<ExamReportDownloadResult> _fetchReportDocument(
     HisInOneSession session,
     HisInOneFullPostRequest request,

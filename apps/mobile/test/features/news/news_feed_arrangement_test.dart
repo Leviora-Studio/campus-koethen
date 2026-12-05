@@ -121,11 +121,10 @@ void main() {
       _post('p3'),
     ];
 
-    test('newest hides ended events and keeps server order', () {
+    test('editorial order hides ended events and keeps server order', () {
       final NewsFeedArrangement a = arrangeNewsFeed(
         loaded,
         now: now,
-        sort: NewsFeedSort.newest,
         showEnded: false,
       );
       expect(_slugs(a), <String>['p1', 'later', 'p2', 'soon', 'running', 'p3']);
@@ -133,11 +132,10 @@ void main() {
       expect(a.endedSlugs, <String>{'past', 'past-older'});
     });
 
-    test('newest with showEnded reveals ended events in place', () {
+    test('editorial order with showEnded reveals ended events in place', () {
       final NewsFeedArrangement a = arrangeNewsFeed(
         loaded,
         now: now,
-        sort: NewsFeedSort.newest,
         showEnded: true,
       );
       expect(_slugs(a), loaded.map((NewsArticle x) => x.slug).toList());
@@ -147,57 +145,10 @@ void main() {
       expect(a.isEnded(soon), isFalse);
     });
 
-    test('chronological puts running/upcoming events first by start, '
-        'then posts in server order', () {
-      final NewsFeedArrangement a = arrangeNewsFeed(
-        loaded,
-        now: now,
-        sort: NewsFeedSort.chronological,
-        showEnded: false,
-      );
-      expect(_slugs(a), <String>['running', 'soon', 'later', 'p1', 'p2', 'p3']);
-      expect(a.hiddenEndedCount, 2);
-    });
-
-    test('chronological with showEnded lists ended events most recent first '
-        'after the upcoming ones', () {
-      final NewsFeedArrangement a = arrangeNewsFeed(
-        loaded,
-        now: now,
-        sort: NewsFeedSort.chronological,
-        showEnded: true,
-      );
-      expect(_slugs(a), <String>[
-        'running',
-        'soon',
-        'later',
-        'past',
-        'past-older',
-        'p1',
-        'p2',
-        'p3',
-      ]);
-    });
-
-    test('an event list with only normal posts is untouched', () {
-      final List<NewsArticle> posts = <NewsArticle>[_post('a'), _post('b')];
-      for (final NewsFeedSort sort in NewsFeedSort.values) {
-        final NewsFeedArrangement a = arrangeNewsFeed(
-          posts,
-          now: now,
-          sort: sort,
-          showEnded: false,
-        );
-        expect(_slugs(a), <String>['a', 'b']);
-        expect(a.hiddenEndedCount, 0);
-      }
-    });
-
     test('everything hidden yields an empty list with a count', () {
       final NewsFeedArrangement a = arrangeNewsFeed(
         <NewsArticle>[past, pastOlder],
         now: now,
-        sort: NewsFeedSort.newest,
         showEnded: false,
       );
       expect(a.articles, isEmpty);
@@ -225,16 +176,6 @@ void main() {
 
     test('is null without event posts', () {
       expect(nextNewsFeedBoundary(<NewsArticle>[_post('p')], now: now), isNull);
-    });
-  });
-
-  group('NewsFeedSort storage value', () {
-    test('round-trips and falls back to chronological', () {
-      for (final NewsFeedSort sort in NewsFeedSort.values) {
-        expect(NewsFeedSort.fromStorage(sort.storageValue), sort);
-      }
-      expect(NewsFeedSort.fromStorage(null), NewsFeedSort.newest);
-      expect(NewsFeedSort.fromStorage('garbage'), NewsFeedSort.newest);
     });
   });
 }

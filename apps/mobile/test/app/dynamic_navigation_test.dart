@@ -14,8 +14,8 @@ import 'package:campus_koethen/core/prefs/settings_controller.dart';
 import 'package:campus_koethen/core/network/api_client.dart';
 import 'package:campus_koethen/core/network/network_providers.dart';
 import 'package:campus_koethen/core/theme/app_theme.dart';
+import 'package:campus_koethen/features/calendar/presentation/calendar_screen.dart';
 import 'package:campus_koethen/features/news/presentation/news_list_screen.dart';
-import 'package:campus_koethen/features/student_service/presentation/student_service_screen.dart';
 import 'package:campus_koethen/features/timetable/presentation/timetable_screen.dart';
 import 'package:campus_koethen/l10n/l10n.dart';
 import 'package:flutter/material.dart';
@@ -42,6 +42,7 @@ Future<void> pumpApp(
   });
 
   final ProviderContainer container = ProviderContainer(
+    retry: (_, _) => null,
     overrides: <Override>[
       keyValueStoreProvider.overrideWithValue(store ?? InMemoryKeyValueStore()),
       contentCacheProvider.overrideWithValue(
@@ -91,6 +92,17 @@ Finder inBar(String label) => find.descendant(
 );
 
 void main() {
+  testWidgets('a native widget URL resolves to the calendar route', (
+    tester,
+  ) async {
+    await pumpApp(
+      tester,
+      initialLocation: 'campuskoethen://calendar/?homeWidget=1',
+      settle: false,
+    );
+    expect(find.byType(CalendarScreen), findsOneWidget);
+  });
+
   testWidgets('the app opens on News', (WidgetTester tester) async {
     await pumpApp(tester);
     expect(find.byType(NewsListScreen), findsOneWidget);
@@ -161,34 +173,6 @@ void main() {
 
     expect(inBar('Stundenplan'), findsOneWidget);
     expect(find.byType(TimetableScreen), findsOneWidget);
-    expect(
-      tester
-          .widget<TaktNavigationBar>(find.byType(TaktNavigationBar))
-          .selectedIndex,
-      0,
-    );
-  });
-
-  testWidgets('a pinned student service opens its own module branch', (
-    WidgetTester tester,
-  ) async {
-    final InMemoryKeyValueStore store = InMemoryKeyValueStore();
-    await store.setStringList(PreferenceKeys.navigationTabs, <String>[
-      AppModule.studentService.storageValue,
-      AppModule.news.storageValue,
-      AppModule.canteen.storageValue,
-      AppModule.mail.storageValue,
-    ]);
-
-    await pumpApp(
-      tester,
-      store: store,
-      initialLocation: AppRoutes.studentService,
-      settle: false,
-    );
-
-    expect(inBar('HISinOne'), findsOneWidget);
-    expect(find.byType(StudentServiceScreen), findsOneWidget);
     expect(
       tester
           .widget<TaktNavigationBar>(find.byType(TaktNavigationBar))

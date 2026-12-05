@@ -23,10 +23,16 @@ import '../data/news_models.dart';
 /// settings. The filter sheet carries its own heading, so [showTitle] is what
 /// keeps the settings page from losing one.
 class ChannelPickerList extends ConsumerWidget {
-  const ChannelPickerList({this.showTitle = false, this.location, super.key});
+  const ChannelPickerList({
+    this.showTitle = false,
+    this.location,
+    this.embedded = false,
+    super.key,
+  });
 
   final bool showTitle;
   final String? location;
+  final bool embedded;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -84,6 +90,46 @@ class ChannelPickerList extends ConsumerWidget {
       );
     }
 
+    final Widget list = ListView.builder(
+      shrinkWrap: true,
+      primary: false,
+      physics: embedded ? const NeverScrollableScrollPhysics() : null,
+      itemCount: channels.length,
+      itemBuilder: (BuildContext context, int index) {
+        final NewsChannel channel = channels[index];
+        final bool subscribed = subscriptions.isSubscribed(channel.slug);
+        return SwitchListTile.adaptive(
+          value: subscribed,
+          title: Text(channel.name),
+          secondary: switch (parseHexColor(channel.colorHex)) {
+            final Color color => Icon(
+              AppIcons.circle_outlined,
+              color: color,
+              size: AppSizes.iconSmall,
+            ),
+            null => null,
+          },
+          // The subscription state is spelled out in words, so it is
+          // never communicated by the switch colour alone.
+          subtitle: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              if (channel.location case final location?) Text(location.name),
+              if (channel.description != null) Text(channel.description!),
+              Text(
+                subscribed
+                    ? l10n.newsChannelSelected(channel.name)
+                    : l10n.newsChannelDeselected(channel.name),
+              ),
+            ],
+          ),
+          onChanged: (bool value) => ref
+              .read(channelSubscriptionProvider.notifier)
+              .setSubscribed(channel.slug, subscribed: value),
+        );
+      },
+    );
+
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -112,46 +158,7 @@ class ChannelPickerList extends ConsumerWidget {
           ),
         ),
         const SizedBox(height: AppSpacing.sm),
-        Flexible(
-          child: ListView.builder(
-            shrinkWrap: true,
-            itemCount: channels.length,
-            itemBuilder: (BuildContext context, int index) {
-              final NewsChannel channel = channels[index];
-              final bool subscribed = subscriptions.isSubscribed(channel.slug);
-              return SwitchListTile.adaptive(
-                value: subscribed,
-                title: Text(channel.name),
-                secondary: switch (parseHexColor(channel.colorHex)) {
-                  final Color color => Icon(
-                    AppIcons.circle_outlined,
-                    color: color,
-                    size: AppSizes.iconSmall,
-                  ),
-                  null => null,
-                },
-                // The subscription state is spelled out in words, so it is
-                // never communicated by the switch colour alone.
-                subtitle: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    if (channel.location case final location?)
-                      Text(location.name),
-                    if (channel.description != null) Text(channel.description!),
-                    Text(
-                      subscribed
-                          ? l10n.newsChannelSelected(channel.name)
-                          : l10n.newsChannelDeselected(channel.name),
-                    ),
-                  ],
-                ),
-                onChanged: (bool value) => ref
-                    .read(channelSubscriptionProvider.notifier)
-                    .setSubscribed(channel.slug, subscribed: value),
-              );
-            },
-          ),
-        ),
+        if (embedded) list else Flexible(child: list),
       ],
     );
   }

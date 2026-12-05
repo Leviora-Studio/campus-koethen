@@ -101,12 +101,8 @@ class AboutScreen extends ConsumerWidget {
           Text(l10n.aboutSourceCodeNotice, style: text.bodyMedium),
           const SizedBox(height: AppSpacing.sm),
           _SourceCodeLink(
-            label: l10n.aboutSourceCodeOriginal,
-            url: SourceCodeLinks.original,
-          ),
-          _SourceCodeLink(
-            label: l10n.aboutSourceCodeFork,
-            url: SourceCodeLinks.fork,
+            label: l10n.aboutSourceCodeRepository,
+            url: SourceCodeLinks.repository,
           ),
           const SizedBox(height: AppSpacing.lg),
           Align(

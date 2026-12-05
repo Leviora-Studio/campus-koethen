@@ -85,8 +85,9 @@ void main() {
     expect((image.image as ResizeImage).width, 192);
   });
 
-  testWidgets('the source code section opens the original project and the '
-      'fork this version is built from (AGPL)', (WidgetTester tester) async {
+  testWidgets('the source code section opens the Campus Köthen repository', (
+    WidgetTester tester,
+  ) async {
     final _RecordingLauncher launcher = _RecordingLauncher();
     await pumpScreen(
       tester,
@@ -101,18 +102,12 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final Finder original = find.text('Originalprojekt auf GitHub');
+    final Finder original = find.text('Campus Köthen auf GitHub');
     await tester.scrollUntilVisible(original, 200);
     await tester.tap(original);
     await tester.pumpAndSettle();
-    final Finder fork = find.text('Quellcode dieser Version (Fork)');
-    await tester.scrollUntilVisible(fork, 200);
-    await tester.tap(fork);
-    await tester.pumpAndSettle();
-
     expect(launcher.opened, <String>[
       'https://github.com/Leviora-Studio/campus-koethen',
-      'https://github.com/hmyApps/campus-koethen',
     ]);
   });
 }

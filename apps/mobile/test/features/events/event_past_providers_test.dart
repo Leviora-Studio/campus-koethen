@@ -11,12 +11,10 @@ import 'package:campus_koethen/features/calendar/application/public_calendar_pro
 import 'package:campus_koethen/features/calendar/data/public_calendars_repository.dart';
 import 'package:campus_koethen/features/calendar/domain/public_calendar.dart';
 import 'package:campus_koethen/features/events/application/event_providers.dart';
-import 'package:campus_koethen/features/events/application/event_sort_order.dart';
 import 'package:campus_koethen/features/events/application/event_source_filter.dart';
 import 'package:campus_koethen/features/events/application/saved_events_controller.dart';
 import 'package:campus_koethen/features/events/data/event_posts_repository.dart';
 import 'package:campus_koethen/features/events/data/saved_events_store.dart';
-import 'package:campus_koethen/features/events/domain/event_sort.dart';
 import 'package:campus_koethen/features/events/domain/saved_event_snapshot.dart';
 import 'package:campus_koethen/features/events/domain/unified_event.dart';
 import 'package:campus_koethen/features/news/data/news_models.dart';
@@ -235,13 +233,6 @@ void main() {
     end: DateTime(2026, 9, 9, 20),
     publishedAt: DateTime(2026, 10, 2),
   );
-  final NewsArticle lastWeekKultur = _post(
-    'theater',
-    start: DateTime(2026, 10, 7, 19),
-    end: DateTime(2026, 10, 7, 21),
-    channel: 'kultur',
-    publishedAt: DateTime(2026, 9, 1),
-  );
 
   EventPostsResult current(List<NewsArticle> articles) => EventPostsResult(
     articles: articles,
@@ -311,58 +302,13 @@ void main() {
     final EventOverviewData data = await _settle(c);
 
     expect(_refs(data.events), <String>['post:werwolf']);
-    // Chronological: most recently held first.
     expect(_refs(data.pastEvents), <String>[
-      'post:fruehstueck',
-      'calendar:sitzung',
       'post:kochen',
+      'calendar:sitzung',
+      'post:fruehstueck',
     ]);
     expect(data.showPast, isTrue);
     expect(data.pastLoading, isFalse);
-  });
-
-  test('the source filter applies to past events too', () async {
-    final _FakeEventPostsRepository posts = _FakeEventPostsRepository(
-      past: past(<NewsArticle>[lastMonth, lastWeekKultur]),
-    );
-    final ProviderContainer c = _container(
-      posts: posts,
-      selected: const <String>{'kultur'},
-    );
-    c.read(eventShowPastProvider.notifier).show();
-
-    final EventOverviewData data = await _settle(c);
-
-    expect(_refs(data.pastEvents), <String>['post:theater']);
-  });
-
-  test('"Neueste zuerst" orders both sections by publishedAt', () async {
-    final _FakeEventPostsRepository posts = _FakeEventPostsRepository(
-      current: current(<NewsArticle>[
-        upcoming,
-        _post(
-          'spaeter',
-          start: DateTime(2026, 11, 1, 18),
-          end: DateTime(2026, 11, 1, 20),
-          publishedAt: DateTime(2026, 10, 12),
-        ),
-      ]),
-      past: past(<NewsArticle>[lastMonth, lastWeekKultur, endedThisMorning]),
-    );
-    final ProviderContainer c = _container(posts: posts);
-    c.read(eventShowPastProvider.notifier).show();
-    await c
-        .read(eventSortOrderProvider.notifier)
-        .setOrder(EventSortOrder.newestFirst);
-
-    final EventOverviewData data = await _settle(c);
-
-    expect(_refs(data.events), <String>['post:spaeter', 'post:werwolf']);
-    expect(_refs(data.pastEvents), <String>[
-      'post:kochen',
-      'post:fruehstueck',
-      'post:theater',
-    ]);
   });
 
   test('a failing past source keeps current events and the other past '
@@ -462,29 +408,5 @@ void main() {
     final EventOverviewData data = await _settle(c);
     expect(data.showPast, isFalse);
     expect(data.pastEvents, isEmpty);
-  });
-
-  group('eventSortOrderProvider', () {
-    test('defaults to chronological and persists a choice', () async {
-      final InMemoryKeyValueStore store = InMemoryKeyValueStore();
-      final ProviderContainer c = _container(
-        posts: _FakeEventPostsRepository(),
-        store: store,
-      );
-      expect(c.read(eventSortOrderProvider), EventSortOrder.chronological);
-
-      await c
-          .read(eventSortOrderProvider.notifier)
-          .setOrder(EventSortOrder.newestFirst);
-
-      expect(c.read(eventSortOrderProvider), EventSortOrder.newestFirst);
-      expect(store.getString(PreferenceKeys.eventSortOrder), 'newestFirst');
-
-      final ProviderContainer reloaded = _container(
-        posts: _FakeEventPostsRepository(),
-        store: store,
-      );
-      expect(reloaded.read(eventSortOrderProvider), EventSortOrder.newestFirst);
-    });
   });
 }

@@ -4,13 +4,9 @@
 import 'dart:async';
 
 import 'package:campus_koethen/core/locale/locale_mode.dart';
-import 'package:campus_koethen/features/document_wallet/application/document_wallet_controller.dart';
-import 'package:campus_koethen/features/document_wallet/domain/wallet_document.dart';
 import 'package:campus_koethen/features/grades/application/grade_account_controller.dart';
 import 'package:campus_koethen/features/grades/application/grades_providers.dart';
 import 'package:campus_koethen/features/grades/domain/grade_credentials.dart';
-import 'package:campus_koethen/features/hsa_ki/application/hsa_ki_providers.dart';
-import 'package:campus_koethen/features/hsa_ki/domain/hsa_ki_account.dart';
 import 'package:campus_koethen/features/mail/application/mail_account_controller.dart';
 import 'package:campus_koethen/features/mail/application/mail_providers.dart';
 import 'package:campus_koethen/features/mail/data/mail_cache.dart';
@@ -52,7 +48,7 @@ final MoodleToken _moodleToken = MoodleToken(
   username: 'stud',
 );
 const UniversityIdentity _identity = UniversityIdentity(
-  identifier: 'stud@hs-anhalt.de',
+  email: 'stud@hs-anhalt.de',
   password: 'pw',
 );
 
@@ -93,23 +89,6 @@ class _FlakyMoodleTokenStore extends InMemoryMoodleTokenStore {
   }
 }
 
-class _MemoryHsaKiCredentialStore implements HsaKiCredentialStore {
-  HsaKiCredential? value;
-  int clears = 0;
-
-  @override
-  Future<HsaKiCredential?> read() async => value;
-
-  @override
-  Future<void> write(HsaKiCredential credential) async => value = credential;
-
-  @override
-  Future<void> clear() async {
-    clears++;
-    value = null;
-  }
-}
-
 class _Fixtures {
   _Fixtures({
     InMemoryMailCredentialStore? mailStore,
@@ -130,12 +109,10 @@ class _Fixtures {
   final InMemoryNextcloudFavouriteStore nextcloudFavouriteStore =
       InMemoryNextcloudFavouriteStore();
   final FakeNextcloudGateway nextcloudGateway = FakeNextcloudGateway();
-  final _MemoryHsaKiCredentialStore hsaKiStore = _MemoryHsaKiCredentialStore();
   final _MemoryIdentityStore identityStore = _MemoryIdentityStore();
   final InMemoryGradeCacheStore gradeCache = InMemoryGradeCacheStore();
   final InMemoryGradePortalStore gradePortalStore = InMemoryGradePortalStore();
   final InMemoryMoodleCacheStore moodleCache = InMemoryMoodleCacheStore();
-  final _MemoryWalletStore walletStore = _MemoryWalletStore();
 
   List<Override> get overrides => <Override>[
     mailCredentialStoreProvider.overrideWithValue(mailStore),
@@ -156,8 +133,6 @@ class _Fixtures {
     nextcloudCredentialStoreProvider.overrideWithValue(nextcloudStore),
     nextcloudFavouriteStoreProvider.overrideWithValue(nextcloudFavouriteStore),
     nextcloudGatewayProvider.overrideWithValue(nextcloudGateway),
-    hsaKiCredentialStoreProvider.overrideWithValue(hsaKiStore),
-    documentWalletStoreProvider.overrideWithValue(walletStore),
   ];
 
   Future<void> signInAll() async {
@@ -478,67 +453,4 @@ void main() {
       expect(await fixtures.identityStore.read(), isNull);
     },
   );
-
-  for (final bool failing in <bool>[false, true]) {
-    test(
-      failing
-          ? 'a wallet that cannot be wiped keeps the identity for the retry'
-          : 'complete deletion also wipes user-saved wallet files',
-      () async {
-        final _Fixtures fixtures = _Fixtures(mailGateway: FakeMailGateway());
-        fixtures.walletStore.failClear = failing;
-        await fixtures.identityStore.write(_identity);
-        final ProviderContainer container = ProviderContainer(
-          overrides: <Override>[
-            ...fixtures.overrides,
-            universityIdentityStoreProvider.overrideWithValue(
-              fixtures.identityStore,
-            ),
-          ],
-        );
-        addTearDown(container.dispose);
-
-        final SignOutEverywhereResult result = await container
-            .read(signOutEverywhereServiceProvider)
-            .signOutAll();
-
-        expect(result.isFullSuccess, !failing);
-        expect(fixtures.walletStore.fullClears, failing ? 0 : 1);
-        expect(
-          await fixtures.identityStore.read(),
-          failing ? isNotNull : isNull,
-        );
-      },
-    );
-  }
-}
-
-class _MemoryWalletStore implements DocumentWalletStore {
-  int fullClears = 0;
-  bool failClear = false;
-
-  @override
-  Future<List<WalletDocument>> readAll() async => const <WalletDocument>[];
-
-  @override
-  Future<void> save(WalletDocument document) async {}
-
-  @override
-  Future<void> delete(WalletDocumentKind kind) async {}
-
-  @override
-  Future<void> deleteCustom(String id) async {}
-
-  @override
-  Future<void> clearGradeLinked() async {}
-
-  @override
-  Future<void> clear() async {
-    if (failClear) {
-      throw const DocumentWalletFailure(
-        DocumentWalletFailureKind.storageUnavailable,
-      );
-    }
-    fullClears++;
-  }
 }

@@ -6,10 +6,6 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../grades/application/grade_account_controller.dart';
-import '../../hsa_ki/application/hsa_ki_account_controller.dart';
-import '../../hsa_ki/application/hsa_ki_consent.dart';
-import '../../hsa_ki/domain/hsa_ki_account.dart';
-import '../../hsa_ki/domain/hsa_ki_failure.dart';
 import '../../mail/application/mail_account_controller.dart';
 import '../../moodle/application/moodle_account_controller.dart';
 import '../../nextcloud/application/nextcloud_account_controller.dart';
@@ -22,6 +18,7 @@ abstract interface class UniversityServiceAdapter {
   /// [displayName] is a purely cosmetic, mail-specific hint (the friendly
   /// sender name). Every other adapter ignores it.
   Future<void> connect(UniversityIdentity identity, {String? displayName});
+
   Future<void> disconnect();
 }
 
@@ -86,7 +83,7 @@ class _MailUniversityServiceAdapter implements UniversityServiceAdapter {
       _ref
           .read(mailAccountControllerProvider.notifier)
           .signIn(
-            email: _universityMailAddress(identity.identifier),
+            email: identity.email,
             password: identity.password,
             displayName: displayName,
           );
@@ -94,15 +91,6 @@ class _MailUniversityServiceAdapter implements UniversityServiceAdapter {
   @override
   Future<void> disconnect() =>
       _ref.read(mailAccountControllerProvider.notifier).signOut();
-}
-
-/// The university accepts the same account as a bare username or as its full
-/// mail address. Mail still needs a syntactically complete sender address for
-/// IMAP/SMTP and the `From` header, so only this protocol adapter expands the
-/// bare form. Already complete addresses are passed through unchanged.
-String _universityMailAddress(String identifier) {
-  final String value = identifier.trim();
-  return value.contains('@') ? value : '$value@hs-anhalt.de';
 }
 
 class _MoodleUniversityServiceAdapter implements UniversityServiceAdapter {
@@ -113,7 +101,7 @@ class _MoodleUniversityServiceAdapter implements UniversityServiceAdapter {
   Future<void> connect(UniversityIdentity identity, {String? displayName}) =>
       _ref
           .read(moodleAccountControllerProvider.notifier)
-          .connect(username: identity.identifier, password: identity.password);
+          .connect(username: identity.username, password: identity.password);
 
   @override
   Future<void> disconnect() =>
@@ -131,37 +119,12 @@ class _GradesUniversityServiceAdapter implements UniversityServiceAdapter {
   }) async {
     await _ref
         .read(gradeAccountControllerProvider.notifier)
-        .signIn(username: identity.identifier, password: identity.password);
+        .signIn(username: identity.username, password: identity.password);
   }
 
   @override
   Future<void> disconnect() =>
       _ref.read(gradeAccountControllerProvider.notifier).deleteEverything();
-}
-
-/// The central consent gate (`AGENTS.md` §2): whichever generic path reaches
-/// this adapter — setup sheet, onboarding, `+` — no HAWKI token is minted
-/// unless the dedicated HSA-GPT consent screen opened a consent scope.
-class _HsaKiUniversityServiceAdapter implements UniversityServiceAdapter {
-  const _HsaKiUniversityServiceAdapter(this._ref);
-  final Ref _ref;
-
-  @override
-  Future<void> connect(
-    UniversityIdentity identity, {
-    String? displayName,
-  }) async {
-    if (!_ref.read(hsaKiConsentGateProvider).isGranted) {
-      throw const HsaKiFailure(HsaKiFailureKind.consentRequired);
-    }
-    await _ref
-        .read(hsaKiAccountControllerProvider.notifier)
-        .connect(username: identity.identifier, password: identity.password);
-  }
-
-  @override
-  Future<void> disconnect() =>
-      _ref.read(hsaKiAccountControllerProvider.notifier).disconnect();
 }
 
 class _NextcloudUniversityServiceAdapter implements UniversityServiceAdapter {
@@ -189,7 +152,6 @@ final universityServiceAdapterProvider =
         DirectService.moodle => _MoodleUniversityServiceAdapter(ref),
         DirectService.grades => _GradesUniversityServiceAdapter(ref),
         DirectService.nextcloud => _NextcloudUniversityServiceAdapter(ref),
-        DirectService.hsaKi => _HsaKiUniversityServiceAdapter(ref),
       };
     });
 
@@ -221,15 +183,11 @@ universityServiceConnectionSnapshotProvider =
       final GradeAccountState? grades = ref
           .watch(gradeAccountControllerProvider)
           .value;
-      final HsaKiAccount? hsaKi = ref
-          .watch(hsaKiAccountControllerProvider)
-          .value;
       return UniversityServiceConnectionSnapshot(
         connected: <DirectService>{
           if (mail?.isSignedIn ?? false) DirectService.mail,
           if (moodle != null) DirectService.moodle,
           if (grades?.isSignedIn ?? false) DirectService.grades,
-          if (hsaKi != null) DirectService.hsaKi,
         },
         mailDisplayName: mail?.displayName,
       );
@@ -276,11 +234,7 @@ class UniversityServiceConnector {
     bool retainIdentity = false,
   }) => _ref.read(universityServiceOperationGateProvider).run<void>(() async {
     final UniversityIdentity value = identity.normalized;
-    if (!value.isValid) {
-      throw const UniversityAccountFailure(
-        UniversityAccountFailureKind.invalidIdentity,
-      );
-    }
+    _requireServiceIdentity(service, value);
     final UniversityServiceAdapter adapter = _ref.read(
       universityServiceAdapterProvider(service),
     );
@@ -340,16 +294,21 @@ class UniversityServiceConnector {
   }) => _ref
       .read(universityServiceOperationGateProvider)
       .run<UniversityServiceConnectionResult>(() async {
-        final UniversityIdentity replacement = identity.normalized;
-        if (!replacement.isValid) {
-          throw const UniversityAccountFailure(
-            UniversityAccountFailureKind.invalidIdentity,
-          );
-        }
+        final UniversityIdentity input = identity.normalized;
+        _requireServiceIdentity(validationService, input);
 
         final UniversityIdentity previous = await _ref
             .read(universityAccountControllerProvider.notifier)
             .requireIdentity();
+        final UniversityIdentity replacement = _isSameAccount(previous, input)
+            ? UniversityIdentity(
+                email: input.hasEmail ? input.email : previous.email,
+                username: input.hasUsername
+                    ? input.username
+                    : previous.username,
+                password: input.password,
+              )
+            : input;
         final UniversityServiceConnectionSnapshot snapshot = _ref.read(
           universityServiceConnectionSnapshotProvider,
         );
@@ -437,11 +396,6 @@ class UniversityServiceConnector {
           Error.throwWithStackTrace(error, stackTrace);
         }
 
-        // The user consented to each previous link for the previous account.
-        // None of them is carried over: every service other than the one the
-        // new account was just validated with waits for its own explicit `+`
-        // (HSA-GPT through its consent screen). Their canonical wipes above
-        // already completed.
         return UniversityServiceConnectionResult(
           identityChanged: true,
           awaitingConsent: <DirectService>{
@@ -543,30 +497,44 @@ class UniversityServiceConnector {
     );
   }
 
-  /// The university login accepts a username and its mail address alike, but
-  /// they are not treated as equal here: only the same identifier, ignoring
-  /// surrounding whitespace and letter case, counts as the same account.
-  static bool _isSameAccount(UniversityIdentity a, UniversityIdentity b) =>
-      a.identifier.trim().toLowerCase() == b.identifier.trim().toLowerCase();
+  static bool _isSameAccount(UniversityIdentity a, UniversityIdentity b) {
+    bool matches(String left, String right) =>
+        left.isNotEmpty &&
+        right.isNotEmpty &&
+        left.toLowerCase() == right.toLowerCase();
+    bool conflicts(String left, String right) =>
+        left.isNotEmpty && right.isNotEmpty && !matches(left, right);
+    // An explicitly entered missing field can complete a partial profile
+    // when the same password was accepted by the selected service.
+    return !conflicts(a.email, b.email) &&
+        !conflicts(a.username, b.username) &&
+        (matches(a.email, b.email) ||
+            matches(a.username, b.username) ||
+            a.password == b.password);
+  }
 
-  /// Re-establishes a link of the *same* account (a password-only change or a
-  /// rollback to the previous account). For HSA-GPT that link already rests on
-  /// the user's explicit consent for this account, so the consent scope is
-  /// reopened only for exactly this reconnect. An account change never calls
-  /// this for the new account.
   Future<void> _reconnectLinked(
     DirectService service,
     UniversityIdentity identity, {
     String? displayName,
-  }) {
-    final UniversityServiceAdapter adapter = _ref.read(
-      universityServiceAdapterProvider(service),
-    );
-    Future<void> reconnect() =>
-        adapter.connect(identity, displayName: displayName);
-    return service == DirectService.hsaKi
-        ? _ref.read(hsaKiConsentGateProvider).runWithConsent<void>(reconnect)
-        : reconnect();
+  }) => _ref
+      .read(universityServiceAdapterProvider(service))
+      .connect(identity, displayName: displayName);
+
+  static void _requireServiceIdentity(
+    DirectService service,
+    UniversityIdentity identity,
+  ) {
+    final bool matches = switch (service) {
+      DirectService.mail => identity.hasEmail,
+      DirectService.grades || DirectService.moodle => identity.hasUsername,
+      DirectService.nextcloud => false,
+    };
+    if (!identity.isValid || !matches) {
+      throw const UniversityAccountFailure(
+        UniversityAccountFailureKind.invalidIdentity,
+      );
+    }
   }
 
   /// Explicit `+`: reads the secret only for this call and creates only this
@@ -576,6 +544,7 @@ class UniversityServiceConnector {
         final UniversityIdentity identity = await _ref
             .read(universityAccountControllerProvider.notifier)
             .requireIdentity();
+        _requireServiceIdentity(service, identity);
         await _ref
             .read(universityServiceAdapterProvider(service))
             .connect(identity, displayName: displayName);

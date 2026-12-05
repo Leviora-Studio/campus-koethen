@@ -5,15 +5,8 @@ import 'dart:async';
 
 import 'package:campus_koethen/features/settings/application/sign_out_everywhere_controller.dart';
 import 'package:campus_koethen/features/settings/domain/direct_service.dart';
-import 'package:campus_koethen/features/document_wallet/application/document_wallet_controller.dart';
 import 'package:campus_koethen/features/grades/application/grades_providers.dart';
 import 'package:campus_koethen/features/grades/domain/grade_portal.dart';
-import 'package:campus_koethen/features/hsa_ki/application/hsa_ki_consent.dart';
-import 'package:campus_koethen/features/hsa_ki/application/hsa_ki_providers.dart';
-import 'package:campus_koethen/features/hsa_ki/domain/hsa_ki_account.dart';
-import 'package:campus_koethen/features/hsa_ki/domain/hsa_ki_chat.dart';
-import 'package:campus_koethen/features/hsa_ki/domain/hsa_ki_failure.dart';
-import 'package:campus_koethen/features/hsa_ki/domain/hsa_ki_gateway.dart';
 import 'package:campus_koethen/features/mail/application/mail_providers.dart';
 import 'package:campus_koethen/features/moodle/application/moodle_providers.dart';
 import 'package:campus_koethen/features/university_account/application/university_account_controller.dart';
@@ -24,17 +17,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 
-import '../../support/fake_wallet_store.dart';
 import '../../support/fake_grades.dart' as grades;
 import '../../support/fake_mail.dart';
 import '../../support/fake_moodle.dart' as moodle;
 
 const UniversityIdentity _identity = UniversityIdentity(
-  identifier: 'student@hs-anhalt.de',
+  email: 'student@hs-anhalt.de',
+  username: 'student',
   password: 'secret',
 );
 const UniversityIdentity _replacementIdentity = UniversityIdentity(
-  identifier: 'replacement@hs-anhalt.de',
+  email: 'replacement@hs-anhalt.de',
+  username: 'replacement',
   password: 'new-secret',
 );
 
@@ -85,7 +79,8 @@ class _RecordingAdapter implements UniversityServiceAdapter {
     final Future<void>? pending = connectGate?.future;
     if (pending != null) await pending;
     if (connectError != null ||
-        rejectedIdentifiers.contains(identity.identifier)) {
+        (rejectedIdentifiers.contains(identity.username) ||
+            rejectedIdentifiers.contains(identity.email))) {
       throw connectError ?? StateError('rejected');
     }
     connections.add(identity);
@@ -102,63 +97,6 @@ class _RecordingAdapter implements UniversityServiceAdapter {
   }
 }
 
-const HsaKiCredential _hsaKiCredential = HsaKiCredential(
-  token: 'tok-1',
-  tokenId: '7',
-  username: 'student@hs-anhalt.de',
-);
-
-class _MemoryHsaKiCredentialStore implements HsaKiCredentialStore {
-  HsaKiCredential? value;
-
-  @override
-  Future<HsaKiCredential?> read() async => value;
-
-  @override
-  Future<void> write(HsaKiCredential credential) async => value = credential;
-
-  @override
-  Future<void> clear() async => value = null;
-}
-
-/// HAWKI as seen by the real HSA-GPT controller: it either rejects every
-/// login or mints [_hsaKiCredential].
-class _HsaKiGateway implements HsaKiGateway {
-  _HsaKiGateway({this.rejectLogin = false});
-
-  final bool rejectLogin;
-  int connectCalls = 0;
-
-  @override
-  Future<HsaKiCredential> connect({
-    required String username,
-    required String password,
-  }) async {
-    connectCalls++;
-    if (rejectLogin) {
-      throw const HsaKiFailure(HsaKiFailureKind.invalidCredentials);
-    }
-    return _hsaKiCredential;
-  }
-
-  @override
-  Future<void> revoke(
-    HsaKiCredential credential, {
-    required String password,
-  }) async {}
-
-  @override
-  Future<List<HsaKiModel>> listModels(HsaKiCredential credential) async =>
-      const <HsaKiModel>[];
-
-  @override
-  Future<String> sendMessage(
-    HsaKiCredential credential, {
-    required String modelId,
-    required List<HsaKiMessage> messages,
-  }) async => '';
-}
-
 ProviderContainer _container(
   _MemoryIdentityStore store,
   Map<DirectService, _RecordingAdapter> adapters, {
@@ -167,7 +105,6 @@ ProviderContainer _container(
 }) => ProviderContainer(
   overrides: <Override>[
     ...extraOverrides,
-    documentWalletStoreProvider.overrideWithValue(NoopWalletStore()),
     universityIdentityStoreProvider.overrideWithValue(store),
     if (snapshot != null)
       universityServiceConnectionSnapshotProvider.overrideWithValue(snapshot),
@@ -388,7 +325,8 @@ void main() {
         .replaceIdentityAndReconnect(
           DirectService.mail,
           UniversityIdentity(
-            identifier: _identity.identifier,
+            email: _identity.email,
+            username: _identity.username,
             password: 'another-demo-password',
           ),
         );
@@ -433,7 +371,8 @@ void main() {
 
   group('password-only change (C-09)', () {
     const UniversityIdentity newPassword = UniversityIdentity(
-      identifier: 'student@hs-anhalt.de',
+      email: 'student@hs-anhalt.de',
+      username: 'student',
       password: 'changed-secret',
     );
 
@@ -503,7 +442,7 @@ void main() {
           .replaceIdentityAndReconnect(
             DirectService.grades,
             const UniversityIdentity(
-              identifier: ' Student@HS-Anhalt.de ',
+              username: ' Student ',
               password: 'changed-secret',
             ),
           );
@@ -513,8 +452,7 @@ void main() {
       }
     });
 
-    test('a username instead of the mail address still counts as an account '
-        'change', () async {
+    test('a different username counts as an account change', () async {
       final _MemoryIdentityStore store = _MemoryIdentityStore()
         ..value = _identity;
       final Map<DirectService, _RecordingAdapter> adapters = allAdapters();
@@ -532,7 +470,7 @@ void main() {
           .replaceIdentityAndReconnect(
             DirectService.grades,
             const UniversityIdentity(
-              identifier: 'student',
+              username: 'different-student',
               password: 'changed-secret',
             ),
           );
@@ -615,7 +553,7 @@ void main() {
               service: _RecordingAdapter(),
           };
       adapters[DirectService.grades]!.rejectedIdentifiers.add(
-        _replacementIdentity.identifier,
+        _replacementIdentity.username,
       );
       final ProviderContainer container = _container(
         store,
@@ -777,7 +715,8 @@ void main() {
     );
   });
 
-  for (final DirectService service in DirectService.values) {
+  for (final DirectService service
+      in DirectService.universityIdentityServices) {
     test(
       'complete deletion waits for manual ${service.name} setup and wipes every service',
       () async {
@@ -815,224 +754,6 @@ void main() {
       },
     );
   }
-
-  test('a password HAWKI rejects is never retained through the real HSA-GPT '
-      'controller', () async {
-    final _MemoryIdentityStore store = _MemoryIdentityStore();
-    final _HsaKiGateway gateway = _HsaKiGateway(rejectLogin: true);
-    final _MemoryHsaKiCredentialStore hsaKiStore =
-        _MemoryHsaKiCredentialStore();
-    final ProviderContainer container = _container(
-      store,
-      const <DirectService, _RecordingAdapter>{},
-      extraOverrides: <Override>[
-        hsaKiGatewayProvider.overrideWithValue(gateway),
-        hsaKiCredentialStoreProvider.overrideWithValue(hsaKiStore),
-      ],
-    );
-    addTearDown(container.dispose);
-
-    await expectLater(
-      container
-          .read(hsaKiConsentGateProvider)
-          .runWithConsent(
-            () => container
-                .read(universityServiceConnectorProvider)
-                .connectAndRetain(DirectService.hsaKi, _identity),
-          ),
-      throwsA(const HsaKiFailure(HsaKiFailureKind.invalidCredentials)),
-    );
-
-    expect(gateway.connectCalls, 1);
-    expect(store.value, isNull);
-    expect(store.writes, 0);
-    expect(hsaKiStore.value, isNull);
-  });
-
-  test(
-    'an already connected HSA-GPT never vouches for an unchecked replacement '
-    'identity',
-    () async {
-      final _MemoryIdentityStore store = _MemoryIdentityStore()
-        ..value = _identity;
-      final Map<DirectService, _RecordingAdapter> adapters =
-          <DirectService, _RecordingAdapter>{
-            DirectService.mail: _RecordingAdapter(),
-            DirectService.moodle: _RecordingAdapter(),
-            DirectService.grades: _RecordingAdapter(),
-            DirectService.nextcloud: _RecordingAdapter(),
-          };
-      final _HsaKiGateway gateway = _HsaKiGateway(rejectLogin: true);
-      final _MemoryHsaKiCredentialStore hsaKiStore =
-          _MemoryHsaKiCredentialStore()..value = _hsaKiCredential;
-      final ProviderContainer container = _container(
-        store,
-        adapters,
-        snapshot: const UniversityServiceConnectionSnapshot(
-          connected: <DirectService>{
-            DirectService.mail,
-            DirectService.grades,
-            DirectService.hsaKi,
-          },
-        ),
-        extraOverrides: <Override>[
-          hsaKiGatewayProvider.overrideWithValue(gateway),
-          hsaKiCredentialStoreProvider.overrideWithValue(hsaKiStore),
-        ],
-      );
-      addTearDown(container.dispose);
-
-      await expectLater(
-        container
-            .read(hsaKiConsentGateProvider)
-            .runWithConsent(
-              () => container
-                  .read(universityServiceConnectorProvider)
-                  .replaceIdentityAndReconnect(
-                    DirectService.hsaKi,
-                    _replacementIdentity,
-                  ),
-            ),
-        throwsA(const HsaKiFailure(HsaKiFailureKind.invalidCredentials)),
-      );
-
-      expect(gateway.connectCalls, 1);
-      expect(store.value, _identity);
-      expect(store.writes, 0);
-      expect(hsaKiStore.value, same(_hsaKiCredential));
-      for (final _RecordingAdapter adapter in adapters.values) {
-        expect(adapter.disconnects, 0);
-      }
-    },
-  );
-
-  test(
-    'HSA-GPT never mints a token without its dedicated consent, even through '
-    'the generic connector',
-    () async {
-      final _MemoryIdentityStore store = _MemoryIdentityStore();
-      final _HsaKiGateway gateway = _HsaKiGateway();
-      final _MemoryHsaKiCredentialStore hsaKiStore =
-          _MemoryHsaKiCredentialStore();
-      final ProviderContainer container = _container(
-        store,
-        const <DirectService, _RecordingAdapter>{},
-        extraOverrides: <Override>[
-          hsaKiGatewayProvider.overrideWithValue(gateway),
-          hsaKiCredentialStoreProvider.overrideWithValue(hsaKiStore),
-        ],
-      );
-      addTearDown(container.dispose);
-      final UniversityServiceConnector connector = container.read(
-        universityServiceConnectorProvider,
-      );
-
-      await expectLater(
-        connector.connectAndRetain(DirectService.hsaKi, _identity),
-        throwsA(const HsaKiFailure(HsaKiFailureKind.consentRequired)),
-      );
-      expect(gateway.connectCalls, 0);
-      expect(store.writes, 0);
-      expect(hsaKiStore.value, isNull);
-
-      await container
-          .read(hsaKiConsentGateProvider)
-          .runWithConsent(
-            () => connector.connectAndRetain(DirectService.hsaKi, _identity),
-          );
-      expect(gateway.connectCalls, 1);
-      expect(store.value, _identity);
-      expect(hsaKiStore.value, same(_hsaKiCredential));
-      expect(container.read(hsaKiConsentGateProvider).isGranted, isFalse);
-    },
-  );
-
-  test('an account change never links HSA-GPT to the new account without its '
-      'consent screen', () async {
-    final _MemoryIdentityStore store = _MemoryIdentityStore()
-      ..value = _identity;
-    final Map<DirectService, _RecordingAdapter> adapters =
-        <DirectService, _RecordingAdapter>{
-          DirectService.mail: _RecordingAdapter(),
-          DirectService.moodle: _RecordingAdapter(),
-          DirectService.grades: _RecordingAdapter(),
-          DirectService.nextcloud: _RecordingAdapter(),
-        };
-    final _HsaKiGateway gateway = _HsaKiGateway();
-    final _MemoryHsaKiCredentialStore hsaKiStore = _MemoryHsaKiCredentialStore()
-      ..value = _hsaKiCredential;
-    final ProviderContainer container = _container(
-      store,
-      adapters,
-      snapshot: const UniversityServiceConnectionSnapshot(
-        connected: <DirectService>{DirectService.hsaKi},
-      ),
-      extraOverrides: <Override>[
-        hsaKiGatewayProvider.overrideWithValue(gateway),
-        hsaKiCredentialStoreProvider.overrideWithValue(hsaKiStore),
-      ],
-    );
-    addTearDown(container.dispose);
-
-    final UniversityServiceConnectionResult result = await container
-        .read(universityServiceConnectorProvider)
-        .replaceIdentityAndReconnect(
-          DirectService.grades,
-          _replacementIdentity,
-        );
-
-    expect(result.failedReconnections, isEmpty);
-    expect(result.reconnectedServices, isEmpty);
-    expect(result.awaitingConsent, <DirectService>{DirectService.hsaKi});
-    // The consented link belonged to the previous account: it is revoked and
-    // no token is minted for the new one.
-    expect(gateway.connectCalls, 0);
-    expect(hsaKiStore.value, isNull);
-    expect(container.read(hsaKiConsentGateProvider).isGranted, isFalse);
-  });
-
-  test('a password-only change keeps the consented HSA-GPT link of the same '
-      'account', () async {
-    final _MemoryIdentityStore store = _MemoryIdentityStore()
-      ..value = _identity;
-    final Map<DirectService, _RecordingAdapter> adapters =
-        <DirectService, _RecordingAdapter>{
-          DirectService.mail: _RecordingAdapter(),
-          DirectService.moodle: _RecordingAdapter(),
-          DirectService.grades: _RecordingAdapter(),
-          DirectService.nextcloud: _RecordingAdapter(),
-        };
-    final _HsaKiGateway gateway = _HsaKiGateway();
-    final _MemoryHsaKiCredentialStore hsaKiStore = _MemoryHsaKiCredentialStore()
-      ..value = _hsaKiCredential;
-    final ProviderContainer container = _container(
-      store,
-      adapters,
-      snapshot: const UniversityServiceConnectionSnapshot(
-        connected: <DirectService>{DirectService.hsaKi},
-      ),
-      extraOverrides: <Override>[
-        hsaKiGatewayProvider.overrideWithValue(gateway),
-        hsaKiCredentialStoreProvider.overrideWithValue(hsaKiStore),
-      ],
-    );
-    addTearDown(container.dispose);
-
-    final UniversityServiceConnectionResult result = await container
-        .read(universityServiceConnectorProvider)
-        .replaceIdentityAndReconnect(
-          DirectService.grades,
-          const UniversityIdentity(
-            identifier: 'student@hs-anhalt.de',
-            password: 'changed-secret',
-          ),
-        );
-
-    expect(result.awaitingConsent, isEmpty);
-    expect(result.reconnectedServices, <DirectService>{DirectService.hsaKi});
-    expect(hsaKiStore.value, isNotNull);
-    expect(container.read(hsaKiConsentGateProvider).isGranted, isFalse);
-  });
 
   test('failed validation never stores the central password', () async {
     final _MemoryIdentityStore store = _MemoryIdentityStore();
@@ -1153,44 +874,14 @@ void main() {
       await connector.connect(DirectService.grades);
 
       expect(mailGateway.verifyCalls, 1);
-      expect(mailStore.lastWritten?.emailAddress, _identity.identifier);
+      expect(mailStore.lastWritten?.emailAddress, _identity.email);
       expect(mailStore.lastWritten?.password, _identity.password);
       expect(moodleTokens.token, isNotNull);
-      expect(gradeStore.lastWritten?.username, _identity.identifier);
+      expect(gradeStore.lastWritten?.username, _identity.username);
       expect(gradeStore.lastWritten?.password, _identity.password);
       expect(portalStore.lastWritten, GradePortal.hisInOne);
       expect(identityStore.value, _identity);
-    },
-  );
 
-  test(
-    'the mail adapter expands a bare university username to its address',
-    () async {
-      const UniversityIdentity byUsername = UniversityIdentity(
-        identifier: 'student42',
-        password: 'secret',
-      );
-      final _MemoryIdentityStore identityStore = _MemoryIdentityStore()
-        ..value = byUsername;
-      final InMemoryMailCredentialStore mailStore =
-          InMemoryMailCredentialStore();
-      final FakeMailGateway mailGateway = FakeMailGateway();
-      final ProviderContainer container = ProviderContainer(
-        overrides: <Override>[
-          universityIdentityStoreProvider.overrideWithValue(identityStore),
-          mailCredentialStoreProvider.overrideWithValue(mailStore),
-          mailGatewayProvider.overrideWithValue(mailGateway),
-        ],
-      );
-      addTearDown(container.dispose);
-
-      await container
-          .read(universityServiceConnectorProvider)
-          .connect(DirectService.mail);
-
-      expect(mailGateway.verifyCalls, 1);
-      expect(mailStore.lastWritten?.emailAddress, 'student42@hs-anhalt.de');
-      expect(mailStore.lastWritten?.password, byUsername.password);
     },
   );
 

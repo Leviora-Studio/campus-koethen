@@ -172,7 +172,7 @@ Future<ProviderContainer> _pumpOverview(
         ),
       ),
       rawPastUnifiedEventsProvider.overrideWithValue(pastEvents),
-      calendarEventMonthEntriesProvider.overrideWith(
+      unfilteredEventMonthEntriesProvider.overrideWith(
         (ref, month) async => Loaded(value: monthEntries, meta: ApiMeta.empty),
       ),
     ],
@@ -291,16 +291,6 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Keine anstehenden Events'), findsOneWidget);
-    });
-
-    testWidgets('deselecting every source is its own empty state with a way '
-        'back to the filter', (WidgetTester tester) async {
-      await _pumpOverview(tester, selected: const <String>{});
-      await tester.pumpAndSettle();
-
-      expect(find.text('Keine Quellen ausgewählt'), findsOneWidget);
-      expect(find.text('Quellen auswählen'), findsOneWidget);
-      expect(find.text('Keine anstehenden Events'), findsNothing);
     });
 
     testWidgets('one failing source keeps the other visible and offers a '
@@ -449,22 +439,23 @@ void main() {
       expect(find.text('Kommt noch'), findsOneWidget);
     });
 
-    testWidgets('an unselected source is filtered out of the list', (
-      WidgetTester tester,
-    ) async {
-      await _pumpOverview(
-        tester,
-        selected: const <String>{'campus-events'},
-        events: <UnifiedEvent>[
-          _event(ref: 'calendar:a', title: 'Campus-Event'),
-          _event(ref: 'calendar:b', title: 'Kultur-Event', channel: 'kultur'),
-        ],
-      );
-      await tester.pumpAndSettle();
+    testWidgets(
+      'events still includes sources hidden in the personal calendar',
+      (WidgetTester tester) async {
+        await _pumpOverview(
+          tester,
+          selected: const <String>{'campus-events'},
+          events: <UnifiedEvent>[
+            _event(ref: 'calendar:a', title: 'Campus-Event'),
+            _event(ref: 'calendar:b', title: 'Kultur-Event', channel: 'kultur'),
+          ],
+        );
+        await tester.pumpAndSettle();
 
-      expect(find.text('Campus-Event'), findsOneWidget);
-      expect(find.text('Kultur-Event'), findsNothing);
-    });
+        expect(find.text('Campus-Event'), findsOneWidget);
+        expect(find.text('Kultur-Event'), findsOneWidget);
+      },
+    );
   });
 
   group('saved list', () {
@@ -637,7 +628,7 @@ void main() {
 
       for (final String tooltip in <String>[
         'Gemerkte Events anzeigen',
-        'Quellen filtern',
+        'Monat für die Eventliste wählen',
       ]) {
         final Finder button = find.byTooltip(tooltip);
         expect(button, findsOneWidget);
@@ -689,10 +680,10 @@ void main() {
       // Marked in text, not by colour alone.
       expect(find.text('Vergangen'), findsNWidgets(2));
       expect(find.text('Ältere ausblenden'), findsOneWidget);
-      // Most recently held first.
+      // Earlier starts come first.
       expect(
         tester.getTopLeft(find.text('Frühstück')).dy,
-        lessThan(tester.getTopLeft(find.text('Vergangenes Sommerfest')).dy),
+        greaterThan(tester.getTopLeft(find.text('Vergangenes Sommerfest')).dy),
       );
 
       await tester.tap(find.text('Ältere ausblenden'));

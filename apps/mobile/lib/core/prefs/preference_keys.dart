@@ -77,10 +77,6 @@ abstract final class PreferenceKeys {
   /// not a standing preference, so there is no seen-slugs ledger.
   static const String newsTagFilterSelected = 'news.tags.filter.selected.v1';
 
-  /// The news feed's sort order: `newest` (server order, default) or
-  /// `chronological` (event posts by start, then the rest). A scalar.
-  static const String newsFeedSort = 'news.feed.sort.v1';
-
   // --- Personalisation (mobile-first redesign) -----------------------------
 
   /// `1` when the user asked for reduced motion locally. The operating
@@ -155,10 +151,6 @@ abstract final class PreferenceKeys {
   /// Current schema version of the event source filter store.
   static const int eventSourceStoreCurrentVersion = 1;
 
-  /// The event overview's sort order (`EventSortOrder.storageValue`):
-  /// `chronological` (default when absent or unknown) or `newestFirst`.
-  static const String eventSortOrder = 'events.sort.v1';
-
   /// `1` while the "Meine gemerkten Events" calendar switch is on. Off by
   /// default — it is an optional, opt-in source, not one of the three
   /// classic calendar sources every install starts with.
@@ -223,12 +215,6 @@ abstract final class PreferenceKeys {
   /// `-1` means no reminder for that event.
   static const String notificationEventReminderOverrides =
       'notifications.eventReminder.overrides.v1';
-
-  /// Bounded `styleKey=ARGB` overrides for calendar content colours.
-  /// `1` after the developer option on the disabled HSA-GPT entry (ten quick
-  /// taps) switched the module on for this installation. A tester's own
-  /// switch, never set by the app.
-  static const String hsaKiDeveloperUnlock = 'dev.hsaKi.unlocked.v1';
 
   /// `1` after the developer option in the grades area (ten quick taps)
   /// switched the legacy HIS-QIS portal back on for this installation. A

@@ -241,6 +241,28 @@ void main() {
     ]);
   });
 
+  testWidgets('prefills only a saved portal username', (tester) async {
+    _tall(tester);
+    final identityStore = _MemoryIdentityStore()
+      ..value = const UniversityIdentity(
+        email: 'student@hs-anhalt.de',
+        password: 'stored-test-password',
+      );
+    await pumpScreen(
+      tester,
+      const GradesScreen(),
+      overrides: _grades(
+        gateway: FakeGradesGateway(),
+        store: InMemoryGradeCredentialStore(),
+        cache: InMemoryGradeCacheStore(),
+      ),
+      universityIdentityStore: identityStore,
+    );
+    await tester.pumpAndSettle();
+    final username = find.widgetWithText(TextFormField, 'Benutzername');
+    expect(tester.widget<TextFormField>(username).controller?.text, isEmpty);
+  });
+
   testWidgets('setup signs in and reveals the overview', (
     WidgetTester tester,
   ) async {
@@ -458,7 +480,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(identityStore.writes, 1);
-        expect(identityStore.value?.identifier, 'testuser');
+        expect(identityStore.value?.username, 'testuser');
         expect(identityStore.value?.password, 'test-pw');
       },
     );
@@ -476,10 +498,7 @@ void main() {
           cache: InMemoryGradeCacheStore(),
         ),
         universityIdentityStore: _MemoryIdentityStore()
-          ..value = const UniversityIdentity(
-            identifier: 'stud',
-            password: 'pw',
-          ),
+          ..value = const UniversityIdentity(username: 'stud', password: 'pw'),
       );
       await tester.pumpAndSettle();
 

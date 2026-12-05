@@ -118,16 +118,11 @@ damit die App das Hochschulpasswort nie erhält und nur ein widerrufbares App-Pa
   optional lesender Exchange-Standardkalender ohne persistenten Termincache,
   Verfassen, Antworten und Allen antworten — reiner Text
 - **Notenspiegel** (HISinOne und HIS-QIS): Notenübersicht mit Detailansicht,
-  verschlüsselter lokaler Cache, 24-Stunden-Regel mit manueller Übersteuerung. Ein bestehendes
-  Auf HISinOne zusätzlich **nur
-  lesend**: die drei festen Bescheinigungs-Druck-Buttons direkt auf der Notenübersichtsseite
-  (volle Formularabgabe, kein AJAX) sowie eine Seite „Studienservice" mit mehreren per Voll-POST
-  gewechselten Tabs: Bescheinigungsübersicht, Personendaten (inkl. Hörerstatus) und Kontaktdaten,
-  Studiengangsübersicht, sowie ein aus den Zahlungen abgeleiteter Rückmeldehinweis — dieselben
-  Zugangsdaten, kein zweiter Login. Bescheinigungen werden — aus beiden Quellen — zweistufig
-  abgerufen: zuerst `sscportal.ssc.hs-anhalt.de/qisserver/rds?state=docdownload`, das per
-  Redirect weiter auf die separate Origin `untrust-sscportal.ssc.hs-anhalt.de` desselben
-  Pfads/Zustands führt; keine Prüfungsanmeldung, keine Adressänderung, keine sonstige Mutation
+  verschlüsselter lokaler Cache, 24-Stunden-Regel mit manueller Übersteuerung. HISinOne bietet
+  bis zu drei feste Bescheinigungs-Druck-Buttons auf der Notenübersichtsseite. Die PDF-Abfrage
+  verwendet die Formularabgabe des Portals und den Downloadpfad
+  `sscportal.ssc.hs-anhalt.de/qisserver/rds?state=docdownload`. Dieser leitet auf denselben Pfad
+  und Zustand unter `untrust-sscportal.ssc.hs-anhalt.de` weiter. Die App ändert keine Portaldaten.
 - **Moodle**: Kurse, Materialien, Aufgaben mit Abgabestatus, Ankündigungen und Deadlines —
   **ausschließlich lesend**, verschlüsselter lokaler Cache, 24-Stunden-Regel; optional eine
   datensparsame lokale Fristerinnerung mit wählbarem Vorlauf
@@ -491,9 +486,7 @@ werden:
    dem Zielsystem geprüft und `GET /v1/timetable/status` muss in Produktion
    `featureEnabled: false` melden. Ein Template allein belegt den realen Deploymentwert nicht.
 6. **Abstimmung über das Prüfungsportal** — automatisierte Nutzung von HISinOne mit der
-   Hochschule Anhalt klären. Das schließt die lesenden HISinOne-Funktionen auf der Seite
-   „Studienservice" (Bescheinigungen, Personen-/Kontaktdaten, Studiengangsübersicht) ausdrücklich
-   ein.
+   Hochschule Anhalt klären.
 7. **Veröffentlichungsrechte je öffentlichem Kalender** — Zustimmung des Inhabers, zulässiger
    Quellenhinweis, ob Beschreibung und Ort gezeigt werden dürfen, Ansprechpartner und Verhalten
    bei Entzug der Freigabe. Bis Kalender gepflegt sind, bleibt `PUBLIC_CALENDAR_ENABLED=false`.
@@ -504,9 +497,7 @@ werden:
    App-Passwort-Löschung auf Android und iOS mit einem freigegebenen Testkonto prüfen; aktualisierte
    Datenschutzhinweise vor Veröffentlichung organisatorisch freigeben.
 
-Geklärt: der Quellcode-Hinweis (AGPL-3.0-only). Der About-Screen verlinkt das Originalprojekt
-`github.com/Leviora-Studio/campus-koethen` und zusätzlich den Fork `github.com/hmyApps/campus-koethen`,
-aus dem diese Version gebaut wird.
+Der About-Screen verlinkt den [Quellcode](https://github.com/Leviora-Studio/campus-koethen) unter AGPL-3.0-only.
 
 Geklärt: die PROD-Domains (siehe [Abschnitt 1](#1-produktidentität)). Sie bleiben Build- und
 Deployment-Environment und werden nicht als Konstanten in den Quellcode übernommen.

@@ -1,7 +1,6 @@
 // Campus Köthen App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 
 import '../core/cache/cache_providers.dart';
@@ -10,14 +9,11 @@ import '../core/cache/encrypted_box.dart';
 import '../core/cache/hive_content_cache.dart';
 import '../core/prefs/key_value_store.dart';
 import '../core/prefs/settings_controller.dart';
-import '../features/document_wallet/application/document_wallet_controller.dart';
-import '../features/grades/application/grades_providers.dart';
 import '../features/mail/application/mail_providers.dart';
 import '../features/mail/data/mail_cache.dart';
 import '../features/mail/data/mail_local_data_coordinator.dart';
 import '../features/mail/data/secure_mail_credential_store.dart';
 import '../features/mail/domain/mail_credential_store.dart';
-import '../features/student_service/application/student_service_providers.dart';
 
 /// Opens the on-device stores and returns the provider overrides that wire
 /// them in.
@@ -62,22 +58,6 @@ Future<List<Override>> createAppOverrides() async {
     mailCredentialStoreProvider.overrideWithValue(mailCredentials),
     mailWipeIntentStoreProvider.overrideWithValue(wipeIntent),
     mailLocalDataCoordinatorProvider.overrideWithValue(mailLocalData),
-    gradeLinkedPersonalDataWipersProvider.overrideWith((Ref ref) {
-      return <GradeLinkedPersonalDataWiper>[
-        () async {
-          await ref
-              .read(studentServiceSessionGuardProvider)
-              .invalidateAndWait();
-          await ref.read(studentServiceCacheStoreProvider).clear();
-        },
-        () async {
-          await ref
-              .read(documentWalletSessionGuardProvider)
-              .invalidateAndWait();
-          await ref.read(documentWalletStoreProvider).clearGradeLinked();
-        },
-      ];
-    }),
   ];
 }
 

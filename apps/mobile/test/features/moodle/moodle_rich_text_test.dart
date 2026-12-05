@@ -109,7 +109,7 @@ void main() {
     expect(text, contains('• Punkt'));
     expect(text, contains('a\n  b'));
   });
-  testWidgets('loads a safe SVG from Moodle only on demand', (tester) async {
+  testWidgets('automatically loads a safe SVG from Moodle', (tester) async {
     final downloader = _ImageDownloader();
     await pumpScreen(
       tester,
@@ -129,8 +129,6 @@ void main() {
         moodleCacheStoreProvider.overrideWithValue(InMemoryMoodleCacheStore()),
       ],
     );
-    expect(downloader.urls, isEmpty);
-    await tester.tap(find.text('Bild laden'));
     await tester.pumpAndSettle();
     expect(find.byType(SvgPicture), findsOneWidget);
   });
@@ -150,7 +148,7 @@ void main() {
     );
     await tester.pump();
     expect(find.text('Bild 500', skipOffstage: false), findsOneWidget);
-    expect(find.text('Bild laden', skipOffstage: false), findsNWidgets(501));
+    expect(find.text('Bild laden', skipOffstage: false), findsNothing);
   });
   testWidgets('embedded audio downloads and plays only after a tap', (
     tester,
@@ -240,7 +238,7 @@ void main() {
       expect(result, contains('root(3, y)'));
     },
   );
-  testWidgets('loads Moodle images only on tap and clears them on session change', (
+  testWidgets('loads Moodle images automatically and clears them on sign-out', (
     tester,
   ) async {
     final downloader = _ImageDownloader();
@@ -265,18 +263,16 @@ void main() {
       ],
     );
     await tester.pumpAndSettle();
-    expect(downloader.urls, isEmpty);
-    expect(find.text('Bild laden'), findsOneWidget);
-    await tester.tap(find.text('Bild laden'));
-    await tester.pumpAndSettle();
+    expect(find.text('Bild laden'), findsNothing);
     expect(downloader.urls, [
       'https://moodle.hs-anhalt.de/webservice/pluginfile.php/42/mod_page/content/1/demo.png',
     ]);
     expect(find.byType(Image), findsOneWidget);
+    await container.read(moodleTokenStoreProvider).clear();
     container.read(moodleSessionGenerationProvider.notifier).advance();
     await tester.pumpAndSettle();
     expect(find.byType(Image), findsNothing);
-    expect(find.text('Bild laden'), findsOneWidget);
+    expect(find.text('Bild laden'), findsNothing);
   });
   testWidgets(
     'unknown MathML reports a browser fallback instead of flattening',

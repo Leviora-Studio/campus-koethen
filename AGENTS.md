@@ -35,7 +35,7 @@ Diese Datei ist für automatisierte und menschliche Beiträge gleichermaßen ver
    **Eng begrenzte, ausdrücklich beschlossene Ausnahme (nur diese):** Persönliche, besonders
    sensible Dienste dürfen aus Datenschutzgründen **direkt** vom Gerät an den jeweiligen
    offiziellen Anbieter angebunden werden, damit weder Campus-Backend noch Strapi Zugangsdaten
-   oder personenbezogene Inhalte erhalten. Aktuell sind das **genau sechs**:
+   oder personenbezogene Inhalte erhalten. Aktuell sind das **genau fünf**:
    - der **Studenten-Mailclient** → direkt zu `mail.hs-anhalt.de` (IMAPS/SMTP; ausschließlich für
      die authentifizierte Empfängersuche EWS `ResolveNames` am festen HTTPS-Endpunkt
      `https://mail.hs-anhalt.de/EWS/Exchange.asmx`, kein Autodiscover und keine beliebigen
@@ -56,36 +56,12 @@ Diese Datei ist für automatisierte und menschliche Beiträge gleichermaßen ver
      ein Konto nutzt, wird bei der Einrichtung einmalig ermittelt (`docs/grades.md`
      „Portalwahl", HISinOne zuerst) und lokal gespeichert. Altkonten ohne gespeicherte Wahl
      verwenden weiterhin HIS-QIS.
-     Dieselbe HISinOne-Verbindung (für Login, Seiten und Formularaktionen **ausschließlich**
-     `https://sscportal.ssc.hs-anhalt.de`, **nicht** das HIS-QIS-Bestandsportal) erweitert um
-     konkret benannte, ausschließlich
-     **lesende** Funktionen auf der Seite „Studienservice" (ein Formular, Tab-Wechsel per
-     Voll-POST): Bescheinigungsübersicht, Personendaten und Kontaktdaten, Studiengangsübersicht
-     sowie die nur über die Zahlungsübersicht ableitbaren Status-Hinweise (Hörerstatus unter
-     Personendaten; ein Rückmeldestatus existiert nicht als eigenes Feld, nur indirekt über
-     offene/keine offenen Zahlungen); zusätzlich um den Abruf der auf der Notenübersichtsseite
-     selbst angebotenen drei festen Bescheinigungen (Leistungsübersicht bestandener Leistungen
-     auf Deutsch und Englisch, Übersicht fehlender Leistungen) über deren eigene Druck-Buttons —
-     eine normale volle Formularabgabe, kein AJAX-Auftrag, kein Polling. Diese Funktionen nutzen
-     dieselben, bereits für den Notenspiegel hinterlegten Zugangsdaten wieder — kein zweiter
-     Login, kein separater `+`/`−`-Dienst. Der erzeugte Bescheinigungsabruf — ob aus dem
-     Studienservice-Auftrag oder aus einem Notenübersicht-Druck-Button — ist zweistufig: zuerst
-     ausschließlich per `GET` an `https://sscportal.ssc.hs-anhalt.de/qisserver/rds` mit exakt
-     `state=docdownload`, danach folgt ein serverseitiger Redirect auf denselben Pfad und
-     Zustand, aber auf die **separate** Origin `https://untrust-sscportal.ssc.hs-anhalt.de`
-     (bestätigt 2026-10-04 durch einen echten `Location`-Header eines abgeschlossenen Auftrags,
-     zusätzlich durch den `Content-Security-Policy`-Header des Portals selbst belegt, der genau
-     diesen Host unter `child-src` listet). Ziel und Einweg-Token für beide Stufen müssen aus der
-     jeweils aktuellen AJAX-Antwort beziehungsweise dem Formular-Redirect stammen, und diese enge
-     Pfad-/Parameter-Prüfung auf genau diesen zwei Hosts ist **keine** gemeinsame oder allgemeine
-     Allowlist.
-     Erlaubte Formularaktionen sind nur Login, Studienservice-Tabwechsel, Start und Polling der
-     vom Nutzer gewählten Studienservice-Bescheinigung, sowie das Absenden genau eines der drei
-     festen Bescheinigungs-Buttons auf der Notenübersichtsseite. **Ausdrücklich ausgeschlossen**
-     bleibt jede Änderung
-     des Hochschul-Datensatzes: keine Prüfungsanmeldung, keine Adressänderung und kein Antrag.
-     Eine unbekannte oder unerwartete Seitenstruktur erhält einen klassifizierten Fehler und wird
-     **nie** geraten geparst;
+     Notenübersicht und ihre bis zu drei festen PDF-Druck-Buttons bleiben auf HISinOne verfügbar.
+     Der PDF-Abruf beginnt ausschließlich auf dem Portal unter `/qisserver/rds?state=docdownload`
+     und darf von dort auf denselben Pfad und Zustand auf der separaten Origin
+     `https://untrust-sscportal.ssc.hs-anhalt.de` weitergeleitet werden. Der Downloadpfad hat
+     eine eigene geordnete Allowlist. Eine unbekannte Portalstruktur liefert einen
+     klassifizierten Fehler. Änderungen am Hochschul-Datensatz sind ausgeschlossen;
    - die **Moodle-Integration** (Kurse, Materialien, Aufgaben, Ankündigungen, Deadlines) →
      direkt und **nur** zu `https://moodle.hs-anhalt.de`. Kein Moodle-Token, keine Kurs-,
      Aufgaben-, Abgabe-, Ankündigungs- oder Deadline-Daten dürfen ein Campus-Köthen-Backend
@@ -103,8 +79,8 @@ Diese Datei ist für automatisierte und menschliche Beiträge gleichermaßen ver
      SharedPreferences oder einem Campus-Backend gespeichert. Erlaubt sind nur Login Flow v2,
      die OCS-Abfrage des eigenen Benutzerprofils, der Widerruf des eigenen App-Passworts sowie
      WebDAV-Aufrufe unter `/remote.php/dav/files/{eigene Nutzer-ID}`. Schreibzugriffe sind eng
-     begrenzt auf bewusst ausgelöste Uploads (Dateipicker oder der bestätigte, unverschlüsselte
-     Export einer Datei aus der Offline-Dokumentenablage) ohne stilles Überschreiben und bestätigtes Löschen;
+     begrenzt auf bewusst ausgelöste Uploads über den Dateipicker ohne stilles Überschreiben
+     und bestätigtes Löschen;
      ein Ordner-DELETE muss ausdrücklich auf die rekursive Wirkung hinweisen. Nach separater
      Bestätigung darf die OCS-Share-API einen nur lesbaren öffentlichen Link (`shareType=3`,
      `permissions=1`) erzeugen. Der Link bleibt flüchtig, wird nie geloggt oder persistiert und
@@ -122,59 +98,23 @@ Diese Datei ist für automatisierte und menschliche Beiträge gleichermaßen ver
      bewusste Aktion öffnet einen zuvor gegen die konfigurierte Origin geprüften Statuslink
      im Browser. Quittungs- und Dokumentlinks werden gleich behandelt. Der native Statusabruf
      sendet den Link als JSON-Body eines `POST`. Details: [`docs/requests.md`](docs/requests.md).
-   - der **HSA-GPT-Chat** (HAWKI, der KI-Dienst der Hochschule Anhalt) → direkt und **nur** zu
-     `https://ki.hs-anhalt.de`. Anmeldung erfolgt mit denselben, bereits hinterlegten
-     Hochschulzugangsdaten über HAWKIs Web-Login (`GET /login`, `POST /req/login`, danach
-     `/logout`; zwischen Login und Logout zusätzlich genau ein `GET /profile` ausschließlich als
-     Quelle des nach dem Login erneuerten CSRF-Tokens und der von HAWKI 2.4 in genau dieser Seite
-     eingebetteten Modellliste `modelsList` samt Standardmodell); das Passwort wird dabei einmalig verwendet, um über HAWKIs eigene
-     Profilfunktion (`POST /req/profile/create-token`) ein persönliches, jederzeit über
-     `POST /req/profile/revoke-token` widerrufbares Sanctum-API-Token zu erzeugen. Gespeichert wird
-     ausschließlich dieses Token und die dabei gelesene, nicht geheime Modellliste (Modell-ID,
-     Bezeichnung, aktiv; nur im Keychain/Keystore neben dem Token, aktualisiert nur durch erneutes
-     Verbinden), **niemals** das Passwort. Fehlt die Modellliste und auch die Modell-Route, wird
-     **keine** Modell-ID geraten, sondern ein klassifizierter Fehler mit Hinweis auf erneutes
-     Verbinden angezeigt. Jede weitere Aktion — Modell-Liste
-     (`GET /api/hawki/v1/ai-models`, bevorzugt, sobald der Server sie anbietet) und Chat-Anfrage (`POST /api/ai-req`; HAWKI registriert diese
-     Route ohne `/hawki/v1`-Präfix, am 2026-10-06 gegen die Live-Instanz bestätigt) — läuft
-     ausschließlich mit diesem Bearer-Token gegen HAWKIs eigene, zustandslose externe API; der
-     Chatverlauf besteht nur im Arbeitsspeicher der App, solange die Ansicht offen ist, und wird
-     nie an ein Campus-Köthen-Backend gesendet oder dort gespeichert. Kein Zugriff auf HAWKIs
-     interne SSE-Streaming-Route, kein E2EE-/Passkey-Schema dieses Diensts, keine Prompt- oder
-     Antwortinhalte in Logs. HSA-GPT ist
-     derzeit in „Mehr“ vorübergehend deaktiviert: Die Modellübernahme aus `/profile` ist auf einem
-     echten Gerät bestätigt (2026-12-02), aber HAWKI 2.4.0 auf `ki.hs-anhalt.de` beantwortet jedes
-     `POST /api/ai-req` serverseitig mit einem Fehler (der Controller reicht nur `model` und
-     `messages` weiter, die Provider-Konverter lesen `payload.stream` ungeprüft). Freigabe erst nach
-     einem Update der Instanz auf HAWKI ≥ 2.5 oder einem entsprechenden Patch durch die Hochschule. Zehn schnelle Taps auf den ausgegrauten Eintrag schalten HSA-GPT auf einem einzelnen Gerät zum Testen frei. HSA-GPT bekommt einen eigenen, expliziten Zustimmungsbildschirm
-     statt einer Checkbox im allgemeinen Ersteinrichtungs-Assistenten, da die Verbindung direkt vom Gerät
-     erfolgt und die Antworten HAWKIs eigene sind, nicht die von Campus Köthen.
-
    Für diese Ausnahmen gilt: **kein** Backend-Proxy, **keine** serverseitige Speicherung, **kein**
    Analytics-/Logging-Umweg. Zugangsdaten nur im Keychain/Keystore, sensible Inhalte nur
    verschlüsselt lokal. Dies ist **keine** allgemeine Erlaubnis für beliebige direkte
    Drittanbieterzugriffe — jede weitere Ausnahme muss hier ausdrücklich ergänzt werden.
 
-   Die optionale zentrale `UniversityIdentity` ist ausschließlich eine **lokale Eingabehilfe** für
-   Mail, Moodle, Noten und HSA-GPT — **keine** gemeinsame SSO-Sitzung und kein App-/Backend-Konto.
-   Nextcloud verwendet unabhängig davon ausschließlich den Browser-basierten Login Flow v2. Die
-   Identität enthält genau **eine Kennung** (Benutzername oder vollständige Mailadresse) und ein
-   Passwort, wird erst nach ausdrücklicher Bestätigung und erfolgreicher Prüfung durch mindestens
-   einen Dienst gespeichert und liegt nur im gerätegebundenen Keychain/Keystore. Ein reiner
-   Benutzername wird ausschließlich für Mail zu `<Kennung>@hs-anhalt.de` ergänzt; eine eingegebene
-   Mailadresse bleibt unverändert, Moodle, Noten und HSA-GPT erhalten die Kennung unverändert. Das
-   frühere Drei-Feld-Schema wird
-   beim Erkennen vollständig verworfen, nie still migriert. `+` erzeugt nach bewusster Nutzeraktion
-   ausschließlich die dienstbezogene Session beziehungsweise Credential-Kopie; `−` wischt nur
-   diesen Dienst und seinen
-   Cache, nicht die zentrale Identität. Ein Kontowechsel (andere Kennung) verbindet ausschließlich
-   den Dienst, mit dem das neue Konto geprüft wurde; jeder zuvor verknüpfte Dienst wird getrennt
-   und erst nach erneutem `+` des Nutzers mit dem neuen Konto verbunden, HSA-GPT nur über seinen
-   Zustimmungsbildschirm. Eine reine Passwortänderung derselben Kennung erhält die bestehenden
-   Verknüpfungen und verbindet sie mit dem neuen Passwort neu. „Hochschulzugang vollständig löschen“ trennt alle Dienste
-   über deren kanonische Wipes und löscht die zentrale Identität **zuletzt**; bei einem Teilfehler
-   bleibt sie für den sichtbaren, wiederholbaren Retry erhalten. Kein Wert daraus darf in
-   `SharedPreferences`, Hive, öffentlichen Riverpod-State, Campus API, Logs oder Telemetrie gelangen.
+   Die optionale zentrale `UniversityIdentity` ist eine lokale Eingabehilfe für E-Mail,
+   Moodle und Noten. Hochschul-E-Mail-Adresse, Benutzername und Passwort liegen nach
+   bestätigter Speicherung und erfolgreicher Prüfung durch mindestens einen Dienst im
+   gerätegebundenen Keychain/Keystore. E-Mail verwendet die Adresse, Moodle und Noten
+   verwenden den Benutzernamen. Vorhandene Zugangsdaten mit nur einem Identifikator behalten
+   genau dieses Feld. Nextcloud verwendet unabhängig davon den Browser-basierten Login
+   Flow v2. `+` verbindet einen einzelnen Dienst, `−` löscht nur dessen Zugang und Cache.
+   Eine Passwortänderung derselben Identität verbindet ihre vorhandenen Dienste neu. Bei einem
+   Kontowechsel erfordern diese Dienste eine erneute ausdrückliche Verbindung. Beim
+   vollständigen Löschen werden zuerst die Dienste und zuletzt die zentrale Identität gelöscht.
+   Zugangsdaten gehören nicht in SharedPreferences, Hive, öffentlichen Riverpod-State,
+   Campus API, Logs oder Telemetrie.
 
    **Öffentliche Google-Kalender** sind dagegen **öffentliche** Campusdaten und laufen bewusst über
    den **öffentlichen** Backend-Pfad: Der Campus-Worker liest die in Strapi gepflegte öffentliche

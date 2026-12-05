@@ -9,7 +9,7 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 
 const UniversityIdentity _identity = UniversityIdentity(
-  identifier: 'student-42@hs-anhalt.de',
+  email: 'student-42@hs-anhalt.de',
   password: 'top-secret',
 );
 
@@ -41,18 +41,18 @@ class _MemoryIdentityStore implements UniversityIdentityStore {
 void main() {
   test('identity normalizes identifiers and never prints the password', () {
     const UniversityIdentity identity = UniversityIdentity(
-      identifier: '  student-42@hs-anhalt.de  ',
+      email: '  student-42@hs-anhalt.de  ',
       password: 'top-secret',
     );
 
-    expect(identity.normalized.identifier, 'student-42@hs-anhalt.de');
+    expect(identity.normalized.email, 'student-42@hs-anhalt.de');
     expect(identity.toString(), isNot(contains('top-secret')));
     expect(identity.normalized.isValid, isTrue);
   });
 
   test('a bare username is just as valid as an email address', () {
     const UniversityIdentity identity = UniversityIdentity(
-      identifier: 'student-42',
+      username: 'student-42',
       password: 'top-secret',
     );
 
@@ -73,7 +73,8 @@ void main() {
       universityAccountControllerProvider.future,
     );
 
-    expect(state.identifier, _identity.identifier);
+    expect(state.hasIdentity, isTrue);
+    expect(state.toString(), isNot(contains(_identity.email)));
     expect(state.toString(), isNot(contains(_identity.password)));
   });
 
@@ -120,7 +121,7 @@ void main() {
         container
             .read(universityAccountControllerProvider.notifier)
             .retainVerified(
-              const UniversityIdentity(identifier: '', password: ''),
+              const UniversityIdentity(username: '', password: ''),
             ),
         throwsA(
           const UniversityAccountFailure(

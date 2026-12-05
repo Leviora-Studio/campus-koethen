@@ -53,21 +53,20 @@ Sensibilität der Daten.
 │                │──HTTPS─────────────► moodle.hs-anhalt.de         Moodle-Webservice (lesend)
 │                │──HTTPS─────────────► cloud.hs-anhalt.de          Nextcloud Login Flow / WebDAV (lesend)
 │                │──HTTPS─────────────► REQUESTS_BASE_URL           Gremiensystem (Feedback/Status)
-│                │──HTTPS─────────────► ki.hs-anhalt.de             HSA-GPT (direkte Token-API)
 └────────────────┘
         │
         └── Zugangsdaten/Token: Keychain / Keystore · Inhalte: verschlüsselter lokaler Cache
 ```
 
-Diese sechs Dienste laufen **bewusst am Backend vorbei**, damit weder Campus API noch Strapi noch
-Worker jemals Zugangsdaten oder persönliche Inhalte erhalten. Es sind **genau sechs** ausdrücklich
+Diese fünf Dienste laufen **bewusst am Backend vorbei**, damit weder Campus API noch Strapi noch
+Worker jemals Zugangsdaten oder persönliche Inhalte erhalten. Es sind **genau fünf** ausdrücklich
 beschlossene Ausnahmen — jede weitere muss in [`../AGENTS.md`](../AGENTS.md) §2 ergänzt werden.
 
-Zwei Besonderheiten, die aus dem Diagramm allein nicht hervorgehen:
+Besonderheiten, die aus dem Diagramm allein nicht hervorgehen:
 
 - Der **Notenspiegel** ermittelt HISinOne oder HIS-QIS beim Einrichten. Bestehende Konten
   bleiben auf ihrem Portal mit einer getrennten Host-Policy ([grades.md](grades.md)).
-- Die **Antragstellung** ist als einzige der sechs **nicht nutzerauthentifiziert**. Ausschlaggebend
+- Die **Antragstellung** ist als einzige der fünf **nicht nutzerauthentifiziert**. Ausschlaggebend
   ist hier der Inhalt statt der Anmeldung: eine Einreichung trägt den Namen der antragstellenden
   Person und eine **Kopie des Studierendenausweises**. Der zurückgegebene **Statuslink ist ein
   Geheimnis** und der einzige Zugang zum Vorgang ([requests.md](requests.md)).
@@ -76,20 +75,10 @@ Zwei Besonderheiten, die aus dem Diagramm allein nicht hervorgehen:
   Keychain/Keystore. Dateien und Verzeichnislisten bleiben ohne Offline-Cache im Arbeitsspeicher
   ([nextcloud.md](nextcloud.md)).
 
-Die optionale `UniversityIdentity` verbindet diese Netze **nicht** zu einer technischen SSO-
-Sitzung. Sie ist eine lokale Eingabehilfe mit genau **einer** Kennung (Hochschul-Benutzername
-oder -Mailadresse, je nachdem was eingegeben wurde) und einem Passwort — das spiegelt, dass die
-Hochschule dieselbe Kennung und dasselbe Passwort für Mail, Moodle und Noten akzeptiert. Nextcloud
-ist davon getrennt und verwendet ausschließlich den Browserflow. Der öffentliche
-Controller-State enthält nur diese Kennung; das Passwort wird für
-eine ausdrücklich ausgelöste `+`-Aktion just in time aus dem gerätegebundenen Keychain/Keystore
-gelesen. Moodle und Noten erhalten sie unverändert im Benutzername-Feld. Der Mail-Adapter ergänzt
-nur eine Kennung ohne `@` zu `<Kennung>@hs-anhalt.de`; eine bereits vollständige Mailadresse bleibt
-unverändert. Das frühere Drei-Feld-Schema wird vollständig gelöscht und nicht geraten migriert.
-Danach erzeugt
-der jeweilige Adapter ausschließlich seinen eigenen Zustand: Mail-Credentials, Moodle-Token oder
-Noten-Credentials samt Portalwahl. Es gibt weder ein Campus-Köthen-Konto noch einen
-Identity-Endpunkt im Backend.
+Die optionale `UniversityIdentity` hält E-Mail-Adresse, Benutzername und Passwort
+im gerätegebundenen Keychain/Keystore. E-Mail verwendet die Adresse, Moodle und Noten
+den Benutzernamen. Die Anmeldung findet dienstbezogen statt. Nextcloud nutzt Login Flow v2
+im Browser. Der öffentliche Controller-State enthält nur den Status der lokalen Speicherung.
 
 Die Zusammenführung von Stundenplan (Pfad 1), öffentlichen Kalendern (Pfad 1), Moodle-Deadlines
 und optionalen persönlichen Exchange-Terminen (Pfad 2) im Kalender-Tab geschieht
@@ -114,7 +103,7 @@ Verstöße gegen diese Regeln sind Blocker, keine Stilfragen.
 | G7  | Umgebungsunterschiede entstehen **nur** durch Environment/Secrets, nie durch Quellcode oder Branches.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | G8  | Öffentliche DTOs leaken keine Strapi-Internas (`data`, `attributes`, `documentId`, `meta.pagination` der Quelle) und keine Fremd-IDs (WebUntis-IDs, `location_id`, Google-Kalender-ID).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | G9  | PostgreSQL wird nie öffentlich gebunden.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| G10 | Persönliche Dienste laufen **direkt** vom Gerät zum offiziellen Anbieter: Mail, Notenspiegel (HISinOne und HIS-QIS), Moodle, Nextcloud, Anträge/Feedback und HSA-GPT. **Kein** Backend-Proxy, **keine** serverseitige Speicherung, **kein** Logging-Umweg.                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| G10 | Persönliche Dienste laufen **direkt** vom Gerät zum offiziellen Anbieter: Mail, Notenspiegel (HISinOne und HIS-QIS), Moodle, Nextcloud, sowie Anträge/Feedback. **Kein** Backend-Proxy, **keine** serverseitige Speicherung, **kein** Logging-Umweg.                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | G11 | Für die Direktdienste gilt: nur HTTPS bzw. implizites TLS, feste Host-Allowlist **je Dienst und je Prüfungsportal** (kein gemeinsamer Pool), Redirects auf fremde Hosts werden abgelehnt, Zertifikatsprüfung nie deaktiviert, kein Certificate-Pinning. Die Origin-Prüfung umfasst Schema, Host, Port und schließt `userInfo` aus.                                                                                                                                                                                                                                                                                                                                                                                      |
 | G12 | Zugangsdaten, Token und der Statuslink der Anträge liegen **ausschließlich** im Keychain/Keystore beziehungsweise verschlüsselt lokal; persönliche Inhalte einschließlich hochgeladener Nachweise nur **verschlüsselt** lokal. Nie in `SharedPreferences` oder einer unverschlüsselten Box.                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | G13 | Quellenübergreifende Zusammenführung im Kalender geschieht **ausschließlich lokal** in Flutter. Kein Server sieht die kombinierte Ansicht.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
@@ -297,7 +286,6 @@ Bedrohungsmodell, Sicherheitszusagen und manueller Testcheckliste.
 | Moodle           | `moodle.hs-anhalt.de`                                                                                                                                                                                                                                                                                                                     | HTTPS, Moodle-Webservice (REST)                     | Kurse, Materialien, Aufgaben, Ankündigungen, Deadlines; bewusst gesendete Forenantworten                                                                                                                                                                                                                                                                                                                                                                               | [moodle.md](moodle.md)             |
 | Nextcloud        | `cloud.hs-anhalt.de`                                                                                                                                                                                                                                                                                                                      | HTTPS, Login Flow v2, OCS und WebDAV                | Browser-Anmeldung mit widerrufbarem App-Passwort; Ordner/Download, gestreamter Upload ohne Überschreiben, bestätigtes Löschen und bestätigte nur lesbare öffentliche Links; kein persistenter Dateicache                                                                                                                                                                                                                                                               | [nextcloud.md](nextcloud.md)       |
 | Anträge/Feedback | `REQUESTS_BASE_URL` (Build-Environment, **nie** Quellcode-Konstante, **muss** HTTPS sein)                                                                                                                                                                                                                                                 | HTTPS, öffentliche JSON-API                         | Feedback einreichen und Status bestehender Vorgänge per `POST` abrufen. Finanzanträge öffnen im Browser; Entwürfe und Statuslink bleiben auf dem Gerät                                                                                                                                                                                                                                                                                                                 | [requests.md](requests.md)         |
-| HSA-GPT          | `ki.hs-anhalt.de`                                                                                                                                                                                                                                                                                                                         | HTTPS, HAWKI-Web-Login und zustandslose Token-API   | Passwort nur einmalig für HAWKIs widerrufbares Token; danach ausschließlich Bearer-Token. Modelle über `GET /api/hawki/v1/ai-models`, bei dessen Legacy-404 (HAWKI 2.4) die beim Verbinden aus `/profile` übernommene Modellliste, nie eine geratene ID; Chats nur `POST /api/ai-req`, im Arbeitsspeicher und ohne Streaming                                                                                                                                           | —                                  |
 
 Der Antragsdienst ist **nicht nutzerauthentifiziert**. Er steht hier trotzdem, weil die Begründung
 dieselbe ist wie bei den übrigen Direktdiensten: die Einreichung trägt den Namen der antragstellenden Person

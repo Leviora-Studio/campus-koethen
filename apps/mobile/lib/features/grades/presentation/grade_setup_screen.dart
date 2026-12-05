@@ -51,11 +51,20 @@ class _GradeSetupScreenState extends ConsumerState<GradeSetupScreen> {
   @override
   void initState() {
     super.initState();
-    final String? identifier = ref
-        .read(universityAccountControllerProvider)
-        .value
-        ?.identifier;
-    if (identifier != null) _usernameController.text = identifier;
+    unawaited(_prefillUsername());
+  }
+
+  Future<void> _prefillUsername() async {
+    try {
+      final UniversityIdentity identity = await ref
+          .read(universityAccountControllerProvider.notifier)
+          .requireIdentity();
+      if (mounted && _usernameController.text.isEmpty) {
+        _usernameController.text = identity.username;
+      }
+    } on UniversityAccountFailure {
+      // Keep the service login available without a saved identity.
+    }
   }
 
   @override
@@ -101,7 +110,7 @@ class _GradeSetupScreenState extends ConsumerState<GradeSetupScreen> {
           .connectWithIdentity(
             DirectService.grades,
             UniversityIdentity(
-              identifier: _usernameController.text,
+              username: _usernameController.text,
               password: _passwordController.text,
             ),
             retainIdentity: _reuseForOtherServices,

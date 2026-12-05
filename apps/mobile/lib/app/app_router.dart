@@ -12,6 +12,7 @@ import '../features/canteen/presentation/canteen_favourites_screen.dart';
 import '../features/canteen/presentation/canteen_screen.dart';
 import '../features/contacts/presentation/contact_area_screen.dart';
 import '../features/contacts/presentation/contacts_list_screen.dart';
+import '../features/calendar/home_widget/calendar_home_widget_gateway.dart';
 import '../features/calendar/presentation/calendar_screen.dart';
 import '../features/calendar/presentation/manage_calendars_screen.dart';
 import '../features/legal/presentation/legal_screen.dart';
@@ -21,9 +22,6 @@ import '../features/mail/presentation/mail_message_screen.dart';
 import '../features/mail/presentation/mail_screen.dart';
 import '../features/mail/presentation/mail_search_screen.dart';
 import '../features/grades/presentation/grades_screen.dart';
-import '../features/hsa_ki/presentation/hsa_ki_chat_screen.dart';
-import '../features/student_service/presentation/student_service_screen.dart';
-import '../features/document_wallet/presentation/document_wallet_screen.dart';
 import '../features/moodle/presentation/moodle_course_screen.dart';
 import '../features/moodle/presentation/moodle_screen.dart';
 import '../features/nextcloud/presentation/nextcloud_screen.dart';
@@ -80,6 +78,7 @@ GoRouter createAppRouter({
       final bool onOnboarding = state.matchedLocation == AppRoutes.onboarding;
       if (pending && !onOnboarding) return AppRoutes.onboarding;
       if (!pending && onOnboarding) return AppRoutes.news;
+      if (isCalendarHomeWidgetLaunch(state.uri)) return AppRoutes.calendar;
       return null;
     },
     routes: <RouteBase>[
@@ -196,26 +195,6 @@ GoRouter createAppRouter({
               ),
             ],
           ),
-          // AppModule.studentService
-          StatefulShellBranch(
-            routes: <RouteBase>[
-              GoRoute(
-                path: AppRoutes.studentService,
-                builder: (BuildContext _, GoRouterState _) =>
-                    const StudentServiceScreen(),
-              ),
-            ],
-          ),
-          // AppModule.documentWallet
-          StatefulShellBranch(
-            routes: <RouteBase>[
-              GoRoute(
-                path: AppRoutes.documentWallet,
-                builder: (BuildContext _, GoRouterState _) =>
-                    const DocumentWalletScreen(),
-              ),
-            ],
-          ),
           // AppModule.todos
           StatefulShellBranch(
             routes: <RouteBase>[
@@ -223,16 +202,6 @@ GoRouter createAppRouter({
                 path: AppRoutes.todos,
                 builder: (BuildContext _, GoRouterState _) =>
                     const TodosScreen(),
-              ),
-            ],
-          ),
-          // AppModule.hsaKi
-          StatefulShellBranch(
-            routes: <RouteBase>[
-              GoRoute(
-                path: AppRoutes.hsaKi,
-                builder: (BuildContext _, GoRouterState _) =>
-                    const HsaKiChatScreen(),
               ),
             ],
           ),

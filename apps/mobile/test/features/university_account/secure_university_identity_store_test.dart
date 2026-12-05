@@ -7,12 +7,13 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const UniversityIdentity _identity = UniversityIdentity(
-  identifier: 'student@hs-anhalt.de',
+  email: 'student@hs-anhalt.de',
+  username: 'student',
   password: 'secret',
 );
 
 void main() {
-  test('round-trips both fields through secure storage', () async {
+  test('round-trips all fields through secure storage', () async {
     final _ControlledStorage storage = _ControlledStorage();
     final SecureUniversityIdentityStore store = SecureUniversityIdentityStore(
       storage,
@@ -21,15 +22,12 @@ void main() {
     await store.write(_identity);
 
     expect(await store.read(), _identity);
-    expect(storage.values.keys, <String>{
-      'university.identity.identifier',
-      'university.identity.password',
-    });
+    expect(storage.values.keys, <String>{'university.identity.v2'});
   });
 
   test('accepts a bare username just as well as an email address', () async {
     const UniversityIdentity byUsername = UniversityIdentity(
-      identifier: 'student',
+      username: 'student',
       password: 'secret',
     );
     final _ControlledStorage storage = _ControlledStorage();
@@ -43,7 +41,7 @@ void main() {
   });
 
   test(
-    'an identity from the retired three-field schema is fully wiped',
+    'reads a three-field legacy identity and replaces the old keys on write',
     () async {
       final _ControlledStorage storage = _ControlledStorage(
         values: <String, String>{
@@ -56,8 +54,9 @@ void main() {
         storage,
       );
 
-      expect(await store.read(), isNull);
-      expect(storage.values, isEmpty);
+      expect(await store.read(), _identity);
+      await store.write(_identity);
+      expect(storage.values.keys, ['university.identity.v2']);
     },
   );
 
@@ -65,7 +64,7 @@ void main() {
     'rejects a silently dropped write and removes the partial identity',
     () async {
       final _ControlledStorage storage = _ControlledStorage(
-        droppedWrites: <String>{'university.identity.password'},
+        droppedWrites: <String>{'university.identity.v2'},
       );
 
       await expectLater(

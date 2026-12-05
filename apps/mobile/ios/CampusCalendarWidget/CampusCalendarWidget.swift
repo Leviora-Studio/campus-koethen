@@ -143,7 +143,13 @@ private struct CalendarWidgetView: View {
 
     private var events: [CalendarEvent] {
         let now = entry.date
-        let maximum = family == .systemSmall ? 1 : 3
+        let maximum: Int
+        switch family {
+        case .systemSmall: maximum = 1
+        case .systemMedium: maximum = 3
+        case .systemLarge: maximum = 5
+        default: maximum = 1
+        }
         return Array(entry.payload.events
             .filter { $0.endDate > now || ($0.end <= $0.start && $0.startDate > now) }
             .sorted { lhs, rhs in
@@ -179,7 +185,8 @@ private struct CalendarWidgetView: View {
                     .lineLimit(1)
                 }
             }
-            .padding()
+            .padding(.top, 4)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .widgetURL(launchURL)
     }
@@ -189,7 +196,7 @@ private struct CalendarWidgetView: View {
         if #available(iOSApplicationExtension 17.0, *) {
             content().containerBackground(.fill.tertiary, for: .widget)
         } else {
-            content().background(Color(.systemBackground))
+            content().padding(16).background(Color(.systemBackground))
         }
     }
 
@@ -231,7 +238,7 @@ private struct CampusCalendarWidget: Widget {
         }
         .configurationDisplayName("widget.name")
         .description("widget.description")
-        .supportedFamilies([.systemSmall, .systemMedium])
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
     }
 }
 

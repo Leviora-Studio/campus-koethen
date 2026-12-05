@@ -20,8 +20,10 @@ Future<void> showCanteenPickerSheet(BuildContext context) {
   return showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
+    isScrollControlled: true,
+    useSafeArea: true,
     builder: (BuildContext context) => const SafeArea(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: EdgeInsets.only(bottom: AppSpacing.lg),
         child: CanteenPickerList(showTitle: true),
       ),

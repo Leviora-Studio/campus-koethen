@@ -52,22 +52,6 @@ class GradeAccountController extends AsyncNotifier<GradeAccountState> {
   SessionGuard<({String username, GradePortal portal})> get _sessions =>
       ref.read(gradeSessionGuardProvider);
 
-  Future<void> _wipeLinkedPersonalData() async {
-    Object? failure;
-    for (final GradeLinkedPersonalDataWiper wipe in ref.read(
-      gradeLinkedPersonalDataWipersProvider,
-    )) {
-      try {
-        await wipe();
-      } catch (error) {
-        failure ??= error;
-      }
-    }
-    if (failure != null) {
-      throw const GradeFailure(GradeFailureKind.cacheUnavailable);
-    }
-  }
-
   GradesGateway _gatewayFor(GradePortal portal) =>
       portal == GradePortal.hisInOne
       ? ref.read(hisInOneGatewayProvider)
@@ -78,15 +62,6 @@ class GradeAccountController extends AsyncNotifier<GradeAccountState> {
     final GradeCredentials? stored = await _store.read();
     if (stored == null) {
       await _sessions.invalidateAndWait();
-      // Best-effort catch-up for a `deleteEverything()` that was interrupted
-      // (app killed) after clearing grades' own store but before reaching
-      // this step — never lets a stumbling wipe turn an ordinary signed-out
-      // read into an error. Every screen that gates on THIS provider,
-      // including the HISinOne student-service screen, would otherwise show
-      // a failure for a problem that has nothing to do with it.
-      try {
-        await _wipeLinkedPersonalData();
-      } catch (_) {}
       return const GradeAccountState();
     }
     final GradePortal portal =
@@ -191,7 +166,6 @@ class GradeAccountController extends AsyncNotifier<GradeAccountState> {
       // account. Otherwise a failed write could leave account B paired with
       // account A's last successful report on disk.
       await _cache.clear();
-      await _wipeLinkedPersonalData();
       await _store.write(credentials);
       try {
         await _portalStore.write(portal);
@@ -301,13 +275,7 @@ class GradeAccountController extends AsyncNotifier<GradeAccountState> {
     // the confusion `docs/grades.md` rules out.
     try {
       await _cache.clear();
-      await _wipeLinkedPersonalData();
     } catch (_) {
-      // The switch is abandoned before the portal choice moved, so the
-      // account is still exactly what it was. Re-activate its session —
-      // otherwise every later refresh silently did nothing — and republish
-      // the unchanged state so linked features (student service, wallet)
-      // rebuild and re-activate the guards the wipe already invalidated.
       if (previous != null) {
         _sessions.activate((username: username, portal: previous));
       }
@@ -364,13 +332,6 @@ class GradeAccountController extends AsyncNotifier<GradeAccountState> {
     }
     try {
       await _cache.clear();
-    } catch (error) {
-      failure ??= error is GradeFailure
-          ? error
-          : const GradeFailure(GradeFailureKind.cacheUnavailable);
-    }
-    try {
-      await _wipeLinkedPersonalData();
     } catch (error) {
       failure ??= error is GradeFailure
           ? error

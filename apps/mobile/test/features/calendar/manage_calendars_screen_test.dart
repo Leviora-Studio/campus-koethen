@@ -83,7 +83,7 @@ FakeHttpAdapter _api() => FakeHttpAdapter((RequestOptions options) {
 });
 
 void main() {
-  testWidgets('offers the channels of the Events tab and shares its choice', (
+  testWidgets('offers channels for the personal calendar', (
     WidgetTester tester,
   ) async {
     await pumpScreen(
@@ -98,10 +98,6 @@ void main() {
     expect(find.text('Demo-FSR'), findsOneWidget);
     expect(find.text('Demo-StuRa'), findsOneWidget);
     expect(find.text('Beispielkalender A'), findsNothing);
-    expect(
-      find.text('Diese Auswahl gilt auch für den Reiter Events.'),
-      findsOneWidget,
-    );
 
     await tester.tap(find.byType(Switch).last);
     await tester.pumpAndSettle();

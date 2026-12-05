@@ -9,4 +9,6 @@
     <string name="calendar_widget_tomorrow">Tomorrow</string>
     <string name="calendar_widget_all_day">all day</string>
     <string name="calendar_widget_updated">Updated: %1$s</string>
+    <string name="calendar_widget_small_name">Campus calendar (small)</string>
+    <string name="calendar_widget_large_name">Campus calendar (large)</string>
 </resources>

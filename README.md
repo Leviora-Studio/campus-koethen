@@ -79,7 +79,7 @@ Flutter ──/v1──► Campus API (NestJS) ──► campus_app_* (PostgreSQ
 ```text
                  ┌──► mail.hs-anhalt.de           IMAPS 993 / SMTP 587 + STARTTLS / EWS (lesend)
 Flutter ─────────┼──► sscportal.ssc.hs-anhalt.de  HISinOne-Notenspiegel (neueres Portal);
-                 │       Bescheinigungs-Druck-Buttons (Notenübersicht + Studienservice) per
+                 │       Bescheinigungs-Druck-Buttons der Notenübersicht per
                  │       Formular-POST, Abruf eng begrenzt auf
                  │       `/qisserver/rds?state=docdownload`, das per Redirect
                  │       weiter zu untrust-sscportal.ssc.hs-anhalt.de führt
@@ -128,8 +128,6 @@ Harte Systemgrenzen:
 - Akademische Hinweise bleiben ebenfalls lokal: Moodle-Fristen können mit wählbarem Vorlauf
   vorausgeplant werden, neue Noten werden erst nach einem erfolgreichen Abruf neutral gemeldet und
   Stundenplanänderungen nach dem nächsten erfolgreichen Laden im Stundenplan angezeigt.
-- Immatrikulationsbescheinigung und Leistungsübersicht können ausdrücklich in einer
-  verschlüsselten, kontogebundenen Offline-Dokumenten-Wallet gespeichert werden.
 - CMS und operative Daten nutzen **getrennte Datenbanken und Rollen**.
 - Umgebungsunterschiede entstehen ausschließlich durch Environment/Secrets, nicht durch Quellcode.
 

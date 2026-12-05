@@ -5,20 +5,22 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.net.Uri
+import android.os.Bundle
 import android.view.View
 import android.widget.RemoteViews
 import es.antonborri.home_widget.HomeWidgetLaunchIntent
 import es.antonborri.home_widget.HomeWidgetProvider
+import es.antonborri.home_widget.HomeWidgetPlugin
 import org.json.JSONObject
 import java.text.DateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-class CalendarWidgetProvider : HomeWidgetProvider() {
+open class CalendarWidgetProvider : HomeWidgetProvider() {
+    protected open val defaultEventCount = 3
     companion object {
         private const val PAYLOAD_KEY = "calendar_widget_payload"
-        private const val MAX_VISIBLE_EVENTS = 3
     }
 
     override fun onUpdate(
@@ -30,7 +32,15 @@ class CalendarWidgetProvider : HomeWidgetProvider() {
         val state = parseState(widgetData.getString(PAYLOAD_KEY, null))
         appWidgetIds.forEach { widgetId ->
             val views = RemoteViews(context.packageName, R.layout.calendar_widget)
-            bind(context, views, state)
+            val options = appWidgetManager.getAppWidgetOptions(widgetId)
+            val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)
+            val visibleEvents = when {
+                height <= 0 -> defaultEventCount
+                height >= 220 -> 5
+                height >= 110 && defaultEventCount > 1 -> 3
+                else -> 1
+            }
+            bind(context, views, state, visibleEvents)
             views.setOnClickPendingIntent(
                 R.id.calendar_widget_root,
                 HomeWidgetLaunchIntent.getActivity(
@@ -43,10 +53,20 @@ class CalendarWidgetProvider : HomeWidgetProvider() {
         }
     }
 
-    private fun bind(context: Context, views: RemoteViews, state: WidgetState) {
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: Bundle,
+    ) {
+        onUpdate(context, appWidgetManager, intArrayOf(appWidgetId), HomeWidgetPlugin.getData(context))
+    }
+
+    private fun bind(context: Context, views: RemoteViews, state: WidgetState, visibleEvents: Int) {
         val localized = localizedContext(context, state.locale)
         views.setTextViewText(R.id.calendar_widget_title, localized.getString(R.string.calendar_widget_title))
 
+        views.removeAllViews(R.id.calendar_widget_rows)
         if (!state.enabled) {
             showMessage(
                 views,
@@ -60,7 +80,7 @@ class CalendarWidgetProvider : HomeWidgetProvider() {
         val upcoming = state.events
             .filter { it.end > now || (it.end <= it.start && it.start > now) }
             .sortedWith(compareBy<WidgetEvent> { it.start }.thenBy { it.title ?: "" })
-            .take(MAX_VISIBLE_EVENTS)
+            .take(visibleEvents)
         if (upcoming.isEmpty()) {
             showMessage(
                 views,
@@ -68,26 +88,18 @@ class CalendarWidgetProvider : HomeWidgetProvider() {
             )
         } else {
             views.setViewVisibility(R.id.calendar_widget_message, View.GONE)
-            val rows = listOf(
-                Triple(R.id.calendar_widget_row_1, R.id.calendar_widget_time_1, R.id.calendar_widget_event_1),
-                Triple(R.id.calendar_widget_row_2, R.id.calendar_widget_time_2, R.id.calendar_widget_event_2),
-                Triple(R.id.calendar_widget_row_3, R.id.calendar_widget_time_3, R.id.calendar_widget_event_3),
-            )
-            rows.forEachIndexed { index, ids ->
-                val event = upcoming.getOrNull(index)
-                if (event == null) {
-                    views.setViewVisibility(ids.first, View.GONE)
-                } else {
-                    views.setViewVisibility(ids.first, View.VISIBLE)
-                    views.setTextViewText(
-                        ids.second,
-                        formatWhen(localized, localeFor(state.locale), event),
-                    )
-                    val privateTitle = localized.getString(R.string.calendar_widget_private_event)
-                    val title = event.title?.takeIf { it.isNotBlank() } ?: privateTitle
-                    val eventLabel = event.location?.takeIf { it.isNotBlank() }?.let { "$title · $it" } ?: title
-                    views.setTextViewText(ids.third, eventLabel)
-                }
+            views.setViewVisibility(R.id.calendar_widget_rows, View.VISIBLE)
+            upcoming.forEach { event ->
+                val row = RemoteViews(context.packageName, R.layout.calendar_widget_event)
+                row.setTextViewText(
+                    R.id.calendar_widget_time,
+                    formatWhen(localized, localeFor(state.locale), event),
+                )
+                val title = event.title?.takeIf { it.isNotBlank() }
+                    ?: localized.getString(R.string.calendar_widget_private_event)
+                val eventLabel = event.location?.takeIf { it.isNotBlank() }?.let { "$title · $it" } ?: title
+                row.setTextViewText(R.id.calendar_widget_event, eventLabel)
+                views.addView(R.id.calendar_widget_rows, row)
             }
         }
         val updated = DateFormat.getDateTimeInstance(
@@ -104,11 +116,7 @@ class CalendarWidgetProvider : HomeWidgetProvider() {
     private fun showMessage(views: RemoteViews, message: String) {
         views.setViewVisibility(R.id.calendar_widget_message, View.VISIBLE)
         views.setTextViewText(R.id.calendar_widget_message, message)
-        listOf(
-            R.id.calendar_widget_row_1,
-            R.id.calendar_widget_row_2,
-            R.id.calendar_widget_row_3,
-        ).forEach { views.setViewVisibility(it, View.GONE) }
+        views.setViewVisibility(R.id.calendar_widget_rows, View.GONE)
     }
 
     private fun formatWhen(context: Context, locale: Locale, event: WidgetEvent): String {
@@ -197,4 +205,12 @@ class CalendarWidgetProvider : HomeWidgetProvider() {
         val title: String?,
         val location: String?,
     )
+}
+
+class CalendarSmallWidgetProvider : CalendarWidgetProvider() {
+    override val defaultEventCount = 1
+}
+
+class CalendarLargeWidgetProvider : CalendarWidgetProvider() {
+    override val defaultEventCount = 5
 }

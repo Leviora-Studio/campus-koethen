@@ -6,6 +6,10 @@ import 'dart:async';
 import 'package:campus_koethen/core/cache/content_cache.dart';
 import 'package:campus_koethen/core/locale/locale_mode.dart';
 import 'package:campus_koethen/core/network/api_client.dart';
+import 'package:campus_koethen/core/network/api_meta.dart';
+import 'package:campus_koethen/core/network/loaded.dart';
+import 'package:campus_koethen/features/canteen/data/canteen_models.dart';
+import 'package:campus_koethen/features/canteen/presentation/canteen_picker_sheet.dart';
 import 'package:campus_koethen/core/network/network_providers.dart';
 import 'package:campus_koethen/core/prefs/key_value_store.dart';
 import 'package:campus_koethen/core/prefs/preference_keys.dart';
@@ -162,6 +166,56 @@ Future<ProviderContainer> pumpCanteen(
 }
 
 void main() {
+  testWidgets(
+    'the canteen picker scrolls to the last option on a short phone',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 420);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final store = InMemoryKeyValueStore();
+      await pumpScreen(
+        tester,
+        Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showCanteenPickerSheet(context),
+              child: const Text('Open picker'),
+            ),
+          ),
+        ),
+        keyValueStore: store,
+        overrides: [
+          canteensProvider.overrideWith(
+            (ref) async => Loaded(
+              value: List.generate(
+                8,
+                (index) => Canteen(
+                  slug: 'demo-$index',
+                  displayName: 'Demo $index',
+                  campusLabel: 'Demo',
+                ),
+              ),
+              meta: ApiMeta.empty,
+            ),
+          ),
+        ],
+      );
+      await tester.tap(find.text('Open picker'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      final lastCanteen = find.text('Demo 7');
+      await tester.dragUntilVisible(
+        lastCanteen,
+        find.byType(SingleChildScrollView),
+        const Offset(0, -180),
+      );
+      await tester.tap(lastCanteen);
+      await tester.pumpAndSettle();
+      expect(store.getString(PreferenceKeys.preferredCanteen), 'demo-7');
+    },
+  );
+
   testWidgets('is named after the canteen and carries its two actions', (
     WidgetTester tester,
   ) async {

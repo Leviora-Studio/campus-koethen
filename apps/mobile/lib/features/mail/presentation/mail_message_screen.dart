@@ -125,7 +125,7 @@ class _MailMessageScreenState extends ConsumerState<MailMessageScreen> {
     final MailMessageDetail? detail = message.value;
 
     return ScreenScaffold(
-      title: l10n.mailTitle,
+      title: l10n.navMailShort,
       actions: detail == null
           ? null
           : <Widget>[

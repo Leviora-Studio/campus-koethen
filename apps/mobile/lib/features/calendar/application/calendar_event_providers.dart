@@ -31,6 +31,18 @@ void invalidateCalendarEventMonth(WidgetRef ref, DateTime month) {
   ref.invalidate(_monthEntriesProvider(DateTime(month.year, month.month)));
 }
 
+/// Events browse every source. The personal calendar applies its own selection.
+final unfilteredEventMonthEntriesProvider =
+    FutureProvider.family<Loaded<List<CalendarEntry>>, DateTime>((ref, month) {
+      return _loadEventEntries(
+        ref,
+        filterSources: false,
+        window: (_) => CalendarDateWindow(
+          from: DateTime(month.year, month.month),
+          to: DateTime(month.year, month.month + 1),
+        ),
+      );
+    }, retry: (_, _) => null);
 final _monthEntriesProvider =
     FutureProvider.family<Loaded<List<CalendarEntry>>, DateTime>((ref, anchor) {
       final weeks = monthWeekStarts(anchor);
@@ -70,12 +82,17 @@ final calendarEventRangeEntriesProvider =
 Future<Loaded<List<CalendarEntry>>> _loadEventEntries(
   Ref ref, {
   required CalendarDateWindow Function(Loaded<List<PublicCalendar>>?) window,
+  bool filterSources = true,
 }) async {
   final locale = ref.watch(localeCodeProvider);
-  final location = ref.watch(eventLocationFilterProvider);
-  final options = await _settle(ref.watch(eventSourceOptionsProvider.future));
-  final state = ref.watch(eventSourceFilterProvider);
-  Set<String>? selected = options == null
+  final location = filterSources
+      ? ref.watch(eventLocationFilterProvider)
+      : null;
+  final options = filterSources
+      ? await _settle(ref.watch(eventSourceOptionsProvider.future))
+      : null;
+  final state = filterSources ? ref.watch(eventSourceFilterProvider) : null;
+  Set<String>? selected = options == null || state == null
       ? null
       : EventSourceFilterRules.effectiveSelection(
           available: eventOptionsAtLocation(options, location),
@@ -141,7 +158,7 @@ Future<Loaded<List<CalendarEntry>>> _loadEventEntries(
   if (posts == null && events == null) {
     throw StateError('Neither event source could be loaded');
   }
-  if (selected == null) {
+  if (selected == null && state != null) {
     // A channel-catalogue failure must not hide independent source successes or
     // overwrite persisted opt-outs with an incomplete temporary catalogue.
     final available = <String>{

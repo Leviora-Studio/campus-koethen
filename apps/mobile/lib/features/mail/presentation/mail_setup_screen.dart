@@ -1,6 +1,8 @@
 // Campus Köthen App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -52,15 +54,19 @@ class _MailSetupScreenState extends ConsumerState<MailSetupScreen> {
   @override
   void initState() {
     super.initState();
-    final String? identifier = ref
-        .read(universityAccountControllerProvider)
-        .value
-        ?.identifier;
-    if (identifier != null) {
-      final String trimmed = identifier.trim();
-      _emailController.text = trimmed.contains('@')
-          ? trimmed
-          : '$trimmed@hs-anhalt.de';
+    unawaited(_prefillEmail());
+  }
+
+  Future<void> _prefillEmail() async {
+    try {
+      final UniversityIdentity identity = await ref
+          .read(universityAccountControllerProvider.notifier)
+          .requireIdentity();
+      if (mounted && _emailController.text.isEmpty) {
+        _emailController.text = identity.email;
+      }
+    } on UniversityAccountFailure {
+      // Keep the service login available without a saved identity.
     }
   }
 
@@ -106,7 +112,7 @@ class _MailSetupScreenState extends ConsumerState<MailSetupScreen> {
           .connectWithIdentity(
             DirectService.mail,
             UniversityIdentity(
-              identifier: _emailController.text,
+              email: _emailController.text,
               password: _passwordController.text,
             ),
             displayName: _nameController.text,
@@ -289,7 +295,7 @@ class _MailSetupScreenState extends ConsumerState<MailSetupScreen> {
                               .read(settingsProvider.notifier)
                               .setMailDownloadAttachments(value),
                   ),
-                  const ExchangeCalendarSwitch(),
+                  const ExchangeCalendarSwitch(contentPadding: EdgeInsets.zero),
                   const SizedBox(height: AppSpacing.xl),
                   FilledButton(
                     onPressed: _busy ? null : _submit,

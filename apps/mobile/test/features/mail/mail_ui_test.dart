@@ -740,7 +740,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(identityStore.writes, 1);
-        expect(identityStore.value?.identifier, 'stud@hs-anhalt.de');
+        expect(identityStore.value?.email, 'stud@hs-anhalt.de');
         expect(identityStore.value?.password, 'pw');
       },
     );
@@ -779,10 +779,7 @@ void main() {
         const MailSetupScreen(),
         overrides: _mail(FakeMailGateway(), InMemoryMailCredentialStore()),
         universityIdentityStore: _MemoryIdentityStore()
-          ..value = const UniversityIdentity(
-            identifier: 'stud',
-            password: 'pw',
-          ),
+          ..value = const UniversityIdentity(username: 'stud', password: 'pw'),
       );
       await tester.pumpAndSettle();
 

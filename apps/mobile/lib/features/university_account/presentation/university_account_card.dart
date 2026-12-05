@@ -10,12 +10,11 @@ import '../../../l10n/l10n.dart';
 import '../../settings/application/sign_out_everywhere_controller.dart';
 import '../../settings/domain/direct_service.dart';
 import '../../settings/presentation/sign_out_everywhere_tile.dart';
-import '../../hsa_ki/application/hsa_ki_providers.dart';
-import '../../hsa_ki/presentation/hsa_ki_connect_flow.dart';
 import '../../nextcloud/application/nextcloud_account_controller.dart';
 import '../../nextcloud/domain/nextcloud_account.dart';
 import '../application/university_account_controller.dart';
 import '../application/university_service_connector.dart';
+import '../domain/university_identity.dart';
 import 'university_account_setup_sheet.dart';
 
 /// Settings card for the optional locally retained university identity and its
@@ -69,10 +68,6 @@ class _UniversityAccountCardState extends ConsumerState<UniversityAccountCard> {
       await _toggleNextcloud(connected: connected);
       return;
     }
-    if (service == DirectService.hsaKi && !connected) {
-      await _connectHsaKi();
-      return;
-    }
     if (!connected && !hasIdentity) {
       await _showSetup(initialService: service);
       return;
@@ -94,37 +89,16 @@ class _UniversityAccountCardState extends ConsumerState<UniversityAccountCard> {
       }
     } catch (error) {
       if (!mounted) return;
+      if (!connected &&
+          error is UniversityAccountFailure &&
+          error.kind == UniversityAccountFailureKind.invalidIdentity) {
+        await _showSetup(initialService: service);
+        return;
+      }
       setState(() {
         _errors[service] = connected
             ? context.l10n.universityAccountDisconnectFailed
             : universityAccountErrorMessage(context.l10n, service, error);
-      });
-    } finally {
-      if (mounted) setState(() => _busy.remove(service));
-    }
-  }
-
-  /// HSA-GPT's `+` on this card always opens its own dedicated consent screen
-  /// first — see `AGENTS.md` §2. The first-run wizard uses the same flow
-  /// (`OnboardingUniversityServicesStep`). Disconnecting needs no special
-  /// case and falls through to the generic path above.
-  Future<void> _connectHsaKi() async {
-    const DirectService service = DirectService.hsaKi;
-    setState(() {
-      _busy.add(service);
-      _errors.remove(service);
-      _awaitingConsent.remove(service);
-    });
-    try {
-      await connectHsaKiWithOnboarding(context, ref);
-    } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _errors[service] = universityAccountErrorMessage(
-          context.l10n,
-          service,
-          error,
-        );
       });
     } finally {
       if (mounted) setState(() => _busy.remove(service));
@@ -176,11 +150,6 @@ class _UniversityAccountCardState extends ConsumerState<UniversityAccountCard> {
     final AsyncValue<NextcloudAccount?> nextcloudAccount = ref.watch(
       nextcloudAccountControllerProvider,
     );
-    // While HSA-GPT is switched off, `+` would only mint an unusable token;
-    // an existing connection still shows its row so `−` stays reachable.
-    final bool hsaKiUnavailable = ref.watch(
-      hsaKiTemporarilyUnavailableProvider,
-    );
 
     return Card(
       margin: const EdgeInsets.symmetric(
@@ -218,9 +187,7 @@ class _UniversityAccountCardState extends ConsumerState<UniversityAccountCard> {
                         const SizedBox(height: AppSpacing.xs),
                         Text(
                           hasIdentity
-                              ? l10n.universityAccountStoredFor(
-                                  identity!.identifier!,
-                                )
+                              ? l10n.universityAccountStored
                               : l10n.universityAccountNotStored,
                         ),
                       ],
@@ -264,43 +231,40 @@ class _UniversityAccountCardState extends ConsumerState<UniversityAccountCard> {
               ),
             const SizedBox(height: AppSpacing.sm),
             for (final DirectService service in DirectService.values)
-              if (service != DirectService.hsaKi ||
-                  !hsaKiUnavailable ||
-                  connected.contains(service))
-                _UniversityServiceRow(
-                  service: service,
-                  connected: connected.contains(service),
-                  busy:
-                      _busy.contains(service) ||
-                      (service == DirectService.nextcloud &&
-                          nextcloudAccount.isLoading),
-                  notice: _awaitingConsent.contains(service)
-                      ? l10n.universityAccountConnectAfterAccountChange
-                      : null,
-                  error:
-                      _errors[service] ??
-                      (service == DirectService.nextcloud &&
-                              nextcloudAccount.hasError
-                          ? universityAccountErrorMessage(
-                              l10n,
+              _UniversityServiceRow(
+                service: service,
+                connected: connected.contains(service),
+                busy:
+                    _busy.contains(service) ||
+                    (service == DirectService.nextcloud &&
+                        nextcloudAccount.isLoading),
+                notice: _awaitingConsent.contains(service)
+                    ? l10n.universityAccountConnectAfterAccountChange
+                    : null,
+                error:
+                    _errors[service] ??
+                    (service == DirectService.nextcloud &&
+                            nextcloudAccount.hasError
+                        ? universityAccountErrorMessage(
+                            l10n,
+                            service,
+                            nextcloudAccount.error!,
+                          )
+                        : null),
+                onPressed: accountUnavailable
+                    ? (service == DirectService.nextcloud
+                          ? () => _toggle(
                               service,
-                              nextcloudAccount.error!,
+                              connected: connected.contains(service),
+                              hasIdentity: hasIdentity,
                             )
-                          : null),
-                  onPressed: accountUnavailable
-                      ? (service == DirectService.nextcloud
-                            ? () => _toggle(
-                                service,
-                                connected: connected.contains(service),
-                                hasIdentity: hasIdentity,
-                              )
-                            : null)
-                      : () => _toggle(
-                          service,
-                          connected: connected.contains(service),
-                          hasIdentity: hasIdentity,
-                        ),
-                ),
+                          : null)
+                    : () => _toggle(
+                        service,
+                        connected: connected.contains(service),
+                        hasIdentity: hasIdentity,
+                      ),
+              ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
               child: Align(
@@ -358,7 +322,6 @@ class _UniversityServiceRow extends StatelessWidget {
       DirectService.moodle => AppIcons.school_outlined,
       DirectService.grades => AppIcons.grade_outlined,
       DirectService.nextcloud => AppIcons.cloud_outlined,
-      DirectService.hsaKi => AppIcons.message_2,
     };
     final String actionLabel = connected
         ? l10n.universityAccountDisconnectService(label)

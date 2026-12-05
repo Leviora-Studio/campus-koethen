@@ -14,7 +14,6 @@ import '../../../core/theme/app_metrics.dart';
 import '../../../core/widgets/status_banner.dart';
 import '../../../core/widgets/state_views.dart';
 import '../../../l10n/l10n.dart';
-import '../../document_wallet/presentation/wallet_save_action.dart';
 import '../application/moodle_course_detail.dart';
 import '../application/moodle_providers.dart';
 import '../domain/moodle_announcement.dart';
@@ -1308,10 +1307,7 @@ class _FileTileState extends ConsumerState<_FileTile> {
       if (!mounted || cancel.token.isCancelled) return;
       navigator.push(
         MaterialPageRoute<void>(
-          builder: (BuildContext _) => DocumentViewerScreen(
-            document: doc,
-            actions: <Widget>[WalletSaveAction(document: doc)],
-          ),
+          builder: (BuildContext _) => DocumentViewerScreen(document: doc),
         ),
       );
     } on MoodleDownloadCancelled {

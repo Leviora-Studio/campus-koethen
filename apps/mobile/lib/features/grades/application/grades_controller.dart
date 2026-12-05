@@ -217,10 +217,6 @@ class GradesController extends AsyncNotifier<GradesViewState> {
     }
   }
 
-  /// Generates and fetches one of the exam overview's own fixed
-  /// "Bescheinigungen" print buttons (HISinOne only). Not cached and not
-  /// retried automatically — a one-shot action the reader explicitly
-  /// triggered, exactly like `StudentServiceController.downloadCertificate`.
   Future<ExamReportDownloadResult> downloadExamReport(
     ExamReportOffer offer,
   ) async {

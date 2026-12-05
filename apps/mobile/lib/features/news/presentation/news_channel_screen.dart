@@ -138,7 +138,6 @@ class _ChannelContentState extends ConsumerState<_ChannelContent>
     final NewsFeedArrangement arrangement = arrangeNewsFeed(
       state.articles,
       now: now,
-      sort: ref.watch(newsFeedSortProvider),
       showEnded: ref.watch(newsShowEndedEventsProvider(scope)),
     );
     return _ChannelArticles(

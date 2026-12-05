@@ -42,7 +42,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   final PageController _pages = PageController();
   int _index = 0;
   bool _notificationsEnabled = true;
-  String _universityIdentifier = '';
+  String _universityUsername = '';
+  String _universityEmail = '';
   String _universityPassword = '';
   bool _universityStorageConsent = false;
   bool _embeddedServiceBusy = false;
@@ -65,10 +66,13 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   UniversityIdentity? get _pendingUniversityIdentity {
     if (!_universityStorageConsent) return null;
     final UniversityIdentity identity = UniversityIdentity(
-      identifier: _universityIdentifier,
+      username: _universityUsername,
+      email: _universityEmail,
       password: _universityPassword,
     ).normalized;
-    return identity.isValid ? identity : null;
+    return identity.isValid && identity.hasEmail && identity.hasUsername
+        ? identity
+        : null;
   }
 
   @override
@@ -201,15 +205,19 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                     child: OnboardingStepView(
                       step: _steps[index],
                       notificationsEnabled: _notificationsEnabled,
-                      universityIdentifier: _universityIdentifier,
+                      universityUsername: _universityUsername,
+                      universityEmail: _universityEmail,
                       universityPassword: _universityPassword,
                       universityStorageConsent: _universityStorageConsent,
                       pendingUniversityIdentity: _pendingUniversityIdentity,
                       onNotificationsEnabledChanged: (bool value) {
                         setState(() => _notificationsEnabled = value);
                       },
-                      onUniversityIdentifierChanged: (String value) {
-                        setState(() => _universityIdentifier = value);
+                      onUniversityEmailChanged: (String value) {
+                        setState(() => _universityEmail = value);
+                      },
+                      onUniversityUsernameChanged: (String value) {
+                        setState(() => _universityUsername = value);
                       },
                       onUniversityPasswordChanged: (String value) {
                         setState(() => _universityPassword = value);

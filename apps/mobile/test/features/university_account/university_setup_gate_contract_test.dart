@@ -17,7 +17,14 @@ void main() {
       expect(source, contains('.connectWithIdentity('));
       expect(source, contains('retainIdentity: _reuseForOtherServices'));
       expect(source, isNot(contains('.retainVerified(')));
-      expect(source, isNot(contains('AccountControllerProvider.notifier')));
+      expect(
+        source,
+        isNot(
+          contains(
+            RegExp(r'(?:mail|moodle|grade)AccountControllerProvider\.notifier'),
+          ),
+        ),
+      );
     });
   }
 

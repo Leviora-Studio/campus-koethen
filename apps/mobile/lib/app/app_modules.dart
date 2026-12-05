@@ -87,22 +87,6 @@ enum AppModule {
     icon: AppIcons.grade_outlined,
     selectedIcon: AppIcons.grade_outlined,
   ),
-  studentService(
-    storageValue: 'studentService',
-    route: AppRoutes.studentService,
-    category: ModuleCategory.study,
-    sortOrder: 7,
-    icon: AppIcons.badge_outlined,
-    selectedIcon: AppIcons.badge_outlined,
-  ),
-  documentWallet(
-    storageValue: 'documentWallet',
-    route: AppRoutes.documentWallet,
-    category: ModuleCategory.study,
-    sortOrder: 8,
-    icon: AppIcons.folder_outlined,
-    selectedIcon: AppIcons.folder_outlined,
-  ),
   todos(
     storageValue: 'todos',
     route: AppRoutes.todos,
@@ -110,14 +94,6 @@ enum AppModule {
     sortOrder: 9,
     icon: AppIcons.checklist_outlined,
     selectedIcon: AppIcons.checklist,
-  ),
-  hsaKi(
-    storageValue: 'hsaKi',
-    route: AppRoutes.hsaKi,
-    category: ModuleCategory.study,
-    sortOrder: 10,
-    icon: AppIcons.message_2,
-    selectedIcon: AppIcons.message_2,
   ),
 
   // --- Campus --------------------------------------------------------------
@@ -225,10 +201,7 @@ enum AppModule {
     AppModule.moodle => l10n.moodleTitle,
     AppModule.nextcloud => l10n.nextcloudTitle,
     AppModule.grades => l10n.gradesTitle,
-    AppModule.studentService => l10n.studentServiceTitle,
-    AppModule.documentWallet => l10n.documentWalletTitle,
     AppModule.todos => l10n.todosTitle,
-    AppModule.hsaKi => l10n.hsaKiTitle,
     AppModule.news => l10n.navNews,
     AppModule.canteen => l10n.navCanteen,
     AppModule.campusMap => l10n.moduleCampusMapTitle,
@@ -255,12 +228,9 @@ enum AppModule {
     AppModule.timetable => l10n.moreTimetableSubtitle,
     AppModule.mail => l10n.moreMailSubtitle,
     AppModule.grades => l10n.moreGradesSubtitle,
-    AppModule.studentService => l10n.moreStudentServiceSubtitle,
-    AppModule.documentWallet => l10n.documentWalletSubtitle,
     AppModule.moodle => l10n.moreMoodleSubtitle,
     AppModule.nextcloud => l10n.nextcloudSubtitle,
     AppModule.todos => l10n.moreTodosSubtitle,
-    AppModule.hsaKi => l10n.hsaKiSubtitle,
     AppModule.campusMap => l10n.moreCampusMapSubtitle,
     AppModule.contacts => l10n.moreContactsSubtitle,
     AppModule.requests => l10n.requestsSubtitle,
@@ -272,26 +242,10 @@ enum AppModule {
   ///
   /// A property of the module itself, so no caller has to remember the list.
   bool get isPersonalService => switch (this) {
-    AppModule.mail ||
-    AppModule.grades ||
-    AppModule.studentService ||
-    AppModule.moodle => true,
+    AppModule.mail || AppModule.grades || AppModule.moodle => true,
     AppModule.nextcloud => true,
-    AppModule.hsaKi => true,
     _ => false,
   };
-
-  /// Greyed out and not navigable in the "More" hub, with the reason shown
-  /// instead of the usual subtitle.
-  ///
-  /// HSA-GPT specifically: `ki.hs-anhalt.de` runs HAWKI 2.4.0. The model list
-  /// is read from `/profile` when connecting (confirmed on a device
-  /// 2026-12-02), but HAWKI 2.4.0 answers every `POST /api/ai-req` with a
-  /// server error: its controller forwards only `model` and `messages`, and
-  /// the provider converters read `payload.stream` unchecked. Remove this
-  /// once the instance runs HAWKI ≥ 2.5 (or is patched) and a chat answers.
-  /// Ten quick taps on the entry unlock it on one device for testing.
-  bool get isTemporarilyUnavailable => this == AppModule.hsaKi;
 
   static AppModule? fromStorage(String? value) {
     for (final AppModule module in AppModule.values) {

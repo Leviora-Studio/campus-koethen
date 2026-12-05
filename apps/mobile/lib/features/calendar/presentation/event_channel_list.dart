@@ -85,23 +85,12 @@ class EventChannelList extends ConsumerWidget {
         final visible = eventOptionsAtLocation(options, location);
         return ListView.builder(
           shrinkWrap: shrinkWrap,
+          primary: shrinkWrap ? false : null,
           physics: shrinkWrap ? const NeverScrollableScrollPhysics() : null,
           padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
-          itemCount: visible.length + 2,
+          itemCount: visible.length + 1,
           itemBuilder: (BuildContext context, int index) {
             if (index == 0) {
-              return Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.lg,
-                  vertical: AppSpacing.sm,
-                ),
-                child: Text(
-                  l10n.calendarEventChannelsShared,
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              );
-            }
-            if (index == 1) {
               return CampusLocationFilter(
                 locations: options.map((option) => option.location),
                 selected: location,
@@ -110,7 +99,7 @@ class EventChannelList extends ConsumerWidget {
                     .select,
               );
             }
-            final EventSourceOption option = visible[index - 2];
+            final EventSourceOption option = visible[index - 1];
             final PublicCalendar? calendar = calendarByChannel[option.key];
             return EventChannelTile(
               label: option.label,

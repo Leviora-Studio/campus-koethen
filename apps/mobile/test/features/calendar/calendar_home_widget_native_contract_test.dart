@@ -19,6 +19,18 @@ void main() {
     );
 
     expect(manifest, contains('android:name=".CalendarWidgetProvider"'));
+    for (final (label, className, width, height) in [
+      ('small', 'CalendarSmallWidgetProvider', 2, 2),
+      ('large', 'CalendarLargeWidgetProvider', 4, 4),
+    ]) {
+      expect(manifest, contains('android:name=".$className"'));
+      final size = _source(
+        'android/app/src/main/res/xml/calendar_widget_${label}_info.xml',
+      );
+      expect(size, contains('android:targetCellWidth="$width"'));
+      expect(size, contains('android:targetCellHeight="$height"'));
+      expect(provider, contains('class $className : CalendarWidgetProvider()'));
+    }
     expect(manifest, contains('android.appwidget.action.APPWIDGET_UPDATE'));
     expect(manifest, contains('campuskoethen'));
     expect(manifest, contains('android:host="calendar"'));
@@ -56,6 +68,12 @@ void main() {
     expect(widget, contains('UserDefaults(suiteName: appGroup)'));
     expect(widget, contains('calendar_widget_payload'));
     expect(widget, contains('showDetails'));
+    expect(
+      widget,
+      contains(
+        '.supportedFamilies([.systemSmall, .systemMedium, .systemLarge])',
+      ),
+    );
     expect(widget, contains('campuskoethen://calendar?homeWidget=1'));
     expect(widget, isNot(contains('URLSession')));
     expect(widget, isNot(contains('Network')));

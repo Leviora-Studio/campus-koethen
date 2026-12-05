@@ -29,7 +29,7 @@ import '../application/canteen_filter_controller.dart';
 import '../application/canteen_providers.dart';
 import '../domain/canteen_filter.dart';
 import '../domain/meal_highlight.dart';
-import 'canteen_balance_sheet.dart';
+import 'canteen_card_sheet.dart';
 import 'canteen_filter_sheet.dart';
 import '../application/canteen_refresh_scheduler.dart';
 import '../data/canteen_models.dart';
@@ -115,7 +115,7 @@ class _CanteenScreenState extends ConsumerState<CanteenScreen>
       actions: <Widget>[
         IconButton(
           tooltip: l10n.canteenBalanceAction,
-          onPressed: () => showCanteenBalanceSheet(context),
+          onPressed: () => showCanteenCardSheet(context),
           icon: const Icon(AppIcons.currency_euro),
         ),
         // Always reachable, even before a canteen has loaded: favourites are

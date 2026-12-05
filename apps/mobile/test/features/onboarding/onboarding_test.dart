@@ -14,9 +14,9 @@ import 'package:campus_koethen/core/prefs/preference_keys.dart';
 import 'package:campus_koethen/core/prefs/settings_controller.dart';
 import 'package:campus_koethen/core/theme/app_theme.dart';
 import 'package:campus_koethen/features/campusmap/application/campus_map_providers.dart';
+import 'package:campus_koethen/features/events/application/event_providers.dart';
+import 'package:campus_koethen/features/events/application/event_source_filter.dart';
 import 'package:campus_koethen/features/campusmap/domain/map_catalog.dart';
-import 'package:campus_koethen/features/hsa_ki/application/hsa_ki_providers.dart';
-import 'package:campus_koethen/features/hsa_ki/presentation/hsa_ki_onboarding_screen.dart';
 import 'package:campus_koethen/features/notifications/application/notification_providers.dart';
 import 'package:campus_koethen/features/notifications/application/notification_settings_controller.dart';
 import 'package:campus_koethen/features/notifications/domain/notification_permission.dart';
@@ -443,12 +443,48 @@ void main() {
     }
 
     expect(find.text('Schritt 6 von 9'), findsOneWidget);
-    expect(find.text('Dein Kalender'), findsOneWidget);
+    expect(find.text('Kalender'), findsOneWidget);
     expect(find.text('Stundenplan'), findsOneWidget);
     expect(find.text('Exchange-Termine'), findsOneWidget);
     expect(find.text('Events'), findsOneWidget);
     expect(find.text('Lieblingsspeisen im Kalender'), findsOneWidget);
-    expect(find.text('Events nach Channel wählen'), findsOneWidget);
+    expect(find.text('Event-Kanäle für den Kalender'), findsOneWidget);
+  });
+
+  testWidgets('a short phone can scroll through the calendar channels', (
+    tester,
+  ) async {
+    await pumpApp(
+      tester,
+      additionalOverrides: [
+        eventSourceOptionsProvider.overrideWith(
+          (ref) async => List.generate(
+            12,
+            (index) => EventSourceOption(
+              key: 'demo-$index',
+              label: 'Demo-Kanal $index',
+            ),
+          ),
+        ),
+      ],
+    );
+    for (int step = 0; step < 5; step++) {
+      await tester.tap(find.text('Weiter'));
+      await tester.pumpAndSettle();
+    }
+    tester.view.physicalSize = const Size(390, 600);
+    await tester.pumpAndSettle();
+    final lastChannel = find.text('Demo-Kanal 11').hitTestable();
+    for (
+      int attempt = 0;
+      attempt < 12 && lastChannel.evaluate().isEmpty;
+      attempt++
+    ) {
+      await tester.dragFrom(const Offset(170, 390), const Offset(0, -250));
+      await tester.pumpAndSettle();
+    }
+    expect(lastChannel, findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets(
@@ -474,7 +510,11 @@ void main() {
       expect(find.text('Hochschulzugang'), findsOneWidget);
 
       await tester.enterText(
-        find.byKey(const ValueKey<String>('onboarding-university-identifier')),
+        find.byKey(const ValueKey<String>('onboarding-university-email')),
+        'student42@hs-anhalt.de',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('onboarding-university-username')),
         'student42',
       );
       await tester.enterText(
@@ -488,7 +528,7 @@ void main() {
       await tester.tap(find.text('Weiter'));
       await tester.pumpAndSettle();
       expect(find.text('Schritt 8 von 9'), findsOneWidget);
-      expect(find.text('Dienste verknüpfen'), findsOneWidget);
+      expect(find.text('Hochschuldienste verbinden'), findsOneWidget);
 
       await tester.tap(find.text('Studentische E-Mail'));
       await tester.tap(find.text('Noten (HISinOne / HIS-QIS)'));
@@ -497,106 +537,13 @@ void main() {
       await tester.pumpAndSettle();
 
       const UniversityIdentity expected = UniversityIdentity(
-        identifier: 'student42',
+        email: 'student42@hs-anhalt.de',
+        username: 'student42',
         password: 'secret-password',
       );
       expect(mail.connectedWith, expected);
       expect(grades.connectedWith, expected);
       expect(identityStore.value, expected);
-    },
-  );
-
-  testWidgets(
-    'HSA-GPT is no checkbox in the wizard but goes through its own consent '
-    'screen before the draft is used',
-    (WidgetTester tester) async {
-      final _MemoryIdentityStore identityStore = _MemoryIdentityStore();
-      final _RecordingServiceAdapter hsaKi = _RecordingServiceAdapter();
-      await pumpApp(
-        tester,
-        identityStore: identityStore,
-        serviceAdapters: <DirectService, UniversityServiceAdapter>{
-          DirectService.hsaKi: hsaKi,
-        },
-        // The consent flow itself, as it behaves once HSA-GPT is available.
-        additionalOverrides: <Override>[
-          hsaKiTemporarilyUnavailableProvider.overrideWithValue(false),
-        ],
-      );
-
-      for (int i = 0; i < 6; i++) {
-        await tester.tap(find.text('Weiter'));
-        await tester.pumpAndSettle();
-      }
-      await tester.enterText(
-        find.byKey(const ValueKey<String>('onboarding-university-identifier')),
-        'student42',
-      );
-      await tester.enterText(
-        find.byKey(const ValueKey<String>('onboarding-university-password')),
-        'secret-password',
-      );
-      await tester.tap(find.byType(CheckboxListTile));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Weiter'));
-      await tester.pumpAndSettle();
-      expect(find.text('Dienste verknüpfen'), findsOneWidget);
-
-      expect(find.widgetWithText(CheckboxListTile, 'HSA-GPT'), findsNothing);
-      final Finder connectHsaKi = find.widgetWithText(
-        OutlinedButton,
-        'HSA-GPT verbinden',
-      );
-      expect(connectHsaKi, findsOneWidget);
-
-      await tester.ensureVisible(connectHsaKi);
-      await tester.tap(connectHsaKi);
-      await tester.pumpAndSettle();
-      expect(find.byType(HsaKiOnboardingScreen), findsOneWidget);
-      expect(hsaKi.connectedWith, isNull, reason: 'no consent yet');
-
-      await tester.tap(find.text('Abbrechen'));
-      await tester.pumpAndSettle();
-      expect(find.byType(HsaKiOnboardingScreen), findsNothing);
-      expect(hsaKi.connectedWith, isNull);
-      expect(identityStore.value, isNull);
-
-      await tester.ensureVisible(connectHsaKi);
-      await tester.tap(connectHsaKi);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Verstanden, verbinden'));
-      await tester.pumpAndSettle();
-
-      const UniversityIdentity expected = UniversityIdentity(
-        identifier: 'student42',
-        password: 'secret-password',
-      );
-      expect(hsaKi.connectedWith, expected);
-      expect(identityStore.value, expected);
-    },
-  );
-
-  testWidgets(
-    'a temporarily unavailable HSA-GPT is not offered in the wizard, so no '
-    'useless HAWKI token is minted',
-    (WidgetTester tester) async {
-      await pumpApp(
-        tester,
-        additionalOverrides: <Override>[
-          hsaKiTemporarilyUnavailableProvider.overrideWithValue(true),
-        ],
-      );
-
-      for (int i = 0; i < 6; i++) {
-        await tester.tap(find.text('Weiter'));
-        await tester.pumpAndSettle();
-      }
-      await tester.tap(find.widgetWithText(TextButton, 'Überspringen'));
-      await tester.pumpAndSettle();
-      expect(find.text('Dienste verknüpfen'), findsOneWidget);
-
-      expect(find.text('HSA-GPT verbinden'), findsNothing);
-      expect(find.text('HSA-GPT'), findsNothing);
     },
   );
 
@@ -631,14 +578,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Schritt 8 von 9'), findsOneWidget);
-      final CheckboxListTile nextcloud = tester.widget<CheckboxListTile>(
-        find.widgetWithText(CheckboxListTile, 'Nextcloud'),
-      );
-      expect(nextcloud.enabled, isTrue);
-
-      await tester.tap(find.text('Nextcloud'));
-      await tester.pump();
-      await tester.tap(find.text('Ausgewählte Dienste verbinden'));
+      await tester.tap(find.text('Mit Nextcloud verbinden'));
       await tester.pumpAndSettle();
 
       expect(launcher.opened, isTrue);
@@ -667,7 +607,11 @@ void main() {
       await tester.pumpAndSettle();
     }
     await tester.enterText(
-      find.byKey(const ValueKey<String>('onboarding-university-identifier')),
+      find.byKey(const ValueKey<String>('onboarding-university-email')),
+      'student42@hs-anhalt.de',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey<String>('onboarding-university-username')),
       'student42',
     );
     await tester.enterText(
@@ -678,7 +622,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Weiter'));
     await tester.pumpAndSettle();
-    expect(find.text('Dienste verknüpfen'), findsOneWidget);
+    expect(find.text('Hochschuldienste verbinden'), findsOneWidget);
 
     // The name field is mail-specific and only appears once mail is
     // selected — ticking Moodle alone must not reveal it.
@@ -723,7 +667,11 @@ void main() {
         await tester.pumpAndSettle();
       }
       await tester.enterText(
-        find.byKey(const ValueKey<String>('onboarding-university-identifier')),
+        find.byKey(const ValueKey<String>('onboarding-university-email')),
+        'student42@hs-anhalt.de',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('onboarding-university-username')),
         'student42',
       );
       await tester.enterText(

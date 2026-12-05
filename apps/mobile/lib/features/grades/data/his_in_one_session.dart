@@ -22,12 +22,6 @@ class HisInOneFormOutcome {
   final Uri? redirect;
 }
 
-/// Why a [HisInOneSession] request could not be completed.
-///
-/// Deliberately a small, portal-mechanics-only vocabulary — never the
-/// feature-specific failures (`GradeFailure`, a future `StudentServiceFailure`,
-/// …) a caller actually surfaces. Every caller maps this 1:1 onto its own type
-/// at the boundary, so the session stays usable by more than one feature.
 enum HisInOneSessionFailureKind {
   /// A request or redirect target was not the pinned HTTPS host.
   hostRejected,

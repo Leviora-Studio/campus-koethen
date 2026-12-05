@@ -83,9 +83,7 @@ When you select “Check balance”, the app reads the supported canteen card ov
 
 ## Central university access
 
-You can optionally store exactly one university identifier — a username or full university email address — and one password centrally. They are stored only after your explicit confirmation and after at least one of email, Moodle or grades has accepted them. Both values remain exclusively in the device-bound secure keystore. For email, the app locally expands an identifier without `@` to `<identifier>@hs-anhalt.de`; a full email address remains unchanged. Moodle and grades receive the identifier unchanged. If the retired three-field schema is detected, it is wiped completely and is not migrated automatically. The values are never sent to the Campus backend, Strapi or worker and are never placed in settings, caches, logs or public app state. The central access is only a local input aid, not a shared SSO session: only tapping `+` signs the selected service in separately and directly with the respective university system. `−` deletes only that service's session and local data; the central access remains available to other services. “Delete university access completely” disconnects every service first and deletes the central access last. If a service fails, the central access is retained for a retry. After a password change, “Update credentials” verifies the new values with a selected service before replacing the stored identity.
-
-Nextcloud never receives this central identity and uses the browser-based Login Flow v2 instead.
+You can save your university email address, username and password in this device’s secure credential store. The app saves the credentials after you confirm and sign in successfully to at least one service. Email uses the email address. Moodle and Grades use the username. Each service signs in directly to its university system. Nextcloud uses browser sign-in. The Campus backend, Strapi and worker receive no credentials. Complete deletion disconnects the services before removing the central credentials.
 
 ## Student email
 
@@ -95,9 +93,7 @@ When you use the student email feature, your device connects directly to the Hoc
 
 When you use grades, the app connects directly and securely to the Hochschule Anhalt exam portal identified for your account: HIS-QIS at service.ssc.hs-anhalt.de or HISinOne at sscportal.ssc.hs-anhalt.de. There is no intermediary server: neither the Campus backend nor Hostinger receives your credentials or grades. The service-specific username, password and portal choice are stored only in your device's secure keystore; grades are cached locally and encrypted with a key held on the device. An automatic fetch occurs at most once every 24 hours, plus manually at your request. “Delete grades connection and local grades” removes the service-specific credentials, portal choice, grades and encryption key; an optional central university access is retained. Hochschule Anhalt is responsible for processing on the exam portals.
 
-On HISinOne, the grade overview itself additionally offers up to three fixed certificate buttons (such as a transcript of passed modules and an overview of outstanding ones). Generating one sends the same overview page's own form directly to `sscportal.ssc.hs-anhalt.de` and fetches the result over the same two-step, narrowly scoped path used by the Study Service certificates below: first `/qisserver/rds?state=docdownload` on the portal itself, which then redirects to the separate address `untrust-sscportal.ssc.hs-anhalt.de` with the same path. The document stays in memory only and is opened in the app or handed to your operating system's share action, never archived permanently on the device.
-
-If your account is set up on HISinOne, the app's "HISinOne" module additionally offers read-only access to a "Study Service" page with several sections: your certificate overview with download, your personal and contact data, and your programme overview — over the same connection and the same credentials as grades, without a second sign-in. Portal pages and form actions are sent only to `sscportal.ssc.hs-anhalt.de`; the one-time fetch of a generated certificate goes there first (narrowed to the path `/qisserver/rds?state=docdownload`) and is then redirected from there to the separate address `untrust-sscportal.ssc.hs-anhalt.de` with the same path. These functions do not modify university records; no exam registration, address change or other mutation is sent. Downloaded certificates are not archived permanently on the device; they are held in memory only and opened in the app or handed to your operating system's share action. The Study Service overview is cached locally in encrypted form. Deleting the grades connection waits for in-flight operations and removes this cache and its key as well as access to these functions.
+On HISinOne, the grade overview itself additionally offers up to three fixed certificate buttons (such as a transcript of passed modules and an overview of outstanding ones). Generating one sends the same overview page's own form directly to `sscportal.ssc.hs-anhalt.de` and fetches the result over a two-step, narrowly scoped path: first `/qisserver/rds?state=docdownload` on the portal itself, which then redirects to the separate address `untrust-sscportal.ssc.hs-anhalt.de` with the same path. The document stays in memory only and is opened in the app or handed to your operating system's share action, never archived permanently on the device.
 
 ## Moodle
 
@@ -106,10 +102,6 @@ When you connect Moodle, the app communicates directly and securely with moodle.
 ## Nextcloud
 
 When you connect Nextcloud, the app starts the official Login Flow v2 for `cloud.hs-anhalt.de` in the system browser. Your university password is entered only there and is not received by Campus Köthen. Nextcloud issues the app with a revocable app password; it, the login name and user ID remain exclusively in the device-bound secure keystore. The app reads folders and files you select directly over encrypted WebDAV below your own user root. After your deliberate action, it can upload a local file there without silently overwriting an existing file with the same name, or permanently delete a selected file or folder after confirmation; deleting a folder also deletes its contents. After a separate warning, the app can ask Nextcloud to create a public, read-only link. Anyone with that link can read the selected resource without signing in. The link remains active on the server until you revoke it in Nextcloud; the app neither stores nor logs it and passes it immediately to the operating system's share sheet. Folder listings, file metadata, downloaded files and share links are not cached permanently and are held only temporarily in memory. A downloaded file is passed to the operating system only after an explicit share/save action. When disconnecting, the app attempts to revoke the app password in Nextcloud and removes the local credential even if the server fails. The Campus backend, Strapi and Hostinger do not receive these data. Hochschule Anhalt is responsible for server-side processing in Nextcloud.
-
-## HSA-GPT
-
-When you connect HSA-GPT, the app communicates directly and securely with `ki.hs-anhalt.de`. Your university password is used once to obtain a personal, revocable HAWKI access token and is never retained by this feature. Only that token is stored in the device-bound secure keystore. Messages and responses are held only in memory while the chat view is open; they are neither logged nor stored by Campus Köthen and never reach its backend. Hochschule Anhalt is responsible for processing on HSA-GPT.
 
 ## Funding applications and feedback
 
@@ -121,13 +113,11 @@ Notifications are scheduled on your device. If enabled, local reminders may use 
 
 ## Direct services and external links
 
-HSA-GPT is a direct connection to Hochschule Anhalt as well: its token, messages and replies do not reach the Campus Köthen backend.
 
 For student email, grades, Moodle and Nextcloud, the app only establishes the direct connection to Hochschule Anhalt systems; Hochschule Anhalt is responsible for server-side processing there. External websites, telephone links or email links are passed to the operating system only after you select them. The respective provider's information applies to its processing. The app contains no analytics, advertising or crash-reporting SDKs. Apple and Google may process data on their own responsibility when you download the app or use their app stores.
 
 ## Whether data is required
 
-Credentials for HSA-GPT are voluntary on the same basis as the other direct services.
 
 No registration is required for public content. Technical connection data is unavoidable for an online request. You provide credentials and other information for email, grades, Moodle, Nextcloud, funding applications or feedback voluntarily; without it, the selected feature cannot be used or can be used only to a limited extent. There is no automated decision-making or profiling.
 

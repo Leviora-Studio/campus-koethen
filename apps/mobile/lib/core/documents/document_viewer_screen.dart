@@ -55,6 +55,8 @@ class _DocumentViewerScreenState extends State<DocumentViewerScreen> {
 
     return ScreenScaffold(
       title: doc.filename,
+      compactTitle: true,
+      singleLineTitle: true,
       actions: <Widget>[
         ...widget.actions,
         if (widget.allowSharing)

@@ -167,7 +167,9 @@ Future<void> showCalendarSourceSheet(
 /// preference rather than a classic public calendar source, so connecting the
 /// mailbox alone never enables it.
 class ExchangeCalendarSwitch extends ConsumerWidget {
-  const ExchangeCalendarSwitch({super.key});
+  const ExchangeCalendarSwitch({this.contentPadding, super.key});
+
+  final EdgeInsetsGeometry? contentPadding;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -180,6 +182,7 @@ class ExchangeCalendarSwitch extends ConsumerWidget {
     final bool connected =
         ref.watch(mailAccountControllerProvider).value?.isSignedIn ?? false;
     return SwitchListTile.adaptive(
+      contentPadding: contentPadding,
       value: enabled,
       title: Text(l10n.calendarSourceExchange),
       subtitle: Text(

@@ -2,8 +2,6 @@
 
 Die Hochschule Anhalt betreibt zwei getrennte Portale. Campus Köthen unterstützt
 HISinOne unter `sscportal.ssc.hs-anhalt.de` und HIS-QIS unter `service.ssc.hs-anhalt.de`.
-Der Studienservice mit Bescheinigungen, Personendaten und Studiengangsübersicht
-ist für HISinOne verfügbar.
 
 ## Direkter Datenfluss — nicht verhandelbar
 
@@ -133,8 +131,7 @@ Aktionen`) → `extras: Map<String,String>` mit dem **originalen Kopfzeilentext*
 Dieselbe Notenübersicht (Schritt 2 oben) bietet im Formular `id="examsReadonly"` zusätzlich einen
 eigenen Abschnitt mit bis zu drei festen Druck-Buttons (`class="submit_print_pdf"`, z. B.
 Leistungsübersicht bestandener Leistungen auf Deutsch und Englisch, Übersicht fehlender
-Leistungen). Anders als die Studienservice-Bescheinigung ist das **keine** AJAX-Auftrag/Polling-
-Kette, sondern eine normale **volle** Formularabgabe (`myfaces.oam.submitForm`): alle Hidden-Felder
+Leistungen). Die App sendet eine **volle** Formularabgabe (`myfaces.oam.submitForm`): alle Hidden-Felder
 des Formulars plus der gedrückte Button plus `DISABLE_VALIDATION=true` werden an die Formular-
 `action` gepostet; die Antwort ist ein Redirect auf
 
@@ -142,10 +139,8 @@ des Formulars plus der gedrückte Button plus `DISABLE_VALIDATION=true` werden a
 https://sscportal.ssc.hs-anhalt.de/qisserver/rds?state=docdownload&docId=…
 ```
 
-— danach folgt derselbe zweite Redirect-Sprung wie beim Studienservice-Download, auf die separate
-Origin `untrust-sscportal.ssc.hs-anhalt.de` (siehe unten), über eine eigene, separat benannte
-Prüfung (`HisInOneProfile.examReportDownloadRoute`, kein gemeinsamer Pool mit
-`StudentServiceProfile.documentDownloadRoute`). Diese Prüfung ist **geordnet** und wird pro
+Danach folgt ein Redirect auf die separate Origin `untrust-sscportal.ssc.hs-anhalt.de`,
+geprüft durch `HisInOneProfile.examReportDownloadRoute`. Diese Prüfung ist **geordnet** und wird pro
 Download frisch erzeugt: Bis zum Einstieg sind nur der Rücksprung auf die Notenübersicht selbst
 und `state=docdownload` auf dem Portal-Host erlaubt, danach ausschließlich `state=docdownload` auf
 dem `untrust-`-Host — nie umgekehrt und nie zurück. Die Angebote werden auch bei einem leeren
@@ -158,120 +153,6 @@ wird abgelehnt, statt eine veralterte Id zu posten. Zugangsdaten, Session- und D
 sind identisch zum übrigen Notenspiegel-Ablauf (Login → Seite → Form-POST → Download → Logout im
 `finally`); es entsteht **kein** zweiter Login und **kein** eigener `+`/`−`-Eintrag. Ausgeschlossen
 bleibt jede andere Formularaktion auf dieser Seite — insbesondere Prüfungsanmeldung.
-
-## Lesende HISinOne-Funktionen jenseits des Notenspiegels
-
-Dieselbe HISinOne-Verbindung (`sscportal.ssc.hs-anhalt.de`, **nicht** das HIS-QIS-Bestandsportal)
-wird um weitere, ausschließlich **lesende** Funktionen erweitert. Erreichbar über ein eigenes,
-anheftbares Modul „HISinOne" (`student_service`).
-
-### Reale Seitenstruktur (Stand 01.10.2026, gegen die echte, laufende Seite verifiziert)
-
-Anders als zunächst angenommen gibt es **keine** drei getrennten Seiten und **kein**
-„Accountdatenblatt". Alles liegt auf **einer** Seite:
-
-```
-GET/POST https://sscportal.ssc.hs-anhalt.de/qisserver/pages/cm/stu/studyService/start.xhtml
-         ?_flowId=studyservice-flow&_flowExecutionKey=e{N}s{N}
-```
-
-Fünf Tabs **in einem Formular** (`studyserviceForm`), Tab-Wechsel per **vollem Formular-POST**
-(kein AJAX) mit jeweils neuem `_flowExecutionKey`:
-
-| Tab-Button                       | Inhalt                                                          |
-| -------------------------------- | --------------------------------------------------------------- |
-| `…:stgStudent_TabBtn` (Standard) | Studiengangsübersicht                                           |
-| `…:newContactData_TabBtn`        | Kontaktdaten (Semester-/Heimatanschrift, E-Mail, Telefon)       |
-| `…:billsAndPayment_TabBtn`       | Zahlungen — einzige indirekte Quelle für einen Rückmeldehinweis |
-| `…:report_TabBtn`                | Bescheide / Bescheinigungen                                     |
-| `…:agreements_TabBtn`            | (nicht erschlossen)                                             |
-
-Jeder Tab zeigt oben zusätzlich den eingeklappten Block `…:fieldsetPersoenlicheData`
-(Personendaten: Matrikelnummer, **Hörerstatus**, Geburtsdatum/-ort/-land, Staatsangehörigkeit —
-Label/Wert-Paare über `.labelWithBG`/`.answer`, nie als Tabelle).
-
-**Es gibt kein eigenes Feld „Immatrikulationsstatus"** — der nächstliegende Wert ist der
-„Hörerstatus" in den Personendaten. **Es gibt kein eigenes Feld „Rückmeldestatus"** — ableitbar
-nur indirekt aus dem Zahlungen-Tab: eine leere offene-Zahlungen-Tabelle zeigt stattdessen den Text
-„Sie haben keine offenen Zahlungen!"; vorhandene Posten erscheinen in einer Tabelle mit den Spalten
-Zeitraum/Verwendungszweck/Soll/Ist. Diese beiden Werte werden deshalb als **Hinweise**, nicht als
-verlässliche, eigenständige Statusfelder dargestellt.
-
-**Bescheinigungen** sind kein direkter Download-Link, sondern ein mehrstufiger Ablauf: Button
-klicken (`…:job2`, AJAX, die Antwort rendert drei Komponenten: das Overlay, den Download-Slot
-`jobDownload` und die Meldungsbox) → sobald das Overlay den `<p:poll>`-Widget
-`…:jobDownloadPoll` enthält, pollt dieser mit seiner eigenen, festen `:poll`-Quelle und rendert
-sich selbst → sobald fertig, löst die Partial-Response per JavaScript einen `GET` aus:
-
-```
-https://sscportal.ssc.hs-anhalt.de/qisserver/rds?state=docdownload&docId=…
-```
-
-Diese Antwort ist selbst ein `307`-Redirect auf eine **separate** Origin,
-`https://untrust-sscportal.ssc.hs-anhalt.de`, mit demselben Pfad/Zustand, aber einem reicheren
-Parametersatz (`accountId`/`hash`/`timestamp`/`docId`/`docName`) — bestätigt am 2026-10-04 durch
-einen echten `Location`-Header eines tatsächlich abgeschlossenen Auftrags, zusätzlich durch den
-`Content-Security-Policy`-Header des Portals selbst belegt, der genau diesen Host unter
-`child-src` listet. Eine Zwischenfassung dieser Dokumentation hatte diesen zweiten Host fälschlich
-für erfunden erklärt: ein `503` bei einem händischen Testabruf der URL ohne die echten,
-einweg-gültigen `accountId`/`hash`/`timestamp`-Werte wurde als Beweis für eine nicht existierende
-URL missverstanden, obwohl er schlicht bedeutete, dass diese Werte fehlten. `docId` ist pro Vorgang
-neu und **nicht im Voraus konstruierbar** — er muss aus der Partial-Response gelesen werden. Der
-Ablauf ist anhand der realen Seitenstruktur und des JSF/MyFaces-Vertrags implementiert und durch
-deterministische Start-/Polling-/ViewState-/PDF-Tests abgesichert.
-
-Manche Aufträge starten nicht direkt: „Studienverlaufsbescheinigung" öffnet zuerst ein
-Konfigurations-Overlay (Semesterauswahl, vorausgewählt). Es wird als DOM gelesen; jede Auswahl wird
-an ihre **eigene** vorausgewählte Option gebunden. Mehrere Start-Buttons, ein anderes
-Einstellungselement als `<select>` oder eine Auswahl ohne genau eine vorausgewählte Option ergeben
-`UnrecognisedJobConfiguration` (klassifizierter Fehler `portalStructureChanged`), nie eine geratene
-Abgabe. Erst der Button „PDF erstellen" des Overlays startet den Auftrag per voller
-Formularabgabe. Endet deren Redirect-Kette auf dem `state=docdownload`-Einstieg des Portal-Hosts,
-folgt die Sitzung diesem Sprung **nicht** mit ihrer allgemeinen Host-Prüfung, sondern übergibt
-ihn an denselben Download-Pfad (`StudentServiceProfile.documentDownloadRoute`) wie einen per AJAX
-gelieferten Link; ein direkter Sprung auf den `untrust-`-Host wird abgelehnt.
-
-### Konsequenzen für die Umsetzung
-
-- **Kein zweiter Login.** Alle Tabs nutzen dieselben, bereits für den Notenspiegel hinterlegten
-  Zugangsdaten (`GradeCredentialStore`) weiter und sind nur verfügbar, wenn das aktive Portal
-  `GradePortal.hisInOne` ist — das Bestandsportal HIS-QIS bietet diese Seite nicht. Es gibt dafür
-  **keinen** eigenen `+`/`−`-Eintrag im Hochschulzugang-Widget; das Modul selbst verweist auf die
-  Noten-Einrichtung, solange keine HISinOne-Verbindung besteht.
-- **Ausdrücklich ausgeschlossen** ist jede zustandsändernde Interaktion: keine Prüfungsanmeldung,
-  keine Adressänderung und kein Antrag. Erlaubt sind nur die wiederverwendete Login-Mechanik,
-  Tab-Wechsel sowie Start und Polling der bewusst gewählten Bescheinigung. Dieser Bereich bleibt
-  fachlich reines Lesen.
-- Die Session-/Redirect-/Host-Validierung (positive `isAuthenticated`-Prüfung statt Prüfung auf
-  Abwesenheit von `sessionTimeoutLoginForm`) ist aus `HisInOneGradesGateway` in die geteilte
-  Komponente `HisInOneSession` extrahiert und wird identisch genutzt.
-- **Kapazitätserkennung statt Annahme:** Welcher Tab-Inhalt tatsächlich vorhanden ist, wird aus
-  der jeweils geladenen Seite abgeleitet, nie angenommen. Eine nicht erkannte Seitenstruktur
-  ergibt einen klassifizierten Fehler (`portalStructureChanged`) und überschreibt **nie** einen
-  vorhandenen Cache-Stand.
-- Heruntergeladene Bescheinigungen werden **nicht dauerhaft archiviert**: Die Bytes bleiben im
-  Arbeitsspeicher, begrenzt auf dieselbe Obergrenze wie bei anderen Dokument-Downloads
-  (`kMaxInMemoryPreviewBytes`), und werden ausschließlich über die sichere Teilen-/Öffnen-Aktion
-  des Betriebssystems weitergegeben. Die Übersichten (Bescheinigungsliste, Personendaten,
-  Kontaktdaten, Studiengangsübersicht) liegen verschlüsselt lokal, exakt wie der
-  Notenspiegel-Cache.
-- Logout/Wipe ist an dieselbe Session-Generation gekoppelt wie Noten und Moodle: ein nach dem
-  Trennen verspätet eintreffendes Ergebnis darf den lokalen Stand nie wiederbeleben.
-- Der Dokument-Download läuft über eine **eigene, explizite und pfadbegrenzte Allowlist** —
-  genau zwei Hosts (der Portal-Host für den ersten Sprung, `untrust-sscportal.ssc.hs-anhalt.de`
-  für den zweiten, siehe oben), aber eng auf ausschließlich HTTPS, Standardport, `/qisserver/rds`
-  und `state=docdownload` geprüft und als **geordnete** Route je Download erzwungen: Einstieg nur
-  auf dem Portal-Host, jeder folgende Redirect nur auf dem `untrust-`-Host, nie zurück (bei den
-  Druck-Buttons der Notenübersicht ist davor nur der Umweg über die Notenübersichtsseite selbst
-  erlaubt), getrennt von der allgemeinen Session-Allowlist gehalten
-  (AGENTS.md §2: „kein gemeinsamer Pool"). Der Download läuft im selben kurzlebigen Cookie-Jar wie
-  Job-Start und Polling. Andere Pfade, Statuswerte, Ports, User-Info oder Antwort-Hosts werden
-  abgewiesen; es gibt keine generische Freigabe für von der Antwort genannte Hosts.
-- **Die rotierende `javax.faces.ViewState` zwischen Polls hat eine eigene, dynamische
-  `<update>`-Id**, z. B. `j_id__v_7:javax.faces.ViewState:1`, nie die bloße Zeichenkette
-  `javax.faces.ViewState` — bestätigt 2026-10-04 aus einer echten Poll-Antwort. Eine Erkennung, die
-  exakt auf die bloße Zeichenkette anankert, trifft nie und sendet auf jedem weiteren Poll
-  unbemerkt den veralteten ersten ViewState erneut.
 
 ## Sicherheit (für beide Portale identisch)
 
@@ -343,16 +224,6 @@ erfolgreichen Cache. Eine bisher leere oder neu hinzugekommene Blattzeile mit nu
 „Neue Note eingetragen“ aus. Der erste Bericht legt nur die Baseline an; geänderte vorhandene Noten
 und neu berechnete Aggregatzeilen werden nicht als neue Note gemeldet. Es gibt keinen
 Hintergrundabruf und keine Echtzeitgarantie. Details:
-[`academic-updates-and-document-wallet.md`](academic-updates-and-document-wallet.md).
-
-## Offline-Dokumenten-Wallet
-
-Eine im Dokumentbetrachter geöffnete Immatrikulationsbescheinigung oder Leistungsübersicht kann
-bewusst verschlüsselt offline gespeichert werden. Andere Bescheinigungsarten und Listen fehlender
-Leistungen werden nicht angeboten. Je Art ersetzt eine neue PDF die alte; beim Konto- oder
-Portalwechsel sowie bei „Noten-Verbindung und lokale Noten löschen“ wird die Wallet verifiziert
-mit entfernt. Die Dokumente werden nicht automatisch heruntergeladen und verlassen das Gerät
-nicht. Details und Limits stehen in
 [`academic-updates-and-document-wallet.md`](academic-updates-and-document-wallet.md).
 
 Zusätzlich: Ein **leerer** Bericht überschreibt einen **nicht leeren** Cache nie. Liefert das

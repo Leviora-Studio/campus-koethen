@@ -3,6 +3,7 @@
 
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:home_widget/home_widget.dart';
 
@@ -47,6 +48,17 @@ class PlatformCalendarHomeWidgetGateway implements CalendarHomeWidgetGateway {
       qualifiedAndroidName: calendarHomeWidgetQualifiedAndroidName,
       iOSName: calendarHomeWidgetIosName,
     );
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      for (final name in [
+        'CalendarSmallWidgetProvider',
+        'CalendarLargeWidgetProvider',
+      ]) {
+        await HomeWidget.updateWidget(
+          androidName: name,
+          qualifiedAndroidName: 'dev.erikengler.campuskoethen.$name',
+        );
+      }
+    }
   }
 
   @override
