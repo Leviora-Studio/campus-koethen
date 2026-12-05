@@ -224,14 +224,16 @@ Implementierung jeden Endpunkt dort und gegen die Capabilities der Instanz prüf
 | Standardrechte neuer Gruppen     | `PUT …/room/{token}/permissions/default` (`permissions`)                              |
 | Gruppenbild                      | `POST`/`DELETE`/`GET …/api/v1/room/{token}/avatar`                                    |
 | Beschreibung, offen schalten     | `PUT …/room/{token}/description` · `PUT …/room/{token}/listable` (`scope: 1`)         |
-| Teilnehmende, Moderator          | `POST …/room/{token}/participants` · `POST …/room/{token}/moderators`                 |
+| Teilnehmende, Moderator          | `GET`/`POST …/room/{token}/participants` · `POST …/room/{token}/moderators`           |
+| Favorit, Archiv                  | `POST`/`DELETE …/room/{token}/favorite` · `POST`/`DELETE …/room/{token}/archive`      |
 | Benachrichtigungsstufe           | `POST …/room/{token}/notify`                                                          |
 | Nachrichten lesen (Long Polling) | `GET /ocs/v2.php/apps/spreed/api/v1/chat/{token}`                                     |
 | Senden, Bearbeiten, Löschen      | `POST`/`PUT`/`DELETE …/api/v1/chat/{token}[/{messageId}]`                             |
 | Lesemarker                       | `POST …/api/v1/chat/{token}/read`                                                     |
 | Erwähnungen                      | `GET …/api/v1/chat/{token}/mentions`                                                  |
 | Reaktionen                       | `POST`/`DELETE /ocs/v2.php/apps/spreed/api/v1/reaction/{token}/{messageId}`           |
-| Dateien                          | WebDAV-Upload in den Talk-Ordner + Freigabe in die Unterhaltung                       |
+| Umfragen                         | `POST …/api/v1/poll/{token}` · `GET`/`POST`/`DELETE …/api/v1/poll/{token}/{pollId}`   |
+| Dateien, Sprachnachrichten       | WebDAV-Upload in den Talk-Ordner + Freigabe in die Unterhaltung (`talkMetaData`)      |
 | Personensuche                    | `GET /ocs/v2.php/core/autocomplete/get`                                               |
 | Benachrichtigungen               | `GET /ocs/v2.php/apps/notifications/api/v2/notifications`                             |
 
@@ -335,7 +337,7 @@ WEITERE CHATS  5 ─────────────────────
   den Chatverlauf; geteilte Dateien bleiben bei der hochladenden Person. Lehnt Talk ab (400/403),
   bleibt die Gruppe lokal erhalten.
 - Gruppenbild ändern oder entfernen: für Moderierende einer Gruppe, wenn die Instanz die Capability
-  `avatar` meldet. Die Auswahl läuft über den System-Fotopicker (`image_picker`, nur Galerie, keine
+  `avatar` meldet, in der Gruppeninfo (§ 7.3) und optional schon beim Erstellen (§ 7.4). Die Auswahl läuft über den System-Fotopicker (`image_picker`, nur Galerie, keine
   Kamera, kein Zugriff auf die übrige Mediathek). Die App schneidet das Foto mittig quadratisch zu,
   verkleinert es auf höchstens 512 px und sendet es als PNG ohne Metadaten (Talk nimmt nur
   quadratische PNG- oder JPEG-Bilder an). Das geladene Bild liegt nur im Arbeitsspeicher, nach
@@ -349,16 +351,60 @@ Antworten, Erwähnungen, Reaktionen, Bearbeiten und Löschen eigener Nachrichten
 Bildschirmfreigabe gibt es in der App nicht, auch keinen Knopf, der sie in der Talk-App oder im
 Browser öffnet.
 
-Anhänge: Die Büroklammer fragt „Fotos und Videos“ (System-Fotopicker über `image_picker`, nur
-Galerie, keine Kamera, kein Zugriff auf die übrige Mediathek) oder „Dateien“ (Dateien-App über
-`file_selector`). Mehrfachauswahl ist möglich, höchstens 10 Anhänge pro Nachricht. Die Auswahl
+Bearbeiten und Löschen bietet die App nur an, solange Talk sie annimmt: eigene Textnachrichten
+bearbeiten bis 24 Stunden nach dem Senden (in „Notiz an mich“ ohne Grenze, wenn die Instanz
+`edit-messages-note-to-self` meldet), löschen bis 6 Stunden (ohne Grenze mit
+`delete-messages-unlimited`).
+
+Kopfzeile: Gruppen- oder Profilbild und Name. Ein Tipp darauf öffnet die **Gruppeninfo** bzw.
+**Kontaktinfo**: Bild, Name, Art des Chats, Beschreibung, Favorit, Benachrichtigungsstufe, Archiv,
+Abschnitte; bei Gruppen zusätzlich die Mitglieder (Moderierende zuerst), Gruppe melden, verlassen
+und – wenn Talk es erlaubt – löschen. Moderierende ändern dort Gruppenbild und Beschreibung (der
+Tag-Block bleibt dabei erhalten), Standort und Kategorie und ernennen weitere Moderierende.
+
+Eingabezeile: Links ein „+“, rechts bei leerem Feld Kamera und Mikrofon; ab dem ersten Zeichen
+oder mit einem vorgemerkten Anhang steht dort der Sendepfeil.
+
+Anhänge: Das „+“ bietet „Fotos und Videos“ (System-Fotopicker über `image_picker`, kein Zugriff
+auf die übrige Mediathek), „Kamera“, „Dateien“ (Dateien-App über `file_selector`) und in Gruppen
+„Umfrage“. Mehrfachauswahl ist möglich, höchstens 10 Anhänge pro Nachricht. Die Auswahl
 lädt noch nichts hoch: Die Anhänge stehen mit Vorschau, Name und Größe über dem Eingabefeld und
 lassen sich dort entfernen. Erst der Sendepfeil lädt sie nacheinander hoch und teilt sie in den
 Chat, danach geht ein eingegebener Text als eigene Nachricht hinterher. Schlägt ein Upload fehl,
 bleiben der fehlgeschlagene und alle folgenden Anhänge samt Text stehen. Fotos und Videos heißen im
 Chat wie bei einer Kamera `IMG_JJJJMMTT_hhmmss` bzw. `VID_…` (bei mehreren mit `_2`, `_3` …), weil
-der Fotopicker nur technische Namen liefert. Fotos werden sonst unverändert gesendet; vorhandene
-Metadaten wie der Aufnahmeort gehen mit, sofern sie im Fotopicker nicht abgewählt wurden.
+der Fotopicker nur technische Namen liefert. Ein Kamerafoto wird wie jeder Anhang vorgemerkt und
+erst mit dem Sendepfeil gesendet.
+
+Aufnahmeort: Enthält ein Foto GPS-Daten, trägt sein Anhang einen Schalter „Ohne Standort senden“
+(Voreinstellung) ↔ „Mit Standort senden“. Ohne Standort entfernt die App die GPS-Daten auf dem Gerät
+vor dem Upload: iOS schreibt die Metadaten verlustfrei mit ImageIO neu und kodiert nur Formate neu,
+die sich nicht umschreiben lassen; Android löscht die GPS-Tags mit `ExifInterface` in einer privaten
+temporären Kopie, die sofort wieder gelöscht wird. Das Ergebnis wird erneut geprüft; lässt sich der
+Ort nicht entfernen, wird nichts gesendet und das Foto bleibt in der Eingabezeile. Andere Metadaten
+bleiben erhalten.
+
+Fotos im Chat erscheinen als Bild in der Nachricht, ganz und im eigenen Seitenverhältnis; ein Tipp
+öffnet sie im Vollbild. Geladen wird über den WebDAV-Download, nur in den Arbeitsspeicher, und zwei
+Minuten nach dem Verlassen des Bildschirms freigegeben. Fotos über 15 MB, nicht lesbare Bilder und
+fehlgeschlagene Downloads zeigen den normalen Dateiknopf.
+
+Sprachnachrichten: Das Mikrofon startet eine Aufnahme (AAC in `.m4a`, mono; iOS
+`AVAudioRecorder`, Android `MediaRecorder`). Solange sie läuft, ersetzt eine Leiste das Eingabefeld:
+verwerfen, Laufzeit, senden. Aufnahmen unter einer Sekunde werden verworfen. Die Datei liegt im
+temporären Ordner der App und wird nach dem Senden, beim Verwerfen und beim Verlassen des Chats
+gelöscht; ein fehlgeschlagener Upload behält sie für einen neuen Versuch. Gesendet wird sie als
+`AUD_JJJJMMTT_hhmmss.m4a` mit `talkMetaData` `{"messageType":"voice-message"}`, wenn die Instanz
+`voice-message-sharing` meldet, sonst als normale Datei. Empfangene Sprachnachrichten spielt die App
+aus dem Arbeitsspeicher ab (Abspielen/Pause); die nativen Player schreiben nichts auf die Festplatte.
+Mikrofon und Kamera fragt das Betriebssystem beim ersten Gebrauch ab (iOS
+`NSMicrophoneUsageDescription`, `NSCameraUsageDescription`; Android `RECORD_AUDIO`).
+
+Umfragen (Capability `talk-polls`, nur in Gruppen; Talk kennt keine Umfragen in Direktchats): Frage
+(höchstens 500 Zeichen), 2 bis 10 Antworten (je höchstens 200 Zeichen), eine oder mehrere Antworten
+wählbar, Ergebnisse sofort oder erst nach dem Ende sichtbar. Im Chat steht eine Karte; ihr Blatt
+zeigt Abstimmen, „Stimme ändern“, die Ergebnisse mit Anzahl und Anteil und für die erstellende
+Person oder Moderierende „Umfrage beenden“ mit Bestätigung. Entwürfe (Status 2) legt die App nicht an.
 
 ### 7.4 Eigene Gruppe erstellen
 
@@ -377,7 +423,10 @@ Metadaten wie der Aufnahmeort gehen mit, sofern sie im Fotopicker nicht abgewäh
    ohne die Capability `react-permission` entfällt das Reaktionsbit 256 (`149`), weil Reaktionen
    dort am Chatrecht hängen. „Einem Anruf beitreten“ (4) setzt der Rechte-Editor der Talk-Weboberfläche
    immer mit, so zeigt Talk dieselbe Auswahl an.
-5. Die App schlägt vor, einen zweiten Moderator zu ernennen (Personensuche, hinzufügen,
+5. Optional ein Gruppenbild (wenn die Instanz `avatar` meldet), gewählt wie in § 7.2 und direkt
+   nach dem Anlegen gesetzt. Schlägt das fehl, gilt das wie die übrigen Nacharbeiten (§ 13,
+   Bekannte Lücken).
+6. Die App schlägt vor, einen zweiten Moderator zu ernennen (Personensuche, hinzufügen,
    befördern), damit die Gruppe nicht verwaist.
 
 Moderatoren können Standort und Kategorie später in der App ändern; die App schreibt dann den
@@ -408,11 +457,11 @@ An jeder Community-Gruppe gibt es „Gruppe melden“:
 
 ### 7.6 Funktionsumfang
 
-| Stufe            | Funktionen                                                                                                                                                                                                                                                                                                                                                                        |
-| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Kern             | Login/Logout, Verzeichnis mit Filtern und Suche, Beitreten, Verlassen, Gruppe löschen, Chatliste mit Reitern, Suche, Filter und Ungelesen-Zähler, Abschnitte, Direktchats mit Personen, Chat mit Antworten, Erwähnungen, Reaktionen, Bearbeiten, Löschen, Dateien, Lesemarker, Gruppe erstellen mit Standardrechten, Gruppenbild, Tags bearbeiten, Benachrichtigungsstufe, Melden |
-| Ausbau           | Umfragen, Threads, angepinnte Nachrichten, Moderation (Rechte, Rollen, Entfernen, schreibgeschützt), Beschreibung bearbeiten, Sprachnachrichten, Suche im Chat, geplante Nachrichten                                                                                                                                                                                              |
-| Nicht in der App | Anrufe und Video, Bildschirmfreigabe, Breakout-Räume, Aufzeichnung (kein Einstieg aus der App)                                                                                                                                                                                                                                                                                    |
+| Stufe            | Funktionen                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Kern             | Login/Logout, Verzeichnis mit Filtern und Suche, Beitreten, Verlassen, Gruppe löschen, Chatliste mit Reitern, Suche, Filter und Ungelesen-Zähler, Abschnitte, Direktchats mit Personen, Chat mit Antworten, Erwähnungen, Reaktionen, Bearbeiten, Löschen, Dateien, Fotos aus Galerie und Kamera (Aufnahmeort abwählbar), Fotos im Chat, Sprachnachrichten, Umfragen, Lesemarker, Gruppen- und Kontaktinfo, Gruppe erstellen mit Standardrechten und optionalem Bild, Gruppenbild, Beschreibung bearbeiten, Tags bearbeiten, Benachrichtigungsstufe, Melden |
+| Ausbau           | Threads, angepinnte Nachrichten, Moderation (Rechte, Rollen, Entfernen, schreibgeschützt), Suche im Chat, geplante Nachrichten, Standort teilen, Kontakte teilen, Teilen aus Nextcloud                                                                                                                                                                                                                                                                                                                                                                     |
+| Nicht in der App | Anrufe und Video, Bildschirmfreigabe, Breakout-Räume, Aufzeichnung (kein Einstieg aus der App)                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 
 ## 8. Benachrichtigungen
 
@@ -526,6 +575,15 @@ Stand 05.12.2026. Code: `apps/cms/src/api/community-*`, `apps/backend/src/module
 - „Gruppe melden“ öffnet das Feedback-Formular per Navigator mit vorausgefülltem Text (Name und
   Beitrittslink); ein Bereich wird nicht vorausgewählt.
 - Das Modul „Chats“ steht unter Mehr in der Kategorie Campus; die Tab-Leiste bleibt unverändert.
+- Fotos gehen standardmäßig **ohne** Aufnahmeort: Wer den Ort teilen will, schaltet ihn pro Foto
+  bewusst ein. Lässt sich der Ort nicht sicher entfernen, sendet die App nicht.
+- Das „+“ enthält bewusst nicht alles aus dem „+“ der Talk-App: **Standort teilen** bräuchte einen
+  Kartendienst und den Gerätestandort (ein weiterer Drittanbieter, neue Berechtigung), **Kontakte
+  teilen** bräuchte Zugriff auf das Adressbuch, **Teilen aus Nextcloud** liefe über den
+  getrennten Dateiexplorer mit eigenem App-Passwort (§ 13, oben). Alle drei bleiben Ausbau und
+  setzen eine eigene Entscheidung voraus.
+- Kamera und Mikrofon fragt die App erst beim ersten Gebrauch an, nie beim Start. Das Mikrofon läuft
+  nur, solange die Aufnahmeleiste sichtbar ist.
 
 **Nicht bestätigt, daher an Capabilities gebunden**
 
