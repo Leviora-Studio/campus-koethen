@@ -37,7 +37,12 @@ class CommunityScreen extends ConsumerWidget {
     } else if (account.isLoading) {
       body = const LoadingView();
     } else if (connected == null) {
-      body = _SignedOut(error: account.error, onConnect: controller.connect);
+      body = _SignedOut(
+        error: account.error,
+        onConnect: controller.connect,
+        onRetry: controller.retry,
+        retryReadsStorage: controller.retryReadsStorage,
+      );
     } else {
       body = _Connected(account: connected);
     }
@@ -50,10 +55,20 @@ class CommunityScreen extends ConsumerWidget {
 }
 
 class _SignedOut extends StatelessWidget {
-  const _SignedOut({required this.error, required this.onConnect});
+  const _SignedOut({
+    required this.error,
+    required this.onConnect,
+    required this.onRetry,
+    required this.retryReadsStorage,
+  });
 
   final Object? error;
   final VoidCallback onConnect;
+  final VoidCallback onRetry;
+
+  /// After a key store read failure the button reads again; after a failed
+  /// login it signs in again. The icon says which.
+  final bool retryReadsStorage;
 
   @override
   Widget build(BuildContext context) {
@@ -65,8 +80,12 @@ class _SignedOut extends StatelessWidget {
           ? '${l10n.communitySignedOutBody}\n\n${l10n.communityDirectoryNeedsLogin}'
           : communityFailureMessage(l10n, error),
       action: FilledButton.icon(
-        onPressed: onConnect,
-        icon: const Icon(AppIcons.login),
+        onPressed: error == null ? onConnect : onRetry,
+        icon: Icon(
+          error != null && retryReadsStorage
+              ? AppIcons.refresh
+              : AppIcons.login,
+        ),
         label: Text(error == null ? l10n.communityConnect : l10n.actionRetry),
       ),
     );

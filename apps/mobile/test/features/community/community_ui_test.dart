@@ -6,8 +6,10 @@ import 'package:campus_koethen/core/prefs/key_value_store.dart';
 import 'package:campus_koethen/core/prefs/preference_keys.dart';
 import 'package:campus_koethen/features/community/application/community_providers.dart';
 import 'package:campus_koethen/features/community/domain/talk_room.dart';
+import 'package:campus_koethen/features/nextcloud/application/nextcloud_account_controller.dart';
 import 'package:campus_koethen/features/community/presentation/community_directory_view.dart';
 import 'package:campus_koethen/features/community/presentation/community_group_form_screen.dart';
+import 'package:campus_koethen/features/community/presentation/community_screen.dart';
 import 'package:campus_koethen/features/community/presentation/community_widgets.dart';
 import 'package:campus_koethen/features/requests/application/requests_providers.dart';
 import 'package:campus_koethen/features/requests/data/attachment_picker.dart';
@@ -80,6 +82,15 @@ FakeHttpAdapter _campusApi({bool publishedGuidelines = false}) =>
         _ => FakeHttpResponse(envelope(null)),
       };
     });
+
+class _RecordingLauncher implements NextcloudLoginLauncher {
+  final List<Uri> opened = <Uri>[];
+  @override
+  Future<bool> open(Uri uri) async {
+    opened.add(uri);
+    return false;
+  }
+}
 
 void main() {
   late FakeTalkApi api;
@@ -264,6 +275,41 @@ void main() {
           )
           .dy;
       expect(body, lessThan(confirm));
+    });
+  });
+
+  group('sign-in screen', () {
+    testWidgets('after a key store read failure, retry reads again', (
+      WidgetTester tester,
+    ) async {
+      credentials
+        ..value = null
+        ..failingReads = 1;
+      final _RecordingLauncher launcher = _RecordingLauncher();
+      await pumpScreen(
+        tester,
+        const CommunityScreen(),
+        overrides: <Override>[
+          ...overrides(),
+          nextcloudLoginLauncherProvider.overrideWithValue(launcher),
+        ],
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'Das Talk-App-Passwort konnte nicht sicher gespeichert oder '
+          'gelöscht werden.',
+        ),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('Erneut versuchen'));
+      await tester.pumpAndSettle();
+
+      // The key store is readable again: the normal sign-in screen, and no
+      // browser login was started behind the user's back.
+      expect(find.text('Bei Nextcloud Talk anmelden'), findsOneWidget);
+      expect(launcher.opened, isEmpty);
     });
   });
 

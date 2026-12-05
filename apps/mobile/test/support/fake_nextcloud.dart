@@ -5,6 +5,7 @@ import 'dart:async';
 
 import 'package:campus_koethen/core/documents/app_document.dart';
 import 'package:campus_koethen/features/nextcloud/domain/nextcloud_account.dart';
+import 'package:campus_koethen/features/nextcloud/domain/nextcloud_failure.dart';
 import 'package:campus_koethen/features/nextcloud/domain/nextcloud_entry.dart';
 import 'package:campus_koethen/features/nextcloud/domain/nextcloud_favourite_store.dart';
 import 'package:campus_koethen/features/nextcloud/domain/nextcloud_gateway.dart';
@@ -33,6 +34,9 @@ class InMemoryNextcloudCredentialStore implements NextcloudCredentialStore {
   NextcloudCredential? value;
   int clears = 0;
 
+  /// The next this many reads fail like an unavailable keychain.
+  int failingReads = 0;
+
   @override
   Future<void> clear() async {
     clears++;
@@ -40,7 +44,15 @@ class InMemoryNextcloudCredentialStore implements NextcloudCredentialStore {
   }
 
   @override
-  Future<NextcloudCredential?> read() async => value;
+  Future<NextcloudCredential?> read() async {
+    if (failingReads > 0) {
+      failingReads--;
+      throw const NextcloudFailure(
+        NextcloudFailureKind.secureStorageUnavailable,
+      );
+    }
+    return value;
+  }
 
   @override
   Future<void> write(NextcloudCredential credential) async {

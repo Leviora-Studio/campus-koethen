@@ -68,6 +68,43 @@ void main() {
     expect(c.read(talkSessionGenerationProvider), 1);
   });
 
+  test(
+    'after a storage read failure, retry reads again without login',
+    () async {
+      talkStore.failingReads = 1;
+      final ProviderContainer c = container();
+      await expectLater(
+        c.read(talkAccountControllerProvider.future),
+        throwsA(const TalkFailure(TalkFailureKind.secureStorageUnavailable)),
+      );
+      final TalkAccountController controller = c.read(
+        talkAccountControllerProvider.notifier,
+      );
+      expect(controller.retryReadsStorage, isTrue);
+
+      await controller.retry();
+
+      expect(c.read(talkAccountControllerProvider).hasError, isFalse);
+      expect(c.read(talkAccountControllerProvider).value, isNull);
+      expect(launcher.opened, isEmpty);
+    },
+  );
+
+  test('after a failed login, retry signs in again', () async {
+    launcher = _Launcher(false);
+    final ProviderContainer c = container();
+    await c.read(talkAccountControllerProvider.future);
+    final TalkAccountController controller = c.read(
+      talkAccountControllerProvider.notifier,
+    );
+    await controller.connect();
+    expect(controller.retryReadsStorage, isFalse);
+
+    await controller.retry();
+
+    expect(launcher.opened, hasLength(2));
+  });
+
   test('a browser that does not open is a classified failure', () async {
     launcher = _Launcher(false);
     final ProviderContainer c = container();

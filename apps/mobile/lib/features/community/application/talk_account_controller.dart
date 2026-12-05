@@ -19,19 +19,42 @@ class TalkAccountController extends AsyncNotifier<NextcloudAccount?> {
   NextcloudAccount? _before;
   int _generation = 0;
 
+  bool _readFailed = false;
+
   bool get loginPending => _cancellation != null;
+
+  /// Whether the current error came from reading the key store rather than
+  /// from a login. Then "retry" must read again: starting a login would ask
+  /// for the university sign-in although nothing is wrong with the account,
+  /// and its credential could not be stored either.
+  bool get retryReadsStorage => _readFailed;
 
   @override
   Future<NextcloudAccount?> build() async {
+    _readFailed = false;
     try {
       return (await ref.read(talkCredentialStoreProvider).read())?.toAccount();
     } catch (_) {
+      _readFailed = true;
       throw const TalkFailure(TalkFailureKind.secureStorageUnavailable);
+    }
+  }
+
+  /// The action behind "Erneut versuchen": reads the key store again after a
+  /// read failure, otherwise repeats the login.
+  Future<void> retry() async {
+    if (!_readFailed) return connect();
+    ref.invalidateSelf();
+    try {
+      await future;
+    } catch (_) {
+      // The error is in the state; the screen shows it again.
     }
   }
 
   Future<void> connect() async {
     if (_cancellation != null || state.value != null) return;
+    _readFailed = false;
     final int generation = ++_generation;
     final Completer<void> cancellation = Completer<void>();
     _cancellation = cancellation;
