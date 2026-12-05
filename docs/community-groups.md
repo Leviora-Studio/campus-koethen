@@ -107,6 +107,7 @@ Kennzeichnungen sind ein eigener Collection Type in Strapi (`community-group-fla
 | Kategorien                                                     | Strapi, neu: `community-category`                                                       | Rollen, denen der Super-Admin Rechte gibt |
 | Kennzeichnungen „Empfohlen“ / „Ausgeblendet“                   | Strapi, neu: `community-group-flag`                                                     | zunächst nur Super-Admin                  |
 | Regeln für Community-Gruppen                                   | Standard in ARB, optional überschrieben durch Strapi-Single-Type `community-guidelines` | Rollen, denen der Super-Admin Rechte gibt |
+| Gruppenbild                                                    | Nextcloud Talk; in der App nur im Arbeitsspeicher                                       | Moderatoren der Gruppe                    |
 | Eigene Ordner                                                  | nur lokal auf dem Gerät                                                                 | jede Person selbst                        |
 
 ## 3. Architektur
@@ -218,6 +219,8 @@ Implementierung jeden Endpunkt dort und gegen die Capabilities der Instanz prüf
 | Beitreten / Verlassen            | `POST …/room/{token}/participants/active` · `DELETE …/room/{token}/participants/self` |
 | Gruppe löschen (Moderierende)    | `DELETE …/room/{token}`                                                               |
 | Gruppe anlegen                   | `POST …/room` (`roomType: 2`, `roomName`)                                             |
+| Standardrechte neuer Gruppen     | `PUT …/room/{token}/permissions/default` (`permissions`)                              |
+| Gruppenbild                      | `POST`/`DELETE`/`GET …/api/v1/room/{token}/avatar`                                    |
 | Beschreibung, offen schalten     | `PUT …/room/{token}/description` · `PUT …/room/{token}/listable` (`scope: 1`)         |
 | Teilnehmende, Moderator          | `POST …/room/{token}/participants` · `POST …/room/{token}/moderators`                 |
 | Benachrichtigungsstufe           | `POST …/room/{token}/notify`                                                          |
@@ -294,6 +297,13 @@ Verzeichnis einen Hinweis mit Anmeldeknopf, weil Name und Tags live aus Talk kom
   Ein Bestätigungsdialog nennt die Wirkung für alle Mitglieder und dass es endgültig ist. Talk löscht
   den Chatverlauf; geteilte Dateien bleiben bei der hochladenden Person. Lehnt Talk ab (400/403),
   bleibt die Gruppe lokal erhalten.
+- Gruppenbild ändern oder entfernen: für Moderierende einer Gruppe, wenn die Instanz die Capability
+  `avatar` meldet. Die Auswahl läuft über den System-Fotopicker (`image_picker`, nur Galerie, keine
+  Kamera, kein Zugriff auf die übrige Mediathek). Die App schneidet das Foto mittig quadratisch zu,
+  verkleinert es auf höchstens 512 px und sendet es als PNG ohne Metadaten (Talk nimmt nur
+  quadratische PNG- oder JPEG-Bilder an). Das geladene Bild liegt nur im Arbeitsspeicher, nach
+  `avatarVersion` getrennt, nie auf der Festplatte. Angezeigt werden nur PNG und JPEG, geprüft an
+  der Dateisignatur; Emoji-Bilder (SVG) zeigen das normale Gruppensymbol.
 
 ### 7.3 Chat
 
@@ -312,7 +322,14 @@ Browser öffnet.
    - **Privat:** normale Gruppe nur auf Einladung, ohne Tag-Block, nicht im Verzeichnis.
 3. Die App zeigt die Regeln für Community-Gruppen (unten) und darunter den Hinweis zu den
    Tag-Zeilen. Erstellen geht erst, wenn die Person das Bestätigungsfeld angehakt hat.
-4. Die App schlägt vor, einen zweiten Moderator zu ernennen (Personensuche, hinzufügen,
+4. Direkt nach dem Anlegen setzt die App die Standardrechte für Teilnehmende (wenn die Instanz
+   `conversation-permissions` meldet): Nachrichten senden, Reaktionen hinzufügen, einem Anruf
+   beitreten und das Mikrofon aktivieren. Einen Anruf starten, die Lobby überspringen, Kamera und
+   Bildschirmfreigabe bleiben den Moderierenden vorbehalten. Wert `405` (1 + 4 + 16 + 128 + 256);
+   ohne die Capability `react-permission` entfällt das Reaktionsbit 256 (`149`), weil Reaktionen
+   dort am Chatrecht hängen. „Einem Anruf beitreten“ (4) setzt der Rechte-Editor der Talk-Weboberfläche
+   immer mit, so zeigt Talk dieselbe Auswahl an.
+5. Die App schlägt vor, einen zweiten Moderator zu ernennen (Personensuche, hinzufügen,
    befördern), damit die Gruppe nicht verwaist.
 
 Moderatoren können Standort und Kategorie später in der App ändern; die App schreibt dann den
@@ -343,11 +360,11 @@ An jeder Community-Gruppe gibt es „Gruppe melden“:
 
 ### 7.6 Funktionsumfang
 
-| Stufe            | Funktionen                                                                                                                                                                                                                                                                                |
-| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Kern             | Login/Logout, Verzeichnis mit Filtern und Suche, Beitreten, Verlassen, Gruppe löschen, Meine Chats mit Ungelesen-Zähler, Ordner, Chat mit Antworten, Erwähnungen, Reaktionen, Bearbeiten, Löschen, Dateien, Lesemarker, Gruppe erstellen, Tags bearbeiten, Benachrichtigungsstufe, Melden |
-| Ausbau           | Umfragen, Threads, angepinnte Nachrichten, Moderation (Rechte, Rollen, Entfernen, schreibgeschützt), Beschreibung und Avatar bearbeiten, Sprachnachrichten, Suche im Chat, geplante Nachrichten                                                                                           |
-| Nicht in der App | Anrufe und Video, Bildschirmfreigabe, Breakout-Räume, Aufzeichnung (kein Einstieg aus der App)                                                                                                                                                                                            |
+| Stufe            | Funktionen                                                                                                                                                                                                                                                                                                                 |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Kern             | Login/Logout, Verzeichnis mit Filtern und Suche, Beitreten, Verlassen, Gruppe löschen, Meine Chats mit Ungelesen-Zähler, Ordner, Chat mit Antworten, Erwähnungen, Reaktionen, Bearbeiten, Löschen, Dateien, Lesemarker, Gruppe erstellen mit Standardrechten, Gruppenbild, Tags bearbeiten, Benachrichtigungsstufe, Melden |
+| Ausbau           | Umfragen, Threads, angepinnte Nachrichten, Moderation (Rechte, Rollen, Entfernen, schreibgeschützt), Beschreibung bearbeiten, Sprachnachrichten, Suche im Chat, geplante Nachrichten                                                                                                                                       |
+| Nicht in der App | Anrufe und Video, Bildschirmfreigabe, Breakout-Räume, Aufzeichnung (kein Einstieg aus der App)                                                                                                                                                                                                                             |
 
 ## 8. Benachrichtigungen
 
