@@ -9,6 +9,7 @@ import 'talk_capabilities.dart';
 import 'talk_message.dart';
 import 'talk_poll.dart';
 import 'talk_room.dart';
+import 'talk_tags.dart';
 
 /// A file chosen with the system picker for sending into a chat.
 class TalkUploadFile {
@@ -120,6 +121,40 @@ abstract interface class TalkApi {
     NextcloudCredential credential,
     String token,
     bool archived,
+  );
+
+  /// The account's conversation tags (capability `conversation-tags`), the
+  /// built-in "favorites" and "other" included, in Talk's order.
+  Future<List<TalkTag>> tags(NextcloudCredential credential);
+
+  Future<TalkTag> createTag(NextcloudCredential credential, String name);
+
+  Future<TalkTag> renameTag(
+    NextcloudCredential credential,
+    String id,
+    String name,
+  );
+
+  /// Talk also takes the tag off every chat.
+  Future<void> deleteTag(NextcloudCredential credential, String id);
+
+  /// [orderedIds] is the new order of every tag; answers with all tags.
+  Future<List<TalkTag>> reorderTags(
+    NextcloudCredential credential,
+    List<String> orderedIds,
+  );
+
+  Future<TalkTag> setTagCollapsed(
+    NextcloudCredential credential,
+    String id,
+    bool collapsed,
+  );
+
+  /// Gives the chat exactly [tagIds]; answers with the updated chat.
+  Future<TalkRoom> setRoomTags(
+    NextcloudCredential credential,
+    String token,
+    List<String> tagIds,
   );
 
   /// History before [beforeMessageId] (newest first), or, with

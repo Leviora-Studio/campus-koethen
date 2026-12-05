@@ -39,7 +39,7 @@ Dieses Projekt verwendet **keine** Logos, Wappen, Markenassets oder Designsystem
 | Notenspiegel HISinOne und HIS-QIS, zusätzlich auf HISinOne: Bescheinigungen, Personen-/Kontaktdaten und Studiengangsübersicht (direkt vom Gerät) | Globale Volltextsuche                                      |
 | Moodle: Kurse, Materialien, Aufgaben, Ankündigungen                                                                                              | Schreibzugriffe auf Moodle                                 |
 | Nextcloud-Dateiexplorer: Browser-Login, Ordner, Download, Upload, Löschen und nur lesbare öffentliche Freigabelinks                              | Umbenennen, Verschieben oder Hintergrund-Sync in Nextcloud |
-| Community-Gruppen über Nextcloud Talk: Verzeichnis, Beitritt, Chat, eigene Gruppen, lokale Ordner, optionale lokale Hinweise                     | Anrufe/Video in der App, Push über APNs/FCM                |
+| Community-Gruppen über Nextcloud Talk: Verzeichnis, Beitritt, Chat, eigene Gruppen, Abschnitte als Talk-Schlagworte, optionale lokale Hinweise   | Anrufe/Video in der App, Push über APNs/FCM                |
 | Optionaler zentraler Hochschulzugang, nur lokal                                                                                                  | Gemeinsame SSO-Sitzung oder App-Konto                      |
 | Lokale Aufgabenliste (rein auf dem Gerät)                                                                                                        | Serverseitige Synchronisierung der Aufgaben                |
 | Anträge & Feedback (direkt an das Gremiensystem)                                                                                                 | Serverseitige Ablage von Anträgen                          |

@@ -13,6 +13,7 @@ import 'package:campus_koethen/features/community/domain/talk_local_store.dart';
 import 'package:campus_koethen/features/community/domain/talk_message.dart';
 import 'package:campus_koethen/features/community/domain/talk_poll.dart';
 import 'package:campus_koethen/features/community/domain/talk_room.dart';
+import 'package:campus_koethen/features/community/domain/talk_tags.dart';
 import 'package:campus_koethen/features/nextcloud/domain/nextcloud_account.dart';
 
 /// Synthetic demo credential. Never a real account.
@@ -38,6 +39,7 @@ const TalkCapabilities demoTalkCapabilities = TalkCapabilities(
     'notification-levels',
     'voice-message-sharing',
     'talk-polls',
+    'conversation-tags',
   },
   descriptionLength: 2000,
   canCreate: true,
@@ -66,7 +68,10 @@ TalkRoom demoRoom(
 
 class InMemoryTalkLocalStore implements TalkLocalStore {
   List<TalkRoom>? rooms;
-  ChatFolders folders = ChatFolders.empty;
+  List<TalkTag>? tags;
+
+  /// Sections of an earlier version, waiting to be moved to Talk.
+  LocalChatSections? localSections;
   final Map<String, List<TalkMessage>> messages = <String, List<TalkMessage>>{};
   List<int>? notified;
   int wipes = 0;
@@ -76,9 +81,13 @@ class InMemoryTalkLocalStore implements TalkLocalStore {
   @override
   Future<void> writeRooms(List<TalkRoom> value) async => rooms = value;
   @override
-  Future<ChatFolders> readFolders() async => folders;
+  Future<List<TalkTag>?> readTags() async => tags;
   @override
-  Future<void> writeFolders(ChatFolders value) async => folders = value;
+  Future<void> writeTags(List<TalkTag> value) async => tags = value;
+  @override
+  Future<LocalChatSections?> readLocalSections() async => localSections;
+  @override
+  Future<void> deleteLocalSections() async => localSections = null;
   @override
   Future<List<TalkMessage>?> readMessages(String token) async =>
       messages[token];
@@ -93,7 +102,8 @@ class InMemoryTalkLocalStore implements TalkLocalStore {
   Future<bool> wipe() async {
     wipes++;
     rooms = null;
-    folders = ChatFolders.empty;
+    tags = null;
+    localSections = null;
     messages.clear();
     notified = null;
     return true;
@@ -297,6 +307,114 @@ class FakeTalkApi implements TalkApi {
   @override
   Future<void> setArchived(NextcloudCredential c, String t, bool a) =>
       _do('archive:$t:$a', () {});
+
+  /// The account's conversation tags; Talk always has the two built-ins.
+  List<TalkTag> tagList = <TalkTag>[
+    const TalkTag(id: '1', name: 'Favorites', kind: TalkTagKind.favorites),
+    const TalkTag(
+      id: '2',
+      name: 'Other',
+      kind: TalkTagKind.other,
+      sortOrder: 1,
+    ),
+  ];
+  int _nextTag = 100;
+
+  List<TalkTag> _sortedTags() =>
+      List<TalkTag>.of(tagList)
+        ..sort((TalkTag a, TalkTag b) => a.sortOrder.compareTo(b.sortOrder));
+
+  TalkTag _tagById(String id) => tagList.firstWhere(
+    (TalkTag t) => t.id == id,
+    orElse: () => throw const TalkFailure(TalkFailureKind.notFound),
+  );
+
+  @override
+  Future<List<TalkTag>> tags(NextcloudCredential c) => _do('tags', _sortedTags);
+
+  @override
+  Future<TalkTag> createTag(NextcloudCredential c, String name) =>
+      _do('createTag:$name', () {
+        if (tagList.any((TalkTag t) => t.isCustom && t.name == name)) {
+          throw const TalkFailure(TalkFailureKind.conflict);
+        }
+        int order = 0;
+        for (final TalkTag t in tagList) {
+          if (t.isCustom && t.sortOrder > order) order = t.sortOrder;
+        }
+        order++;
+        tagList = <TalkTag>[
+          for (final TalkTag t in tagList)
+            t.kind == TalkTagKind.other && t.sortOrder == order
+                ? t.copyWith(sortOrder: order + 1)
+                : t,
+        ];
+        final TalkTag tag = TalkTag(
+          id: '${_nextTag++}',
+          name: name,
+          sortOrder: order,
+        );
+        tagList = <TalkTag>[...tagList, tag];
+        return tag;
+      });
+
+  @override
+  Future<TalkTag> renameTag(NextcloudCredential c, String id, String name) =>
+      _do('renameTag:$id:$name', () {
+        final TalkTag tag = _tagById(id).copyWith(name: name);
+        tagList = <TalkTag>[
+          for (final TalkTag t in tagList) t.id == id ? tag : t,
+        ];
+        return tag;
+      });
+
+  @override
+  Future<void> deleteTag(NextcloudCredential c, String id) =>
+      _do('deleteTag:$id', () {
+        _tagById(id);
+        tagList = tagList.where((TalkTag t) => t.id != id).toList();
+        own = <TalkRoom>[
+          for (final TalkRoom r in own)
+            r.copyWith(tagIds: r.tagIds.where((String t) => t != id).toList()),
+        ];
+      });
+
+  @override
+  Future<List<TalkTag>> reorderTags(NextcloudCredential c, List<String> ids) =>
+      _do('reorderTags:${ids.join(',')}', () {
+        tagList = <TalkTag>[
+          for (final TalkTag t in tagList)
+            ids.contains(t.id) ? t.copyWith(sortOrder: ids.indexOf(t.id)) : t,
+        ];
+        return _sortedTags();
+      });
+
+  @override
+  Future<TalkTag> setTagCollapsed(
+    NextcloudCredential c,
+    String id,
+    bool collapsed,
+  ) => _do('setTagCollapsed:$id:$collapsed', () {
+    final TalkTag tag = _tagById(id).copyWith(collapsed: collapsed);
+    tagList = <TalkTag>[for (final TalkTag t in tagList) t.id == id ? tag : t];
+    return tag;
+  });
+
+  @override
+  Future<TalkRoom> setRoomTags(
+    NextcloudCredential c,
+    String token,
+    List<String> tagIds,
+  ) => _do('setRoomTags:$token:${tagIds.join(',')}', () {
+    final TalkRoom room = own
+        .firstWhere(
+          (TalkRoom r) => r.token == token,
+          orElse: () => throw const TalkFailure(TalkFailureKind.notFound),
+        )
+        .copyWith(tagIds: List<String>.unmodifiable(tagIds));
+    own = <TalkRoom>[for (final TalkRoom r in own) r.token == token ? room : r];
+    return room;
+  });
   @override
   Future<TalkChatPage> messages(
     NextcloudCredential c,

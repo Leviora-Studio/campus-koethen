@@ -9,6 +9,7 @@ import '../domain/community_folders.dart';
 import '../domain/talk_local_store.dart';
 import '../domain/talk_message.dart';
 import '../domain/talk_room.dart';
+import '../domain/talk_tags.dart';
 import 'talk_codec.dart';
 
 /// [TalkLocalStore] on the shared [EncryptedBox] (encrypted at rest with a
@@ -32,7 +33,10 @@ class EncryptedTalkCache implements TalkLocalStore {
   static const int maxNotifiedIds = 500;
 
   static const String _rooms = 'rooms.v1';
-  static const String _folders = 'folders.v1';
+  static const String _tags = 'tags.v1';
+
+  /// The sections of earlier versions; read once for the move to Talk.
+  static const String _localSections = 'folders.v1';
   static const String _notified = 'notified.v1';
   static String _chat(String token) => 'chat.v1.$token';
 
@@ -65,12 +69,28 @@ class EncryptedTalkCache implements TalkLocalStore {
       _writeJson(_rooms, rooms.map(encodeRoom).toList());
 
   @override
-  Future<ChatFolders> readFolders() async =>
-      ChatFolders.fromJson(await _readJson(_folders));
+  Future<List<TalkTag>?> readTags() async {
+    final Object? json = await _readJson(_tags);
+    if (json is! List) return null;
+    return <TalkTag>[for (final Object? raw in json) ?decodeTag(raw)];
+  }
 
   @override
-  Future<void> writeFolders(ChatFolders folders) =>
-      _writeJson(_folders, folders.toJson());
+  Future<void> writeTags(List<TalkTag> tags) =>
+      _writeJson(_tags, tags.map(encodeTag).toList());
+
+  @override
+  Future<LocalChatSections?> readLocalSections() async =>
+      LocalChatSections.fromJson(await _readJson(_localSections));
+
+  @override
+  Future<void> deleteLocalSections() async {
+    try {
+      await _box.delete(_localSections);
+    } catch (_) {
+      // Tried again on the next start; the move to Talk is repeatable.
+    }
+  }
 
   @override
   Future<List<TalkMessage>?> readMessages(String token) async {

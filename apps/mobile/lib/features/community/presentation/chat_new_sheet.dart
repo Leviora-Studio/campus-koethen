@@ -80,12 +80,13 @@ class _NewSheet extends ConsumerWidget {
                 hint: l10n.chatsCreateGroupHint,
                 onTap: () => then(() => outer.push(AppRoutes.communityCreate)),
               ),
-            _Choice(
-              icon: AppIcons.playlist_add,
-              title: l10n.chatsNewSection,
-              hint: l10n.chatsNewSectionHint,
-              onTap: () => then(() => createSection(outer, ref)),
-            ),
+            if (caps.canTagConversations)
+              _Choice(
+                icon: AppIcons.playlist_add,
+                title: l10n.chatsNewSection,
+                hint: l10n.chatsNewSectionHint,
+                onTap: () => then(() => createSection(outer, ref)),
+              ),
           ],
         ),
       ),

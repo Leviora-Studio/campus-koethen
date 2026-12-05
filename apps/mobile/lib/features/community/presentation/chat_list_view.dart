@@ -299,7 +299,7 @@ class _ChatListBodyState extends ConsumerState<ChatListBody> {
       talkRoomsControllerProvider,
     );
     final ChatFolders folders =
-        ref.watch(chatFoldersControllerProvider).value ?? ChatFolders.empty;
+        ref.watch(chatFoldersProvider).value ?? ChatFolders.empty;
     final ChatListOptions options = ref.watch(chatListOptionsProvider);
     final ChatListView view = ref.watch(chatListViewProvider);
     return rooms.when(
@@ -400,7 +400,7 @@ class _SectionHeading extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final AppLocalizations l10n = context.l10n;
     final AppColors colors = context.colors;
-    final String name = section.name ?? l10n.chatsSectionOther;
+    final String name = sectionName(l10n, section);
     final int count = section.rooms.length;
     return Semantics(
       container: true,
@@ -409,9 +409,12 @@ class _SectionHeading extends ConsumerWidget {
       label: l10n.chatsSectionSemantics(name, count),
       onLongPressHint: l10n.chatsSectionOptions,
       child: InkWell(
-        onTap: () => ref
-            .read(chatFoldersControllerProvider.notifier)
-            .toggleCollapsed(section.id!),
+        onTap: () => guardSectionChange(
+          context,
+          () => ref
+              .read(chatFoldersControllerProvider.notifier)
+              .toggleCollapsed(section.id!),
+        ),
         onLongPress: () => showSectionMenu(context, section),
         child: ExcludeSemantics(
           child: ConstrainedBox(

@@ -13,14 +13,27 @@ import '../application/community_controllers.dart';
 import '../domain/chat_list.dart';
 import '../domain/community_folders.dart';
 import '../domain/talk_room.dart';
+import '../domain/talk_tags.dart';
 import 'community_messages.dart';
 import 'community_widgets.dart';
 
-/// Sections ("Abschnitte") of the chat list. They exist only on this device
+/// Sections ("Abschnitte") of the chat list are Talk's conversation tags
 /// (`docs/community-groups.md` § 7.2); a chat can be in several.
 
+/// The heading of [section]: its own name or the label of a built-in one.
+String sectionName(AppLocalizations l10n, ChatSectionView section) =>
+    section.name ??
+    (section.kind == TalkTagKind.favorites
+        ? l10n.chatsSectionFavorites
+        : l10n.chatsSectionOther);
+
 /// Runs [change] and reports a failure — a duplicate name, too many
-/// sections — as a snackbar on [context].
+/// sections, Talk unreachable — as a snackbar on [context].
+Future<bool> guardSectionChange(
+  BuildContext context,
+  Future<void> Function() change,
+) => _guard(context, change);
+
 Future<bool> _guard(
   BuildContext context,
   Future<void> Function() change,
@@ -177,7 +190,7 @@ class _SectionPicker extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final AppLocalizations l10n = context.l10n;
     final ChatFolders folders =
-        ref.watch(chatFoldersControllerProvider).value ?? ChatFolders.empty;
+        ref.watch(chatFoldersProvider).value ?? ChatFolders.empty;
     final ChatFoldersController controller = ref.read(
       chatFoldersControllerProvider.notifier,
     );
@@ -193,13 +206,13 @@ class _SectionPicker extends ConsumerWidget {
           children: <Widget>[
             _SheetTitle(
               title: l10n.chatsAddToSection,
-              subtitle: '${room.displayName}\n${l10n.chatsSectionsLocalNote}',
+              subtitle: '${room.displayName}\n${l10n.chatsSectionsTalkNote}',
             ),
             Flexible(
               child: ListView(
                 shrinkWrap: true,
                 children: <Widget>[
-                  for (final ChatFolder f in folders.folders)
+                  for (final ChatFolder f in folders.custom)
                     CheckboxListTile(
                       // The box carries its own inset; this lines its
                       // edge up with the icons below.
@@ -210,9 +223,12 @@ class _SectionPicker extends ConsumerWidget {
                       controlAffinity: ListTileControlAffinity.leading,
                       value: mine.contains(f.id),
                       title: Text(f.name),
-                      onChanged: (bool? on) => on ?? false
-                          ? controller.add(room.token, f.id)
-                          : controller.remove(room.token, f.id),
+                      onChanged: (bool? on) => _guard(
+                        context,
+                        () => on ?? false
+                            ? controller.add(room.token, f.id)
+                            : controller.remove(room.token, f.id),
+                      ),
                     ),
                   ListTile(
                     contentPadding: const EdgeInsets.symmetric(
@@ -222,7 +238,11 @@ class _SectionPicker extends ConsumerWidget {
                     title: Text(l10n.chatsSectionCreate),
                     onTap: () async {
                       final String? id = await createSection(context, ref);
-                      if (id != null) await controller.add(room.token, id);
+                      if (id == null || !context.mounted) return;
+                      await _guard(
+                        context,
+                        () => controller.add(room.token, id),
+                      );
                     },
                   ),
                 ],
@@ -257,17 +277,29 @@ class _SectionMenu extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final AppLocalizations l10n = context.l10n;
     final ChatFolders folders =
-        ref.watch(chatFoldersControllerProvider).value ?? ChatFolders.empty;
+        ref.watch(chatFoldersProvider).value ?? ChatFolders.empty;
     final ChatFoldersController controller = ref.read(
       chatFoldersControllerProvider.notifier,
     );
+    // Own sections can be renamed, filled and deleted; Talk's built-in
+    // ones ("Favoriten", "Weitere Chats") only moved and folded.
     final String? id = section.isUserSection ? section.id : null;
-    final int index = id == null
-        ? -1
-        : folders.folders.indexWhere((ChatFolder f) => f.id == id);
-    final String name = section.name ?? l10n.chatsSectionOther;
-
+    final String? movable = section.id == ChatFolders.unfiledId
+        ? null
+        : section.id;
+    final List<String>? up = movable == null
+        ? null
+        : folders.orderAfterMove(movable, up: true);
+    final List<String>? down = movable == null
+        ? null
+        : folders.orderAfterMove(movable, up: false);
+    final String name = sectionName(l10n, section);
     void close() => Navigator.of(context).pop();
+    void change(Future<void> Function() action) {
+      close();
+      _guard(outer, action);
+    }
+
     Widget item(IconData icon, String label, VoidCallback? onTap) => ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
       leading: Icon(icon),
@@ -304,31 +336,37 @@ class _SectionMenu extends ConsumerWidget {
                       _SectionChats(id: id, name: name),
                 );
               }),
+            ],
+            if (movable != null) ...<Widget>[
               item(
                 AppIcons.keyboard_arrow_up,
                 l10n.chatsSectionMoveUp,
-                index > 0 ? () => controller.move(id, up: true) : null,
+                up == null
+                    ? null
+                    : () => change(() => controller.move(movable, up: true)),
               ),
               item(
                 AppIcons.keyboard_arrow_down,
                 l10n.chatsSectionMoveDown,
-                index >= 0 && index < folders.folders.length - 1
-                    ? () => controller.move(id, up: false)
-                    : null,
+                down == null
+                    ? null
+                    : () => change(() => controller.move(movable, up: false)),
               ),
               const Padding(
                 padding: EdgeInsets.symmetric(horizontal: AppSpacing.xl),
                 child: HairRule(),
               ),
             ],
-            item(AppIcons.unfold_less, l10n.chatsSectionsCollapseAll, () {
-              close();
-              controller.setAllCollapsed(true);
-            }),
-            item(AppIcons.unfold_more, l10n.chatsSectionsExpandAll, () {
-              close();
-              controller.setAllCollapsed(false);
-            }),
+            item(
+              AppIcons.unfold_less,
+              l10n.chatsSectionsCollapseAll,
+              () => change(() => controller.setAllCollapsed(true)),
+            ),
+            item(
+              AppIcons.unfold_more,
+              l10n.chatsSectionsExpandAll,
+              () => change(() => controller.setAllCollapsed(false)),
+            ),
             if (id == null)
               item(AppIcons.add, l10n.chatsNewSection, () async {
                 close();
@@ -384,7 +422,7 @@ class _SectionChats extends ConsumerStatefulWidget {
 class _SectionChatsState extends ConsumerState<_SectionChats> {
   late final Set<String> _selected = <String>{
     for (final MapEntry<String, Set<String>> e
-        in (ref.read(chatFoldersControllerProvider).value ?? ChatFolders.empty)
+        in (ref.read(chatFoldersProvider).value ?? ChatFolders.empty)
             .assignments
             .entries)
       if (e.value.contains(widget.id)) e.key,

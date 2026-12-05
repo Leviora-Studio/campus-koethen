@@ -7,6 +7,7 @@ import '../domain/talk_failure.dart';
 import '../domain/talk_message.dart';
 import '../domain/talk_poll.dart';
 import '../domain/talk_room.dart';
+import '../domain/talk_tags.dart';
 
 /// Typed parsers for every Talk/Nextcloud answer the app reads.
 ///
@@ -169,7 +170,55 @@ TalkRoom? _tryRoom(Object? raw, {required String selfUserId}) {
         !readOnly &&
         (permissions == null || permissions == 0 || permissions & 128 != 0),
     canReact: permissions == null || permissions == 0 || permissions & 256 != 0,
+    tagIds: parseTagIds(room['tagIds']),
   );
+}
+
+/// Talk's tag ids of a chat: digits only, at most Talk's own limit.
+List<String> parseTagIds(Object? raw) {
+  if (raw is! List) return const <String>[];
+  final List<String> ids = <String>[];
+  for (final Object? value in raw) {
+    final String? id = value is int && value >= 0
+        ? '$value'
+        : (value is String ? value : null);
+    if (id == null || !isValidTalkTagId(id) || ids.contains(id)) continue;
+    ids.add(id);
+    if (ids.length == kMaxTalkTagsPerConversation) break;
+  }
+  return List<String>.unmodifiable(ids);
+}
+
+/// One conversation tag; null for a malformed entry or an unknown type.
+TalkTag? tryParseTag(Object? raw) {
+  final Map<String, Object?>? tag = _mapOrNull(raw);
+  if (tag == null) return null;
+  final Object? rawId = tag['id'];
+  final String? id = rawId is int ? '$rawId' : _string(rawId, max: 20);
+  final String? name = _string(tag['name'], max: kMaxTalkTagNameLength);
+  final TalkTagKind? kind = TalkTagKind.fromValue(tag['type']);
+  if (id == null || !isValidTalkTagId(id) || name == null || kind == null) {
+    return null;
+  }
+  return TalkTag(
+    id: id,
+    name: name,
+    kind: kind,
+    sortOrder: _int(tag['sortOrder']) ?? 0,
+    collapsed: _bool(tag['collapsed']),
+  );
+}
+
+TalkTag parseTag(Object? raw) => tryParseTag(raw) ?? (throw _invalid);
+
+/// Every tag of the account, in Talk's order; malformed entries dropped.
+List<TalkTag> parseTags(Object? raw) {
+  if (raw is! List) throw _invalid;
+  final List<TalkTag> tags = <TalkTag>[
+    for (final Object? entry in raw.take(kMaxCustomTalkTags + 2))
+      ?tryParseTag(entry),
+  ]..sort((TalkTag a, TalkTag b) => a.sortOrder.compareTo(b.sortOrder));
+  return List<TalkTag>.unmodifiable(tags);
 }
 
 String? _previewOf(Map<String, Object?> message) {

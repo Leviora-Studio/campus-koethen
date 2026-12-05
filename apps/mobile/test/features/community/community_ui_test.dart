@@ -23,6 +23,7 @@ import 'package:campus_koethen/features/community/domain/talk_failure.dart';
 import 'package:campus_koethen/features/community/domain/talk_message.dart';
 import 'package:campus_koethen/features/community/domain/talk_poll.dart';
 import 'package:campus_koethen/features/community/domain/talk_room.dart';
+import 'package:campus_koethen/features/community/domain/talk_tags.dart';
 import 'package:campus_koethen/features/nextcloud/application/nextcloud_account_controller.dart';
 import 'package:campus_koethen/features/community/presentation/community_directory_view.dart';
 import 'package:campus_koethen/features/community/presentation/community_group_form_screen.dart';
@@ -384,6 +385,9 @@ void main() {
       await tester.tap(find.text('Fertig'));
       await tester.pumpAndSettle();
 
+      // A Talk tag, assigned in Talk, not a section of this device.
+      expect(api.calls, contains('createTag:Demo-Abschnitt'));
+      expect(api.calls, contains(startsWith('setRoomTags:demoper1:')));
       expect(
         find.bySemanticsLabel('Abschnitt Demo-Abschnitt, 1 Chat'),
         findsOneWidget,
@@ -405,6 +409,47 @@ void main() {
       await tester.tap(find.text('Alle Abschnitte ausklappen'));
       await tester.pumpAndSettle();
       expect(find.text('Demo Person Anna'), findsOneWidget);
+    });
+
+    testWidgets('favourites get their own section, as in Talk on the web', (
+      WidgetTester tester,
+    ) async {
+      api.tagList = const <TalkTag>[
+        TalkTag(id: '1', name: 'Favorites', kind: TalkTagKind.favorites),
+        TalkTag(id: '100', name: 'Demo Sport', sortOrder: 1),
+        TalkTag(id: '2', name: 'Other', kind: TalkTagKind.other, sortOrder: 2),
+      ];
+      api.own = <TalkRoom>[
+        demoRoom(
+          'demober1',
+          'Demo Laufgruppe Bernburg',
+        ).copyWith(tagIds: <String>['100']),
+        demoRoom(
+          'demoper1',
+          'Demo Person Anna',
+          type: TalkRoomType.oneToOne,
+        ).copyWith(isFavorite: true),
+      ];
+      await pumpChats(tester);
+      expect(
+        find.bySemanticsLabel('Abschnitt Favoriten, 1 Chat'),
+        findsOneWidget,
+      );
+      expect(
+        find.bySemanticsLabel('Abschnitt Demo Sport, 1 Chat'),
+        findsOneWidget,
+      );
+      // Nothing is left for "Weitere Chats".
+      expect(find.text('WEITERE CHATS'), findsNothing);
+
+      // A built-in section moves and folds but keeps its name.
+      await tester.longPress(find.text('FAVORITEN'));
+      await tester.pumpAndSettle();
+      expect(find.text('Umbenennen'), findsNothing);
+      expect(find.text('Abschnitt löschen'), findsNothing);
+      await tester.tap(find.text('Nach unten verschieben'));
+      await tester.pumpAndSettle();
+      expect(api.calls, contains('reorderTags:100,1,2'));
     });
 
     testWidgets('starts a direct chat with a person and opens it', (

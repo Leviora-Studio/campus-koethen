@@ -16,6 +16,7 @@ import 'package:campus_koethen/features/community/domain/talk_capabilities.dart'
 import 'package:campus_koethen/features/community/domain/talk_failure.dart';
 import 'package:campus_koethen/features/community/domain/talk_message.dart';
 import 'package:campus_koethen/features/community/domain/talk_room.dart';
+import 'package:campus_koethen/features/community/domain/talk_tags.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -158,43 +159,41 @@ void main() {
       expect(api.calls, isEmpty);
     });
 
-    test('leaving removes the room and its folder assignment', () async {
-      api.own = <TalkRoom>[demoRoom('demo0001', 'Demo A')];
-      local.folders = ChatFolders.empty
-          .create('Studium', id: 'f1')
-          .add('demo0001', 'f1');
+    test('leaving removes the room and its section', () async {
+      api.tagList = <TalkTag>[
+        ...api.tagList,
+        const TalkTag(id: '100', name: 'Demo Studium', sortOrder: 1),
+      ];
+      api.own = <TalkRoom>[
+        demoRoom('demo0001', 'Demo A').copyWith(tagIds: <String>['100']),
+      ];
       final ProviderContainer c = container();
       await c.read(talkRoomsControllerProvider.future);
       await c.read(chatFoldersControllerProvider.future);
+      expect(c.read(chatFoldersProvider).value?.foldersOf('demo0001'), <String>[
+        '100',
+      ]);
       await c.read(talkRoomsControllerProvider.notifier).leave('demo0001');
       expect(api.calls, contains('leave:demo0001'));
       expect(c.read(talkRoomsControllerProvider).value?.rooms, isEmpty);
-      expect(local.folders.foldersOf('demo0001'), isEmpty);
+      expect(c.read(chatFoldersProvider).value?.assignments, isEmpty);
     });
 
-    test(
-      'deleting removes the group, its cache and folder assignment',
-      () async {
-        api.own = <TalkRoom>[
-          demoRoom('demo0001', 'Demo A', canDelete: true),
-          demoRoom('demo0002', 'Demo B'),
-        ];
-        local.folders = ChatFolders.empty
-            .create('Studium', id: 'f1')
-            .add('demo0001', 'f1');
-        final ProviderContainer c = container();
-        await c.read(talkRoomsControllerProvider.future);
-        await c.read(chatFoldersControllerProvider.future);
-        await c.read(talkRoomsControllerProvider.notifier).delete('demo0001');
-        expect(api.calls, contains('delete-room:demo0001'));
-        expect(
-          c.read(talkRoomsControllerProvider).value?.rooms.map((r) => r.token),
-          <String>['demo0002'],
-        );
-        expect(local.rooms?.map((TalkRoom r) => r.token), <String>['demo0002']);
-        expect(local.folders.foldersOf('demo0001'), isEmpty);
-      },
-    );
+    test('deleting removes the group and its cache', () async {
+      api.own = <TalkRoom>[
+        demoRoom('demo0001', 'Demo A', canDelete: true),
+        demoRoom('demo0002', 'Demo B'),
+      ];
+      final ProviderContainer c = container();
+      await c.read(talkRoomsControllerProvider.future);
+      await c.read(talkRoomsControllerProvider.notifier).delete('demo0001');
+      expect(api.calls, contains('delete-room:demo0001'));
+      expect(
+        c.read(talkRoomsControllerProvider).value?.rooms.map((r) => r.token),
+        <String>['demo0002'],
+      );
+      expect(local.rooms?.map((TalkRoom r) => r.token), <String>['demo0002']);
+    });
 
     test('a refused deletion keeps the group', () async {
       api.own = <TalkRoom>[demoRoom('demo0001', 'Demo A', canDelete: true)];
@@ -298,32 +297,218 @@ void main() {
       expect(room.isFavorite, isTrue);
       expect(room.notificationLevel, TalkNotificationLevel.never);
     });
+  });
 
-    test('folders are created, assigned and stored locally', () async {
+  group('sections as Talk tags', () {
+    ChatFolders folders(ProviderContainer c) =>
+        c.read(chatFoldersProvider).value!;
+
+    Future<ProviderContainer> ready() async {
       final ProviderContainer c = container();
+      await c.read(talkRoomsControllerProvider.future);
       await c.read(chatFoldersControllerProvider.future);
-      final ChatFoldersController folders = c.read(
+      return c;
+    }
+
+    setUp(() {
+      api.own = <TalkRoom>[
+        demoRoom('demo0001', 'Demo A'),
+        demoRoom('demo0002', 'Demo B'),
+        demoRoom('demo0003', 'Demo C'),
+      ];
+    });
+
+    test('are created and assigned in Talk and kept for offline', () async {
+      final ProviderContainer c = await ready();
+      final ChatFoldersController sections = c.read(
         chatFoldersControllerProvider.notifier,
       );
-      final String id = await folders.create('Studium');
-      await folders.add('demo0001', id);
-      expect(local.folders.foldersOf('demo0001'), <String>[id]);
+      final String id = await sections.create('  Demo   Studium ');
+      expect(api.calls, contains('createTag:Demo Studium'));
+      await sections.add('demo0001', id);
+      expect(api.calls, contains('setRoomTags:demo0001:$id'));
+      expect(folders(c).foldersOf('demo0001'), <String>[id]);
+      expect(local.tags?.map((TalkTag t) => t.name), contains('Demo Studium'));
+      expect(
+        local.rooms?.firstWhere((r) => r.token == 'demo0001').tagIds,
+        <String>[id],
+      );
+      // Talk keeps "other" behind the new tag.
+      expect(folders(c).folders.last.kind, TalkTagKind.other);
+    });
+
+    test('a taken name is refused before Talk is asked', () async {
+      final ProviderContainer c = await ready();
+      final ChatFoldersController sections = c.read(
+        chatFoldersControllerProvider.notifier,
+      );
+      await sections.create('Demo Studium');
+      api.calls.clear();
+      await expectLater(
+        sections.create('demo studium'),
+        throwsA(isA<ChatFolderException>()),
+      );
+      expect(api.calls, isEmpty);
     });
 
     test('a section collects several chats and releases others', () async {
-      final ProviderContainer c = container();
-      await c.read(chatFoldersControllerProvider.future);
-      final ChatFoldersController folders = c.read(
+      final ProviderContainer c = await ready();
+      final ChatFoldersController sections = c.read(
         chatFoldersControllerProvider.notifier,
       );
-      final String id = await folders.create('Studium');
-      await folders.add('demo0003', id);
-      await folders.setChats(id, <String>{'demo0001', 'demo0002'});
-      expect(local.folders.foldersOf('demo0001'), <String>[id]);
-      expect(local.folders.foldersOf('demo0002'), <String>[id]);
-      expect(local.folders.foldersOf('demo0003'), isEmpty);
-      await folders.toggleCollapsed(id);
-      expect(local.folders.isCollapsed(id), isTrue);
+      final String id = await sections.create('Demo Studium');
+      await sections.add('demo0003', id);
+      await sections.setChats(id, <String>{'demo0001', 'demo0002'});
+      expect(folders(c).foldersOf('demo0001'), <String>[id]);
+      expect(folders(c).foldersOf('demo0002'), <String>[id]);
+      expect(folders(c).foldersOf('demo0003'), isEmpty);
+    });
+
+    test('collapsing, moving, renaming and deleting go to Talk', () async {
+      final ProviderContainer c = await ready();
+      final ChatFoldersController sections = c.read(
+        chatFoldersControllerProvider.notifier,
+      );
+      final String a = await sections.create('Demo A');
+      final String b = await sections.create('Demo B');
+      await sections.add('demo0001', a);
+
+      await sections.toggleCollapsed(a);
+      expect(api.calls, contains('setTagCollapsed:$a:true'));
+      expect(folders(c).isCollapsed(a), isTrue);
+
+      await sections.move(b, up: true);
+      expect(api.calls, contains('reorderTags:1,$b,$a,2'));
+      expect(folders(c).custom.map((ChatFolder f) => f.id), <String>[b, a]);
+
+      await sections.rename(a, 'Demo Neu');
+      expect(api.calls, contains('renameTag:$a:Demo Neu'));
+      expect(folders(c).folder(a)?.name, 'Demo Neu');
+
+      await sections.delete(a);
+      expect(api.calls, contains('deleteTag:$a'));
+      expect(folders(c).folder(a), isNull);
+      expect(folders(c).foldersOf('demo0001'), isEmpty);
+    });
+
+    test('collapsing everything includes the built-in sections', () async {
+      final ProviderContainer c = await ready();
+      final ChatFoldersController sections = c.read(
+        chatFoldersControllerProvider.notifier,
+      );
+      final String a = await sections.create('Demo A');
+      await sections.setAllCollapsed(true);
+      expect(folders(c).collapsed, <String>{'1', a, '2'});
+      await sections.setAllCollapsed(false);
+      expect(folders(c).collapsed, isEmpty);
+    });
+
+    test('a refused collapse is undone', () async {
+      final ProviderContainer c = await ready();
+      final ChatFoldersController sections = c.read(
+        chatFoldersControllerProvider.notifier,
+      );
+      final String a = await sections.create('Demo A');
+      api.failOn = 'setTagCollapsed';
+      await expectLater(sections.toggleCollapsed(a), throwsA(anything));
+      expect(folders(c).isCollapsed(a), isFalse);
+    });
+
+    test('offline the last tags are shown', () async {
+      local.tags = const <TalkTag>[
+        TalkTag(id: '100', name: 'Demo Gespeichert', sortOrder: 1),
+      ];
+      api.error = const TalkFailure(TalkFailureKind.networkUnavailable);
+      final ProviderContainer c = container();
+      await c.read(chatFoldersControllerProvider.future);
+      expect(folders(c).custom.map((ChatFolder f) => f.name), <String>[
+        'Demo Gespeichert',
+      ]);
+    });
+
+    test('without the Talk feature there are no sections', () async {
+      api.caps = TalkCapabilities(
+        features: demoTalkCapabilities.features.difference(<String>{
+          'conversation-tags',
+        }),
+      );
+      final ProviderContainer c = await ready();
+      expect(folders(c).available, isFalse);
+      expect(api.calls, isNot(contains('tags')));
+    });
+  });
+
+  group('moving the old local sections to Talk', () {
+    LocalChatSections old() => LocalChatSections.fromJson(<String, Object?>{
+      'v': 2,
+      'folders': <Object?>[
+        <String, Object?>{'id': 'a', 'name': 'Demo Studium'},
+        <String, Object?>{'id': 'b', 'name': 'Demo Freizeit'},
+      ],
+      'assignments': <String, Object?>{
+        'demo0001': <Object?>['a', 'b'],
+        'demo0002': <Object?>['b'],
+        'gone0001': <Object?>['a'],
+      },
+      'collapsed': <Object?>['b', ''],
+    })!;
+
+    setUp(() {
+      // One tag of that name exists already (made in Talk on the web).
+      api.tagList = <TalkTag>[
+        ...api.tagList,
+        const TalkTag(id: '50', name: 'demo studium', sortOrder: 1),
+      ];
+      api.own = <TalkRoom>[
+        demoRoom('demo0001', 'Demo A').copyWith(tagIds: <String>['50']),
+        demoRoom('demo0002', 'Demo B'),
+      ];
+      local.localSections = old();
+    });
+
+    test('reuses tags by name, merges chats, then forgets them', () async {
+      final ProviderContainer c = container();
+      await c.read(chatFoldersControllerProvider.future);
+      final ChatFolders folders = c.read(chatFoldersProvider).value!;
+
+      expect(api.calls, isNot(contains('createTag:Demo Studium')));
+      expect(api.calls, contains('createTag:Demo Freizeit'));
+      final String freizeit = folders.custom
+          .firstWhere((ChatFolder f) => f.name == 'Demo Freizeit')
+          .id;
+      expect(api.calls, contains('setRoomTags:demo0001:50,$freizeit'));
+      expect(api.calls, contains('setRoomTags:demo0002:$freizeit'));
+      expect(api.calls.where((String x) => x.contains('gone0001')), isEmpty);
+      expect(folders.isCollapsed(freizeit), isTrue);
+      expect(folders.isCollapsed('2'), isTrue);
+      expect(folders.isCollapsed('50'), isFalse);
+      expect(local.localSections, isNull);
+    });
+
+    test('a failed move keeps them for the next start', () async {
+      api.failOn = 'setRoomTags';
+      final ProviderContainer c = container();
+      await c.read(chatFoldersControllerProvider.future);
+      expect(local.localSections, isNotNull);
+
+      api.failOn = null;
+      final ProviderContainer again = container();
+      await again.read(chatFoldersControllerProvider.future);
+      expect(local.localSections, isNull);
+      // The tag made in the first attempt is reused, not made twice.
+      expect(
+        api.tagList.where((TalkTag t) => t.name == 'Demo Freizeit'),
+        hasLength(1),
+      );
+    });
+
+    test('with only cached chats nothing is moved yet', () async {
+      local.rooms = api.own;
+      api.failOn = 'rooms';
+      final ProviderContainer c = container();
+      await c.read(chatFoldersControllerProvider.future);
+      expect(api.calls, isNot(contains(startsWith('setRoomTags'))));
+      expect(local.localSections, isNotNull);
     });
   });
 

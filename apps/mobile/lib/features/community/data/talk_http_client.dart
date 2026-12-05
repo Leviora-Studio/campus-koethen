@@ -24,6 +24,7 @@ import '../domain/talk_failure.dart';
 import '../domain/talk_message.dart';
 import '../domain/talk_poll.dart';
 import '../domain/talk_room.dart';
+import '../domain/talk_tags.dart';
 import 'talk_parsers.dart';
 
 /// Sent with every request so the app password shows up recognisably under
@@ -582,6 +583,120 @@ class TalkHttpClient implements TalkApi {
       archived ? 'POST' : 'DELETE',
       _uri('$_v4/room/${_room(token)}/archive'),
     );
+  }
+
+  static String _tag(String id) => isValidTalkTagId(id)
+      ? id
+      : throw const TalkFailure(TalkFailureKind.invalidResponse);
+
+  static String _tagName(String name) {
+    final String trimmed = name.trim();
+    if (trimmed.isEmpty || trimmed.length > kMaxTalkTagNameLength) {
+      throw const TalkFailure(TalkFailureKind.invalidResponse);
+    }
+    return trimmed;
+  }
+
+  /// Talk answers 400 for a taken or invalid name and for the tag limit;
+  /// the app checks both first, so this means its state was out of date.
+  static const Map<int, TalkFailureKind> _tagFailures = <int, TalkFailureKind>{
+    400: TalkFailureKind.conflict,
+  };
+
+  @override
+  Future<List<TalkTag>> tags(NextcloudCredential credential) async {
+    final r = await _ocs(credential, 'GET', _uri('$_v4/tags'));
+    return parseTags(r.data);
+  }
+
+  @override
+  Future<TalkTag> createTag(NextcloudCredential credential, String name) async {
+    final String checked = _tagName(name);
+    final r = await _ocs(
+      credential,
+      'POST',
+      _uri('$_v4/tags'),
+      body: <String, Object?>{'name': checked},
+      statusFailures: _tagFailures,
+    );
+    return parseTag(r.data);
+  }
+
+  @override
+  Future<TalkTag> renameTag(
+    NextcloudCredential credential,
+    String id,
+    String name,
+  ) async {
+    final String checked = _tagName(name);
+    final r = await _ocs(
+      credential,
+      'PUT',
+      _uri('$_v4/tags/${_tag(id)}'),
+      body: <String, Object?>{'name': checked},
+      statusFailures: _tagFailures,
+    );
+    return parseTag(r.data);
+  }
+
+  @override
+  Future<void> deleteTag(NextcloudCredential credential, String id) async {
+    await _ocs(
+      credential,
+      'DELETE',
+      _uri('$_v4/tags/${_tag(id)}'),
+      statusFailures: _tagFailures,
+    );
+  }
+
+  @override
+  Future<List<TalkTag>> reorderTags(
+    NextcloudCredential credential,
+    List<String> orderedIds,
+  ) async {
+    final r = await _ocs(
+      credential,
+      'PUT',
+      _uri('$_v4/tags/reorder'),
+      body: <String, Object?>{
+        'orderedIds': <String>[for (final String id in orderedIds) _tag(id)],
+      },
+    );
+    return parseTags(r.data);
+  }
+
+  @override
+  Future<TalkTag> setTagCollapsed(
+    NextcloudCredential credential,
+    String id,
+    bool collapsed,
+  ) async {
+    final r = await _ocs(
+      credential,
+      'PUT',
+      _uri('$_v4/tags/${_tag(id)}/collapsed'),
+      body: <String, Object?>{'collapsed': collapsed},
+    );
+    return parseTag(r.data);
+  }
+
+  @override
+  Future<TalkRoom> setRoomTags(
+    NextcloudCredential credential,
+    String token,
+    List<String> tagIds,
+  ) async {
+    final List<String> ids = <String>[for (final String id in tagIds) _tag(id)];
+    if (ids.length > kMaxTalkTagsPerConversation) {
+      throw const TalkFailure(TalkFailureKind.invalidResponse);
+    }
+    final r = await _ocs(
+      credential,
+      'POST',
+      _uri('$_v4/room/${_room(token)}/tags'),
+      body: <String, Object?>{'tagIds': ids},
+    );
+    return parseRoom(r.data, selfUserId: credential.userId);
   }
 
   @override

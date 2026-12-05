@@ -12,6 +12,7 @@ import 'package:campus_koethen/features/community/domain/talk_failure.dart';
 import 'package:campus_koethen/features/community/domain/talk_message.dart';
 import 'package:campus_koethen/features/community/domain/talk_poll.dart';
 import 'package:campus_koethen/features/community/domain/talk_room.dart';
+import 'package:campus_koethen/features/community/domain/talk_tags.dart';
 import 'package:campus_koethen/features/nextcloud/domain/nextcloud_account.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -1043,6 +1044,229 @@ void main() {
         page.messages.single.poll,
         const TalkPollRef(id: 7, question: 'Demo: Wann treffen wir uns?'),
       );
+    });
+  });
+
+  group('conversation tags', () {
+    // Demo tags as Talk returns them; ids are snowflakes as strings.
+    Map<String, Object?> tagJson(
+      String id,
+      String name, {
+      String type = 'custom',
+      int sortOrder = 1,
+      bool collapsed = false,
+    }) => <String, Object?>{
+      'id': id,
+      'name': name,
+      'sortOrder': sortOrder,
+      'collapsed': collapsed,
+      'type': type,
+    };
+
+    Map<String, Object?> body(RequestOptions r) =>
+        jsonDecode(r.data as String) as Map<String, Object?>;
+
+    test('the capability is read from the feature list', () {
+      expect(
+        const TalkCapabilities(
+          features: <String>{'conversation-tags'},
+        ).canTagConversations,
+        isTrue,
+      );
+      expect(
+        const TalkCapabilities(
+          features: <String>{'chat-v2'},
+        ).canTagConversations,
+        isFalse,
+      );
+    });
+
+    test('lists the tags and drops malformed ones', () async {
+      final (TalkHttpClient client, _Adapter adapter) = _client(
+        (_) => _Reply(
+          _ocs(<Object?>[
+            tagJson('100', 'Favorites', type: 'favorites', sortOrder: 0),
+            tagJson('7300000000000000001', 'Demo Lernen', collapsed: true),
+            tagJson('101', 'Other', type: 'other', sortOrder: 2),
+            tagJson('not-a-number', 'Kaputt'),
+            tagJson('102', 'Unbekannt', type: 'mystery'),
+            <String, Object?>{'id': '103'},
+          ]),
+        ),
+      );
+      final List<TalkTag> tags = await client.tags(_credential);
+      final RequestOptions r = adapter.requests.single;
+      expect(r.method, 'GET');
+      expect(r.uri.path, '/ocs/v2.php/apps/spreed/api/v4/tags');
+      expect(tags.map((TalkTag t) => t.id), <String>[
+        '100',
+        '7300000000000000001',
+        '101',
+      ]);
+      expect(tags[0].kind, TalkTagKind.favorites);
+      expect(tags[1].name, 'Demo Lernen');
+      expect(tags[1].collapsed, isTrue);
+      expect(tags[1].sortOrder, 1);
+      expect(tags[2].kind, TalkTagKind.other);
+    });
+
+    test('creating posts the trimmed name', () async {
+      final (TalkHttpClient client, _Adapter adapter) = _client(
+        (_) => _Reply(_ocs(tagJson('104', 'Demo Sport')), status: 201),
+      );
+      final TalkTag tag = await client.createTag(_credential, '  Demo Sport ');
+      final RequestOptions r = adapter.requests.single;
+      expect(r.method, 'POST');
+      expect(r.uri.path, '/ocs/v2.php/apps/spreed/api/v4/tags');
+      expect(body(r), <String, Object?>{'name': 'Demo Sport'});
+      expect(tag.id, '104');
+    });
+
+    test('an empty or too long name is refused before any request', () async {
+      final (TalkHttpClient client, _Adapter adapter) = _client(
+        (_) => _Reply(_ocs(null)),
+      );
+      for (final String name in <String>['   ', 'x' * 251]) {
+        await expectLater(
+          client.createTag(_credential, name),
+          throwsA(isA<TalkFailure>()),
+        );
+      }
+      expect(adapter.requests, isEmpty);
+    });
+
+    test('a name or limit Talk refuses is a conflict', () async {
+      final (TalkHttpClient client, _) = _client(
+        (_) => _Reply(_ocs(<String, Object?>{'error': 'name'}), status: 400),
+      );
+      await expectLater(
+        client.createTag(_credential, 'Demo'),
+        throwsA(
+          isA<TalkFailure>().having(
+            (TalkFailure f) => f.kind,
+            'kind',
+            TalkFailureKind.conflict,
+          ),
+        ),
+      );
+    });
+
+    test('renaming, deleting and collapsing address the tag', () async {
+      final (TalkHttpClient client, _Adapter adapter) = _client(
+        (RequestOptions r) => _Reply(
+          _ocs(r.method == 'DELETE' ? null : tagJson('104', 'Demo Neu')),
+        ),
+      );
+      await client.renameTag(_credential, '104', 'Demo Neu');
+      await client.deleteTag(_credential, '104');
+      final TalkTag collapsed = await client.setTagCollapsed(
+        _credential,
+        '104',
+        true,
+      );
+      final List<RequestOptions> r = adapter.requests;
+      expect(r[0].method, 'PUT');
+      expect(r[0].uri.path, '/ocs/v2.php/apps/spreed/api/v4/tags/104');
+      expect(body(r[0]), <String, Object?>{'name': 'Demo Neu'});
+      expect(r[1].method, 'DELETE');
+      expect(r[1].uri.path, '/ocs/v2.php/apps/spreed/api/v4/tags/104');
+      expect(r[2].method, 'PUT');
+      expect(
+        r[2].uri.path,
+        '/ocs/v2.php/apps/spreed/api/v4/tags/104/collapsed',
+      );
+      expect(body(r[2]), <String, Object?>{'collapsed': true});
+      expect(collapsed.name, 'Demo Neu');
+    });
+
+    test('an invalid tag id is refused before any request', () async {
+      final (TalkHttpClient client, _Adapter adapter) = _client(
+        (_) => _Reply(_ocs(null)),
+      );
+      await expectLater(
+        client.deleteTag(_credential, '../1'),
+        throwsA(isA<TalkFailure>()),
+      );
+      await expectLater(
+        client.setRoomTags(_credential, 'abcd2345', <String>['1', 'x']),
+        throwsA(isA<TalkFailure>()),
+      );
+      expect(adapter.requests, isEmpty);
+    });
+
+    test('reordering sends every id and reads the new order', () async {
+      final (TalkHttpClient client, _Adapter adapter) = _client(
+        (_) => _Reply(
+          _ocs(<Object?>[
+            tagJson('101', 'Other', type: 'other', sortOrder: 0),
+            tagJson('104', 'Demo', sortOrder: 1),
+          ]),
+        ),
+      );
+      final List<TalkTag> tags = await client.reorderTags(_credential, <String>[
+        '101',
+        '104',
+      ]);
+      final RequestOptions r = adapter.requests.single;
+      expect(r.method, 'PUT');
+      expect(r.uri.path, '/ocs/v2.php/apps/spreed/api/v4/tags/reorder');
+      expect(body(r), <String, Object?>{
+        'orderedIds': <String>['101', '104'],
+      });
+      expect(tags.first.kind, TalkTagKind.other);
+    });
+
+    test('a chat gets exactly the given tags back from Talk', () async {
+      final (TalkHttpClient client, _Adapter adapter) = _client(
+        (_) => _Reply(
+          _ocs(<String, Object?>{
+            ..._roomJson('abcd2345', 'Demo Gruppe'),
+            'tagIds': <Object?>['104', 105],
+          }),
+        ),
+      );
+      final TalkRoom room = await client.setRoomTags(
+        _credential,
+        'abcd2345',
+        <String>['104', '105'],
+      );
+      final RequestOptions r = adapter.requests.single;
+      expect(r.method, 'POST');
+      expect(r.uri.path, '/ocs/v2.php/apps/spreed/api/v4/room/abcd2345/tags');
+      expect(body(r), <String, Object?>{
+        'tagIds': <String>['104', '105'],
+      });
+      expect(room.tagIds, <String>['104', '105']);
+    });
+
+    test('more than 20 tags on one chat are refused locally', () async {
+      final (TalkHttpClient client, _Adapter adapter) = _client(
+        (_) => _Reply(_ocs(null)),
+      );
+      await expectLater(
+        client.setRoomTags(_credential, 'abcd2345', <String>[
+          for (int i = 1; i <= 21; i++) '$i',
+        ]),
+        throwsA(isA<TalkFailure>()),
+      );
+      expect(adapter.requests, isEmpty);
+    });
+
+    test('rooms read their tag ids and drop invalid ones', () async {
+      final (TalkHttpClient client, _) = _client(
+        (_) => _Reply(
+          _ocs(<Object?>[
+            <String, Object?>{
+              ..._roomJson('abcd2345', 'Mit Schlagworten'),
+              'tagIds': <Object?>['104', 'x', 105, null],
+            },
+            _roomJson('efgh6789', 'Ohne'),
+          ]),
+        ),
+      );
+      final List<TalkRoom> rooms = await client.rooms(_credential);
+      expect(rooms.first.tagIds, <String>['104', '105']);
+      expect(rooms.last.tagIds, isEmpty);
     });
   });
 }

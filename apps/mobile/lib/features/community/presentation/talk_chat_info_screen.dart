@@ -176,10 +176,10 @@ class _InfoBody extends ConsumerWidget {
     final bool moderator = group && room.isModerator;
     final String description = stripCommunityTagBlock(room.description);
     final ChatFolders folders =
-        ref.watch(chatFoldersControllerProvider).value ?? ChatFolders.empty;
+        ref.watch(chatFoldersProvider).value ?? ChatFolders.empty;
     final List<String> sections = <String>[
       for (final String id in folders.foldersOf(room.token))
-        folders.folders.firstWhere((ChatFolder f) => f.id == id).name,
+        ?folders.folder(id)?.name,
     ];
     return ListTileTheme.merge(
       contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
@@ -286,14 +286,15 @@ class _InfoBody extends ConsumerWidget {
               onChanged: (bool v) =>
                   _run(context, () => rooms.setArchived(room.token, v)),
             ),
-          ListTile(
-            leading: const Icon(AppIcons.playlist_add),
-            title: Text(l10n.chatsAddToSection),
-            subtitle: sections.isEmpty
-                ? null
-                : Text(l10n.chatsInSections(sections.join(', '))),
-            onTap: () => showSectionPicker(context, room),
-          ),
+          if (caps.canTagConversations)
+            ListTile(
+              leading: const Icon(AppIcons.playlist_add),
+              title: Text(l10n.chatsAddToSection),
+              subtitle: sections.isEmpty
+                  ? null
+                  : Text(l10n.chatsInSections(sections.join(', '))),
+              onTap: () => showSectionPicker(context, room),
+            ),
           if (group) _Members(room: room, moderator: moderator),
           if (moderator && caps.canEditDescription)
             ListTile(

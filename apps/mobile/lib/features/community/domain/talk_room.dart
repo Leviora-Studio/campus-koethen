@@ -81,6 +81,7 @@ class TalkRoom {
     this.avatarVersion,
     this.canPost = true,
     this.canReact = true,
+    this.tagIds = const <String>[],
   });
 
   final String token;
@@ -117,6 +118,9 @@ class TalkRoom {
   final bool canPost;
   final bool canReact;
 
+  /// The account's own conversation tags on this chat (sections, § 7.2).
+  final List<String> tagIds;
+
   bool get isModerator => _moderatorTypes.contains(participantType);
 
   /// Open to every account of the instance.
@@ -131,6 +135,7 @@ class TalkRoom {
     bool? isFavorite,
     bool? isArchived,
     TalkNotificationLevel? notificationLevel,
+    List<String>? tagIds,
   }) => TalkRoom(
     token: token,
     type: type,
@@ -155,6 +160,7 @@ class TalkRoom {
     avatarVersion: avatarVersion,
     canPost: canPost,
     canReact: canReact,
+    tagIds: tagIds ?? this.tagIds,
   );
 
   @override
@@ -182,7 +188,8 @@ class TalkRoom {
       other.isCustomAvatar == isCustomAvatar &&
       other.avatarVersion == avatarVersion &&
       other.canPost == canPost &&
-      other.canReact == canReact;
+      other.canReact == canReact &&
+      _sameList(other.tagIds, tagIds);
 
   @override
   int get hashCode => Object.hashAll(<Object?>[
@@ -209,8 +216,17 @@ class TalkRoom {
     avatarVersion,
     canPost,
     canReact,
+    Object.hashAll(tagIds),
   ]);
 
   @override
   String toString() => 'TalkRoom(«redacted»)';
+}
+
+bool _sameList(List<String> a, List<String> b) {
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
 }

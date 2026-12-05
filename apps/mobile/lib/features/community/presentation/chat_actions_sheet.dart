@@ -91,10 +91,10 @@ class _RoomActions extends ConsumerWidget {
     );
     final bool group = room.type.isGroupLike;
     final ChatFolders folders =
-        ref.watch(chatFoldersControllerProvider).value ?? ChatFolders.empty;
+        ref.watch(chatFoldersProvider).value ?? ChatFolders.empty;
     final List<String> sections = <String>[
       for (final String id in folders.foldersOf(room.token))
-        folders.folders.firstWhere((ChatFolder f) => f.id == id).name,
+        ?folders.folder(id)?.name,
     ];
     return SafeArea(
       child: SingleChildScrollView(
@@ -106,14 +106,15 @@ class _RoomActions extends ConsumerWidget {
             children: <Widget>[
               _Heading(room: room, sections: sections),
               const SizedBox(height: AppSpacing.sm),
-              ListTile(
-                leading: const Icon(AppIcons.playlist_add),
-                title: Text(l10n.chatsAddToSection),
-                onTap: () {
-                  Navigator.of(context).pop();
-                  showSectionPicker(outer, room);
-                },
-              ),
+              if (caps.canTagConversations)
+                ListTile(
+                  leading: const Icon(AppIcons.playlist_add),
+                  title: Text(l10n.chatsAddToSection),
+                  onTap: () {
+                    Navigator.of(context).pop();
+                    showSectionPicker(outer, room);
+                  },
+                ),
               if (caps.canFavorite)
                 ListTile(
                   leading: Icon(

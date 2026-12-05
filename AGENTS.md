@@ -108,8 +108,10 @@ Diese Datei ist für automatisierte und menschliche Beiträge gleichermaßen ver
      Personensuche `core/autocomplete/get`, die Notifications-API
      `/ocs/v2.php/apps/notifications/api/v2/notifications` sowie für bewusst gesendete Dateien
      ein WebDAV-Upload unter `/remote.php/dav/files/{eigene Nutzer-ID}/Talk` und die Freigabe in
-     die Unterhaltung (`shareType=10`). Keine Redirects mit Zugangsdaten. Chat-Inhalte,
-     Unterhaltungslisten und lokale Ordner liegen nur im verschlüsselten `hive_ce`-Cache.
+     die Unterhaltung (`shareType=10`). Keine Redirects mit Zugangsdaten. Die Abschnitte der
+     Chatliste sind Talks eigene Schlagworte (`…/api/v4/tags`, `…/api/v4/room/{token}/tags`) und
+     liegen beim Konto auf der Instanz. Chat-Inhalte, Unterhaltungslisten und Schlagworte liegen
+     auf dem Gerät nur im verschlüsselten `hive_ce`-Cache.
      **Kein Talk-Inhalt, keine Mitgliedschaft, keine Talk-Kennung außer dem redaktionellen
      `joinUrl` und keine Talk-Zugangsdaten erreichen ein Campus-Köthen-Backend oder Strapi.**
      Benachrichtigungen entstehen nur nach ausdrücklichem Opt-in durch einen lokalen

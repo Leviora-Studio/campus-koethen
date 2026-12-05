@@ -2,173 +2,157 @@
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
 import 'package:campus_koethen/features/community/domain/community_folders.dart';
+import 'package:campus_koethen/features/community/domain/talk_room.dart';
+import 'package:campus_koethen/features/community/domain/talk_tags.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// Sections ("Abschnitte") of the chat list. In code they keep the older
-/// name `ChatFolders`; they exist only on this device.
+import '../../support/fake_talk.dart';
+
+/// Sections ("Abschnitte") of the chat list are Talk's conversation tags.
+/// In code they keep the older name `ChatFolders`.
 void main() {
-  int nextId = 0;
-  String id() => 'f${nextId++}';
+  const List<TalkTag> tags = <TalkTag>[
+    TalkTag(id: '20', name: 'Demo Freizeit', sortOrder: 2, collapsed: true),
+    TalkTag(id: '1', name: 'Favorites', kind: TalkTagKind.favorites),
+    TalkTag(id: '10', name: 'Demo Studium', sortOrder: 1),
+    TalkTag(id: '2', name: 'Other', kind: TalkTagKind.other, sortOrder: 3),
+  ];
 
-  test('creates, renames and deletes sections; deleting unfiles chats', () {
-    ChatFolders folders = ChatFolders.empty
-        .create('Studium', id: id())
-        .create('Freizeit', id: id());
-    expect(folders.folders.map((ChatFolder f) => f.name), <String>[
-      'Studium',
-      'Freizeit',
-    ]);
-    final String studium = folders.folders.first.id;
-    folders = folders.add('aaaa1111', studium).rename(studium, 'Uni');
-    expect(folders.folders.first.name, 'Uni');
-    expect(folders.foldersOf('aaaa1111'), <String>[studium]);
-    folders = folders.delete(studium);
-    expect(folders.folders.map((ChatFolder f) => f.name), <String>['Freizeit']);
-    expect(folders.foldersOf('aaaa1111'), isEmpty);
-  });
-
-  test('rejects empty, too long and duplicate names', () {
-    final ChatFolders folders = ChatFolders.empty.create('Studium', id: id());
-    expect(
-      () => folders.create('   ', id: id()),
-      throwsA(isA<ChatFolderException>()),
-    );
-    expect(
-      () => folders.create('x' * 61, id: id()),
-      throwsA(isA<ChatFolderException>()),
-    );
-    expect(
-      () => folders.create(' studium ', id: id()),
-      throwsA(isA<ChatFolderException>()),
-    );
-    expect(
-      () => folders.rename(folders.folders.first.id, ''),
-      throwsA(isA<ChatFolderException>()),
-    );
-  });
-
-  test('a chat can sit in several sections and leave each again', () {
-    ChatFolders folders = ChatFolders.empty
-        .create('Studium', id: 'a')
-        .create('Freizeit', id: 'b');
-    folders = folders.add('aaaa1111', 'b').add('aaaa1111', 'a');
-    // Reported in section order, not in the order they were added.
-    expect(folders.foldersOf('aaaa1111'), <String>['a', 'b']);
-    folders = folders.remove('aaaa1111', 'a');
-    expect(folders.foldersOf('aaaa1111'), <String>['b']);
-    folders = folders.remove('aaaa1111', 'b');
-    expect(folders.foldersOf('aaaa1111'), isEmpty);
-    expect(folders.assignments, isEmpty);
-  });
-
-  test('setMembership replaces the sections of a chat', () {
-    ChatFolders folders = ChatFolders.empty
-        .create('Studium', id: 'a')
-        .create('Freizeit', id: 'b')
-        .add('aaaa1111', 'a');
-    folders = folders.setMembership('aaaa1111', <String>{'b', 'unknown'});
-    expect(folders.foldersOf('aaaa1111'), <String>['b']);
-    folders = folders.setMembership('aaaa1111', const <String>{});
-    expect(folders.foldersOf('aaaa1111'), isEmpty);
-  });
-
-  test('adding to an unknown section leaves the chat unfiled', () {
-    final ChatFolders folders = ChatFolders.empty
-        .create('Studium', id: id())
-        .add('aaaa1111', 'nope');
-    expect(folders.foldersOf('aaaa1111'), isEmpty);
-  });
-
-  test('sections move up and down and stop at the ends', () {
-    ChatFolders folders = ChatFolders.empty
-        .create('A', id: 'a')
-        .create('B', id: 'b')
-        .create('C', id: 'c');
-    List<String> order() =>
-        folders.folders.map((ChatFolder f) => f.id).toList();
-    folders = folders.move('c', up: true);
-    expect(order(), <String>['a', 'c', 'b']);
-    folders = folders.move('a', up: true);
-    expect(order(), <String>['a', 'c', 'b']);
-    folders = folders.move('a', up: false);
-    expect(order(), <String>['c', 'a', 'b']);
-    folders = folders.move('b', up: false);
-    expect(order(), <String>['c', 'a', 'b']);
-  });
-
-  test('sections collapse one by one or all at once', () {
-    ChatFolders folders = ChatFolders.empty
-        .create('A', id: 'a')
-        .create('B', id: 'b');
-    folders = folders.toggleCollapsed('a');
-    expect(folders.isCollapsed('a'), isTrue);
-    expect(folders.isCollapsed('b'), isFalse);
-    folders = folders.setAllCollapsed(true);
-    expect(folders.isCollapsed('b'), isTrue);
-    // "Weitere Chats" collapses with the others.
-    expect(folders.isCollapsed(ChatFolders.unfiledId), isTrue);
-    folders = folders.setAllCollapsed(false);
-    expect(folders.collapsed, isEmpty);
-    folders = folders.toggleCollapsed('b').delete('b');
-    expect(folders.collapsed, isEmpty);
-  });
-
-  test('prune drops chats that were left or deleted', () {
-    ChatFolders folders = ChatFolders.empty.create('Studium', id: 'a');
-    folders = folders.add('aaaa1111', 'a').add('bbbb2222', 'a');
-    folders = folders.prune(<String>{'bbbb2222', 'cccc3333'});
-    expect(folders.assignments.keys, <String>['bbbb2222']);
-  });
-
-  test('groups chats per section; a chat appears in each of its sections', () {
-    ChatFolders folders = ChatFolders.empty
-        .create('Studium', id: 'a')
-        .create('Freizeit', id: 'b');
-    folders = folders.add('aaaa1111', 'a').add('aaaa1111', 'b');
-    final Map<String?, List<String>> grouped = folders.group(<String>[
-      'aaaa1111',
-      'bbbb2222',
-    ]);
-    expect(grouped['a'], <String>['aaaa1111']);
-    expect(grouped['b'], <String>['aaaa1111']);
-    expect(grouped[null], <String>['bbbb2222']);
-  });
-
-  test('round-trips through JSON and drops malformed data', () {
-    ChatFolders folders = ChatFolders.empty
-        .create('Studium', id: 'a')
-        .create('Freizeit', id: 'b');
-    folders = folders
-        .add('aaaa1111', 'a')
-        .add('aaaa1111', 'b')
-        .toggleCollapsed('b');
-    expect(ChatFolders.fromJson(folders.toJson()), folders);
-    expect(ChatFolders.fromJson('kaputt'), ChatFolders.empty);
-    expect(
-      ChatFolders.fromJson(<String, Object?>{
-        'v': 2,
-        'folders': <Object?>[
-          <String, Object?>{'id': 'f', 'name': ''},
-          3,
-        ],
-        'assignments': <String, Object?>{
-          'aaaa1111': <Object?>['missing'],
-        },
-        'collapsed': <Object?>['missing', 4],
-      }),
-      ChatFolders.empty,
-    );
-  });
-
-  test('reads the single-folder format of earlier versions', () {
-    final ChatFolders migrated = ChatFolders.fromJson(<String, Object?>{
-      'v': 1,
-      'folders': <Object?>[
-        <String, Object?>{'id': 'a', 'name': 'Studium'},
-      ],
-      'assignments': <String, Object?>{'aaaa1111': 'a'},
+  group('from Talk', () {
+    test('keeps Talk order, kinds and collapsed state', () {
+      final ChatFolders folders = ChatFolders.fromTalk(
+        tags,
+        const <TalkRoom>[],
+      );
+      expect(folders.folders.map((ChatFolder f) => f.id), <String>[
+        '1',
+        '10',
+        '20',
+        '2',
+      ]);
+      expect(folders.folders.first.kind, TalkTagKind.favorites);
+      expect(folders.custom.map((ChatFolder f) => f.name), <String>[
+        'Demo Studium',
+        'Demo Freizeit',
+      ]);
+      expect(folders.isCollapsed('20'), isTrue);
+      expect(folders.isCollapsed('10'), isFalse);
+      expect(folders.hasSections, isTrue);
+      expect(folders.available, isTrue);
     });
-    expect(migrated.folders.single.name, 'Studium');
-    expect(migrated.foldersOf('aaaa1111'), <String>['a']);
+
+    test('reads each chat\'s own tags, in section order', () {
+      final ChatFolders folders = ChatFolders.fromTalk(tags, <TalkRoom>[
+        demoRoom('aaaa1111', 'Demo A').copyWith(tagIds: <String>['20', '10']),
+        // A built-in or unknown id is no custom section of the chat.
+        demoRoom('bbbb2222', 'Demo B').copyWith(tagIds: <String>['1', '99']),
+      ]);
+      expect(folders.foldersOf('aaaa1111'), <String>['10', '20']);
+      expect(folders.foldersOf('bbbb2222'), isEmpty);
+    });
+
+    test('without custom tags there are no sections', () {
+      final ChatFolders folders = ChatFolders.fromTalk(<TalkTag>[
+        tags[1],
+        tags[3],
+      ], const <TalkRoom>[]);
+      expect(folders.hasSections, isFalse);
+    });
+
+    test('a missing "other" tag is added at the end', () {
+      final ChatFolders folders = ChatFolders.fromTalk(<TalkTag>[
+        tags[2],
+      ], const <TalkRoom>[]);
+      expect(folders.folders.last.kind, TalkTagKind.other);
+      expect(folders.folders.last.id, ChatFolders.unfiledId);
+    });
+  });
+
+  group('names', () {
+    final ChatFolders folders = ChatFolders.fromTalk(tags, const <TalkRoom>[]);
+
+    test('are trimmed and checked against the other sections', () {
+      expect(folders.checkName('  Demo   Sport '), 'Demo Sport');
+      for (final String bad in <String>['   ', 'x' * 61, ' demo studium ']) {
+        expect(
+          () => folders.checkName(bad),
+          throwsA(isA<ChatFolderException>()),
+        );
+      }
+      // Renaming a section to its own name is fine.
+      expect(folders.checkName('Demo Studium', exceptId: '10'), 'Demo Studium');
+    });
+
+    test('Talk\'s limit of custom tags is kept', () {
+      final ChatFolders full = ChatFolders.fromTalk(<TalkTag>[
+        for (int i = 0; i < kMaxCustomTalkTags; i++)
+          TalkTag(id: '${100 + i}', name: 'Demo $i', sortOrder: i),
+      ], const <TalkRoom>[]);
+      expect(
+        () => full.checkNew('Demo neu'),
+        throwsA(
+          isA<ChatFolderException>().having(
+            (ChatFolderException e) => e.reason,
+            'reason',
+            ChatFolderFailure.tooMany,
+          ),
+        ),
+      );
+    });
+  });
+
+  test('moving a section returns the new order of every tag', () {
+    final ChatFolders folders = ChatFolders.fromTalk(tags, const <TalkRoom>[]);
+    expect(folders.orderAfterMove('20', up: true), <String>[
+      '1',
+      '20',
+      '10',
+      '2',
+    ]);
+    expect(folders.orderAfterMove('1', up: true), isNull);
+    expect(folders.orderAfterMove('2', up: false), isNull);
+  });
+
+  group('the old local sections', () {
+    test('are read once for the move to Talk', () {
+      final LocalChatSections? old = LocalChatSections.fromJson(
+        <String, Object?>{
+          'v': 2,
+          'folders': <Object?>[
+            <String, Object?>{'id': 'a', 'name': 'Demo Studium'},
+            <String, Object?>{'id': 'b', 'name': 'Demo Freizeit'},
+            <String, Object?>{'id': '', 'name': 'kaputt'},
+          ],
+          'assignments': <String, Object?>{
+            'aaaa1111': <Object?>['a', 'b'],
+            'bbbb2222': 'b',
+            'cccc3333': <Object?>['unbekannt'],
+          },
+          'collapsed': <Object?>['b', ''],
+        },
+      );
+      expect(old, isNotNull);
+      expect(old!.names, <String>['Demo Studium', 'Demo Freizeit']);
+      expect(old.namesOf('aaaa1111'), <String>[
+        'Demo Studium',
+        'Demo Freizeit',
+      ]);
+      expect(old.namesOf('bbbb2222'), <String>['Demo Freizeit']);
+      expect(old.namesOf('cccc3333'), isEmpty);
+      expect(old.collapsedNames, <String>{'Demo Freizeit'});
+      expect(old.unfiledCollapsed, isTrue);
+    });
+
+    test('nothing usable is nothing to move', () {
+      expect(LocalChatSections.fromJson(null), isNull);
+      expect(LocalChatSections.fromJson(<String, Object?>{'v': 9}), isNull);
+      expect(
+        LocalChatSections.fromJson(<String, Object?>{
+          'v': 2,
+          'folders': <Object?>[],
+        }),
+        isNull,
+      );
+    });
   });
 }

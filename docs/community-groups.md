@@ -101,15 +101,15 @@ Kennzeichnungen sind ein eigener Collection Type in Strapi (`community-group-fla
 
 ### 2.4 Was wo liegt
 
-| Daten                                                          | Ort                                                                                     | Wer pflegt                                |
-| -------------------------------------------------------------- | --------------------------------------------------------------------------------------- | ----------------------------------------- |
-| Gruppe, Name, Beschreibung, Tag-Block, Mitglieder, Nachrichten | Nextcloud Talk                                                                          | Moderatoren der Gruppe                    |
-| Standorte                                                      | Strapi, bestehende Collection `location`                                                | wie bisher                                |
-| Kategorien                                                     | Strapi, neu: `community-category`                                                       | Rollen, denen der Super-Admin Rechte gibt |
-| Kennzeichnungen „Empfohlen“ / „Ausgeblendet“                   | Strapi, neu: `community-group-flag`                                                     | zunächst nur Super-Admin                  |
-| Regeln für Community-Gruppen                                   | Standard in ARB, optional überschrieben durch Strapi-Single-Type `community-guidelines` | Rollen, denen der Super-Admin Rechte gibt |
-| Gruppenbild                                                    | Nextcloud Talk; in der App nur im Arbeitsspeicher                                       | Moderatoren der Gruppe                    |
-| Eigene Abschnitte der Chatliste                                | nur lokal auf dem Gerät                                                                 | jede Person selbst                        |
+| Daten                                                          | Ort                                                                                          | Wer pflegt                                |
+| -------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| Gruppe, Name, Beschreibung, Tag-Block, Mitglieder, Nachrichten | Nextcloud Talk                                                                               | Moderatoren der Gruppe                    |
+| Standorte                                                      | Strapi, bestehende Collection `location`                                                     | wie bisher                                |
+| Kategorien                                                     | Strapi, neu: `community-category`                                                            | Rollen, denen der Super-Admin Rechte gibt |
+| Kennzeichnungen „Empfohlen“ / „Ausgeblendet“                   | Strapi, neu: `community-group-flag`                                                          | zunächst nur Super-Admin                  |
+| Regeln für Community-Gruppen                                   | Standard in ARB, optional überschrieben durch Strapi-Single-Type `community-guidelines`      | Rollen, denen der Super-Admin Rechte gibt |
+| Gruppenbild                                                    | Nextcloud Talk; in der App nur im Arbeitsspeicher                                            | Moderatoren der Gruppe                    |
+| Eigene Abschnitte der Chatliste                                | Nextcloud Talk, Schlagworte des eigenen Kontos; in der App verschlüsselt zwischengespeichert | jede Person selbst                        |
 
 ## 3. Architektur
 
@@ -117,8 +117,8 @@ Kennzeichnungen sind ein eigener Collection Type in Strapi (`community-group-fla
  Strapi (CMS)                 Campus API /v1                App auf dem Gerät              Nextcloud Talk
  Standorte, Kategorien,  ──▶  locations, community/*  ──▶  Verzeichnis                ◀── cloud.hs-anhalt.de
  Kennzeichnungen, Regeln      öffentlich, ohne Login        Chats                     ◀──▶ Gruppen, Tags,
-                                                            Nur lokal: Abschnitte, Cache,  Mitglieder, Nachrichten
-                                                            App-Passwort (Keychain)
+                                                            Nur lokal: Cache,              Mitglieder, Nachrichten,
+                                                            App-Passwort (Keychain)        Schlagworte (Abschnitte)
                                                                   │
                                                                   └──▶ Gremiensystem (Feedback, „Gruppe melden“)
 ```
@@ -130,7 +130,8 @@ Kennzeichnungen sind ein eigener Collection Type in Strapi (`community-group-fla
   Benachrichtigungen. Direkt vom Gerät, kein Proxy, keine serverseitige Speicherung.
 - **App → Gremiensystem:** Meldungen über den bestehenden Feedback-Weg
   ([`requests.md`](requests.md)).
-- **Nur auf dem Gerät:** eigene Abschnitte der Chatliste, Chat-Cache, bereits gemeldete Benachrichtigungen.
+- **Nur auf dem Gerät:** Chat-Cache, bereits gemeldete Benachrichtigungen. Die eigenen Abschnitte
+  der Chatliste sind Schlagworte in Talk (§ 7.2) und liegen damit beim Konto auf der Instanz.
 
 ## 4. Strapi-Modell
 
@@ -212,30 +213,32 @@ Wie bei Moodle ([`moodle.md`](moodle.md) § 3), zentral und nicht umgehbar:
 Pfade nach der Talk-API-Dokumentation (<https://nextcloud-talk.readthedocs.io/>). Vor der
 Implementierung jeden Endpunkt dort und gegen die Capabilities der Instanz prüfen.
 
-| Zweck                            | Endpunkt                                                                              |
-| -------------------------------- | ------------------------------------------------------------------------------------- |
-| Fähigkeiten                      | `GET /ocs/v2.php/cloud/capabilities`                                                  |
-| Eigene Unterhaltungen            | `GET /ocs/v2.php/apps/spreed/api/v4/room`                                             |
-| Offene Unterhaltungen            | `GET /ocs/v2.php/apps/spreed/api/v4/listed-room?searchTerm=`                          |
-| Beitreten / Verlassen            | `POST …/room/{token}/participants/active` · `DELETE …/room/{token}/participants/self` |
-| Gruppe löschen (Moderierende)    | `DELETE …/room/{token}`                                                               |
-| Gruppe anlegen                   | `POST …/room` (`roomType: 2`, `roomName`)                                             |
-| Direktchat mit einer Person      | `POST …/room` (`roomType: 1`, `invite`: Nutzer-ID); 200 = schon vorhanden, 201 = neu  |
-| Standardrechte neuer Gruppen     | `PUT …/room/{token}/permissions/default` (`permissions`)                              |
-| Gruppenbild                      | `POST`/`DELETE`/`GET …/api/v1/room/{token}/avatar`                                    |
-| Beschreibung, offen schalten     | `PUT …/room/{token}/description` · `PUT …/room/{token}/listable` (`scope: 1`)         |
-| Teilnehmende, Moderator          | `GET`/`POST …/room/{token}/participants` · `POST …/room/{token}/moderators`           |
-| Favorit, Archiv                  | `POST`/`DELETE …/room/{token}/favorite` · `POST`/`DELETE …/room/{token}/archive`      |
-| Benachrichtigungsstufe           | `POST …/room/{token}/notify`                                                          |
-| Nachrichten lesen (Long Polling) | `GET /ocs/v2.php/apps/spreed/api/v1/chat/{token}`                                     |
-| Senden, Bearbeiten, Löschen      | `POST`/`PUT`/`DELETE …/api/v1/chat/{token}[/{messageId}]`                             |
-| Lesemarker                       | `POST …/api/v1/chat/{token}/read`                                                     |
-| Erwähnungen                      | `GET …/api/v1/chat/{token}/mentions`                                                  |
-| Reaktionen                       | `POST`/`DELETE /ocs/v2.php/apps/spreed/api/v1/reaction/{token}/{messageId}`           |
-| Umfragen                         | `POST …/api/v1/poll/{token}` · `GET`/`POST`/`DELETE …/api/v1/poll/{token}/{pollId}`   |
-| Dateien, Sprachnachrichten       | WebDAV-Upload in den Talk-Ordner + Freigabe in die Unterhaltung (`talkMetaData`)      |
-| Personensuche                    | `GET /ocs/v2.php/core/autocomplete/get`                                               |
-| Benachrichtigungen               | `GET /ocs/v2.php/apps/notifications/api/v2/notifications`                             |
+| Zweck                            | Endpunkt                                                                                                     |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| Fähigkeiten                      | `GET /ocs/v2.php/cloud/capabilities`                                                                         |
+| Eigene Unterhaltungen            | `GET /ocs/v2.php/apps/spreed/api/v4/room`                                                                    |
+| Offene Unterhaltungen            | `GET /ocs/v2.php/apps/spreed/api/v4/listed-room?searchTerm=`                                                 |
+| Beitreten / Verlassen            | `POST …/room/{token}/participants/active` · `DELETE …/room/{token}/participants/self`                        |
+| Gruppe löschen (Moderierende)    | `DELETE …/room/{token}`                                                                                      |
+| Gruppe anlegen                   | `POST …/room` (`roomType: 2`, `roomName`)                                                                    |
+| Direktchat mit einer Person      | `POST …/room` (`roomType: 1`, `invite`: Nutzer-ID); 200 = schon vorhanden, 201 = neu                         |
+| Standardrechte neuer Gruppen     | `PUT …/room/{token}/permissions/default` (`permissions`)                                                     |
+| Gruppenbild                      | `POST`/`DELETE`/`GET …/api/v1/room/{token}/avatar`                                                           |
+| Beschreibung, offen schalten     | `PUT …/room/{token}/description` · `PUT …/room/{token}/listable` (`scope: 1`)                                |
+| Teilnehmende, Moderator          | `GET`/`POST …/room/{token}/participants` · `POST …/room/{token}/moderators`                                  |
+| Favorit, Archiv                  | `POST`/`DELETE …/room/{token}/favorite` · `POST`/`DELETE …/room/{token}/archive`                             |
+| Abschnitte (Schlagworte)         | `GET`/`POST …/api/v4/tags` · `PUT`/`DELETE …/tags/{id}` · `PUT …/tags/reorder` · `PUT …/tags/{id}/collapsed` |
+| Abschnitte eines Chats           | `POST …/api/v4/room/{token}/tags` (`tagIds`)                                                                 |
+| Benachrichtigungsstufe           | `POST …/room/{token}/notify`                                                                                 |
+| Nachrichten lesen (Long Polling) | `GET /ocs/v2.php/apps/spreed/api/v1/chat/{token}`                                                            |
+| Senden, Bearbeiten, Löschen      | `POST`/`PUT`/`DELETE …/api/v1/chat/{token}[/{messageId}]`                                                    |
+| Lesemarker                       | `POST …/api/v1/chat/{token}/read`                                                                            |
+| Erwähnungen                      | `GET …/api/v1/chat/{token}/mentions`                                                                         |
+| Reaktionen                       | `POST`/`DELETE /ocs/v2.php/apps/spreed/api/v1/reaction/{token}/{messageId}`                                  |
+| Umfragen                         | `POST …/api/v1/poll/{token}` · `GET`/`POST`/`DELETE …/api/v1/poll/{token}/{pollId}`                          |
+| Dateien, Sprachnachrichten       | WebDAV-Upload in den Talk-Ordner + Freigabe in die Unterhaltung (`talkMetaData`)                             |
+| Personensuche                    | `GET /ocs/v2.php/core/autocomplete/get`                                                                      |
+| Benachrichtigungen               | `GET /ocs/v2.php/apps/notifications/api/v2/notifications`                                                    |
 
 Geprüftes Verhalten: Die Liste offener Unterhaltungen (`listed-room`) enthält **keine**
 Unterhaltungen, in denen man schon Mitglied ist, und sucht nur im Namen
@@ -319,15 +322,24 @@ WEITERE CHATS  5 ─────────────────────
   (§ 7.4, nur mit passender Capability) und „Neuer Abschnitt“.
 - **Suche** über den Namen der Chats, **Reiter** „Alle“, „Personen“ (Einzelchats, auch frühere)
   und „Gruppen“ (Gruppen und öffentliche Gruppen). Suche und Reiter werden nicht gespeichert.
-- **Abschnitte** statt Ordnern: anlegen, umbenennen, verschieben, löschen, ein- und ausklappen
-  (Pfeil am Abschnittskopf oder Tipp darauf). Ein Chat kann in mehreren Abschnitten stehen;
-  Chats ohne Abschnitt stehen unter „Weitere Chats“, sobald es Abschnitte gibt. Ein langer Druck
-  auf den Abschnittskopf öffnet Umbenennen, Chats auswählen, Nach oben/unten, Alle einklappen,
-  Alle ausklappen und Löschen (mit Bestätigung; die Chats bleiben). Bei aktivem Reiter, Suche
-  oder „nur ungelesene“ verschwinden Abschnitte ohne passende Chats; während einer Suche sind
-  alle Abschnitte aufgeklappt. Abschnitte liegen nur lokal im verschlüsselten `hive_ce`-Cache,
-  nicht auf dem Server, nicht zwischen Geräten; ältere Ordnerdaten werden übernommen. Verlassene
-  oder gelöschte Chats verschwinden auch aus Abschnitten.
+- **Abschnitte** sind die Schlagworte („conversation tags“) von Nextcloud Talk, nur mit der
+  Capability `conversation-tags` (Talk 24 und neuer): anlegen, umbenennen, verschieben, löschen,
+  ein- und ausklappen (Pfeil am Abschnittskopf oder Tipp darauf). Talk speichert Namen,
+  Reihenfolge, Einklappen und Zuordnung pro Konto auf der Instanz; dieselben Abschnitte erscheinen
+  daher in Talk im Browser und auf anderen Geräten. Die Gliederung folgt Talk im Browser: Sobald
+  es einen eigenen Abschnitt gibt, steht die Liste in Abschnitten; „Favoriten“ (Chats mit Stern)
+  und „Weitere Chats“ (weder Favorit noch einem Abschnitt zugeordnet) sind Talks eingebaute
+  Abschnitte, die sich verschieben und einklappen, aber nicht umbenennen oder löschen lassen. Ein
+  Chat kann in mehreren Abschnitten stehen. Talk erlaubt höchstens 100 eigene Abschnitte und 20
+  pro Chat; die App begrenzt Namen auf 60 Zeichen. Ein langer Druck auf den Abschnittskopf öffnet
+  Umbenennen, Chats auswählen, Nach oben/unten, Alle einklappen, Alle ausklappen und Löschen (mit
+  Bestätigung; die Chats bleiben). Bei aktivem Reiter, Suche oder „nur ungelesene“ verschwinden
+  Abschnitte ohne passende Chats; während einer Suche sind alle Abschnitte aufgeklappt. Offline
+  zeigt die App die zuletzt geladenen Schlagworte aus dem verschlüsselten `hive_ce`-Cache;
+  Änderungen gehen nur online. Abschnitte, die frühere Versionen nur lokal gespeichert haben,
+  überträgt die App beim ersten Laden mit frischer Chatliste einmalig nach Talk (gleichnamige
+  Schlagworte werden wiederverwendet) und löscht sie danach lokal; schlägt die Übertragung fehl,
+  bleiben sie für den nächsten Versuch erhalten.
 - **Langer Druck auf einen Chat** öffnet seine Optionen, darunter „Zu Abschnitt hinzufügen“
   (Mehrfachauswahl der Abschnitte und „Neuen Abschnitt erstellen“).
 - Ergänzend die geräteübergreifenden Talk-Funktionen Favorit und Archiv.
@@ -511,15 +523,15 @@ später mitnutzen können; deren Anbindung gehört nicht zu diesem Konzept.
 
 ## 9. Nötige Änderungen an Projektregeln und Dokumentation
 
-| Stelle                                    | Änderung                                                                                               |
-| ----------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| AGENTS.md §2                              | Nextcloud Talk als sechste ausdrücklich beschlossene Direktanbindung, nur `https://cloud.hs-anhalt.de` |
-| AGENTS.md §7                              | `joinUrl` als erlaubtes DTO-Feld mit Talk-Kennung, analog `googleOpenUrl`                              |
-| ADR-0001 und `notifications.md`           | Nachtrag: lokaler Hintergrundabruf, weiterhin kein Push-Dienst                                         |
-| `architecture.md`, `api.md`               | neue Datenflüsse und Endpunkte                                                                         |
-| `content-editor-guide.md`                 | neue Typen, Rollenrechte, Empfehlen/Ausblenden, Regeln                                                 |
-| Datenschutzhinweise (de/en, Docs und App) | Talk-Anbindung, App-Passwort, lokale Abschnitte, lokale Benachrichtigungen, Meldung über Feedback      |
-| `legal/dependency-licenses.md`            | neue Abhängigkeiten                                                                                    |
+| Stelle                                    | Änderung                                                                                                        |
+| ----------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| AGENTS.md §2                              | Nextcloud Talk als sechste ausdrücklich beschlossene Direktanbindung, nur `https://cloud.hs-anhalt.de`          |
+| AGENTS.md §7                              | `joinUrl` als erlaubtes DTO-Feld mit Talk-Kennung, analog `googleOpenUrl`                                       |
+| ADR-0001 und `notifications.md`           | Nachtrag: lokaler Hintergrundabruf, weiterhin kein Push-Dienst                                                  |
+| `architecture.md`, `api.md`               | neue Datenflüsse und Endpunkte                                                                                  |
+| `content-editor-guide.md`                 | neue Typen, Rollenrechte, Empfehlen/Ausblenden, Regeln                                                          |
+| Datenschutzhinweise (de/en, Docs und App) | Talk-Anbindung, App-Passwort, Abschnitte als Talk-Schlagworte, lokale Benachrichtigungen, Meldung über Feedback |
+| `legal/dependency-licenses.md`            | neue Abhängigkeiten                                                                                             |
 
 ## 10. Testergebnis auf cloud.hs-anhalt.de (05.12.2026)
 
@@ -558,7 +570,6 @@ Server nach 28 Tagen; Community-Gruppen sind deshalb normale Gruppen.
 - Anrufe, Video, Bildschirmfreigabe, Breakout-Räume und Aufzeichnung in der App.
 - Echte Push-Benachrichtigungen über APNs oder FCM und ein eigener Push-Proxy.
 - Eine Hierarchie aus Communities und Untergruppen.
-- Synchronisierung der eigenen Abschnitte zwischen Geräten.
 - Löschen von Gruppen durch die Studierendenschaft.
 - Hintergrundabruf für Mail und Moodle.
 
@@ -606,6 +617,10 @@ Stand 05.12.2026. Code: `apps/cms/src/api/community-*`, `apps/backend/src/module
   setzen eine eigene Entscheidung voraus.
 - Kamera und Mikrofon fragt die App erst beim ersten Gebrauch an, nie beim Start. Das Mikrofon läuft
   nur, solange die Aufnahmeleiste sichtbar ist.
+- **Abschnitte sind Talk-Schlagworte** statt einer eigenen lokalen Liste: So sind sie dieselben wie
+  in Talk im Browser und gehen beim Gerätewechsel nicht verloren. Dafür liegen ihre Namen und
+  Zuordnungen beim Konto auf der Instanz; die Datenschutzhinweise sagen das. Abmelden löscht nur
+  den lokalen Cache, die Schlagworte bleiben in Talk.
 
 **Nicht bestätigt, daher an Capabilities gebunden**
 

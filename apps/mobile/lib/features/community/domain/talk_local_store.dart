@@ -4,6 +4,7 @@
 import 'community_folders.dart';
 import 'talk_message.dart';
 import 'talk_room.dart';
+import 'talk_tags.dart';
 
 /// Everything Talk-related the app keeps on the device.
 ///
@@ -14,8 +15,14 @@ abstract interface class TalkLocalStore {
   Future<List<TalkRoom>?> readRooms();
   Future<void> writeRooms(List<TalkRoom> rooms);
 
-  Future<ChatFolders> readFolders();
-  Future<void> writeFolders(ChatFolders folders);
+  /// Talk's conversation tags as last seen, for the sections offline.
+  Future<List<TalkTag>?> readTags();
+  Future<void> writeTags(List<TalkTag> tags);
+
+  /// Sections of earlier versions that lived only on this device; null once
+  /// they have been moved to Talk.
+  Future<LocalChatSections?> readLocalSections();
+  Future<void> deleteLocalSections();
 
   Future<List<TalkMessage>?> readMessages(String token);
   Future<void> writeMessages(String token, List<TalkMessage> messages);

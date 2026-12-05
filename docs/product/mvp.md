@@ -132,7 +132,7 @@ damit die App das Hochschulpasswort nie erhält und nur ein widerrufbares App-Pa
 - **Chats und Community-Gruppen** über Nextcloud Talk (`cloud.hs-anhalt.de`, eigenes App-Passwort
   per Login Flow v2): Verzeichnis offener Gruppen mit Standort- und Kategoriefilter, Empfehlungen
   der Studierendenschaft, Beitritt, Direktchats mit Personen, Chatliste mit Reitern, Suche, Filter
-  und lokalen, einklappbaren Abschnitten, Chat, eigene Gruppen mit
+  und einklappbaren Abschnitten (Talk-Schlagworte, auch in Talk im Browser sichtbar), Chat, eigene Gruppen mit
   Gruppenregeln und zweitem Moderator, Tags bearbeiten, Melden über das Feedback-Formular und
   optionale lokale Hinweise ohne Push-Dienst ([community-groups.md](../community-groups.md))
 - **Zentraler Hochschulzugang**: optionale lokale Eingabehilfe für Mail, Moodle und Noten mit

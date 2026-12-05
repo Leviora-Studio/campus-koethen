@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/media/memory_audio_player.dart';
 import '../../../core/prefs/settings_controller.dart';
+import '../../nextcloud/domain/nextcloud_account.dart';
 import '../data/community_catalog_repository.dart';
 import '../data/group_picture.dart';
 import '../data/photo_location.dart';
@@ -18,11 +19,14 @@ import '../domain/community_flags.dart';
 import '../domain/community_folders.dart';
 import '../domain/community_guidelines.dart';
 import '../domain/community_tags.dart';
+import '../domain/talk_api.dart';
 import '../domain/talk_capabilities.dart';
 import '../domain/talk_failure.dart';
+import '../domain/talk_local_store.dart';
 import '../domain/talk_message.dart';
 import '../domain/talk_permissions.dart';
 import '../domain/talk_room.dart';
+import '../domain/talk_tags.dart';
 import 'community_providers.dart';
 
 /// What the instance supports; checked before any feature is offered.
@@ -141,7 +145,6 @@ class TalkRoomsController extends AsyncNotifier<TalkRoomsState> {
           .read(talkServiceProvider)
           .run((api, credential) => api.rooms(credential));
       await ref.read(talkLocalStoreProvider).writeRooms(rooms);
-      await _pruneFolders(rooms);
       return TalkRoomsState(rooms: List<TalkRoom>.unmodifiable(rooms));
     } catch (error) {
       final TalkFailure failure = talkFailureOf(error);
@@ -162,9 +165,8 @@ class TalkRoomsController extends AsyncNotifier<TalkRoomsState> {
     await future;
   }
 
-  Future<void> _pruneFolders(List<TalkRoom> rooms) => ref
-      .read(chatFoldersControllerProvider.notifier)
-      .prune(<String>{for (final TalkRoom r in rooms) r.token});
+  /// Takes over a chat as Talk answered it (e.g. with new tags).
+  Future<void> replaceRoom(TalkRoom room) => _replace(room.token, (_) => room);
 
   Future<void> _replace(
     String token,
@@ -236,7 +238,6 @@ class TalkRoomsController extends AsyncNotifier<TalkRoomsState> {
     ];
     state = AsyncData<TalkRoomsState>(TalkRoomsState(rooms: rooms));
     await ref.read(talkLocalStoreProvider).writeRooms(rooms);
-    await _pruneFolders(rooms);
     ref.invalidate(communityDirectoryProvider);
   }
 
@@ -294,88 +295,318 @@ talkRoomsControllerProvider =
     );
 
 // --------------------------------------------------------------------------
-// Local folders
+// Sections: Talk's conversation tags
 // --------------------------------------------------------------------------
 
-final Random _random = Random.secure();
+/// The account's conversation tags as last read from Talk.
+class TalkTagsState {
+  const TalkTagsState({
+    this.tags = const <TalkTag>[],
+    this.available = true,
+    this.fromCache = false,
+  });
 
-String _newFolderId() => List<String>.generate(
-  12,
-  (_) => _random.nextInt(36).toRadixString(36),
-).join();
+  /// The instance has no conversation tags.
+  static const TalkTagsState unavailable = TalkTagsState(available: false);
 
-/// Sections ("Abschnitte") exist only on this device, in the encrypted
-/// cache (§ 7.2).
-class ChatFoldersController extends AsyncNotifier<ChatFolders> {
+  /// In Talk's order.
+  final List<TalkTag> tags;
+  final bool available;
+
+  /// Talk could not be reached; these are the last tags seen.
+  final bool fromCache;
+
+  TalkTagsState withTags(List<TalkTag> next) => TalkTagsState(
+    tags: List<TalkTag>.unmodifiable(
+      List<TalkTag>.of(next)
+        ..sort((TalkTag a, TalkTag b) => a.sortOrder.compareTo(b.sortOrder)),
+    ),
+    available: available,
+    fromCache: fromCache,
+  );
+}
+
+/// Sections ("Abschnitte") are Talk's own conversation tags (§ 7.2): Talk
+/// keeps them per account on the instance, so they are the same on every
+/// device and in Talk on the web. This controller holds the tags; which chat
+/// sits where comes with each chat ([TalkRoom.tagIds]), see
+/// [chatFoldersProvider].
+///
+/// Sections of earlier versions lived only on this device. They are moved
+/// to Talk once — tags matched by name, a chat's existing tags kept — and
+/// deleted locally only after everything arrived.
+class ChatFoldersController extends AsyncNotifier<TalkTagsState> {
   @override
-  Future<ChatFolders> build() {
+  Future<TalkTagsState> build() async {
     ref.watch(talkSessionGenerationProvider);
-    return ref.read(talkLocalStoreProvider).readFolders();
+    final TalkLocalStore local = ref.read(talkLocalStoreProvider);
+    try {
+      final TalkCapabilities caps = await ref.read(
+        talkCapabilitiesProvider.future,
+      );
+      if (!caps.canTagConversations) return TalkTagsState.unavailable;
+      List<TalkTag> tags = await _run((api, c) => api.tags(c));
+      tags = await _moveLocalSections(tags);
+      await local.writeTags(tags);
+      return const TalkTagsState().withTags(tags);
+    } catch (error) {
+      final TalkFailure failure = talkFailureOf(error);
+      if (_mayUseCache(failure)) {
+        final List<TalkTag>? cached = await local.readTags();
+        if (cached != null) {
+          return const TalkTagsState(fromCache: true).withTags(cached);
+        }
+      }
+      throw failure;
+    }
   }
 
-  Future<void> _save(ChatFolders Function(ChatFolders) change) async {
-    final ChatFolders next = change(await future);
-    state = AsyncData<ChatFolders>(next);
-    await ref.read(talkLocalStoreProvider).writeFolders(next);
+  Future<T> _run<T>(
+    Future<T> Function(TalkApi api, NextcloudCredential credential) call,
+  ) => ref.read(talkServiceProvider).run(call);
+
+  TalkRoomsController get _rooms =>
+      ref.read(talkRoomsControllerProvider.notifier);
+
+  /// The sections with every chat's tags, once both are loaded.
+  Future<ChatFolders> _folders() async {
+    final TalkTagsState tags = await future;
+    if (!tags.available) {
+      throw const TalkFailure(TalkFailureKind.featureUnavailable);
+    }
+    final TalkRoomsState rooms = await ref.read(
+      talkRoomsControllerProvider.future,
+    );
+    return ChatFolders.fromTalk(tags.tags, rooms.rooms);
   }
 
-  /// Throws [ChatFolderException] for an invalid name.
+  Future<void> _setTags(List<TalkTag> tags) async {
+    final TalkTagsState next = (state.value ?? const TalkTagsState()).withTags(
+      tags,
+    );
+    state = AsyncData<TalkTagsState>(next);
+    await ref.read(talkLocalStoreProvider).writeTags(next.tags);
+  }
+
+  List<TalkTag> get _tags => state.value?.tags ?? const <TalkTag>[];
+
+  /// Throws [ChatFolderException] for an invalid name or Talk's limit.
   Future<String> create(String name) async {
-    final String id = _newFolderId();
-    await _save((ChatFolders f) => f.create(name, id: id));
-    return id;
+    final String checked = (await _folders()).checkNew(name);
+    final TalkTag tag = await _run((api, c) => api.createTag(c, checked));
+    // Talk moves "other" behind a new tag; read the order back.
+    final List<TalkTag> tags = await _run((api, c) => api.tags(c));
+    await _setTags(<TalkTag>[
+      ...tags,
+      if (!tags.any((TalkTag t) => t.id == tag.id)) tag,
+    ]);
+    return tag.id;
   }
 
-  Future<void> rename(String id, String name) =>
-      _save((ChatFolders f) => f.rename(id, name));
+  Future<void> rename(String id, String name) async {
+    final String checked = (await _folders()).checkName(name, exceptId: id);
+    final TalkTag tag = await _run((api, c) => api.renameTag(c, id, checked));
+    await _setTags(<TalkTag>[
+      for (final TalkTag t in _tags) t.id == id ? tag : t,
+    ]);
+  }
 
-  Future<void> delete(String id) => _save((ChatFolders f) => f.delete(id));
+  /// Talk takes the tag off every chat as well.
+  Future<void> delete(String id) async {
+    await _folders();
+    await _run((api, c) => api.deleteTag(c, id));
+    await _setTags(_tags.where((TalkTag t) => t.id != id).toList());
+    for (final TalkRoom room
+        in ref.read(talkRoomsControllerProvider).value?.rooms ??
+            const <TalkRoom>[]) {
+      if (room.tagIds.contains(id)) {
+        await _rooms.replaceRoom(
+          room.copyWith(
+            tagIds: room.tagIds.where((String t) => t != id).toList(),
+          ),
+        );
+      }
+    }
+  }
 
-  Future<void> add(String token, String folderId) =>
-      _save((ChatFolders f) => f.add(token, folderId));
+  /// Puts a chat into exactly [folderIds] (own sections only).
+  Future<void> setMembership(String token, Iterable<String> folderIds) async {
+    final ChatFolders folders = await _folders();
+    final Set<String> wanted = folderIds.toSet();
+    final List<String> ids = <String>[
+      for (final ChatFolder f in folders.custom)
+        if (wanted.contains(f.id)) f.id,
+    ];
+    if (ids.length > kMaxTalkTagsPerConversation) {
+      throw const ChatFolderException(ChatFolderFailure.tooMany);
+    }
+    final TalkRoom room = await _run(
+      (api, c) => api.setRoomTags(c, token, ids),
+    );
+    await _rooms.replaceRoom(room);
+  }
 
-  Future<void> remove(String token, String folderId) =>
-      _save((ChatFolders f) => f.remove(token, folderId));
+  Future<void> add(String token, String folderId) async {
+    final ChatFolders folders = await _folders();
+    await setMembership(token, <String>{...folders.foldersOf(token), folderId});
+  }
 
-  Future<void> setMembership(String token, Iterable<String> folderIds) =>
-      _save((ChatFolders f) => f.setMembership(token, folderIds));
+  Future<void> remove(String token, String folderId) async {
+    final ChatFolders folders = await _folders();
+    await setMembership(
+      token,
+      folders.foldersOf(token).where((String id) => id != folderId),
+    );
+  }
 
   /// Puts every chat in [tokens] into the section and takes all others out.
-  Future<void> setChats(String folderId, Set<String> tokens) =>
-      _save((ChatFolders f) {
-        var next = f;
-        final Set<String> all = <String>{...f.assignments.keys, ...tokens};
-        for (final String token in all) {
-          next = tokens.contains(token)
-              ? next.add(token, folderId)
-              : next.remove(token, folderId);
+  Future<void> setChats(String folderId, Set<String> tokens) async {
+    final ChatFolders folders = await _folders();
+    final TalkRoomsState rooms = await ref.read(
+      talkRoomsControllerProvider.future,
+    );
+    for (final TalkRoom room in rooms.rooms) {
+      final List<String> current = folders.foldersOf(room.token);
+      final bool inside = current.contains(folderId);
+      if (inside == tokens.contains(room.token)) continue;
+      await setMembership(
+        room.token,
+        inside
+            ? current.where((String id) => id != folderId)
+            : <String>[...current, folderId],
+      );
+    }
+  }
+
+  Future<void> move(String id, {required bool up}) async {
+    final List<String>? order = (await _folders()).orderAfterMove(id, up: up);
+    if (order == null) return;
+    await _setTags(await _run((api, c) => api.reorderTags(c, order)));
+  }
+
+  Future<void> toggleCollapsed(String id) async {
+    final TalkTag? tag = _tags.where((TalkTag t) => t.id == id).firstOrNull;
+    if (tag == null) return;
+    await _collapse(<TalkTag>[tag], !tag.collapsed);
+  }
+
+  /// Collapses or expands every section, the built-in ones included.
+  Future<void> setAllCollapsed(bool value) => _collapse(_tags, value);
+
+  /// Shown at once and undone when Talk refuses.
+  Future<void> _collapse(List<TalkTag> which, bool value) async {
+    final List<TalkTag> before = _tags;
+    final Set<String> ids = <String>{
+      for (final TalkTag t in which)
+        if (t.collapsed != value) t.id,
+    };
+    if (ids.isEmpty) return;
+    await _setTags(<TalkTag>[
+      for (final TalkTag t in before)
+        ids.contains(t.id) ? t.copyWith(collapsed: value) : t,
+    ]);
+    try {
+      for (final String id in ids) {
+        await _run((api, c) => api.setTagCollapsed(c, id, value));
+      }
+    } catch (_) {
+      await _setTags(before);
+      rethrow;
+    }
+  }
+
+  /// Moves the sections of earlier versions to Talk; returns the tags as
+  /// they are afterwards. Any failure keeps the local sections for the next
+  /// start — the move is repeatable, so nothing is created twice.
+  Future<List<TalkTag>> _moveLocalSections(List<TalkTag> tags) async {
+    final TalkLocalStore local = ref.read(talkLocalStoreProvider);
+    final LocalChatSections? old = await local.readLocalSections();
+    if (old == null) return tags;
+    try {
+      final TalkRoomsState rooms = await ref.read(
+        talkRoomsControllerProvider.future,
+      );
+      // Cached chats may carry old tags; merging onto them could drop some.
+      if (rooms.fromCache) return tags;
+      List<TalkTag> current = List<TalkTag>.of(tags);
+      final Map<String, String> idOf = <String, String>{};
+      for (final String name in old.names) {
+        final TalkTag? existing = current
+            .where(
+              (TalkTag t) =>
+                  t.isCustom && t.name.toLowerCase() == name.toLowerCase(),
+            )
+            .firstOrNull;
+        if (existing != null) {
+          idOf[name] = existing.id;
+        } else if (current.where((TalkTag t) => t.isCustom).length <
+            kMaxCustomTalkTags) {
+          final TalkTag created = await _run(
+            (api, c) => api.createTag(c, name),
+          );
+          current.add(created);
+          idOf[name] = created.id;
         }
-        return next;
-      });
-
-  Future<void> move(String id, {required bool up}) =>
-      _save((ChatFolders f) => f.move(id, up: up));
-
-  Future<void> toggleCollapsed(String id) =>
-      _save((ChatFolders f) => f.toggleCollapsed(id));
-
-  Future<void> setAllCollapsed(bool value) =>
-      _save((ChatFolders f) => f.setAllCollapsed(value));
-
-  Future<void> prune(Set<String> memberTokens) async {
-    final ChatFolders current = await future;
-    final ChatFolders next = current.prune(memberTokens);
-    if (next.assignments.length == current.assignments.length) return;
-    state = AsyncData<ChatFolders>(next);
-    await ref.read(talkLocalStoreProvider).writeFolders(next);
+      }
+      for (final String token in old.tokens) {
+        final TalkRoom? room = rooms.rooms
+            .where((TalkRoom r) => r.token == token)
+            .firstOrNull;
+        if (room == null) continue;
+        final List<String> wanted = <String>[
+          ...room.tagIds,
+          for (final String name in old.namesOf(token))
+            if (idOf[name] case final String id when !room.tagIds.contains(id))
+              id,
+        ].take(kMaxTalkTagsPerConversation).toList();
+        if (wanted.length == room.tagIds.length) continue;
+        final TalkRoom updated = await _run(
+          (api, c) => api.setRoomTags(c, token, wanted),
+        );
+        await _rooms.replaceRoom(updated);
+      }
+      final Set<String> collapse = <String>{
+        for (final String name in old.collapsedNames) ?idOf[name],
+        if (old.unfiledCollapsed)
+          for (final TalkTag t in current)
+            if (t.kind == TalkTagKind.other) t.id,
+      };
+      for (final TalkTag t in current) {
+        if (collapse.contains(t.id) && !t.collapsed) {
+          await _run((api, c) => api.setTagCollapsed(c, t.id, true));
+        }
+      }
+      current = await _run((api, c) => api.tags(c));
+      await local.deleteLocalSections();
+      return current;
+    } catch (_) {
+      return tags;
+    }
   }
 }
 
-final AsyncNotifierProvider<ChatFoldersController, ChatFolders>
+final AsyncNotifierProvider<ChatFoldersController, TalkTagsState>
 chatFoldersControllerProvider =
-    AsyncNotifierProvider<ChatFoldersController, ChatFolders>(
+    AsyncNotifierProvider<ChatFoldersController, TalkTagsState>(
       ChatFoldersController.new,
+      retry: (_, _) => null,
     );
+
+/// The sections as the chat list shows them: Talk's tags plus the tags of
+/// every chat. Empty while either is loading.
+final Provider<AsyncValue<ChatFolders>> chatFoldersProvider =
+    Provider<AsyncValue<ChatFolders>>((Ref ref) {
+      final List<TalkRoom> rooms =
+          ref.watch(talkRoomsControllerProvider).value?.rooms ??
+          const <TalkRoom>[];
+      return ref
+          .watch(chatFoldersControllerProvider)
+          .whenData(
+            (TalkTagsState tags) => tags.available
+                ? ChatFolders.fromTalk(tags.tags, rooms)
+                : ChatFolders.unavailable,
+          );
+    });
 
 // --------------------------------------------------------------------------
 // Directory

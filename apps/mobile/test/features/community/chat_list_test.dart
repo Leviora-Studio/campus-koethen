@@ -4,6 +4,7 @@
 import 'package:campus_koethen/features/community/domain/chat_list.dart';
 import 'package:campus_koethen/features/community/domain/community_folders.dart';
 import 'package:campus_koethen/features/community/domain/talk_room.dart';
+import 'package:campus_koethen/features/community/domain/talk_tags.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Synthetic demo rooms only.
@@ -223,14 +224,32 @@ void main() {
   });
 
   group('sections', () {
-    final ChatFolders folders = ChatFolders.empty
-        .create('Studium', id: 'a')
-        .create('Leute', id: 'b')
-        .create('Leer', id: 'c')
-        .add('grp00001', 'a')
-        .add('per00001', 'a')
-        .add('per00001', 'b')
-        .toggleCollapsed('b');
+    // Talk's tags: the two built-ins and three of the account's own.
+    const List<TalkTag> tags = <TalkTag>[
+      TalkTag(id: '1', name: 'Favorites', kind: TalkTagKind.favorites),
+      TalkTag(id: '10', name: 'Studium', sortOrder: 1),
+      TalkTag(id: '11', name: 'Leute', sortOrder: 2, collapsed: true),
+      TalkTag(id: '12', name: 'Leer', sortOrder: 3),
+      TalkTag(id: '2', name: 'Other', kind: TalkTagKind.other, sortOrder: 4),
+    ];
+    final List<TalkRoom> tagged = <TalkRoom>[
+      for (final TalkRoom r in rooms)
+        switch (r.token) {
+          'grp00001' => r.copyWith(tagIds: <String>['10']),
+          'per00001' => r.copyWith(tagIds: <String>['10', '11']),
+          // A favourite sits under Favoriten, not under the rest.
+          'grp00002' => r.copyWith(isFavorite: true),
+          _ => r,
+        },
+    ];
+    final ChatFolders folders = ChatFolders.fromTalk(tags, tagged);
+
+    List<TalkRoom> visible(ChatKind kind) => filterChats(
+      tagged,
+      kind: kind,
+      query: '',
+      options: const ChatListOptions(),
+    );
 
     test('without sections there is one list without a heading', () {
       final List<ChatSectionView> sections = buildChatSections(
@@ -243,55 +262,51 @@ void main() {
       expect(sections.single.showsHeading, isFalse);
     });
 
-    test(
-      'sections in order, a chat in each of its sections, the rest last',
-      () {
-        final List<ChatSectionView> sections = buildChatSections(
-          rooms: filterChats(
-            rooms,
-            kind: ChatKind.all,
-            query: '',
-            options: const ChatListOptions(),
-          ),
-          folders: folders,
-          narrowed: false,
-        );
-        expect(sections.map((ChatSectionView s) => s.id), <String?>[
-          'a',
-          'b',
-          'c',
-          ChatFolders.unfiledId,
-        ]);
-        expect(_tokens(sections[0].rooms), <String>['per00001', 'grp00001']);
-        expect(_tokens(sections[1].rooms), <String>['per00001']);
-        expect(sections[1].collapsed, isTrue);
-        // An empty section stays visible in the plain view, to be filled.
-        expect(sections[2].rooms, isEmpty);
-        expect(_tokens(sections[3].rooms), <String>[
-          'note0001',
-          'grp00002',
-          'per00002',
-        ]);
-        expect(sections[3].showsHeading, isTrue);
-      },
-    );
+    test('only the built-in tags make no sections either', () {
+      final List<ChatSectionView> sections = buildChatSections(
+        rooms: visible(ChatKind.all),
+        folders: ChatFolders.fromTalk(<TalkTag>[tags[0], tags[4]], tagged),
+        narrowed: false,
+      );
+      expect(sections.single.showsHeading, isFalse);
+    });
+
+    test('Talk\'s order: favourites, own tags, then the rest', () {
+      final List<ChatSectionView> sections = buildChatSections(
+        rooms: visible(ChatKind.all),
+        folders: folders,
+        narrowed: false,
+      );
+      expect(sections.map((ChatSectionView s) => s.id), <String?>[
+        '1',
+        '10',
+        '11',
+        '12',
+        '2',
+      ]);
+      expect(sections[0].kind, TalkTagKind.favorites);
+      expect(sections[0].name, isNull);
+      expect(_tokens(sections[0].rooms), <String>['grp00002']);
+      expect(_tokens(sections[1].rooms), <String>['per00001', 'grp00001']);
+      expect(sections[1].name, 'Studium');
+      expect(sections[1].isUserSection, isTrue);
+      expect(_tokens(sections[2].rooms), <String>['per00001']);
+      expect(sections[2].collapsed, isTrue);
+      // An empty own section stays visible in the plain view, to be filled.
+      expect(sections[3].rooms, isEmpty);
+      expect(sections[4].kind, TalkTagKind.other);
+      expect(_tokens(sections[4].rooms), <String>['note0001', 'per00002']);
+      expect(sections[4].isUserSection, isFalse);
+    });
 
     test('a narrowed list hides sections left without chats', () {
       final List<ChatSectionView> sections = buildChatSections(
-        rooms: filterChats(
-          rooms,
-          kind: ChatKind.groups,
-          query: '',
-          options: const ChatListOptions(),
-        ),
+        rooms: visible(ChatKind.groups),
         folders: folders,
         narrowed: true,
       );
-      expect(sections.map((ChatSectionView s) => s.id), <String?>[
-        'a',
-        ChatFolders.unfiledId,
-      ]);
-      expect(_tokens(sections[0].rooms), <String>['grp00001']);
+      expect(sections.map((ChatSectionView s) => s.id), <String?>['1', '10']);
+      expect(_tokens(sections[1].rooms), <String>['grp00001']);
     });
 
     test('counts unread chats per kind for the tabs', () {

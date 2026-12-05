@@ -5,6 +5,8 @@ import '../domain/community_flags.dart';
 import '../domain/talk_message.dart';
 import '../domain/talk_poll.dart';
 import '../domain/talk_room.dart';
+import '../domain/talk_tags.dart';
+import 'talk_parsers.dart';
 
 /// JSON codec for the encrypted Talk cache. Decoding never throws; a broken
 /// entry decodes to null and is ignored.
@@ -33,6 +35,7 @@ Map<String, Object?> encodeRoom(TalkRoom r) => <String, Object?>{
   'av': r.avatarVersion,
   'cp': r.canPost,
   'cr': r.canReact,
+  if (r.tagIds.isNotEmpty) 'tg': r.tagIds,
 };
 
 TalkRoom? decodeRoom(Object? json) {
@@ -70,8 +73,27 @@ TalkRoom? decodeRoom(Object? json) {
     avatarVersion: as<String>('av'),
     canPost: as<bool>('cp') ?? true,
     canReact: as<bool>('cr') ?? true,
+    tagIds: parseTagIds(json['tg']),
   );
 }
+
+Map<String, Object?> encodeTag(TalkTag t) => <String, Object?>{
+  'i': t.id,
+  'n': t.name,
+  'k': t.kind.value,
+  'o': t.sortOrder,
+  'c': t.collapsed,
+};
+
+TalkTag? decodeTag(Object? json) => json is Map
+    ? tryParseTag(<String, Object?>{
+        'id': json['i'],
+        'name': json['n'],
+        'type': json['k'],
+        'sortOrder': json['o'],
+        'collapsed': json['c'],
+      })
+    : null;
 
 Map<String, Object?> encodeMessage(TalkMessage m) => <String, Object?>{
   'i': m.id,

@@ -9,6 +9,7 @@ import 'package:campus_koethen/features/community/domain/community_folders.dart'
 import 'package:campus_koethen/features/community/domain/talk_message.dart';
 import 'package:campus_koethen/features/community/domain/talk_poll.dart';
 import 'package:campus_koethen/features/community/domain/talk_room.dart';
+import 'package:campus_koethen/features/community/domain/talk_tags.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
@@ -31,15 +32,16 @@ void main() {
     await directory.delete(recursive: true);
   });
 
-  EncryptedTalkCache cache() => EncryptedTalkCache(
-    EncryptedBox(
-      boxName: 'campus_talk_cache_v1',
-      keyStorageKey: 'talk.cache.key.v1',
-      storage: _storage,
-      hive: Hive,
-      initializeHive: () async {},
-    ),
+  EncryptedBox box() => EncryptedBox(
+    boxName: 'campus_talk_cache_v1',
+    keyStorageKey: 'talk.cache.key.v1',
+    storage: _storage,
+    hive: Hive,
+    initializeHive: () async {},
   );
+
+  EncryptedTalkCache cache([EncryptedBox? shared]) =>
+      EncryptedTalkCache(shared ?? box());
 
   final TalkRoom room = TalkRoom(
     token: 'demo1234',
@@ -59,6 +61,7 @@ void main() {
     notificationLevel: TalkNotificationLevel.mention,
     canReact: false,
     canDeleteConversation: true,
+    tagIds: <String>['10', '11'],
   );
 
   final TalkMessage message = TalkMessage(
@@ -84,13 +87,13 @@ void main() {
     mentionsSelf: true,
   );
 
-  test('roundtrips rooms, folders, messages and notified ids', () async {
+  test('roundtrips rooms, tags, messages and notified ids', () async {
     final EncryptedTalkCache store = cache();
     await store.writeRooms(<TalkRoom>[room]);
-    final ChatFolders folders = ChatFolders.empty
-        .create('Studium', id: 'f1')
-        .add('demo1234', 'f1');
-    await store.writeFolders(folders);
+    await store.writeTags(const <TalkTag>[
+      TalkTag(id: '1', name: 'Favorites', kind: TalkTagKind.favorites),
+      TalkTag(id: '10', name: 'Demo Studium', sortOrder: 1, collapsed: true),
+    ]);
     await store.writeMessages('demo1234', <TalkMessage>[message]);
     await store.writeNotifiedIds(<int>[1, 2, 3]);
 
@@ -107,7 +110,11 @@ void main() {
     expect(read.canReact, isFalse);
     expect(read.canDeleteConversation, isTrue);
 
-    expect((await store.readFolders()).foldersOf('demo1234'), <String>['f1']);
+    expect(read.tagIds, <String>['10', '11']);
+    expect(await store.readTags(), const <TalkTag>[
+      TalkTag(id: '1', name: 'Favorites', kind: TalkTagKind.favorites),
+      TalkTag(id: '10', name: 'Demo Studium', sortOrder: 1, collapsed: true),
+    ]);
 
     final TalkMessage m = (await store.readMessages('demo1234'))!.single;
     expect(m.id, 42);
@@ -174,6 +181,21 @@ void main() {
     final EncryptedTalkCache fresh = cache();
     expect(await fresh.readRooms(), isNull);
     expect(await fresh.readMessages('demo1234'), isNull);
-    expect((await fresh.readFolders()).folders, isEmpty);
+    expect(await fresh.readTags(), isNull);
+  });
+
+  test('reads the old local sections once, until they are deleted', () async {
+    final EncryptedBox shared = box();
+    await shared.write(
+      'folders.v1',
+      '{"v":2,"folders":[{"id":"a","name":"Demo Studium"}],'
+          '"assignments":{"demo1234":["a"]},"collapsed":[]}',
+    );
+    final EncryptedTalkCache store = cache(shared);
+    final LocalChatSections? old = await store.readLocalSections();
+    expect(old?.namesOf('demo1234'), <String>['Demo Studium']);
+
+    await store.deleteLocalSections();
+    expect(await store.readLocalSections(), isNull);
   });
 }

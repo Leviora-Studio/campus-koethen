@@ -5,6 +5,7 @@ import 'package:meta/meta.dart';
 
 import 'community_folders.dart';
 import 'talk_room.dart';
+import 'talk_tags.dart';
 
 /// The tabs above the chat list.
 enum ChatKind {
@@ -130,9 +131,8 @@ int unreadChatCount(Iterable<TalkRoom> rooms, ChatKind kind) => rooms
     )
     .length;
 
-/// One section of the list as shown: a user section, "Weitere Chats"
-/// ([ChatFolders.unfiledId]) or, without any sections, the plain list
-/// (`id == null`).
+/// One section of the list as shown: one of Talk's tags or, without any
+/// own tag, the plain list (`id == null`).
 @immutable
 class ChatSectionView {
   const ChatSectionView({
@@ -140,60 +140,63 @@ class ChatSectionView {
     required this.name,
     required this.rooms,
     required this.collapsed,
+    this.kind,
   });
 
   final String? id;
 
-  /// `null` for "Weitere Chats" and the plain list; the UI names them.
+  /// The name of an own section; `null` for the built-in ones and the plain
+  /// list, which the UI names.
   final String? name;
   final List<TalkRoom> rooms;
   final bool collapsed;
 
+  /// `null` for the plain list.
+  final TalkTagKind? kind;
+
   bool get showsHeading => id != null;
-  bool get isUserSection => id != null && id != ChatFolders.unfiledId;
+  bool get isUserSection => kind == TalkTagKind.custom;
 }
 
-/// Splits [rooms] (already filtered and sorted) into sections.
+/// Splits [rooms] (already filtered and sorted) into sections the way Talk
+/// on the web does: "favorites" holds the chats with a star, each own tag
+/// its chats (a chat can sit in several), "other" the chats neither
+/// favourite nor tagged. Without an own tag the list stays one list.
 ///
-/// [narrowed] — a tab, a search or "only unread" is active: sections left
-/// without chats disappear. In the plain view an empty section stays so it
-/// can be filled.
+/// [narrowed] — a tab, a search or "only unread" is active: own sections
+/// left without chats disappear. In the plain view an empty own section
+/// stays so it can be filled; empty built-in sections never show.
 List<ChatSectionView> buildChatSections({
   required List<TalkRoom> rooms,
   required ChatFolders folders,
   required bool narrowed,
 }) {
-  if (folders.folders.isEmpty) {
+  if (!folders.hasSections) {
     return <ChatSectionView>[
       ChatSectionView(id: null, name: null, rooms: rooms, collapsed: false),
     ];
   }
-  final Map<String, TalkRoom> byToken = <String, TalkRoom>{
-    for (final TalkRoom r in rooms) r.token: r,
-  };
-  final Map<String?, List<String>> grouped = folders.group(byToken.keys);
-  List<TalkRoom> resolve(String? id) => <TalkRoom>[
-    for (final String token in grouped[id] ?? const <String>[]) byToken[token]!,
+  List<TalkRoom> roomsOf(ChatFolder f) => <TalkRoom>[
+    for (final TalkRoom r in rooms)
+      if (switch (f.kind) {
+        TalkTagKind.favorites => r.isFavorite,
+        TalkTagKind.other =>
+          !r.isFavorite && folders.foldersOf(r.token).isEmpty,
+        TalkTagKind.custom =>
+          folders.assignments[r.token]?.contains(f.id) ?? false,
+      })
+        r,
   ];
-  final List<ChatSectionView> result = <ChatSectionView>[
-    for (final ChatFolder f in folders.folders)
-      ChatSectionView(
-        id: f.id,
-        name: f.name,
-        rooms: resolve(f.id),
-        collapsed: folders.isCollapsed(f.id),
-      ),
-  ];
-  final List<TalkRoom> unfiled = resolve(null);
   return <ChatSectionView>[
-    for (final ChatSectionView s in result)
-      if (!narrowed || s.rooms.isNotEmpty) s,
-    if (unfiled.isNotEmpty)
-      ChatSectionView(
-        id: ChatFolders.unfiledId,
-        name: null,
-        rooms: unfiled,
-        collapsed: folders.isCollapsed(ChatFolders.unfiledId),
-      ),
+    for (final ChatFolder f in folders.folders)
+      if (roomsOf(f) case final List<TalkRoom> inside
+          when inside.isNotEmpty || (f.isCustom && !narrowed))
+        ChatSectionView(
+          id: f.id,
+          name: f.isCustom ? f.name : null,
+          kind: f.kind,
+          rooms: inside,
+          collapsed: folders.isCollapsed(f.id),
+        ),
   ];
 }

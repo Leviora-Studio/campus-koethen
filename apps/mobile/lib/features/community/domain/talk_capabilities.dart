@@ -46,6 +46,9 @@ class TalkCapabilities {
   bool get canSetReadMarker => has('chat-read-marker');
   bool get canFavorite => has('favorites');
   bool get canArchive => has('archived-conversations-v2');
+
+  /// Sections of the chat list as Talk's own conversation tags.
+  bool get canTagConversations => has('conversation-tags');
   bool get canSetNotificationLevel => has('notification-levels');
   bool get canShareFiles => attachmentsAllowed && has('chat-v2');
 
