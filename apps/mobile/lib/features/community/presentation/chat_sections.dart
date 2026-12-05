@@ -201,8 +201,11 @@ class _SectionPicker extends ConsumerWidget {
                 children: <Widget>[
                   for (final ChatFolder f in folders.folders)
                     CheckboxListTile(
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.xl,
+                      // The box carries its own inset; this lines its
+                      // edge up with the icons below.
+                      contentPadding: const EdgeInsetsDirectional.only(
+                        start: AppSpacing.xl - AppSpacing.sm,
+                        end: AppSpacing.xl,
                       ),
                       controlAffinity: ListTileControlAffinity.leading,
                       value: mine.contains(f.id),
@@ -313,7 +316,10 @@ class _SectionMenu extends ConsumerWidget {
                     ? () => controller.move(id, up: false)
                     : null,
               ),
-              const HairRule(indent: AppSpacing.xl),
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: AppSpacing.xl),
+                child: HairRule(),
+              ),
             ],
             item(
               AppIcons.layers_clear_outlined,
@@ -333,7 +339,10 @@ class _SectionMenu extends ConsumerWidget {
                 await createSection(outer, ref);
               }),
             if (id != null) ...<Widget>[
-              const HairRule(indent: AppSpacing.xl),
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: AppSpacing.xl),
+                child: HairRule(),
+              ),
               item(AppIcons.delete_outline, l10n.chatsSectionDelete, () async {
                 close();
                 final bool? ok = await showDialog<bool>(

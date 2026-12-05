@@ -98,179 +98,139 @@ class _RoomActions extends ConsumerWidget {
     ];
     return SafeArea(
       child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            _Heading(room: room, sections: sections),
-            const SizedBox(height: AppSpacing.sm),
-            ListTile(
-              leading: const Icon(AppIcons.layers_outlined),
-              title: Text(l10n.chatsAddToSection),
-              onTap: () {
-                Navigator.of(context).pop();
-                showSectionPicker(outer, room);
-              },
-            ),
-            if (caps.canFavorite)
+        // Rows start where the heading does.
+        child: ListTileTheme.merge(
+          contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              _Heading(room: room, sections: sections),
+              const SizedBox(height: AppSpacing.sm),
               ListTile(
-                leading: Icon(
-                  room.isFavorite ? AppIcons.star_border : AppIcons.star,
-                ),
-                title: Text(
-                  room.isFavorite
-                      ? l10n.communityFavoriteRemove
-                      : l10n.communityFavoriteAdd,
-                ),
-                onTap: () => _run(
-                  context,
-                  () => rooms.setFavorite(room.token, !room.isFavorite),
-                ),
-              ),
-            if (caps.canArchive)
-              ListTile(
-                leading: const Icon(AppIcons.archive_outlined),
-                title: Text(
-                  room.isArchived
-                      ? l10n.communityUnarchive
-                      : l10n.communityArchive,
-                ),
-                onTap: () => _run(
-                  context,
-                  () => rooms.setArchived(room.token, !room.isArchived),
-                ),
-              ),
-            if (caps.canSetNotificationLevel)
-              ListTile(
-                leading: const Icon(AppIcons.notifications_outlined),
-                title: Text(l10n.communityNotificationLevel),
-                subtitle: Text(_levelLabel(l10n, room.notificationLevel)),
-                onTap: () async {
-                  final TalkNotificationLevel? level =
-                      await showDialog<TalkNotificationLevel>(
-                        context: context,
-                        builder: (BuildContext dialogContext) => SimpleDialog(
-                          title: Text(l10n.communityNotificationLevel),
-                          children: <Widget>[
-                            for (final TalkNotificationLevel l
-                                in TalkNotificationLevel.values)
-                              ListTile(
-                                leading: Icon(
-                                  l == room.notificationLevel
-                                      ? AppIcons.radio_button_checked
-                                      : AppIcons.radio_button_unchecked,
-                                ),
-                                title: Text(_levelLabel(l10n, l)),
-                                onTap: () => Navigator.of(dialogContext).pop(l),
-                              ),
-                          ],
-                        ),
-                      );
-                  if (level == null || !context.mounted) return;
-                  await _run(
-                    context,
-                    () => rooms.setNotificationLevel(room.token, level),
-                  );
-                },
-              ),
-            if (group && room.isModerator && caps.canEditDescription)
-              ListTile(
-                leading: const Icon(AppIcons.label_outline),
-                title: Text(l10n.communityEditTags),
+                leading: const Icon(AppIcons.layers_outlined),
+                title: Text(l10n.chatsAddToSection),
                 onTap: () {
                   Navigator.of(context).pop();
-                  Navigator.of(outer).push(
-                    MaterialPageRoute<void>(
-                      builder: (BuildContext _) =>
-                          CommunityGroupFormScreen(editing: room),
-                    ),
-                  );
+                  showSectionPicker(outer, room);
                 },
               ),
-            if (group && room.isModerator && caps.canSetAvatar) ...<Widget>[
-              ListTile(
-                leading: const Icon(AppIcons.image_outlined),
-                title: Text(l10n.communityPictureChange),
-                onTap: () => _changePicture(context, ref),
-              ),
-              if (room.isCustomAvatar)
+              if (caps.canFavorite)
                 ListTile(
-                  leading: const Icon(AppIcons.image_not_supported_outlined),
-                  title: Text(l10n.communityPictureRemove),
+                  leading: Icon(
+                    room.isFavorite ? AppIcons.star_border : AppIcons.star,
+                  ),
+                  title: Text(
+                    room.isFavorite
+                        ? l10n.communityFavoriteRemove
+                        : l10n.communityFavoriteAdd,
+                  ),
                   onTap: () => _run(
                     context,
-                    () => rooms.removeAvatar(room.token),
-                    done: l10n.communityPictureRemoved,
+                    () => rooms.setFavorite(room.token, !room.isFavorite),
                   ),
                 ),
-            ],
-            if (group)
-              ListTile(
-                leading: const Icon(AppIcons.report_outlined),
-                title: Text(l10n.communityReport),
-                onTap: () {
-                  Navigator.of(context).pop();
-                  showCommunityReportDialog(outer, room);
-                },
-              ),
-            if (room.canLeaveConversation)
-              ListTile(
-                leading: const Icon(AppIcons.logout),
-                title: Text(group ? l10n.communityLeave : l10n.chatsLeaveChat),
-                onTap: () async {
-                  final bool? ok = await showDialog<bool>(
-                    context: context,
-                    builder: (BuildContext dialogContext) => AlertDialog(
-                      title: Text(l10n.communityLeaveTitle(room.displayName)),
-                      content: Text(
-                        group
-                            ? l10n.communityLeaveBody
-                            : l10n.chatsLeaveChatBody,
-                      ),
-                      actions: <Widget>[
-                        TextButton(
-                          onPressed: () =>
-                              Navigator.of(dialogContext).pop(false),
-                          child: Text(l10n.communityCancel),
-                        ),
-                        FilledButton(
-                          onPressed: () =>
-                              Navigator.of(dialogContext).pop(true),
-                          child: Text(
-                            group ? l10n.communityLeave : l10n.chatsLeaveChat,
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                  if (ok != true || !context.mounted) return;
-                  await _run(
+              if (caps.canArchive)
+                ListTile(
+                  leading: const Icon(AppIcons.archive_outlined),
+                  title: Text(
+                    room.isArchived
+                        ? l10n.communityUnarchive
+                        : l10n.communityArchive,
+                  ),
+                  onTap: () => _run(
                     context,
-                    () => rooms.leave(room.token),
-                    done: l10n.communityLeft(room.displayName),
-                  );
-                },
-              ),
-            if (room.canDeleteConversation)
-              ListTile(
-                leading: const Icon(AppIcons.delete_outline),
-                title: Text(
-                  group ? l10n.communityDeleteGroup : l10n.chatsDeleteChat,
+                    () => rooms.setArchived(room.token, !room.isArchived),
+                  ),
                 ),
-                onTap: () async {
-                  final bool? ok = await showDialog<bool>(
-                    context: context,
-                    builder: (BuildContext dialogContext) {
-                      final ColorScheme scheme = Theme.of(
-                        dialogContext,
-                      ).colorScheme;
-                      return AlertDialog(
-                        title: Text(
-                          l10n.communityDeleteGroupTitle(room.displayName),
-                        ),
+              if (caps.canSetNotificationLevel)
+                ListTile(
+                  leading: const Icon(AppIcons.notifications_outlined),
+                  title: Text(l10n.communityNotificationLevel),
+                  subtitle: Text(_levelLabel(l10n, room.notificationLevel)),
+                  onTap: () async {
+                    final TalkNotificationLevel? level =
+                        await showDialog<TalkNotificationLevel>(
+                          context: context,
+                          builder: (BuildContext dialogContext) => SimpleDialog(
+                            title: Text(l10n.communityNotificationLevel),
+                            children: <Widget>[
+                              for (final TalkNotificationLevel l
+                                  in TalkNotificationLevel.values)
+                                ListTile(
+                                  leading: Icon(
+                                    l == room.notificationLevel
+                                        ? AppIcons.radio_button_checked
+                                        : AppIcons.radio_button_unchecked,
+                                  ),
+                                  title: Text(_levelLabel(l10n, l)),
+                                  onTap: () =>
+                                      Navigator.of(dialogContext).pop(l),
+                                ),
+                            ],
+                          ),
+                        );
+                    if (level == null || !context.mounted) return;
+                    await _run(
+                      context,
+                      () => rooms.setNotificationLevel(room.token, level),
+                    );
+                  },
+                ),
+              if (group && room.isModerator && caps.canEditDescription)
+                ListTile(
+                  leading: const Icon(AppIcons.label_outline),
+                  title: Text(l10n.communityEditTags),
+                  onTap: () {
+                    Navigator.of(context).pop();
+                    Navigator.of(outer).push(
+                      MaterialPageRoute<void>(
+                        builder: (BuildContext _) =>
+                            CommunityGroupFormScreen(editing: room),
+                      ),
+                    );
+                  },
+                ),
+              if (group && room.isModerator && caps.canSetAvatar) ...<Widget>[
+                ListTile(
+                  leading: const Icon(AppIcons.image_outlined),
+                  title: Text(l10n.communityPictureChange),
+                  onTap: () => _changePicture(context, ref),
+                ),
+                if (room.isCustomAvatar)
+                  ListTile(
+                    leading: const Icon(AppIcons.image_not_supported_outlined),
+                    title: Text(l10n.communityPictureRemove),
+                    onTap: () => _run(
+                      context,
+                      () => rooms.removeAvatar(room.token),
+                      done: l10n.communityPictureRemoved,
+                    ),
+                  ),
+              ],
+              if (group)
+                ListTile(
+                  leading: const Icon(AppIcons.report_outlined),
+                  title: Text(l10n.communityReport),
+                  onTap: () {
+                    Navigator.of(context).pop();
+                    showCommunityReportDialog(outer, room);
+                  },
+                ),
+              if (room.canLeaveConversation)
+                ListTile(
+                  leading: const Icon(AppIcons.logout),
+                  title: Text(
+                    group ? l10n.communityLeave : l10n.chatsLeaveChat,
+                  ),
+                  onTap: () async {
+                    final bool? ok = await showDialog<bool>(
+                      context: context,
+                      builder: (BuildContext dialogContext) => AlertDialog(
+                        title: Text(l10n.communityLeaveTitle(room.displayName)),
                         content: Text(
                           group
-                              ? l10n.communityDeleteGroupBody
-                              : l10n.chatsDeleteChatBody,
+                              ? l10n.communityLeaveBody
+                              : l10n.chatsLeaveChatBody,
                         ),
                         actions: <Widget>[
                           TextButton(
@@ -279,27 +239,74 @@ class _RoomActions extends ConsumerWidget {
                             child: Text(l10n.communityCancel),
                           ),
                           FilledButton(
-                            style: FilledButton.styleFrom(
-                              backgroundColor: scheme.error,
-                              foregroundColor: scheme.onError,
-                            ),
                             onPressed: () =>
                                 Navigator.of(dialogContext).pop(true),
-                            child: Text(l10n.communityDeleteGroupConfirm),
+                            child: Text(
+                              group ? l10n.communityLeave : l10n.chatsLeaveChat,
+                            ),
                           ),
                         ],
-                      );
-                    },
-                  );
-                  if (ok != true || !context.mounted) return;
-                  await _run(
-                    context,
-                    () => rooms.delete(room.token),
-                    done: l10n.communityDeleted(room.displayName),
-                  );
-                },
-              ),
-          ],
+                      ),
+                    );
+                    if (ok != true || !context.mounted) return;
+                    await _run(
+                      context,
+                      () => rooms.leave(room.token),
+                      done: l10n.communityLeft(room.displayName),
+                    );
+                  },
+                ),
+              if (room.canDeleteConversation)
+                ListTile(
+                  leading: const Icon(AppIcons.delete_outline),
+                  title: Text(
+                    group ? l10n.communityDeleteGroup : l10n.chatsDeleteChat,
+                  ),
+                  onTap: () async {
+                    final bool? ok = await showDialog<bool>(
+                      context: context,
+                      builder: (BuildContext dialogContext) {
+                        final ColorScheme scheme = Theme.of(
+                          dialogContext,
+                        ).colorScheme;
+                        return AlertDialog(
+                          title: Text(
+                            l10n.communityDeleteGroupTitle(room.displayName),
+                          ),
+                          content: Text(
+                            group
+                                ? l10n.communityDeleteGroupBody
+                                : l10n.chatsDeleteChatBody,
+                          ),
+                          actions: <Widget>[
+                            TextButton(
+                              onPressed: () =>
+                                  Navigator.of(dialogContext).pop(false),
+                              child: Text(l10n.communityCancel),
+                            ),
+                            FilledButton(
+                              style: FilledButton.styleFrom(
+                                backgroundColor: scheme.error,
+                                foregroundColor: scheme.onError,
+                              ),
+                              onPressed: () =>
+                                  Navigator.of(dialogContext).pop(true),
+                              child: Text(l10n.communityDeleteGroupConfirm),
+                            ),
+                          ],
+                        );
+                      },
+                    );
+                    if (ok != true || !context.mounted) return;
+                    await _run(
+                      context,
+                      () => rooms.delete(room.token),
+                      done: l10n.communityDeleted(room.displayName),
+                    );
+                  },
+                ),
+            ],
+          ),
         ),
       ),
     );
