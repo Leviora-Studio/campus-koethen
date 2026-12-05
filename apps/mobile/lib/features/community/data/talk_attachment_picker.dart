@@ -43,7 +43,13 @@ const Set<String> _videoExtensions = <String>{
 
 /// A file the user chose for a chat; it is uploaded only when they send.
 class TalkAttachment {
-  const TalkAttachment({required this.file, this.previewPath});
+  const TalkAttachment({
+    required this.file,
+    this.previewPath,
+    this.localPath,
+    this.hasLocation = false,
+    this.sendLocation = false,
+  });
 
   final TalkUploadFile file;
 
@@ -51,7 +57,29 @@ class TalkAttachment {
   /// thumbnail; the platform decodes it, a failure shows the file icon.
   final String? previewPath;
 
+  /// Where the chosen file lies on the device, to read its location.
+  final String? localPath;
+
+  /// The photo records where it was taken (GPS metadata).
+  final bool hasLocation;
+
+  /// The user chose to send the location along. Off unless they switch it
+  /// on: a photo with a location is sent without it by default.
+  final bool sendLocation;
+
   bool get isImage => file.mediaType.startsWith('image/');
+
+  /// Whether the location has to come out before the upload.
+  bool get removesLocation => hasLocation && !sendLocation;
+
+  TalkAttachment copyWith({bool? hasLocation, bool? sendLocation}) =>
+      TalkAttachment(
+        file: file,
+        previewPath: previewPath,
+        localPath: localPath,
+        hasLocation: hasLocation ?? this.hasLocation,
+        sendLocation: sendLocation ?? this.sendLocation,
+      );
 }
 
 /// Lets the user choose chat attachments. Empty when they cancel.
@@ -132,6 +160,7 @@ class SystemTalkAttachmentPicker implements TalkAttachmentPicker {
     return TalkAttachment(
       file: upload,
       previewPath: preview && !name.startsWith('VID_') ? file.path : null,
+      localPath: file.path.isEmpty ? null : file.path,
     );
   }
 }

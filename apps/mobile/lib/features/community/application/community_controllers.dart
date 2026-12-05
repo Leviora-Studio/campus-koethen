@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/prefs/settings_controller.dart';
 import '../data/community_catalog_repository.dart';
 import '../data/group_picture.dart';
+import '../data/photo_location.dart';
 import '../data/talk_attachment_picker.dart';
 import '../domain/community_directory.dart';
 import '../domain/community_flags.dart';
@@ -59,6 +60,10 @@ final talkAvatarProvider = FutureProvider.autoDispose
 /// System photo picker for group pictures; replaced in tests.
 final Provider<GroupPicturePicker> groupPicturePickerProvider =
     Provider<GroupPicturePicker>((Ref ref) => const SystemGroupPicturePicker());
+
+/// Reads and removes the location of chosen photos; replaced in tests.
+final Provider<PhotoLocationTool> photoLocationToolProvider =
+    Provider<PhotoLocationTool>((Ref ref) => const PlatformPhotoLocationTool());
 
 /// System photo and file pickers for chat attachments; replaced in tests.
 final Provider<TalkAttachmentPicker> talkAttachmentPickerProvider =

@@ -20,6 +20,7 @@ import '../../../core/widgets/status_banner.dart';
 import '../../../l10n/l10n.dart';
 import '../application/community_controllers.dart';
 import '../application/talk_chat_controller.dart';
+import '../data/photo_location.dart';
 import '../data/talk_attachment_picker.dart';
 import '../domain/talk_api.dart';
 import '../domain/talk_capabilities.dart';
@@ -87,8 +88,13 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen> {
       if (editing != null) {
         await _chat.edit(editing.id, text);
       } else {
-        while (_attachments.isNotEmpty) {
-          await _chat.shareFile(_attachments.first.file);
+        // Every location comes out before the first upload, so a photo
+        // that cannot be cleaned stops the send before anything leaves.
+        final List<TalkUploadFile> uploads = <TalkUploadFile>[
+          for (final TalkAttachment a in _attachments) await _upload(a),
+        ];
+        for (final TalkUploadFile upload in uploads) {
+          await _chat.shareFile(upload);
           if (!mounted) return;
           setState(() => _attachments = _attachments.sublist(1));
         }
@@ -103,6 +109,8 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen> {
         _editing = null;
         _suggestions = const <TalkUserSuggestion>[];
       });
+    } on _LocationNotRemoved catch (error) {
+      if (mounted) _snack(context.l10n.communityLocationNotRemoved(error.name));
     } catch (error) {
       if (mounted) _snack(communityFailureMessage(context.l10n, error));
     } finally {
@@ -239,15 +247,63 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen> {
     }
     if (picked.isEmpty || !mounted) return;
     final int room = kMaxChatAttachments - _attachments.length;
+    final PhotoLocationTool location = ref.read(photoLocationToolProvider);
+    final List<TalkAttachment> checked = <TalkAttachment>[
+      for (final TalkAttachment a in picked.take(room))
+        await _withLocationInfo(location, a),
+    ];
+    if (!mounted) return;
     setState(
-      () => _attachments = <TalkAttachment>[
-        ..._attachments,
-        ...picked.take(room),
-      ],
+      () => _attachments = <TalkAttachment>[..._attachments, ...checked],
     );
     if (picked.length > room) {
       _snack(context.l10n.communityAttachmentLimit(kMaxChatAttachments));
     }
+  }
+
+  /// Notes whether a chosen photo records where it was taken. When that
+  /// cannot be read, the photo is sent as it is, as before the toggle.
+  static Future<TalkAttachment> _withLocationInfo(
+    PhotoLocationTool location,
+    TalkAttachment attachment,
+  ) async {
+    final String? path = attachment.localPath;
+    if (!attachment.isImage || path == null) return attachment;
+    try {
+      return await location.hasLocation(path)
+          ? attachment.copyWith(hasLocation: true)
+          : attachment;
+    } catch (_) {
+      return attachment;
+    }
+  }
+
+  void _toggleLocation(TalkAttachment attachment) => setState(
+    () => _attachments = <TalkAttachment>[
+      for (final TalkAttachment a in _attachments)
+        identical(a, attachment)
+            ? a.copyWith(sendLocation: !a.sendLocation)
+            : a,
+    ],
+  );
+
+  /// The upload for [attachment]: the file as chosen, or a copy without its
+  /// location, held in memory only.
+  Future<TalkUploadFile> _upload(TalkAttachment attachment) async {
+    final String? path = attachment.localPath;
+    if (!attachment.removesLocation || path == null) return attachment.file;
+    final Uint8List bytes;
+    try {
+      bytes = await ref.read(photoLocationToolProvider).withoutLocation(path);
+    } catch (_) {
+      throw _LocationNotRemoved(attachment.file.filename);
+    }
+    return TalkUploadFile(
+      filename: attachment.file.filename,
+      mediaType: attachment.file.mediaType,
+      length: bytes.length,
+      openRead: () => Stream<Uint8List>.value(bytes),
+    );
   }
 
   void _removeAttachment(TalkAttachment attachment) => setState(
@@ -519,6 +575,7 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen> {
                     ? _attachments
                     : const <TalkAttachment>[],
                 onRemoveAttachment: _removeAttachment,
+                onToggleLocation: _toggleLocation,
                 contextLine: _editing != null
                     ? l10n.communityEditing
                     : _replyTo != null
@@ -581,8 +638,9 @@ class _FileButton extends StatelessWidget {
 class _ChatPhoto extends ConsumerWidget {
   const _ChatPhoto({required this.file, required this.fallback});
 
-  /// Tallest an inline photo is drawn; wider ones keep their ratio.
-  static const double _maxHeight = 280;
+  /// Tallest an inline photo is drawn. The whole picture is shown at its
+  /// own aspect ratio, never cropped; the full screen view zooms.
+  static const double _maxHeight = 320;
 
   final TalkSharedFile file;
   final Widget fallback;
@@ -609,14 +667,10 @@ class _ChatPhoto extends ConsumerWidget {
           child: ClipRRect(
             borderRadius: radius,
             child: ConstrainedBox(
-              constraints: const BoxConstraints(
-                minWidth: double.infinity,
-                maxHeight: _maxHeight,
-              ),
+              constraints: const BoxConstraints(maxHeight: _maxHeight),
               child: Image.memory(
                 doc.bytes,
-                width: double.infinity,
-                fit: BoxFit.cover,
+                fit: BoxFit.contain,
                 cacheWidth: 800,
                 gaplessPlayback: true,
                 frameBuilder: (_, Widget image, int? frame, bool sync) =>
@@ -837,6 +891,51 @@ class _MessageTile extends StatelessWidget {
 
 enum _AttachSource { media, camera, files }
 
+/// A photo whose location could not be removed; nothing was sent.
+class _LocationNotRemoved implements Exception {
+  const _LocationNotRemoved(this.name);
+
+  final String name;
+}
+
+/// Switches between sending a photo with or without where it was taken.
+/// The label always says what will happen, so the state is not told by
+/// colour alone.
+class _LocationToggle extends StatelessWidget {
+  const _LocationToggle({required this.on, required this.onToggle});
+
+  final bool on;
+  final VoidCallback? onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = context.l10n;
+    return Semantics(
+      toggled: on,
+      child: TextButton.icon(
+        style: TextButton.styleFrom(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
+          minimumSize: const Size(0, AppSizes.minTouchTarget),
+          visualDensity: VisualDensity.compact,
+          alignment: AlignmentDirectional.centerStart,
+        ),
+        onPressed: onToggle,
+        icon: Icon(
+          on ? AppIcons.place_outlined : AppIcons.location_off_outlined,
+          size: AppSizes.iconSmall,
+        ),
+        label: Text(
+          on
+              ? l10n.communityPhotoWithLocation
+              : l10n.communityPhotoWithoutLocation,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+      ),
+    );
+  }
+}
+
 class _Composer extends StatelessWidget {
   const _Composer({
     required this.controller,
@@ -845,6 +944,7 @@ class _Composer extends StatelessWidget {
     required this.canAttach,
     required this.attachments,
     required this.onRemoveAttachment,
+    required this.onToggleLocation,
     required this.contextLine,
     required this.cancelLabel,
     required this.onCancelContext,
@@ -861,6 +961,7 @@ class _Composer extends StatelessWidget {
   final bool canAttach;
   final List<TalkAttachment> attachments;
   final ValueChanged<TalkAttachment> onRemoveAttachment;
+  final ValueChanged<TalkAttachment> onToggleLocation;
   final String? contextLine;
   final String cancelLabel;
   final VoidCallback onCancelContext;
@@ -904,6 +1005,7 @@ class _Composer extends StatelessWidget {
               _AttachmentStrip(
                 attachments: attachments,
                 onRemove: sending ? null : onRemoveAttachment,
+                onToggleLocation: sending ? null : onToggleLocation,
               ),
             Row(
               crossAxisAlignment: CrossAxisAlignment.end,
@@ -964,10 +1066,15 @@ class _Composer extends StatelessWidget {
 
 /// The attachments waiting in the composer, each with a remove button.
 class _AttachmentStrip extends StatelessWidget {
-  const _AttachmentStrip({required this.attachments, required this.onRemove});
+  const _AttachmentStrip({
+    required this.attachments,
+    required this.onRemove,
+    required this.onToggleLocation,
+  });
 
   final List<TalkAttachment> attachments;
   final ValueChanged<TalkAttachment>? onRemove;
+  final ValueChanged<TalkAttachment>? onToggleLocation;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -985,6 +1092,9 @@ class _AttachmentStrip extends StatelessWidget {
                 child: _AttachmentChip(
                   attachment: a,
                   onRemove: onRemove == null ? null : () => onRemove!(a),
+                  onToggleLocation: onToggleLocation == null
+                      ? null
+                      : () => onToggleLocation!(a),
                 ),
               ),
           ],
@@ -995,13 +1105,18 @@ class _AttachmentStrip extends StatelessWidget {
 }
 
 class _AttachmentChip extends StatelessWidget {
-  const _AttachmentChip({required this.attachment, required this.onRemove});
+  const _AttachmentChip({
+    required this.attachment,
+    required this.onRemove,
+    required this.onToggleLocation,
+  });
 
   /// Widest a chip grows before its name is shortened.
   static const double _maxNameWidth = 160;
 
   final TalkAttachment attachment;
   final VoidCallback? onRemove;
+  final VoidCallback? onToggleLocation;
 
   @override
   Widget build(BuildContext context) {
@@ -1017,58 +1132,76 @@ class _AttachmentChip extends StatelessWidget {
       ),
       child: Padding(
         padding: const EdgeInsets.only(left: AppSpacing.xs),
-        child: Row(
+        child: Column(
           mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            ClipRRect(
-              borderRadius: BorderRadius.circular(AppRadius.badge),
-              child: SizedBox.square(
-                dimension: AppSizes.listAvatar,
-                child: preview != null
-                    ? Image.file(
-                        File(preview),
-                        fit: BoxFit.cover,
-                        cacheWidth: 120,
-                        errorBuilder: (_, _, _) => _fallbackIcon(colors),
-                      )
-                    : _fallbackIcon(colors),
+            _chipRow(context, colors, text, l10n, preview, file),
+            if (attachment.hasLocation)
+              _LocationToggle(
+                on: attachment.sendLocation,
+                onToggle: onToggleLocation,
               ),
-            ),
-            const SizedBox(width: AppSpacing.sm),
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: _maxNameWidth),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Text(
-                    file.filename,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: text.bodyMedium,
-                  ),
-                  Text(
-                    humanFileSize(
-                      file.length,
-                      locale: Localizations.localeOf(context).toLanguageTag(),
-                    ),
-                    style: text.bodySmall?.copyWith(
-                      color: colors.textSecondary,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            IconButton(
-              tooltip: l10n.communityAttachmentRemove(file.filename),
-              icon: const Icon(AppIcons.close, size: AppSizes.iconSmall),
-              onPressed: onRemove,
-            ),
           ],
         ),
       ),
     );
   }
+
+  Widget _chipRow(
+    BuildContext context,
+    AppColors colors,
+    TextTheme text,
+    AppLocalizations l10n,
+    String? preview,
+    TalkUploadFile file,
+  ) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: <Widget>[
+      ClipRRect(
+        borderRadius: BorderRadius.circular(AppRadius.badge),
+        child: SizedBox.square(
+          dimension: AppSizes.listAvatar,
+          child: preview != null
+              ? Image.file(
+                  File(preview),
+                  fit: BoxFit.cover,
+                  cacheWidth: 120,
+                  errorBuilder: (_, _, _) => _fallbackIcon(colors),
+                )
+              : _fallbackIcon(colors),
+        ),
+      ),
+      const SizedBox(width: AppSpacing.sm),
+      ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: _maxNameWidth),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text(
+              file.filename,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: text.bodyMedium,
+            ),
+            Text(
+              humanFileSize(
+                file.length,
+                locale: Localizations.localeOf(context).toLanguageTag(),
+              ),
+              style: text.bodySmall?.copyWith(color: colors.textSecondary),
+            ),
+          ],
+        ),
+      ),
+      IconButton(
+        tooltip: l10n.communityAttachmentRemove(file.filename),
+        icon: const Icon(AppIcons.close, size: AppSizes.iconSmall),
+        onPressed: onRemove,
+      ),
+    ],
+  );
 
   Widget _fallbackIcon(AppColors colors) => ColoredBox(
     color: colors.outline,

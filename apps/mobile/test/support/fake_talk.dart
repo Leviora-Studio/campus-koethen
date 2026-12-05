@@ -184,6 +184,8 @@ class FakeTalkApi implements TalkApi {
   final Map<String, Uint8List> avatars = <String, Uint8List>{};
 
   /// Content of shared files by path, for downloads.
+  /// Bytes of each shared file, by its name.
+  final Map<String, Uint8List> uploads = <String, Uint8List>{};
   final Map<String, Uint8List> files = <String, Uint8List>{};
   @override
   Future<TalkRoom> setAvatar(
@@ -366,7 +368,13 @@ class FakeTalkApi implements TalkApi {
     String t,
     TalkUploadFile f, {
     required String folder,
-  }) => _do('shareFile:$t:${f.filename}', () {});
+  }) => _do('shareFile:$t:${f.filename}', () async {
+    final BytesBuilder bytes = BytesBuilder(copy: false);
+    await for (final Uint8List chunk in f.openRead()) {
+      bytes.add(chunk);
+    }
+    uploads[f.filename] = bytes.takeBytes();
+  });
   @override
   Future<AppDocument> downloadFile(NextcloudCredential c, TalkSharedFile f) =>
       _do(

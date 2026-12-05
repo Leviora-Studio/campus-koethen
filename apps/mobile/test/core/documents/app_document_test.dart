@@ -72,4 +72,9 @@ void _filenameTests() {
     expect(result.startsWith('.'), isFalse);
     expect(result, 'report.pdf');
   });
+
+  test('knows HEIC photos without a declared type', () {
+    expect(mediaTypeFor('IMG_20261205_100000.heic'), 'image/heic');
+    expect(mediaTypeFor('IMG_20261205_100000.HEIF'), 'image/heif');
+  });
 }

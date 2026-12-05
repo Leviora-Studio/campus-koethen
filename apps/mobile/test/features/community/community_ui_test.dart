@@ -11,6 +11,7 @@ import 'package:campus_koethen/core/prefs/preference_keys.dart';
 import 'package:campus_koethen/features/community/application/community_controllers.dart';
 import 'package:campus_koethen/features/community/application/community_providers.dart';
 import 'package:campus_koethen/features/community/data/group_picture.dart';
+import 'package:campus_koethen/features/community/data/photo_location.dart';
 import 'package:campus_koethen/features/community/data/talk_attachment_picker.dart';
 import 'package:campus_koethen/features/community/domain/talk_api.dart';
 import 'package:campus_koethen/features/community/domain/talk_capabilities.dart';
@@ -113,6 +114,7 @@ void main() {
   late InMemoryNextcloudCredentialStore credentials;
   late _FakePicturePicker picker;
   late _FakeAttachmentPicker attachments;
+  late _FakePhotoLocation location;
 
   setUp(() {
     api = FakeTalkApi()
@@ -141,6 +143,7 @@ void main() {
       ..value = demoTalkCredential;
     picker = _FakePicturePicker();
     attachments = _FakeAttachmentPicker();
+    location = _FakePhotoLocation();
   });
 
   List<Override> overrides({
@@ -152,6 +155,7 @@ void main() {
     talkApiProvider.overrideWithValue(api),
     groupPicturePickerProvider.overrideWithValue(picker),
     talkAttachmentPickerProvider.overrideWithValue(attachments),
+    photoLocationToolProvider.overrideWithValue(location),
     apiClientProvider.overrideWithValue(
       fakeApiClient(
         _campusApi(
@@ -788,6 +792,80 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
+    testWidgets('a photo with a location is sent without it by default', (
+      WidgetTester tester,
+    ) async {
+      attachments.media = <TalkAttachment>[_demoAttachment('demo-foto.jpg')];
+      location.located = <String>{'/demo/demo-foto.jpg'};
+      await pumpChat(tester);
+      await choose(tester, 'Fotos und Videos');
+
+      expect(find.text('Ohne Standort senden'), findsOneWidget);
+      await tester.tap(find.byTooltip('Senden'));
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(location.calls, contains('strip:/demo/demo-foto.jpg'));
+      expect(api.uploads['demo-foto.jpg'], <int>[1, 2, 3]);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('the toggle sends the photo with its location', (
+      WidgetTester tester,
+    ) async {
+      attachments.media = <TalkAttachment>[_demoAttachment('demo-foto.jpg')];
+      location.located = <String>{'/demo/demo-foto.jpg'};
+      await pumpChat(tester);
+      await choose(tester, 'Fotos und Videos');
+
+      await tester.tap(find.text('Ohne Standort senden'));
+      await tester.pump();
+      expect(find.text('Mit Standort senden'), findsOneWidget);
+      await tester.tap(find.byTooltip('Senden'));
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(location.calls, isNot(contains(startsWith('strip:'))));
+      expect(api.uploads['demo-foto.jpg'], <int>[0, 0, 0, 0]);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('no toggle for a photo without location', (
+      WidgetTester tester,
+    ) async {
+      attachments.media = <TalkAttachment>[_demoAttachment('demo-foto.jpg')];
+      await pumpChat(tester);
+      await choose(tester, 'Fotos und Videos');
+
+      expect(location.calls, <String>['has:/demo/demo-foto.jpg']);
+      expect(find.text('Ohne Standort senden'), findsNothing);
+      expect(find.text('Mit Standort senden'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('if the location cannot be removed, nothing is sent', (
+      WidgetTester tester,
+    ) async {
+      attachments.media = <TalkAttachment>[_demoAttachment('demo-foto.jpg')];
+      location.located = <String>{'/demo/demo-foto.jpg'};
+      location.error = StateError('demo: cannot rewrite');
+      await pumpChat(tester);
+      await choose(tester, 'Fotos und Videos');
+      await tester.enterText(find.byType(TextField), 'Demo-Text');
+      await tester.tap(find.byTooltip('Senden'));
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(shared(), isEmpty);
+      expect(api.calls.where((String c) => c.startsWith('send:')), isEmpty);
+      expect(
+        find.text(
+          'Der Standort konnte nicht aus demo-foto.jpg entfernt werden. '
+          'Es wurde nichts gesendet.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('demo-foto.jpg'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+
     testWidgets('a removed attachment is not sent', (
       WidgetTester tester,
     ) async {
@@ -1023,7 +1101,30 @@ TalkAttachment _demoAttachment(String name) => TalkAttachment(
     length: 4,
     openRead: () => Stream<Uint8List>.value(Uint8List(4)),
   ),
+  localPath: '/demo/$name',
 );
+
+/// Says which demo paths carry a location; "removes" it by returning
+/// [stripped].
+class _FakePhotoLocation implements PhotoLocationTool {
+  Set<String> located = <String>{};
+  Uint8List stripped = Uint8List.fromList(<int>[1, 2, 3]);
+  Object? error;
+  final List<String> calls = <String>[];
+
+  @override
+  Future<bool> hasLocation(String path) async {
+    calls.add('has:$path');
+    return located.contains(path);
+  }
+
+  @override
+  Future<Uint8List> withoutLocation(String path) async {
+    calls.add('strip:$path');
+    if (error case final Object e) throw e;
+    return stripped;
+  }
+}
 
 /// Returns the demo attachments set for each source; records what was asked.
 class _FakeAttachmentPicker implements TalkAttachmentPicker {

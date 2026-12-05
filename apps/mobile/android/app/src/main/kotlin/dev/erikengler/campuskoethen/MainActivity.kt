@@ -12,6 +12,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 class MainActivity : FlutterActivity() {
     private var moodleAudio: MoodleAudioBridge? = null
+    private var photoLocation: PhotoLocationBridge? = null
     private val ui = Handler(Looper.getMainLooper())
     private var pendingScan: MethodChannel.Result? = null
     private var timeout: Runnable? = null
@@ -30,6 +31,7 @@ class MainActivity : FlutterActivity() {
                 }
             }
         moodleAudio = MoodleAudioBridge(flutterEngine.dartExecutor.binaryMessenger)
+        photoLocation = PhotoLocationBridge(flutterEngine.dartExecutor.binaryMessenger, cacheDir)
         MailNotificationWork.attach(applicationContext, flutterEngine)
         BackgroundRefreshWork.attach(applicationContext, flutterEngine)
     }
@@ -51,6 +53,8 @@ class MainActivity : FlutterActivity() {
     override fun onDestroy() {
         moodleAudio?.dispose()
         moodleAudio = null
+        photoLocation?.dispose()
+        photoLocation = null
         super.onDestroy()
     }
 

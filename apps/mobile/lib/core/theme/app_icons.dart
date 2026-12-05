@@ -142,6 +142,7 @@ abstract final class AppIcons {
   static const IconData photo_camera_outlined = TablerIcons.camera;
   static const IconData place = TablerIcons.map_pin_filled;
   static const IconData place_outlined = TablerIcons.map_pin;
+  static const IconData location_off_outlined = TablerIcons.map_pin_off;
   static const IconData privacy_tip_outlined = TablerIcons.shield_lock;
   static const IconData public = TablerIcons.world;
   static const IconData public_outlined = TablerIcons.world;

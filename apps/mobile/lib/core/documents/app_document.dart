@@ -114,6 +114,8 @@ const Map<String, String> _extensionTypes = <String, String>{
   'jpeg': 'image/jpeg',
   'gif': 'image/gif',
   'webp': 'image/webp',
+  'heic': 'image/heic',
+  'heif': 'image/heif',
   'bmp': 'image/bmp',
   'svg': 'image/svg+xml',
   'txt': 'text/plain',

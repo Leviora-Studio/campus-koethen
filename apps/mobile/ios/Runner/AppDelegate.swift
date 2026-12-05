@@ -1,6 +1,7 @@
 import CoreNFC
 import AVFoundation
 import Flutter
+import ImageIO
 import UIKit
 import UserNotifications
 // Nur fuer setPluginRegistrantCallback noetig — das Plugin registriert damit
@@ -37,11 +38,97 @@ import flutter_local_notifications
     FlutterMethodChannel(name: "campus_koethen/mensa_card", binaryMessenger: messenger)
       .setMethodCallHandler(canteenCardReader.handle)
     moodleAudioBridge = MoodleAudioBridge(messenger: messenger)
+    FlutterMethodChannel(name: "campus_koethen/photo_location", binaryMessenger: messenger)
+      .setMethodCallHandler(PhotoLocation.handle)
   }
 
   override func applicationWillResignActive(_ application: UIApplication) {
     moodleAudioBridge?.stop()
     super.applicationWillResignActive(application)
+  }
+}
+
+/// Finds and removes the GPS metadata of a photo the user chose for a chat.
+/// The cleaned copy is built in memory; nothing is written to disk.
+private enum PhotoLocation {
+  static func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    guard let args = call.arguments as? [String: Any],
+          let path = args["path"] as? String, !path.isEmpty else {
+      result(FlutterError(code: "invalid", message: "Invalid path", details: nil)); return
+    }
+    let url = URL(fileURLWithPath: path)
+    switch call.method {
+    case "hasLocation":
+      DispatchQueue.global(qos: .userInitiated).async {
+        let found = hasLocation(url)
+        DispatchQueue.main.async { result(found) }
+      }
+    case "withoutLocation":
+      DispatchQueue.global(qos: .userInitiated).async {
+        let data = withoutLocation(url)
+        DispatchQueue.main.async {
+          if let data = data { result(FlutterStandardTypedData(bytes: data)) }
+          else { result(FlutterError(code: "failed", message: "Location not removed", details: nil)) }
+        }
+      }
+    default: result(FlutterMethodNotImplemented)
+    }
+  }
+
+  static func hasLocation(_ url: URL) -> Bool {
+    guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return false }
+    return hasLocation(source)
+  }
+
+  private static func hasLocation(_ source: CGImageSource) -> Bool {
+    for index in 0..<CGImageSourceGetCount(source) {
+      if let properties = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any],
+         let gps = properties[kCGImagePropertyGPSDictionary] as? [CFString: Any], !gps.isEmpty {
+        return true
+      }
+    }
+    return false
+  }
+
+  /// Same format, GPS removed. First a lossless metadata rewrite; formats it
+  /// does not support are re-encoded at high quality without GPS. The result
+  /// is checked again, so `nil` means the location could not be removed.
+  static func withoutLocation(_ url: URL) -> Data? {
+    guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+          let type = CGImageSourceGetType(source) else { return nil }
+    let count = CGImageSourceGetCount(source)
+    guard count > 0 else { return nil }
+    if let data = losslessCopy(source, type: type), isClean(data) { return data }
+    if let data = reencodedCopy(source, type: type, count: count), isClean(data) { return data }
+    return nil
+  }
+
+  private static func losslessCopy(_ source: CGImageSource, type: CFString) -> Data? {
+    let output = NSMutableData()
+    guard let destination = CGImageDestinationCreateWithData(output, type, CGImageSourceGetCount(source), nil)
+    else { return nil }
+    let options = [kCGImageMetadataShouldExcludeGPS: true] as CFDictionary
+    guard CGImageDestinationCopyImageSource(destination, source, options, nil) else { return nil }
+    return output as Data
+  }
+
+  private static func reencodedCopy(_ source: CGImageSource, type: CFString, count: Int) -> Data? {
+    let output = NSMutableData()
+    guard let destination = CGImageDestinationCreateWithData(output, type, count, nil) else { return nil }
+    let properties = [
+      kCGImagePropertyGPSDictionary: kCFNull as Any,
+      kCGImageDestinationLossyCompressionQuality: 0.92,
+    ] as CFDictionary
+    for index in 0..<count {
+      CGImageDestinationAddImageFromSource(destination, source, index, properties)
+    }
+    guard CGImageDestinationFinalize(destination) else { return nil }
+    return output as Data
+  }
+
+  private static func isClean(_ data: Data) -> Bool {
+    guard !data.isEmpty, let source = CGImageSourceCreateWithData(data as CFData, nil) else { return false }
+    return !hasLocation(source)
   }
 }
 
