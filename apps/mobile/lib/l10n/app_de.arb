@@ -3753,6 +3753,8 @@
   "@communityMessageActions": {},
   "communityAttach": "Anhang hinzufügen",
   "@communityAttach": {},
+  "communityOpenPhoto": "Foto {name} öffnen",
+  "@communityOpenPhoto": {"placeholders": {"name": {"type": "String"}}},
   "communityAttachMedia": "Fotos und Videos",
   "@communityAttachMedia": {},
   "communityAttachFiles": "Dateien",

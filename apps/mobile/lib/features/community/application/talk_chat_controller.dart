@@ -15,6 +15,37 @@ import '../domain/talk_message.dart';
 import 'community_controllers.dart';
 import 'community_providers.dart';
 
+/// Photos larger than this are shown as a file, not inline.
+const int kMaxInlinePhotoBytes = 15 * 1024 * 1024;
+
+/// A shared photo for the inline view, in memory only. Kept for two minutes
+/// after the last bubble showing it scrolled away, so scrolling back does
+/// not download it again; nothing is written to disk. `null`: too large or
+/// not loadable — the bubble shows the file button instead.
+final talkSharedPhotoProvider = FutureProvider.autoDispose
+    .family<AppDocument?, TalkSharedFile>((Ref ref, TalkSharedFile file) async {
+      final int? size = file.sizeBytes;
+      if (!file.isPhoto || (size != null && size > kMaxInlinePhotoBytes)) {
+        return null;
+      }
+      final link = ref.keepAlive();
+      Timer? release;
+      ref.onCancel(
+        () => release = Timer(const Duration(minutes: 2), link.close),
+      );
+      ref.onResume(() => release?.cancel());
+      ref.onDispose(() => release?.cancel());
+      try {
+        final AppDocument doc = await ref
+            .read(talkServiceProvider)
+            .run((api, credential) => api.downloadFile(credential, file));
+        return doc.bytes.isEmpty ? null : doc;
+      } catch (_) {
+        link.close();
+        return null;
+      }
+    }, retry: (_, _) => null);
+
 class TalkChatState {
   const TalkChatState({
     required this.messages,

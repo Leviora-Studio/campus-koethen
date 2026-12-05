@@ -20,6 +20,34 @@ class TalkSharedFile {
   final String? mediaType;
   final int? sizeBytes;
 
+  /// A photo the chat shows inline: a raster type the platform decodes,
+  /// told by the declared type or else the extension. SVG never counts.
+  bool get isPhoto {
+    final String type = (mediaType ?? '').toLowerCase();
+    if (type.startsWith('image/')) return _photoTypes.contains(type);
+    final int dot = name.lastIndexOf('.');
+    return dot > 0 &&
+        _photoExtensions.contains(name.substring(dot + 1).toLowerCase());
+  }
+
+  static const Set<String> _photoTypes = <String>{
+    'image/jpeg',
+    'image/png',
+    'image/gif',
+    'image/webp',
+    'image/heic',
+    'image/heif',
+  };
+  static const Set<String> _photoExtensions = <String>{
+    'jpg',
+    'jpeg',
+    'png',
+    'gif',
+    'webp',
+    'heic',
+    'heif',
+  };
+
   @override
   bool operator ==(Object other) =>
       other is TalkSharedFile &&

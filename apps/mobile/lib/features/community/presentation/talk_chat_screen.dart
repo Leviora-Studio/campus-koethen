@@ -513,6 +513,106 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen> {
   }
 }
 
+/// A shared file: opens in the in-app viewer.
+class _FileButton extends StatelessWidget {
+  const _FileButton({required this.file, required this.onOpen});
+
+  final TalkSharedFile file;
+  final ValueChanged<TalkSharedFile> onOpen;
+
+  @override
+  Widget build(BuildContext context) => OutlinedButton.icon(
+    onPressed: () => onOpen(file),
+    icon: const Icon(AppIcons.insert_drive_file_outlined),
+    label: Text(
+      file.name,
+      overflow: TextOverflow.ellipsis,
+      semanticsLabel: context.l10n.communityOpenFile(file.name),
+    ),
+  );
+}
+
+/// A shared photo as a picture in the bubble; tap opens it full screen.
+/// While it loads a quiet plate holds the place; if it cannot be shown
+/// inline, [fallback] (the file button) takes over.
+class _ChatPhoto extends ConsumerWidget {
+  const _ChatPhoto({required this.file, required this.fallback});
+
+  /// Tallest an inline photo is drawn; wider ones keep their ratio.
+  static const double _maxHeight = 280;
+
+  final TalkSharedFile file;
+  final Widget fallback;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AsyncValue<AppDocument?> photo = ref.watch(
+      talkSharedPhotoProvider(file),
+    );
+    final BorderRadius radius = BorderRadius.circular(AppRadius.badge);
+    return switch (photo) {
+      AsyncData<AppDocument?>(value: final AppDocument doc) => Semantics(
+        container: true,
+        button: true,
+        label: context.l10n.communityOpenPhoto(file.name),
+        excludeSemantics: true,
+        child: InkWell(
+          borderRadius: radius,
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (BuildContext _) => DocumentViewerScreen(document: doc),
+            ),
+          ),
+          child: ClipRRect(
+            borderRadius: radius,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                minWidth: double.infinity,
+                maxHeight: _maxHeight,
+              ),
+              child: Image.memory(
+                doc.bytes,
+                width: double.infinity,
+                fit: BoxFit.cover,
+                cacheWidth: 800,
+                gaplessPlayback: true,
+                frameBuilder: (_, Widget image, int? frame, bool sync) =>
+                    sync || frame != null ? image : const _PhotoPlate(),
+                errorBuilder: (_, _, _) => fallback,
+              ),
+            ),
+          ),
+        ),
+      ),
+      AsyncLoading<AppDocument?>() => ClipRRect(
+        borderRadius: radius,
+        child: const _PhotoPlate(),
+      ),
+      _ => fallback,
+    };
+  }
+}
+
+/// Holds a photo's place while it downloads and decodes.
+class _PhotoPlate extends StatelessWidget {
+  const _PhotoPlate();
+
+  @override
+  Widget build(BuildContext context) => ColoredBox(
+    color: context.colors.outline,
+    child: const SizedBox(
+      width: double.infinity,
+      height: _ChatPhoto._maxHeight / 2,
+      child: Center(
+        child: SizedBox.square(
+          dimension: AppSizes.iconSmall,
+          child: CircularProgressIndicator(strokeWidth: 2),
+        ),
+      ),
+    ),
+  );
+}
+
 class _MessageTile extends StatelessWidget {
   const _MessageTile({
     required this.message,
@@ -525,6 +625,13 @@ class _MessageTile extends StatelessWidget {
   final VoidCallback onLongPress;
   final ValueChanged<TalkSharedFile> onOpenFile;
   final ValueChanged<String> onToggleReaction;
+
+  /// A file message without own text: Talk renders it as the file name,
+  /// which the file itself already shows.
+  bool get _isFileOnly {
+    final TalkSharedFile? file = message.file;
+    return file != null && message.text.trim() == file.name;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -620,14 +727,15 @@ class _MessageTile extends StatelessWidget {
                               ),
                             ),
                           const SizedBox(height: AppSpacing.xs),
-                          Text(
-                            body,
-                            style: deleted
-                                ? text.bodyMedium?.copyWith(
-                                    fontStyle: FontStyle.italic,
-                                  )
-                                : text.bodyLarge,
-                          ),
+                          if (!_isFileOnly)
+                            Text(
+                              body,
+                              style: deleted
+                                  ? text.bodyMedium?.copyWith(
+                                      fontStyle: FontStyle.italic,
+                                    )
+                                  : text.bodyLarge,
+                            ),
                           if (message.edited && !deleted)
                             Text(l10n.communityEdited, style: text.bodySmall),
                         ],
@@ -636,15 +744,15 @@ class _MessageTile extends StatelessWidget {
                     if (message.file case final TalkSharedFile file)
                       Padding(
                         padding: const EdgeInsets.only(top: AppSpacing.xs),
-                        child: OutlinedButton.icon(
-                          onPressed: () => onOpenFile(file),
-                          icon: const Icon(AppIcons.insert_drive_file_outlined),
-                          label: Text(
-                            file.name,
-                            overflow: TextOverflow.ellipsis,
-                            semanticsLabel: l10n.communityOpenFile(file.name),
-                          ),
-                        ),
+                        child: file.isPhoto
+                            ? _ChatPhoto(
+                                file: file,
+                                fallback: _FileButton(
+                                  file: file,
+                                  onOpen: onOpenFile,
+                                ),
+                              )
+                            : _FileButton(file: file, onOpen: onOpenFile),
                       ),
                     if (message.reactions.isNotEmpty)
                       Padding(

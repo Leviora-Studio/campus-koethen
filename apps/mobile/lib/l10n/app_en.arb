@@ -2487,6 +2487,7 @@
   "communityReactionOwn": "Reaction {reaction}, {count}, including yours",
   "communityMessageActions": "Actions for this message",
   "communityAttach": "Add attachment",
+  "communityOpenPhoto": "Open photo {name}",
   "communityAttachMedia": "Photos and videos",
   "communityAttachFiles": "Files",
   "communityAttachmentRemove": "Remove {name}",

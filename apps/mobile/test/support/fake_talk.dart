@@ -182,6 +182,9 @@ class FakeTalkApi implements TalkApi {
     int permissions,
   ) => _do('setDefaultPermissions:$token:$permissions', () {});
   final Map<String, Uint8List> avatars = <String, Uint8List>{};
+
+  /// Content of shared files by path, for downloads.
+  final Map<String, Uint8List> files = <String, Uint8List>{};
   @override
   Future<TalkRoom> setAvatar(
     NextcloudCredential c,
@@ -369,7 +372,7 @@ class FakeTalkApi implements TalkApi {
       _do(
         'download:${f.path}',
         () => AppDocument(
-          bytes: Uint8List(0),
+          bytes: files[f.path] ?? Uint8List(0),
           filename: f.name,
           mediaType: f.mediaType ?? 'application/octet-stream',
         ),

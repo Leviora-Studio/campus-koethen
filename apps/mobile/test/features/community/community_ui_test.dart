@@ -3,6 +3,7 @@
 
 import 'dart:typed_data';
 
+import 'package:campus_koethen/core/documents/document_viewer_screen.dart';
 import 'package:campus_koethen/core/network/network_providers.dart';
 import 'package:campus_koethen/core/theme/app_icons.dart';
 import 'package:campus_koethen/core/prefs/key_value_store.dart';
@@ -593,6 +594,81 @@ void main() {
         find.descendant(of: avatar, matching: find.byType(Image)),
         findsOneWidget,
       );
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a shared photo shows inline and opens full screen', (
+      WidgetTester tester,
+    ) async {
+      api.chat = <TalkMessage>[
+        TalkMessage(
+          id: 7,
+          actorId: 'demo-other',
+          authorName: 'Demo Person',
+          timestamp: DateTime.utc(2026, 12, 5, 10),
+          text: 'IMG_20261205_100000.jpg',
+          file: const TalkSharedFile(
+            name: 'IMG_20261205_100000.jpg',
+            path: '/Talk/IMG_20261205_100000.jpg',
+            mediaType: 'image/jpeg',
+            sizeBytes: 67,
+          ),
+        ),
+      ];
+      api.files['/Talk/IMG_20261205_100000.jpg'] = _demoPng;
+      await pumpScreen(
+        tester,
+        const TalkChatScreen(token: 'demober1'),
+        overrides: overrides(),
+      );
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+
+      expect(api.calls, contains('download:/Talk/IMG_20261205_100000.jpg'));
+      final Finder photo = find.bySemanticsLabel(
+        'Foto IMG_20261205_100000.jpg öffnen',
+      );
+      expect(photo, findsOneWidget);
+      await tester.tap(photo);
+      await tester.pumpAndSettle();
+      expect(find.byType(DocumentViewerScreen), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      // The photo stays in memory for two minutes after it leaves the screen.
+      await tester.pump(const Duration(minutes: 3));
+    });
+
+    testWidgets('a very large photo stays a file and is not downloaded', (
+      WidgetTester tester,
+    ) async {
+      api.chat = <TalkMessage>[
+        TalkMessage(
+          id: 7,
+          actorId: 'demo-other',
+          authorName: 'Demo Person',
+          timestamp: DateTime.utc(2026, 12, 5, 10),
+          text: 'IMG_20261205_100000.jpg',
+          file: const TalkSharedFile(
+            name: 'IMG_20261205_100000.jpg',
+            path: '/Talk/IMG_20261205_100000.jpg',
+            mediaType: 'image/jpeg',
+            sizeBytes: 40 * 1024 * 1024,
+          ),
+        ),
+      ];
+      await pumpScreen(
+        tester,
+        const TalkChatScreen(token: 'demober1'),
+        overrides: overrides(),
+      );
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+
+      expect(api.calls, isNot(contains(startsWith('download:'))));
+      expect(
+        find.widgetWithText(OutlinedButton, 'IMG_20261205_100000.jpg'),
+        findsOneWidget,
+      );
+      expect(find.byType(Image), findsNothing);
       await tester.pumpWidget(const SizedBox());
     });
 

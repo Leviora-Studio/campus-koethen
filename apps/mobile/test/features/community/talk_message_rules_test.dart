@@ -79,7 +79,9 @@ void main() {
     test('never other people, files, system messages or without feature', () {
       for (final TalkMessage m in <TalkMessage>[
         message(own: false),
-        message(file: const TalkSharedFile(name: 'a.pdf', path: '/Talk/a.pdf')),
+        message(
+          file: const TalkSharedFile(name: 'a.pdf', path: '/Talk/a.pdf'),
+        ),
         message(kind: TalkMessageKind.system),
       ]) {
         expect(
