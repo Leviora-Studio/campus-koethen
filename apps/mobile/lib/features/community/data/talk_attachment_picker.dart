@@ -61,10 +61,15 @@ abstract interface class TalkAttachmentPicker {
 
   /// Any files from the system file picker (Files app).
   Future<List<TalkAttachment>> pickFiles();
+
+  /// A photo taken now with the camera; `null` when the user cancels.
+  /// Throws when there is no camera or access to it was refused.
+  Future<TalkAttachment?> takePhoto();
 }
 
 /// The system pickers. The photo picker gives the app only the items chosen,
-/// no access to the rest of the library, and no camera.
+/// no access to the rest of the library. The camera is the system camera
+/// screen; the app sees only the photo the user accepts there.
 class SystemTalkAttachmentPicker implements TalkAttachmentPicker {
   const SystemTalkAttachmentPicker();
 
@@ -97,6 +102,20 @@ class SystemTalkAttachmentPicker implements TalkAttachmentPicker {
       for (final XFile file in chosen.take(kMaxChatAttachments))
         await _attachment(file, name: file.name, preview: false),
     ];
+  }
+
+  @override
+  Future<TalkAttachment?> takePhoto() async {
+    final XFile? photo = await ImagePicker().pickImage(
+      source: ImageSource.camera,
+      requestFullMetadata: false,
+    );
+    if (photo == null) return null;
+    return _attachment(
+      photo,
+      name: chatMediaName(photo.name, at: DateTime.now(), index: 0),
+      preview: true,
+    );
   }
 
   static Future<TalkAttachment> _attachment(

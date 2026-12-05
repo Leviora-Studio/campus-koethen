@@ -164,35 +164,76 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen> {
   /// uploaded before the user taps send.
   Future<void> _attach() async {
     final AppLocalizations l10n = context.l10n;
-    final bool? media = await showModalBottomSheet<bool>(
+    final _AttachSource? source = await showModalBottomSheet<_AttachSource>(
       context: context,
       showDragHandle: true,
-      builder: (BuildContext sheet) => SafeArea(
-        child: ListTileTheme.merge(
-          contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              ListTile(
-                leading: const Icon(AppIcons.image_outlined),
-                title: Text(l10n.communityAttachMedia),
-                onTap: () => Navigator.of(sheet).pop(true),
-              ),
-              ListTile(
-                leading: const Icon(AppIcons.insert_drive_file_outlined),
-                title: Text(l10n.communityAttachFiles),
-                onTap: () => Navigator.of(sheet).pop(false),
-              ),
-            ],
+      builder: (BuildContext sheet) {
+        Widget option(IconData icon, String label, _AttachSource value) =>
+            ListTile(
+              leading: Icon(icon),
+              title: Text(label),
+              onTap: () => Navigator.of(sheet).pop(value),
+            );
+        return SafeArea(
+          child: ListTileTheme.merge(
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.xl,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                option(
+                  AppIcons.image_outlined,
+                  l10n.communityAttachMedia,
+                  _AttachSource.media,
+                ),
+                option(
+                  AppIcons.photo_camera_outlined,
+                  l10n.communityAttachCamera,
+                  _AttachSource.camera,
+                ),
+                option(
+                  AppIcons.insert_drive_file_outlined,
+                  l10n.communityAttachFiles,
+                  _AttachSource.files,
+                ),
+              ],
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
-    if (media == null || !mounted) return;
+    if (source == null || !mounted) return;
     final TalkAttachmentPicker picker = ref.read(talkAttachmentPickerProvider);
+    switch (source) {
+      case _AttachSource.media:
+        await _stage(picker.pickMedia);
+      case _AttachSource.files:
+        await _stage(picker.pickFiles);
+      case _AttachSource.camera:
+        await _takePhoto();
+    }
+  }
+
+  Future<void> _takePhoto() async {
+    final TalkAttachmentPicker picker = ref.read(talkAttachmentPickerProvider);
+    final TalkAttachment? photo;
+    try {
+      photo = await picker.takePhoto();
+    } catch (_) {
+      if (mounted) _snack(context.l10n.communityCameraUnavailable);
+      return;
+    }
+    if (photo case final TalkAttachment taken) {
+      await _stage(() async => <TalkAttachment>[taken]);
+    }
+  }
+
+  /// Adds chosen attachments to the composer; nothing is sent yet.
+  Future<void> _stage(Future<List<TalkAttachment>> Function() pick) async {
     final List<TalkAttachment> picked;
     try {
-      picked = media ? await picker.pickMedia() : await picker.pickFiles();
+      picked = await pick();
     } catch (_) {
       return;
     }
@@ -205,7 +246,7 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen> {
       ],
     );
     if (picked.length > room) {
-      _snack(l10n.communityAttachmentLimit(kMaxChatAttachments));
+      _snack(context.l10n.communityAttachmentLimit(kMaxChatAttachments));
     }
   }
 
@@ -494,6 +535,8 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen> {
                 onChanged: _onTextChanged,
                 onSend: _submit,
                 onAttach: _attach,
+                onTakePhoto: _takePhoto,
+                editing: _editing != null,
               )
             else
               Padding(
@@ -792,6 +835,8 @@ class _MessageTile extends StatelessWidget {
   }
 }
 
+enum _AttachSource { media, camera, files }
+
 class _Composer extends StatelessWidget {
   const _Composer({
     required this.controller,
@@ -806,6 +851,8 @@ class _Composer extends StatelessWidget {
     required this.onChanged,
     required this.onSend,
     required this.onAttach,
+    required this.onTakePhoto,
+    required this.editing,
   });
 
   final TextEditingController controller;
@@ -820,6 +867,10 @@ class _Composer extends StatelessWidget {
   final ValueChanged<String> onChanged;
   final VoidCallback onSend;
   final VoidCallback onAttach;
+  final VoidCallback onTakePhoto;
+
+  /// While a message is edited only text can be sent.
+  final bool editing;
 
   @override
   Widget build(BuildContext context) {
@@ -860,7 +911,7 @@ class _Composer extends StatelessWidget {
                 if (canAttach)
                   IconButton(
                     tooltip: l10n.communityAttach,
-                    icon: const Icon(AppIcons.attach_file),
+                    icon: const Icon(AppIcons.add),
                     onPressed: sending ? null : onAttach,
                   ),
                 Expanded(
@@ -876,15 +927,31 @@ class _Composer extends StatelessWidget {
                     onChanged: onChanged,
                   ),
                 ),
-                IconButton(
-                  tooltip: l10n.communitySend,
-                  icon: sending
-                      ? const SizedBox.square(
-                          dimension: AppSizes.iconSmall,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(AppIcons.send_outlined),
-                  onPressed: sending ? null : onSend,
+                // Empty: quick capture instead of a send arrow that has
+                // nothing to send. The first character brings the arrow.
+                ValueListenableBuilder<TextEditingValue>(
+                  valueListenable: controller,
+                  builder: (BuildContext context, TextEditingValue value, _) {
+                    final bool empty =
+                        value.text.trim().isEmpty && attachments.isEmpty;
+                    if (empty && !editing && !sending && canAttach) {
+                      return IconButton(
+                        tooltip: l10n.communityTakePhoto,
+                        icon: const Icon(AppIcons.photo_camera_outlined),
+                        onPressed: onTakePhoto,
+                      );
+                    }
+                    return IconButton(
+                      tooltip: l10n.communitySend,
+                      icon: sending
+                          ? const SizedBox.square(
+                              dimension: AppSizes.iconSmall,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(AppIcons.send_outlined),
+                      onPressed: sending ? null : onSend,
+                    );
+                  },
                 ),
               ],
             ),

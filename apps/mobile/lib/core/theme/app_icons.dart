@@ -139,6 +139,7 @@ abstract final class AppIcons {
   static const IconData person_outline = TablerIcons.user;
   static const IconData person_search_outlined = TablerIcons.user_search;
   static const IconData phone_outlined = TablerIcons.phone;
+  static const IconData photo_camera_outlined = TablerIcons.camera;
   static const IconData place = TablerIcons.map_pin_filled;
   static const IconData place_outlined = TablerIcons.map_pin;
   static const IconData privacy_tip_outlined = TablerIcons.shield_lock;

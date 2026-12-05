@@ -694,6 +694,72 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
+    testWidgets('an empty composer offers camera, text turns it into send', (
+      WidgetTester tester,
+    ) async {
+      await pumpChat(tester);
+
+      expect(find.byTooltip('Foto aufnehmen'), findsOneWidget);
+      expect(find.byTooltip('Senden'), findsNothing);
+      await tester.enterText(find.byType(TextField), 'D');
+      await tester.pump();
+      expect(find.byTooltip('Foto aufnehmen'), findsNothing);
+      expect(find.byTooltip('Senden'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), '');
+      await tester.pump();
+      expect(find.byTooltip('Foto aufnehmen'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a camera photo waits in the composer until sent', (
+      WidgetTester tester,
+    ) async {
+      attachments.photo = _demoAttachment('IMG_20261205_100000.jpg');
+      await pumpChat(tester);
+
+      await tester.tap(find.byTooltip('Foto aufnehmen'));
+      await tester.pump(const Duration(milliseconds: 500));
+
+      expect(attachments.asked, <String>['camera']);
+      expect(find.text('IMG_20261205_100000.jpg'), findsOneWidget);
+      expect(shared(), isEmpty);
+      expect(find.byTooltip('Foto aufnehmen'), findsNothing);
+      await tester.tap(find.byTooltip('Senden'));
+      await tester.pump(const Duration(seconds: 1));
+      expect(shared(), <String>['shareFile:demober1:IMG_20261205_100000.jpg']);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('the plus menu also opens the camera', (
+      WidgetTester tester,
+    ) async {
+      attachments.photo = _demoAttachment('IMG_20261205_100000.jpg');
+      await pumpChat(tester);
+
+      await choose(tester, 'Kamera');
+
+      expect(attachments.asked, <String>['camera']);
+      expect(find.text('IMG_20261205_100000.jpg'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('an unavailable camera says so', (WidgetTester tester) async {
+      attachments.cameraError = StateError('demo: no camera');
+      await pumpChat(tester);
+
+      await tester.tap(find.byTooltip('Foto aufnehmen'));
+      await tester.pump(const Duration(milliseconds: 500));
+
+      expect(
+        find.text(
+          'Die Kamera ist nicht verfügbar. Prüfe den Kamerazugriff in den '
+          'Einstellungen.',
+        ),
+        findsOneWidget,
+      );
+      await tester.pumpWidget(const SizedBox());
+    });
+
     testWidgets('the send arrow shares the attachments, then the text', (
       WidgetTester tester,
     ) async {
@@ -732,8 +798,9 @@ void main() {
       await tester.pump();
       expect(find.text('demo-plan.pdf'), findsNothing);
 
-      await tester.tap(find.byTooltip('Senden'));
-      await tester.pump(const Duration(seconds: 1));
+      // Nothing left to send: the camera takes the send arrow's place.
+      expect(find.byTooltip('Senden'), findsNothing);
+      expect(find.byTooltip('Foto aufnehmen'), findsOneWidget);
       expect(shared(), isEmpty);
       expect(api.calls.where((String c) => c.startsWith('send:')), isEmpty);
       await tester.pumpWidget(const SizedBox());
@@ -962,7 +1029,16 @@ TalkAttachment _demoAttachment(String name) => TalkAttachment(
 class _FakeAttachmentPicker implements TalkAttachmentPicker {
   List<TalkAttachment> media = const <TalkAttachment>[];
   List<TalkAttachment> files = const <TalkAttachment>[];
+  TalkAttachment? photo;
+  Object? cameraError;
   final List<String> asked = <String>[];
+
+  @override
+  Future<TalkAttachment?> takePhoto() async {
+    asked.add('camera');
+    if (cameraError case final Object error) throw error;
+    return photo;
+  }
 
   @override
   Future<List<TalkAttachment>> pickMedia() async {

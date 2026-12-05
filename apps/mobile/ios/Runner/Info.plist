@@ -49,6 +49,8 @@
 	<true/>
 	<key>NFCReaderUsageDescription</key>
 	<string>Campus Köthen reads the balance when you start a scan and keeps the last balance encrypted on the device. The card identifier is not stored.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Campus Köthen opens the camera when you take a photo for a chat. Only the photo you accept is sent, and only when you tap send.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Campus Köthen sends the photos and videos you choose to a chat or uses a photo as the picture of your group in Nextcloud Talk.</string>
 	<key>UIApplicationSceneManifest</key>
