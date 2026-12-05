@@ -14,6 +14,16 @@ abstract interface class AudioPlayback {
   Future<void> resume();
   Future<void> stop();
 
+  /// The length of [bytes] as audio, without playing them. Throws when the
+  /// device cannot play them.
+  Future<Duration> probe(Uint8List bytes);
+
+  /// Where this playback is.
+  Future<Duration> position();
+
+  /// Moves this playback to [to].
+  Future<void> seek(Duration to);
+
   /// Fires when this playback ends: at its end, or because another audio
   /// took over or the app went to the background.
   Stream<void> get finished;
@@ -63,6 +73,33 @@ class MemoryAudioPlayer implements AudioPlayback {
       'bytes': bytes,
     });
   }
+
+  @override
+  Future<Duration> probe(Uint8List bytes) async {
+    if (bytes.isEmpty || bytes.length > kMaxInMemoryPreviewBytes) {
+      throw ArgumentError('Invalid audio length');
+    }
+    final int? ms = await _channel.invokeMethod<int>('probe', {
+      'id': sessionId,
+      'bytes': bytes,
+    });
+    if (ms == null || ms <= 0) throw PlatformException(code: 'playback');
+    return Duration(milliseconds: ms);
+  }
+
+  @override
+  Future<Duration> position() async {
+    final int? ms = await _channel.invokeMethod<int>('position', {
+      'id': sessionId,
+    });
+    return Duration(milliseconds: ms ?? 0);
+  }
+
+  @override
+  Future<void> seek(Duration to) => _channel.invokeMethod<void>('seek', {
+    'id': sessionId,
+    'ms': to.inMilliseconds,
+  });
 
   @override
   Future<void> pause() =>

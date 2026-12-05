@@ -1,7 +1,10 @@
 package dev.erikengler.campuskoethen
 
 import android.media.MediaDataSource
+import android.media.MediaMetadataRetriever
 import android.media.MediaPlayer
+import android.os.Handler
+import android.os.Looper
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
 
@@ -24,25 +27,58 @@ class MoodleAudioBridge(messenger: BinaryMessenger) {
             "pause" -> control(id, result) { pause() }
             "resume" -> control(id, result) { start() }
             "stop" -> { if (session == id) stop(); result.success(null) }
+            "probe" -> probe(call.argument<ByteArray>("bytes"), result)
+            "position" -> result.success(
+                if (session == id && pending == null) player?.currentPosition ?: 0 else 0
+            )
+            "seek" -> {
+                val ms = call.argument<Int>("ms")
+                if (ms == null || ms < 0) result.error("invalid", "Invalid position", null)
+                else control(id, result) { seekTo(ms) }
+            }
             else -> result.notImplemented()
         }
     } }
+
+    /** The length only, read from memory off the main thread; nothing plays. */
+    private fun probe(bytes: ByteArray?, result: MethodChannel.Result) {
+        if (bytes == null || bytes.isEmpty() || bytes.size > 25 * 1024 * 1024) {
+            result.error("invalid", "Invalid audio data", null); return
+        }
+        val main = Handler(Looper.getMainLooper())
+        Thread {
+            val ms = try {
+                MediaMetadataRetriever().run {
+                    try {
+                        setDataSource(memory(bytes))
+                        extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
+                    } finally { release() }
+                }
+            } catch (_: Exception) { null }
+            main.post {
+                if (ms != null && ms > 0) result.success(ms.toInt())
+                else result.error("playback", "Audio cannot be played", null)
+            }
+        }.start()
+    }
+
+    private fun memory(bytes: ByteArray) = object : MediaDataSource() {
+        override fun getSize(): Long = bytes.size.toLong()
+        override fun readAt(position: Long, buffer: ByteArray, offset: Int, size: Int): Int {
+            if (position < 0 || position >= bytes.size) return -1
+            val count = minOf(size, bytes.size - position.toInt())
+            System.arraycopy(bytes, position.toInt(), buffer, offset, count)
+            return count
+        }
+        override fun close() { }
+    }
 
     private fun play(id: String, bytes: ByteArray?, result: MethodChannel.Result) {
         if (bytes == null || bytes.isEmpty() || bytes.size > 25 * 1024 * 1024) {
             result.error("invalid", "Invalid audio data", null); return
         }
         stop()
-        val data = object : MediaDataSource() {
-            override fun getSize(): Long = bytes.size.toLong()
-            override fun readAt(position: Long, buffer: ByteArray, offset: Int, size: Int): Int {
-                if (position < 0 || position >= bytes.size) return -1
-                val count = minOf(size, bytes.size - position.toInt())
-                System.arraycopy(bytes, position.toInt(), buffer, offset, count)
-                return count
-            }
-            override fun close() { }
-        }
+        val data = memory(bytes)
         val created = MediaPlayer()
         player = created
         session = id

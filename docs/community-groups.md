@@ -400,8 +400,22 @@ verwerfen, Laufzeit, senden. Aufnahmen unter einer Sekunde werden verworfen. Die
 temporären Ordner der App und wird nach dem Senden, beim Verwerfen und beim Verlassen des Chats
 gelöscht; ein fehlgeschlagener Upload behält sie für einen neuen Versuch. Gesendet wird sie als
 `AUD_JJJJMMTT_hhmmss.m4a` mit `talkMetaData` `{"messageType":"voice-message"}`, wenn die Instanz
-`voice-message-sharing` meldet, sonst als normale Datei. Empfangene Sprachnachrichten spielt die App
-aus dem Arbeitsspeicher ab (Abspielen/Pause); die nativen Player schreiben nichts auf die Festplatte.
+`voice-message-sharing` meldet, sonst als normale Datei.
+
+Audios im Chat: Jede Audiodatei erscheint wie eine Sprachnachricht als Player in der Nachricht,
+auch ohne Talks Sprachnachricht-Kennzeichen (erkannt am MIME-Typ `audio/*`, sonst an der Endung).
+Links steht das Bild der sendenden Person, bei Sprachnachrichten mit Mikrofon-Abzeichen, daneben
+Abspielen/Pause, ein Regler für die Position und die Länge bzw. die laufende Zeit. Den Regler kann
+man auch vor dem Abspielen verschieben; die Wiedergabe beginnt dann dort. Die Datei wird geladen,
+sobald die Nachricht erscheint – wie Fotos über den WebDAV-Download nur in den Arbeitsspeicher und
+zwei Minuten nach dem Verlassen des Bildschirms freigegeben –, und das Gerät liest nur ihre Länge
+aus (iOS `AVAudioPlayer`, Android `MediaMetadataRetriever` über eine Datenquelle im Speicher).
+Abgespielt wird ebenfalls aus dem Arbeitsspeicher; die nativen Player schreiben nichts auf die
+Festplatte. Dateien über 25 MB, fehlgeschlagene Downloads und Audio, das das Gerät nicht lesen
+kann, zeigen den normalen Dateiknopf. Echte Profilbilder gibt es nur im Direktchat (das Bild der
+Unterhaltung); für eigene Nachrichten und Gruppenmitglieder zeigt die App Initialen, weil Profilbilder
+einzelner Personen nur über Nextclouds Avatar-Endpunkt `/index.php/avatar/` abrufbar wären, der
+nicht in der Talk-Allowlist steht.
 Mikrofon und Kamera fragt das Betriebssystem beim ersten Gebrauch ab (iOS
 `NSMicrophoneUsageDescription`, `NSCameraUsageDescription`; Android `RECORD_AUDIO`).
 

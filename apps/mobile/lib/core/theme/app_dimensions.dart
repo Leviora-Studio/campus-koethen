@@ -77,4 +77,8 @@ abstract final class AppSizes {
 
   /// Round picture at the start of a list row (Talk group pictures).
   static const double listAvatar = 40;
+
+  /// Width of an audio player in a chat bubble: picture, play button and a
+  /// progress track long enough to seek with a finger.
+  static const double audioMessageWidth = 260;
 }

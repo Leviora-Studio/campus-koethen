@@ -36,6 +36,33 @@ class TalkSharedFile {
         _photoExtensions.contains(name.substring(dot + 1).toLowerCase());
   }
 
+  /// Audio the chat shows as a player, like a voice message: anything
+  /// Talk marks as one, any `audio/*` type, or else a common audio
+  /// extension. Whether the device can actually play it is found out when
+  /// it loads; what it cannot play stays a file.
+  bool get isAudio {
+    if (isVoiceMessage) return true;
+    final String type = (mediaType ?? '').toLowerCase();
+    if (type.isNotEmpty && type != 'application/octet-stream') {
+      return type.startsWith('audio/');
+    }
+    final int dot = name.lastIndexOf('.');
+    return dot > 0 &&
+        _audioExtensions.contains(name.substring(dot + 1).toLowerCase());
+  }
+
+  static const Set<String> _audioExtensions = <String>{
+    'm4a',
+    'mp3',
+    'aac',
+    'wav',
+    'ogg',
+    'oga',
+    'opus',
+    'flac',
+    'caf',
+  };
+
   static const Set<String> _photoTypes = <String>{
     'image/jpeg',
     'image/png',

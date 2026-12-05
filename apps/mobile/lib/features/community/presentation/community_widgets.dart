@@ -168,6 +168,57 @@ String chatInitials(String name) {
       : first(words.first) + first(words.last);
 }
 
+/// A person as a soft round plate with their initials. Decorative: the
+/// text beside it names the person.
+class ChatInitialsAvatar extends StatelessWidget {
+  const ChatInitialsAvatar({
+    super.key,
+    required this.name,
+    this.size = AppSizes.listAvatar,
+    this.color,
+  });
+
+  final String name;
+  final double size;
+
+  /// The plate; the primary container colour by default.
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppColors colors = context.colors;
+    final String initials = chatInitials(name);
+    return ExcludeSemantics(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: color ?? colors.primaryContainer,
+          shape: BoxShape.circle,
+        ),
+        child: SizedBox.square(
+          dimension: size,
+          child: Center(
+            child: initials.isNotEmpty
+                ? Text(
+                    initials,
+                    maxLines: 1,
+                    textScaler: TextScaler.noScaling,
+                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                      color: colors.onPrimaryContainer,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  )
+                : Icon(
+                    AppIcons.person_outline,
+                    size: AppSizes.iconSmall,
+                    color: colors.onPrimaryContainer,
+                  ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// The chat's picture as a circle: a group's custom picture, or in a
 /// direct chat the other person's Nextcloud profile picture (Talk serves it
 /// as the room avatar). Without one — while it loads, when there is none,

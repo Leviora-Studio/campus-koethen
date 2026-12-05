@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'package:campus_koethen/core/media/memory_audio_player.dart';
 import 'package:campus_koethen/core/documents/document_viewer_screen.dart';
 import 'package:campus_koethen/core/network/network_providers.dart';
+import 'package:campus_koethen/core/theme/app_dimensions.dart';
 import 'package:campus_koethen/core/theme/app_icons.dart';
 import 'package:campus_koethen/core/prefs/key_value_store.dart';
 import 'package:campus_koethen/core/prefs/preference_keys.dart';
@@ -567,6 +568,34 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
+    testWidgets('the composer sits right above the navigation bar', (
+      WidgetTester tester,
+    ) async {
+      // As in the app: the shell's bar below spends the home indicator inset.
+      await pumpScreen(
+        tester,
+        Builder(
+          builder: (BuildContext context) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              padding: const EdgeInsets.only(bottom: 34),
+              viewPadding: const EdgeInsets.only(bottom: 34),
+            ),
+            child: const Scaffold(
+              bottomNavigationBar: SizedBox(height: 80),
+              body: TalkChatScreen(token: 'demober1'),
+            ),
+          ),
+        ),
+        overrides: overrides(),
+      );
+      await tester.pump(const Duration(seconds: 1));
+      final double gap =
+          tester.getBottomLeft(find.byType(TalkChatScreen)).dy -
+          tester.getBottomLeft(find.byType(TextField)).dy;
+      expect(gap, lessThanOrEqualTo(AppSpacing.sm));
+      await tester.pumpWidget(const SizedBox());
+    });
+
     testWidgets('an edit Talk finds too old keeps the text to send anew', (
       WidgetTester tester,
     ) async {
@@ -1023,16 +1052,153 @@ void main() {
       );
       await tester.pump(const Duration(seconds: 1));
 
-      expect(find.text('Sprachnachricht'), findsOneWidget);
+      await tester.pump(); // the audio loads once its bubble is built
+      // Like a messenger: the sender's picture (here their initials), the
+      // length before playing, the running position while it plays.
+      expect(find.text('DP'), findsOneWidget);
+      expect(find.text('0:07'), findsOneWidget);
+      expect(find.byType(Slider), findsOneWidget);
       await tester.tap(find.byTooltip('Sprachnachricht abspielen'));
       await tester.pump(const Duration(milliseconds: 100));
       expect(audio.played.single, <int>[5, 5, 5]);
       expect(find.byTooltip('Sprachnachricht anhalten'), findsOneWidget);
+      audio.at = const Duration(seconds: 3);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('0:03'), findsOneWidget);
+      expect(tester.widget<Slider>(find.byType(Slider)).value, 3000);
 
       audio.end();
       await tester.pump();
       expect(find.byTooltip('Sprachnachricht abspielen'), findsOneWidget);
+      expect(find.text('0:07'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
+      // The audio stays in memory for two minutes after it leaves.
+      await tester.pump(const Duration(minutes: 3));
+    });
+
+    testWidgets('an audio file without the voice mark plays the same way', (
+      WidgetTester tester,
+    ) async {
+      api.chat = <TalkMessage>[
+        TalkMessage(
+          id: 10,
+          actorId: 'demo-user',
+          authorName: 'Demo Ich',
+          timestamp: DateTime.utc(2026, 12, 5, 10),
+          text: 'AUD_20261205_221914.m4a',
+          isOwn: true,
+          file: const TalkSharedFile(
+            name: 'AUD_20261205_221914.m4a',
+            path: '/Talk/AUD_20261205_221914.m4a',
+            mediaType: 'audio/mp4',
+            sizeBytes: 3,
+          ),
+        ),
+      ];
+      api.files['/Talk/AUD_20261205_221914.m4a'] = Uint8List.fromList(<int>[
+        6,
+        6,
+        6,
+      ]);
+      await pumpScreen(
+        tester,
+        const TalkChatScreen(token: 'demober1'),
+        overrides: overrides(),
+      );
+      await tester.pump(const Duration(seconds: 1));
+
+      await tester.pump(); // the audio loads once its bubble is built
+      expect(find.text('AUD_20261205_221914.m4a'), findsNothing);
+      expect(find.text('DI'), findsOneWidget);
+      expect(find.text('0:07'), findsOneWidget);
+      await tester.tap(find.byTooltip('Audio abspielen'));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(audio.played.single, <int>[6, 6, 6]);
+      await tester.pumpWidget(const SizedBox());
+      // The audio stays in memory for two minutes after it leaves.
+      await tester.pump(const Duration(minutes: 3));
+    });
+
+    testWidgets('moving the track before playing starts from there', (
+      WidgetTester tester,
+    ) async {
+      api.chat = <TalkMessage>[
+        TalkMessage(
+          id: 12,
+          actorId: 'demo-other',
+          authorName: 'Demo Person',
+          timestamp: DateTime.utc(2026, 12, 5, 10),
+          text: 'AUD_20261205_100000.m4a',
+          file: const TalkSharedFile(
+            name: 'AUD_20261205_100000.m4a',
+            path: '/Talk/AUD_20261205_100000.m4a',
+            mediaType: 'audio/mp4',
+            sizeBytes: 3,
+            isVoiceMessage: true,
+          ),
+        ),
+      ];
+      api.files['/Talk/AUD_20261205_100000.m4a'] = Uint8List.fromList(<int>[
+        5,
+        5,
+        5,
+      ]);
+      await pumpScreen(
+        tester,
+        const TalkChatScreen(token: 'demober1'),
+        overrides: overrides(),
+      );
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(); // the audio loads once its bubble is built
+
+      final Slider track = tester.widget<Slider>(find.byType(Slider));
+      expect(track.onChanged, isNotNull);
+      track.onChanged!(4000);
+      track.onChangeEnd!(4000);
+      await tester.pump();
+      expect(find.text('0:04'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Sprachnachricht abspielen'));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(audio.played, hasLength(1));
+      expect(audio.seeks, <Duration>[const Duration(seconds: 4)]);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(minutes: 3));
+    });
+
+    testWidgets('audio the device cannot play stays a file', (
+      WidgetTester tester,
+    ) async {
+      api.chat = <TalkMessage>[
+        TalkMessage(
+          id: 11,
+          actorId: 'demo-other',
+          authorName: 'Demo Person',
+          timestamp: DateTime.utc(2026, 12, 5, 10),
+          text: 'demo.opus',
+          file: const TalkSharedFile(
+            name: 'demo.opus',
+            path: '/Talk/demo.opus',
+            mediaType: 'audio/ogg',
+            sizeBytes: 3,
+          ),
+        ),
+      ];
+      api.files['/Talk/demo.opus'] = Uint8List.fromList(<int>[7, 7, 7]);
+      audio.unplayable = true;
+      await pumpScreen(
+        tester,
+        const TalkChatScreen(token: 'demober1'),
+        overrides: overrides(),
+      );
+      await tester.pump(const Duration(seconds: 1));
+
+      await tester.pump(); // the audio loads once its bubble is built
+      expect(find.byTooltip('Audio abspielen'), findsNothing);
+      expect(find.text('demo.opus'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      // The audio stays in memory for two minutes after it leaves.
+      await tester.pump(const Duration(minutes: 3));
     });
 
     testWidgets('a group chat starts a poll from the plus menu', (
@@ -1672,8 +1838,25 @@ class _FakeAudio implements AudioPlayback {
   @override
   Stream<void> get finished => _finished.stream;
 
+  /// What [position] reports; [probe] fails when [unplayable].
+  Duration at = Duration.zero;
+  bool unplayable = false;
+  final List<Duration> seeks = <Duration>[];
+
   @override
   Future<void> play(Uint8List bytes) async => played.add(bytes);
+
+  @override
+  Future<Duration> probe(Uint8List bytes) async {
+    if (unplayable) throw StateError('demo: not playable');
+    return const Duration(seconds: 7);
+  }
+
+  @override
+  Future<Duration> position() async => at;
+
+  @override
+  Future<void> seek(Duration to) async => seeks.add(to);
 
   @override
   Future<void> pause() async {}

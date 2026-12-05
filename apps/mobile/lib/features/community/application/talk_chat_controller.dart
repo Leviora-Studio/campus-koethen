@@ -2,10 +2,12 @@
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/documents/app_document.dart';
+import '../../../core/media/memory_audio_player.dart';
 import '../data/talk_http_client.dart';
 import '../domain/chat_timeline.dart';
 import '../domain/talk_api.dart';
@@ -41,6 +43,52 @@ final talkSharedPhotoProvider = FutureProvider.autoDispose
             .read(talkServiceProvider)
             .run((api, credential) => api.downloadFile(credential, file));
         return doc.bytes.isEmpty ? null : doc;
+      } catch (_) {
+        link.close();
+        return null;
+      }
+    }, retry: (_, _) => null);
+
+/// Shared audio ready for the in-chat player: its bytes and its length.
+class TalkSharedAudio {
+  const TalkSharedAudio({required this.bytes, required this.length});
+
+  final Uint8List bytes;
+  final Duration length;
+}
+
+/// A shared audio for the in-chat player, in memory only and kept like
+/// [talkSharedPhotoProvider]. Loaded as the bubble appears, so it shows its
+/// length before it is played, like a messenger. `null`: too large, not
+/// loadable, or a format the device cannot play — the bubble shows the file
+/// button instead.
+final talkSharedAudioProvider = FutureProvider.autoDispose
+    .family<TalkSharedAudio?, TalkSharedFile>((
+      Ref ref,
+      TalkSharedFile file,
+    ) async {
+      final int? size = file.sizeBytes;
+      if (!file.isAudio || (size != null && size > kMaxInMemoryPreviewBytes)) {
+        return null;
+      }
+      final link = ref.keepAlive();
+      Timer? release;
+      ref.onCancel(
+        () => release = Timer(const Duration(minutes: 2), link.close),
+      );
+      ref.onResume(() => release?.cancel());
+      ref.onDispose(() => release?.cancel());
+      try {
+        final AppDocument doc = await ref
+            .read(talkServiceProvider)
+            .run((api, credential) => api.downloadFile(credential, file));
+        if (doc.bytes.isEmpty) {
+          link.close();
+          return null;
+        }
+        final AudioPlayback probe = ref.read(chatAudioPlayerProvider)();
+        final Duration length = await probe.probe(doc.bytes);
+        return TalkSharedAudio(bytes: doc.bytes, length: length);
       } catch (_) {
         link.close();
         return null;

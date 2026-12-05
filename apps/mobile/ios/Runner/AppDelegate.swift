@@ -270,6 +270,23 @@ private final class MoodleAudioBridge: NSObject, AVAudioPlayerDelegate {
     case "stop":
       if session == id { stop() }
       result(nil)
+    case "probe":
+      // The length only: a separate player that never plays and is dropped.
+      guard let bytes = args["bytes"] as? FlutterStandardTypedData,
+            !bytes.data.isEmpty, bytes.data.count <= 25 * 1024 * 1024,
+            let probe = try? AVAudioPlayer(data: bytes.data), probe.duration > 0 else {
+        result(FlutterError(code: "playback", message: "Audio cannot be played", details: nil)); return
+      }
+      result(Int(probe.duration * 1000))
+    case "position":
+      guard session == id, let current = player else { result(0); return }
+      result(Int(current.currentTime * 1000))
+    case "seek":
+      guard session == id, let current = player, let ms = args["ms"] as? Int, ms >= 0 else {
+        result(FlutterError(code: "unavailable", message: "Audio is unavailable", details: nil)); return
+      }
+      current.currentTime = min(Double(ms) / 1000, current.duration)
+      result(nil)
     default: result(FlutterMethodNotImplemented)
     }
   }

@@ -687,7 +687,7 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen> {
                             state.messages[state.messages.length - 1 - index];
                         return _MessageTile(
                           message: m,
-                          loadAudio: _chat.download,
+                          room: room,
                           onLongPress: () => _actions(
                             m,
                             caps,
@@ -903,7 +903,7 @@ class _PhotoPlate extends StatelessWidget {
 class _MessageTile extends StatelessWidget {
   const _MessageTile({
     required this.message,
-    required this.loadAudio,
+    required this.room,
     required this.onOpenPoll,
     required this.onLongPress,
     required this.onOpenFile,
@@ -914,8 +914,10 @@ class _MessageTile extends StatelessWidget {
   final VoidCallback onLongPress;
   final ValueChanged<TalkSharedFile> onOpenFile;
   final ValueChanged<String> onToggleReaction;
-  final Future<AppDocument> Function(TalkSharedFile) loadAudio;
   final ValueChanged<TalkPollRef> onOpenPoll;
+
+  /// The chat, for the sender's picture in a direct chat.
+  final TalkRoom? room;
 
   /// A file message without own text: Talk renders it as the file name,
   /// which the file itself already shows.
@@ -1043,8 +1045,18 @@ class _MessageTile extends StatelessWidget {
                     if (message.file case final TalkSharedFile file)
                       Padding(
                         padding: const EdgeInsets.only(top: AppSpacing.xs),
-                        child: file.isVoiceMessage
-                            ? _VoiceMessage(file: file, load: loadAudio)
+                        child: file.isAudio
+                            ? _AudioMessage(
+                                file: file,
+                                avatar: _SenderAvatar(
+                                  message: message,
+                                  room: room,
+                                ),
+                                fallback: _FileButton(
+                                  file: file,
+                                  onOpen: onOpenFile,
+                                ),
+                              )
                             : file.isPhoto
                             ? _ChatPhoto(
                                 file: file,
@@ -1221,30 +1233,45 @@ class _RecordingBar extends StatelessWidget {
   }
 }
 
-/// A voice message in the bubble: play and pause. The audio is downloaded
-/// into memory when first played and never written to a file.
-class _VoiceMessage extends ConsumerStatefulWidget {
-  const _VoiceMessage({required this.file, required this.load});
+/// Audio in a bubble, laid out like a messenger's voice message: the
+/// sender's picture (with a microphone for a voice message), play and pause,
+/// a track to follow and move the position, and the length — or, while it
+/// plays, the position. The audio is loaded into memory as the bubble
+/// appears and never written to a file.
+class _AudioMessage extends ConsumerStatefulWidget {
+  const _AudioMessage({
+    required this.file,
+    required this.avatar,
+    required this.fallback,
+  });
 
   final TalkSharedFile file;
-  final Future<AppDocument> Function(TalkSharedFile) load;
+  final Widget avatar;
+
+  /// Shown instead when the audio cannot be loaded or played here.
+  final Widget fallback;
 
   @override
-  ConsumerState<_VoiceMessage> createState() => _VoiceMessageState();
+  ConsumerState<_AudioMessage> createState() => _AudioMessageState();
 }
 
-class _VoiceMessageState extends ConsumerState<_VoiceMessage> {
+class _AudioMessageState extends ConsumerState<_AudioMessage> {
   AudioPlayback? _player;
   StreamSubscription<void>? _ended;
-  bool _loading = false;
+  Timer? _ticker;
+  bool _starting = false;
   bool _playing = false;
   bool _paused = false;
+  Duration _at = Duration.zero;
+
+  bool get _active => _playing || _paused;
 
   @override
   void dispose() {
+    _ticker?.cancel();
     unawaited(_ended?.cancel());
     final AudioPlayback? player = _player;
-    if (player != null && (_playing || _paused)) {
+    if (player != null && _active) {
       unawaited(player.stop().catchError((Object _) {}));
     }
     super.dispose();
@@ -1254,21 +1281,37 @@ class _VoiceMessageState extends ConsumerState<_VoiceMessage> {
     if (_player case final AudioPlayback player) return player;
     final AudioPlayback player = ref.read(chatAudioPlayerProvider)();
     _ended = player.finished.listen((_) {
+      _ticker?.cancel();
       if (mounted) {
         setState(() {
           _playing = false;
           _paused = false;
+          _at = Duration.zero;
         });
       }
     });
     return _player = player;
   }
 
-  Future<void> _toggle() async {
-    if (_loading) return;
+  /// Follows the position while it plays.
+  void _follow(AudioPlayback player) {
+    _ticker?.cancel();
+    _ticker = Timer.periodic(const Duration(milliseconds: 200), (_) async {
+      try {
+        final Duration at = await player.position();
+        if (mounted && _playing) setState(() => _at = at);
+      } catch (_) {
+        // The next tick or the end of playback sets it right.
+      }
+    });
+  }
+
+  Future<void> _toggle(TalkSharedAudio audio) async {
+    if (_starting) return;
     final AudioPlayback player = _ensurePlayer();
     try {
       if (_playing) {
+        _ticker?.cancel();
         await player.pause();
         if (mounted) {
           setState(() {
@@ -1276,9 +1319,7 @@ class _VoiceMessageState extends ConsumerState<_VoiceMessage> {
             _paused = true;
           });
         }
-        return;
-      }
-      if (_paused) {
+      } else if (_paused) {
         await player.resume();
         if (mounted) {
           setState(() {
@@ -1286,12 +1327,18 @@ class _VoiceMessageState extends ConsumerState<_VoiceMessage> {
             _paused = false;
           });
         }
-        return;
+        _follow(player);
+      } else {
+        setState(() => _starting = true);
+        final Duration from = _at;
+        await player.play(audio.bytes);
+        // Moved along the track before playing: start there.
+        if (from > Duration.zero && from < audio.length) {
+          await player.seek(from);
+        }
+        if (mounted) setState(() => _playing = true);
+        _follow(player);
       }
-      setState(() => _loading = true);
-      final AppDocument audio = await widget.load(widget.file);
-      await player.play(audio.bytes);
-      if (mounted) setState(() => _playing = true);
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -1299,39 +1346,147 @@ class _VoiceMessageState extends ConsumerState<_VoiceMessage> {
         );
       }
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted) setState(() => _starting = false);
+    }
+  }
+
+  /// While it plays or is paused, moves the playback; before that the
+  /// track only remembers where to start.
+  Future<void> _seek(Duration to) async {
+    final AudioPlayback? player = _player;
+    if (player == null || !_active) return;
+    try {
+      await player.seek(to);
+    } catch (_) {
+      // Playback ended meanwhile; nothing to move.
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final AppLocalizations l10n = context.l10n;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: <Widget>[
-        IconButton.filledTonal(
-          tooltip: _playing
-              ? l10n.communityPauseVoice
-              : l10n.communityPlayVoice,
-          icon: _loading
-              ? const SizedBox.square(
-                  dimension: AppSizes.iconSmall,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : Icon(
-                  _playing ? AppIcons.pause_outlined : AppIcons.play_outlined,
+    final AppColors colors = context.colors;
+    final AsyncValue<TalkSharedAudio?> state = ref.watch(
+      talkSharedAudioProvider(widget.file),
+    );
+    if (state case AsyncData<TalkSharedAudio?>(value: null)) {
+      return widget.fallback;
+    }
+    final TalkSharedAudio? audio = state.value;
+    final bool voice = widget.file.isVoiceMessage;
+    final Duration length = audio?.length ?? Duration.zero;
+    final double max = length.inMilliseconds.toDouble();
+    final double value = _at.inMilliseconds.toDouble().clamp(0, max);
+    return SizedBox(
+      width: AppSizes.audioMessageWidth,
+      child: Row(
+        children: <Widget>[
+          Stack(
+            clipBehavior: Clip.none,
+            children: <Widget>[
+              widget.avatar,
+              if (voice)
+                Positioned(
+                  right: -AppSpacing.xs,
+                  bottom: -AppSpacing.xs,
+                  child: ExcludeSemantics(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: colors.primary,
+                        shape: BoxShape.circle,
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(AppSpacing.xxs),
+                        child: Icon(
+                          AppIcons.mic_outlined,
+                          size: AppSizes.iconSmall - AppSpacing.xs,
+                          color: colors.onPrimary,
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
-          onPressed: _toggle,
-        ),
-        const SizedBox(width: AppSpacing.sm),
-        Flexible(
-          child: Text(
-            l10n.communityVoiceMessage,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+            ],
           ),
-        ),
-      ],
+          IconButton(
+            tooltip: _playing
+                ? (voice ? l10n.communityPauseVoice : l10n.communityPauseAudio)
+                : (voice ? l10n.communityPlayVoice : l10n.communityPlayAudio),
+            icon: _starting || audio == null
+                ? const SizedBox.square(
+                    dimension: AppSizes.iconSmall,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : Icon(
+                    _playing ? AppIcons.pause_outlined : AppIcons.play_outlined,
+                  ),
+            onPressed: audio == null ? null : () => _toggle(audio),
+          ),
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Semantics(
+                  label: l10n.communityAudioPosition,
+                  child: Slider(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.sm,
+                      vertical: AppSpacing.md,
+                    ),
+                    value: max > 0 ? value : 0,
+                    max: max > 0 ? max : 1,
+                    semanticFormatterCallback: (double v) =>
+                        _clock(Duration(milliseconds: v.round())),
+                    onChanged: max > 0
+                        ? (double v) => setState(
+                            () => _at = Duration(milliseconds: v.round()),
+                          )
+                        : null,
+                    onChangeEnd: max > 0
+                        ? (double v) => _seek(Duration(milliseconds: v.round()))
+                        : null,
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(left: AppSpacing.sm),
+                  child: Text(
+                    audio == null
+                        ? '–:––'
+                        : _clock(_active || _at > Duration.zero ? _at : length),
+                    style: Theme.of(context).textTheme.labelSmall,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The sender of a message as a small round picture: in a direct chat the
+/// other person's Nextcloud picture (Talk serves it as the room's), else
+/// their initials. Pictures of group members would need Nextcloud's general
+/// avatar endpoint, which the app does not call. Decorative: the bubble names
+/// the sender.
+class _SenderAvatar extends StatelessWidget {
+  const _SenderAvatar({required this.message, required this.room});
+
+  final TalkMessage message;
+  final TalkRoom? room;
+
+  @override
+  Widget build(BuildContext context) {
+    if (room case final TalkRoom r
+        when !message.isOwn && r.type == TalkRoomType.oneToOne) {
+      return TalkRoomAvatar(room: r);
+    }
+    return ChatInitialsAvatar(
+      name: message.authorName,
+      // The bubble already has the plate's usual colour.
+      color: context.colors.surface,
     );
   }
 }
