@@ -20,23 +20,44 @@ final Provider<ExchangeCalendarGateway> exchangeCalendarGatewayProvider =
       ),
     );
 
+final exchangeCalendarRefreshProvider =
+    NotifierProvider<ExchangeCalendarRefresh, DateTime?>(
+      ExchangeCalendarRefresh.new,
+    );
+
+class ExchangeCalendarRefresh extends Notifier<DateTime?> {
+  @override
+  DateTime? build() => null;
+
+  void refresh(DateTime now) => state = now;
+}
+
 @immutable
 class ExchangeCalendarQuery {
-  ExchangeCalendarQuery({required DateTime from, required DateTime to})
-    : from = DateTime(from.year, from.month, from.day),
-      to = DateTime(to.year, to.month, to.day);
+  ExchangeCalendarQuery({
+    required DateTime from,
+    required DateTime to,
+    this.refreshAutomatically = true,
+  }) : from = DateTime(from.year, from.month, from.day),
+       to = DateTime(to.year, to.month, to.day);
 
   /// Inclusive local calendar bounds. The transport converts [to] to an
   /// exclusive next-day instant when it calls EWS.
   final DateTime from;
   final DateTime to;
 
-  @override
-  bool operator ==(Object other) =>
-      other is ExchangeCalendarQuery && other.from == from && other.to == to;
+  /// Explicit exports fetch their longer range only for the export action.
+  final bool refreshAutomatically;
 
   @override
-  int get hashCode => Object.hash(from, to);
+  bool operator ==(Object other) =>
+      other is ExchangeCalendarQuery &&
+      other.from == from &&
+      other.to == to &&
+      other.refreshAutomatically == refreshAutomatically;
+
+  @override
+  int get hashCode => Object.hash(from, to, refreshAutomatically);
 }
 
 /// Personal Exchange occurrences for one bounded calendar window.
@@ -45,95 +66,110 @@ class ExchangeCalendarQuery {
 /// read from the secure store just in time and never enter provider state.
 final exchangeCalendarEventsProvider =
     FutureProvider.family<List<ExchangeCalendarEvent>, ExchangeCalendarQuery>(
-      (Ref ref, ExchangeCalendarQuery query) async {
-        ref.watch(mailSessionGenerationProvider);
-        final MailAccountState account = await ref.watch(
-          mailAccountControllerProvider.future,
-        );
-        if (!account.isSignedIn || query.to.isBefore(query.from)) {
-          return const <ExchangeCalendarEvent>[];
-        }
-        // Every EWS call is a Basic-auth login against the central university
-        // account. Once IMAP or EWS rejected the stored password in this mail
-        // session, no further request is sent: failed logins can lock the
-        // account. The IMAP rejection is watched, so a successful manual sync
-        // loads the window again; the EWS lock is only read (this provider
-        // sets it itself) and lifts with a new sign-in, which is watched above.
-        final bool rejected =
-            ref.watch(mailCredentialsRejectionProvider) != null ||
-            ref.read(mailDirectoryAuthLockProvider);
-        if (rejected) {
-          throw const ExchangeCalendarFailure(
-            ExchangeCalendarFailureKind.invalidCredentials,
-          );
-        }
-        final MailAccountController controller = ref.read(
-          mailAccountControllerProvider.notifier,
-        );
-        final MailDirectoryAuthLock authLock = ref.read(
-          mailDirectoryAuthLockProvider.notifier,
-        );
-        final int generation = controller.sessionGeneration;
-        final MailCredentials credentials = await controller
-            .requireCredentials();
-        final ExchangeCalendarGateway gateway = ref.watch(
-          exchangeCalendarGatewayProvider,
-        );
-
-        // Smaller requests avoid EWS's 1000-occurrence page ceiling. A page
-        // that is still truncated is rejected by the parser, never accepted as
-        // an apparently complete calendar. The windows run one after another
-        // so a rejected password costs exactly one failed login.
-        const int maximumDaysPerRequest = 92;
-        final Map<String, ExchangeCalendarEvent> byId =
-            <String, ExchangeCalendarEvent>{};
-        DateTime cursor = query.from;
-        while (!cursor.isAfter(query.to)) {
-          final DateTime candidate = DateTime(
-            cursor.year,
-            cursor.month,
-            cursor.day + maximumDaysPerRequest - 1,
-          );
-          final DateTime endInclusive = candidate.isAfter(query.to)
-              ? query.to
-              : candidate;
-          final DateTime endExclusive = DateTime(
-            endInclusive.year,
-            endInclusive.month,
-            endInclusive.day + 1,
-          );
-          final List<ExchangeCalendarEvent> chunk;
-          try {
-            chunk = await gateway.fetchEvents(
-              credentials,
-              from: cursor,
-              to: endExclusive,
-            );
-          } on ExchangeCalendarFailure catch (failure) {
-            if (failure.kind ==
-                    ExchangeCalendarFailureKind.invalidCredentials &&
-                controller.isSessionCurrent(generation)) {
-              authLock.lock();
-            }
-            rethrow;
-          }
-          if (!controller.isSessionCurrent(generation)) {
-            throw const ExchangeCalendarFailure(
-              ExchangeCalendarFailureKind.invalidCredentials,
-            );
-          }
-          for (final ExchangeCalendarEvent event in chunk) {
-            byId[event.id] = event;
-          }
-          cursor = endExclusive;
-        }
-        final List<ExchangeCalendarEvent> events = byId.values.toList()
-          ..sort((a, b) {
-            final int byStart = a.start.compareTo(b.start);
-            return byStart != 0 ? byStart : a.id.compareTo(b.id);
+      (Ref ref, ExchangeCalendarQuery query) {
+        bool loading = true;
+        if (query.refreshAutomatically) {
+          ref.listen(exchangeCalendarRefreshProvider, (DateTime? previous, _) {
+            // The first tick starts the current month's subscription. Any
+            // view that was already loading shares its original request.
+            if (previous != null && !loading) ref.invalidateSelf();
           });
-        return List<ExchangeCalendarEvent>.unmodifiable(events);
+        }
+        return _loadEvents(ref, query).whenComplete(() {
+          loading = false;
+        });
       },
       retry: (_, _) => null,
       isAutoDispose: true,
     );
+
+Future<List<ExchangeCalendarEvent>> _loadEvents(
+  Ref ref,
+  ExchangeCalendarQuery query,
+) async {
+  ref.watch(mailSessionGenerationProvider);
+  final MailAccountState account = await ref.watch(
+    mailAccountControllerProvider.future,
+  );
+  if (!account.isSignedIn || query.to.isBefore(query.from)) {
+    return const <ExchangeCalendarEvent>[];
+  }
+  // Every EWS call is a Basic-auth login against the central university
+  // account. Once IMAP or EWS rejected the stored password in this mail
+  // session, no further request is sent: failed logins can lock the
+  // account. The IMAP rejection is watched, so a successful manual sync
+  // loads the window again; the EWS lock is only read (this provider
+  // sets it itself) and lifts with a new sign-in, which is watched above.
+  final bool rejected =
+      ref.watch(mailCredentialsRejectionProvider) != null ||
+      ref.read(mailDirectoryAuthLockProvider);
+  if (rejected) {
+    throw const ExchangeCalendarFailure(
+      ExchangeCalendarFailureKind.invalidCredentials,
+    );
+  }
+  final MailAccountController controller = ref.read(
+    mailAccountControllerProvider.notifier,
+  );
+  final MailDirectoryAuthLock authLock = ref.read(
+    mailDirectoryAuthLockProvider.notifier,
+  );
+  final int generation = controller.sessionGeneration;
+  final MailCredentials credentials = await controller.requireCredentials();
+  final ExchangeCalendarGateway gateway = ref.watch(
+    exchangeCalendarGatewayProvider,
+  );
+
+  // Smaller requests avoid EWS's 1000-occurrence page ceiling. A page
+  // that is still truncated is rejected by the parser, never accepted as
+  // an apparently complete calendar. The windows run one after another
+  // so a rejected password costs exactly one failed login.
+  const int maximumDaysPerRequest = 92;
+  final Map<String, ExchangeCalendarEvent> byId =
+      <String, ExchangeCalendarEvent>{};
+  DateTime cursor = query.from;
+  while (!cursor.isAfter(query.to)) {
+    final DateTime candidate = DateTime(
+      cursor.year,
+      cursor.month,
+      cursor.day + maximumDaysPerRequest - 1,
+    );
+    final DateTime endInclusive = candidate.isAfter(query.to)
+        ? query.to
+        : candidate;
+    final DateTime endExclusive = DateTime(
+      endInclusive.year,
+      endInclusive.month,
+      endInclusive.day + 1,
+    );
+    final List<ExchangeCalendarEvent> chunk;
+    try {
+      chunk = await gateway.fetchEvents(
+        credentials,
+        from: cursor,
+        to: endExclusive,
+      );
+    } on ExchangeCalendarFailure catch (failure) {
+      if (failure.kind == ExchangeCalendarFailureKind.invalidCredentials &&
+          controller.isSessionCurrent(generation)) {
+        authLock.lock();
+      }
+      rethrow;
+    }
+    if (!controller.isSessionCurrent(generation)) {
+      throw const ExchangeCalendarFailure(
+        ExchangeCalendarFailureKind.invalidCredentials,
+      );
+    }
+    for (final ExchangeCalendarEvent event in chunk) {
+      byId[event.id] = event;
+    }
+    cursor = endExclusive;
+  }
+  final List<ExchangeCalendarEvent> events = byId.values.toList()
+    ..sort((a, b) {
+      final int byStart = a.start.compareTo(b.start);
+      return byStart != 0 ? byStart : a.id.compareTo(b.id);
+    });
+  return List<ExchangeCalendarEvent>.unmodifiable(events);
+}

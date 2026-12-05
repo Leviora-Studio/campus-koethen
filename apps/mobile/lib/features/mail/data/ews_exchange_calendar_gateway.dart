@@ -139,7 +139,7 @@ String _findItemEnvelope(DateTime from, DateTime to) =>
     xmlns:m="http://schemas.microsoft.com/exchange/services/2006/messages"
     xmlns:t="http://schemas.microsoft.com/exchange/services/2006/types">
   <s:Header>
-    <t:RequestServerVersion Version="Exchange2016" />
+    <t:RequestServerVersion Version="${HsaMailProfile.ewsRequestSchemaVersion}" />
     <t:TimeZoneContext><t:TimeZoneDefinition Id="UTC" /></t:TimeZoneContext>
   </s:Header>
   <s:Body>

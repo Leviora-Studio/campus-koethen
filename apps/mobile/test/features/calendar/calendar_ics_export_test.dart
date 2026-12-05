@@ -47,6 +47,26 @@ void main() {
     expect(ics, contains('SUMMARY:Mathematik 2\r\n'));
   });
 
+  test('a zero-duration Exchange appointment exports only DTSTART', () {
+    final DateTime instant = DateTime.utc(2026, 10, 5, 9);
+    final String ics = icsFromCalendarEntries(
+      <CalendarEntry>[
+        CalendarEntry(
+          id: 'exchange:demo:1',
+          source: CalendarSource.exchangeCalendar,
+          title: 'Demo-Termin',
+          start: instant,
+          end: instant,
+        ),
+      ],
+      calendarName: 'Campus Köthen',
+      now: _now,
+    );
+
+    expect(ics, contains('DTSTART:20261005T090000Z\r\n'));
+    expect(ics, isNot(contains('DTEND')));
+  });
+
   test('an all-day entry uses VALUE=DATE and defaults DTEND to the exclusive '
       'day after when the source gave no end', () {
     final CalendarEntry entry = CalendarEntry(

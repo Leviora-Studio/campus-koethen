@@ -9,6 +9,7 @@ import 'package:campus_koethen/features/mail/domain/mail_credentials.dart';
 import 'package:campus_koethen/features/mail/domain/mail_failure.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:xml/xml.dart';
 
 import '../../support/fake_html_adapter.dart';
 
@@ -42,6 +43,27 @@ void main() {
       'Basic ${base64Encode(utf8.encode('stud@hs-anhalt.de:secret:with-colon'))}',
     );
     expect(request.data, contains('Alice &amp; Bob'));
+    final XmlDocument envelope = XmlDocument.parse(request.data as String);
+    expect(
+      envelope.rootElement.namespaceUri,
+      'http://schemas.xmlsoap.org/soap/envelope/',
+    );
+    final XmlElement version = envelope
+        .findAllElements(
+          'RequestServerVersion',
+          namespace:
+              'http://schemas.microsoft.com/exchange/services/2006/types',
+        )
+        .single;
+    expect(version.getAttribute('Version'), 'Exchange2010_SP2');
+    final XmlElement lookup = envelope
+        .findAllElements(
+          'ResolveNames',
+          namespace:
+              'http://schemas.microsoft.com/exchange/services/2006/messages',
+        )
+        .single;
+    expect(lookup.innerText, 'Alice & Bob');
     expect(results.map((entry) => entry.email), <String>[
       'alice@hs-anhalt.de',
       'bob@hs-anhalt.de',

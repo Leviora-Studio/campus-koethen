@@ -3,6 +3,15 @@
 
 import 'dart:async';
 
+import 'package:campus_koethen/app/app_sync_host.dart';
+import 'package:campus_koethen/core/cache/cache_providers.dart';
+import 'package:campus_koethen/core/cache/content_cache.dart';
+import 'package:campus_koethen/core/network/network_providers.dart';
+import 'package:campus_koethen/core/prefs/key_value_store.dart';
+import 'package:campus_koethen/core/prefs/preference_keys.dart';
+import 'package:campus_koethen/core/prefs/settings_controller.dart';
+import 'package:campus_koethen/core/time/clock.dart';
+import 'package:campus_koethen/features/calendar/application/calendar_providers.dart';
 import 'package:campus_koethen/features/mail/application/exchange_calendar_providers.dart';
 import 'package:campus_koethen/features/mail/application/mail_account_controller.dart';
 import 'package:campus_koethen/features/mail/application/mail_providers.dart';
@@ -12,10 +21,12 @@ import 'package:campus_koethen/features/mail/domain/exchange_calendar_event.dart
 import 'package:campus_koethen/features/mail/domain/exchange_calendar_gateway.dart';
 import 'package:campus_koethen/features/mail/domain/mail_credentials.dart';
 import 'package:campus_koethen/features/mail/domain/mail_failure.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../support/fake_http_adapter.dart';
 import '../../support/fake_mail.dart';
 
 const MailCredentials _credentials = MailCredentials(
@@ -59,6 +70,88 @@ Future<ProviderContainer> _container(_RecordingGateway gateway) async {
 }
 
 void main() {
+  testWidgets(
+    'refreshes Exchange at app start and every ten foreground minutes',
+    (WidgetTester tester) async {
+      final _RecordingGateway gateway = _RecordingGateway();
+      final ProviderContainer container = await _pumpAppSyncHost(
+        tester,
+        gateway,
+      );
+
+      expect(gateway.calls, hasLength(1));
+      await tester.pump(const Duration(minutes: 9, seconds: 59));
+      expect(gateway.calls, hasLength(1));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(gateway.calls, hasLength(2));
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump(const Duration(minutes: 20));
+      expect(gateway.calls, hasLength(2));
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(gateway.calls, hasLength(3));
+
+      await container
+          .read(settingsProvider.notifier)
+          .setMailExchangeCalendarEnabled(false);
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(minutes: 10));
+      expect(gateway.calls, hasLength(3));
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets('does not start a second request for a loading window', (
+    WidgetTester tester,
+  ) async {
+    final Completer<List<ExchangeCalendarEvent>> pending =
+        Completer<List<ExchangeCalendarEvent>>();
+    final _RecordingGateway gateway = _RecordingGateway(pending: pending);
+    await _pumpAppSyncHost(tester, gateway);
+
+    expect(gateway.calls, hasLength(1));
+    await tester.pump(const Duration(minutes: 10));
+    expect(gateway.calls, hasLength(1));
+    pending.complete(const <ExchangeCalendarEvent>[]);
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(minutes: 10));
+    await tester.pumpAndSettle();
+    expect(gateway.calls, hasLength(2));
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  test('refreshes observed windows but leaves the export on demand', () async {
+    final _RecordingGateway gateway = _RecordingGateway();
+    final ProviderContainer container = await _container(gateway);
+    final DateTime today = DateTime(2026, 10, 5);
+    final currentView = exchangeCalendarEventsProvider(
+      ExchangeCalendarQuery(from: today, to: today),
+    );
+    final export = exchangeCalendarEventsProvider(
+      ExchangeCalendarQuery(
+        from: today.subtract(const Duration(days: 28)),
+        to: today,
+        refreshAutomatically: false,
+      ),
+    );
+    addTearDown(container.listen(currentView, (_, _) {}).close);
+    addTearDown(container.listen(export, (_, _) {}).close);
+    final ExchangeCalendarRefresh refresh = container.read(
+      exchangeCalendarRefreshProvider.notifier,
+    );
+    refresh.refresh(today);
+    await container.read(currentView.future);
+    await container.read(export.future);
+    expect(gateway.calls, hasLength(2));
+
+    refresh.refresh(today.add(const Duration(minutes: 10)));
+    await container.read(currentView.future);
+    expect(gateway.calls, hasLength(3));
+    expect(gateway.calls.last.from, today);
+  });
+
   test(
     'reads the requested inclusive day range with an exclusive EWS end',
     () async {
@@ -180,4 +273,52 @@ void main() {
 
     await expectLater(read, throwsA(isA<ExchangeCalendarFailure>()));
   });
+}
+
+Future<ProviderContainer> _pumpAppSyncHost(
+  WidgetTester tester,
+  _RecordingGateway gateway,
+) async {
+  final InMemoryMailCredentialStore credentials = InMemoryMailCredentialStore();
+  await credentials.write(_credentials);
+  final ProviderContainer container = ProviderContainer.test(
+    overrides: <Override>[
+      keyValueStoreProvider.overrideWithValue(
+        InMemoryKeyValueStore(<String, Object>{
+          PreferenceKeys.mailExchangeCalendarEnabled: 1,
+        }),
+      ),
+      apiClientProvider.overrideWithValue(
+        fakeApiClient(
+          FakeHttpAdapter((_) => FakeHttpResponse(envelope(<Object>[]))),
+        ),
+      ),
+      contentCacheProvider.overrideWithValue(
+        SafeContentCache(MemoryContentCache()),
+      ),
+      calendarClockProvider.overrideWithValue(
+        _TestClock(tester.binding.clock.now),
+      ),
+      mailCredentialStoreProvider.overrideWithValue(credentials),
+      mailGatewayProvider.overrideWithValue(FakeMailGateway()),
+      exchangeCalendarGatewayProvider.overrideWithValue(gateway),
+    ],
+  );
+  await tester.pumpWidget(
+    UncontrolledProviderScope(
+      container: container,
+      child: const AppSyncHost(child: SizedBox.shrink()),
+    ),
+  );
+  await tester.pumpAndSettle();
+  return container;
+}
+
+class _TestClock implements Clock {
+  const _TestClock(this._now);
+
+  final DateTime Function() _now;
+
+  @override
+  DateTime now() => _now();
 }

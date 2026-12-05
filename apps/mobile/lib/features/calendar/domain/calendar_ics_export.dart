@@ -41,7 +41,8 @@ String icsFromCalendarEntries(
     } else {
       _writeContentLine(buffer, 'DTSTART:${_utcStamp(entry.start.toUtc())}');
       final DateTime? end = entry.end;
-      if (end != null) {
+      // DTSTART alone represents a timed event with no duration in iCalendar.
+      if (end != null && end.isAfter(entry.start)) {
         _writeContentLine(buffer, 'DTEND:${_utcStamp(end.toUtc())}');
       }
     }

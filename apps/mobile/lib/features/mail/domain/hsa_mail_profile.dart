@@ -11,6 +11,9 @@
 class HsaMailProfile {
   const HsaMailProfile();
 
+  /// Both EWS operations work on this schema, including with Exchange 2013.
+  static const String ewsRequestSchemaVersion = 'Exchange2010_SP2';
+
   String get imapHost => 'mail.hs-anhalt.de';
 
   /// Implicit TLS (IMAPS). No STARTTLS, no fallback to 143.

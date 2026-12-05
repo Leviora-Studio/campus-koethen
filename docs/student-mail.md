@@ -10,10 +10,11 @@ Hochschule Anhalt verbindet. Es gibt bewusst **keinen** serverseitigen Mail-Prox
   - **SMTP-Submission** über `587` mit **verpflichtendem STARTTLS** (kein Fallback auf
     `25`/`465`/Klartext; Abbruch, wenn der Server STARTTLS nicht anbietet).
   - **Exchange Web Services** ausschließlich lesend über exakt
-    `https://mail.hs-anhalt.de/EWS/Exchange.asmx`, ohne Redirects und erst nach einem
-    ausdrücklichen Opt-in. Angefordert werden nur ID, Betreff, Beginn, Ende,
-    Ganztags-/Absagestatus und Ort aus dem eigenen Standardkalender — keine Bodies,
-    Organisatoren oder Teilnehmerlisten.
+    `https://mail.hs-anhalt.de/EWS/Exchange.asmx`, ohne Redirects. Die Empfängersuche
+    (`ResolveNames`) und der Kalenderabruf (`FindItem`) verwenden das EWS-Schema
+    `Exchange2010_SP2`. Der Kalenderabruf erfordert ein ausdrückliches Opt-in. Angefordert
+    werden nur ID, Betreff, Beginn, Ende, Ganztags-/Absagestatus und Ort aus dem eigenen
+    Standardkalender.
 - Zertifikats- **und** Hostname-Prüfung sind aktiv. `allowBadCertificates` wird
   **nirgends** verwendet. Kein Certificate-Pinning.
 - Verbindungsaufbau, Protokollkommandos und das Aufräumen der Sitzung sind zeitlich begrenzt.
@@ -150,6 +151,9 @@ Details stehen in [notifications.md](notifications.md).
   Einstellungen → Studentische E-Mail angeboten. Eine Mailanmeldung allein aktiviert ihn nicht.
 - Der Client liest den Standardkalender in begrenzten Zeitfenstern. Eine als unvollständig
   markierte EWS-Antwort wird als Fehler verworfen statt als vollständiger Kalender angezeigt.
+- Die App lädt den aktuellen Monat beim Start, sobald der Mailzugang bereitsteht. Im
+  Vordergrund aktualisiert sie die verwendeten Zeitfenster alle zehn Minuten, bei der Rückkehr
+  in die App nur nach Ablauf des Intervalls.
 - Abmelden oder vollständiges Löschen des Mailzugangs invalidiert laufende EWS-Anfragen über
   dieselbe Session-Generation wie IMAP. Eine verspätete Antwort kann danach keine Termine erneut
   sichtbar machen.

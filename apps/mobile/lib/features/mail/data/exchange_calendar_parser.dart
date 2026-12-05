@@ -44,7 +44,7 @@ List<ExchangeCalendarEvent> parseExchangeCalendarResponse(String source) {
     throw const ExchangeCalendarResponseException();
   }
   final XmlElement root = _single(response, 'RootFolder');
-  if (root.getAttribute('IncludesLastItemInRange')?.toLowerCase() != 'true') {
+  if (_parseBool(root.getAttribute('IncludesLastItemInRange')) != true) {
     // Returning a partial page as a complete calendar would be silent data
     // loss. The caller can narrow/split the requested date window instead.
     throw const ExchangeCalendarResponseException();
@@ -59,7 +59,7 @@ List<ExchangeCalendarEvent> parseExchangeCalendarResponse(String source) {
     final String subject = _optionalText(item, 'Subject') ?? '';
     final DateTime start = _requiredUtcDate(item, 'Start');
     final DateTime end = _requiredUtcDate(item, 'End');
-    if (id.isEmpty || !end.isAfter(start)) {
+    if (id.isEmpty || end.isBefore(start)) {
       throw const ExchangeCalendarResponseException();
     }
     events.add(
@@ -68,8 +68,8 @@ List<ExchangeCalendarEvent> parseExchangeCalendarResponse(String source) {
         subject: subject,
         start: start,
         end: end,
-        isAllDay: _requiredBool(item, 'IsAllDayEvent'),
-        isCancelled: _requiredBool(item, 'IsCancelled'),
+        isAllDay: _optionalBool(item, 'IsAllDayEvent'),
+        isCancelled: _optionalBool(item, 'IsCancelled'),
         location: _optionalText(item, 'Location'),
       ),
     );
@@ -104,13 +104,19 @@ String? _optionalText(XmlNode node, String localName) {
   return value.isEmpty ? null : value;
 }
 
-bool _requiredBool(XmlNode node, String localName) {
-  return switch (_requiredText(node, localName).toLowerCase()) {
-    'true' => true,
-    'false' => false,
-    _ => throw const ExchangeCalendarResponseException(),
-  };
+bool _optionalBool(XmlNode node, String localName) {
+  final List<XmlElement> matches = _elements(node, localName).toList();
+  if (matches.isEmpty) return false;
+  if (matches.length != 1) throw const ExchangeCalendarResponseException();
+  return _parseBool(matches.single.innerText) ??
+      (throw const ExchangeCalendarResponseException());
 }
+
+bool? _parseBool(String? value) => switch (value?.trim().toLowerCase()) {
+  'true' || '1' => true,
+  'false' || '0' => false,
+  _ => null,
+};
 
 DateTime _requiredUtcDate(XmlNode node, String localName) {
   final String raw = _requiredText(node, localName);

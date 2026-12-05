@@ -41,6 +41,7 @@ void main() {
       expect(request.followRedirects, isFalse);
       expect(request.headers['Authorization'], startsWith('Basic '));
       final String body = request.data as String;
+      expect(body, contains('RequestServerVersion Version="Exchange2010_SP2"'));
       expect(body, contains('StartDate="2026-10-01T00:00:00.000Z"'));
       expect(body, contains('EndDate="2026-11-01T00:00:00.000Z"'));
       expect(body, contains('calendar:Start'));

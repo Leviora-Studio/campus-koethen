@@ -100,9 +100,9 @@ class ExchangeDirectoryGateway implements MailDirectoryGateway {
     builder.element(
       'soap:Envelope',
       namespaces: <String, String>{
-        'soap': 'http://schemas.xmlsoap.org/soap/envelope/',
-        't': 'http://schemas.microsoft.com/exchange/services/2006/types',
-        'm': 'http://schemas.microsoft.com/exchange/services/2006/messages',
+        'http://schemas.xmlsoap.org/soap/envelope/': 'soap',
+        'http://schemas.microsoft.com/exchange/services/2006/types': 't',
+        'http://schemas.microsoft.com/exchange/services/2006/messages': 'm',
       },
       nest: () {
         builder.element(
@@ -110,7 +110,9 @@ class ExchangeDirectoryGateway implements MailDirectoryGateway {
           nest: () {
             builder.element(
               't:RequestServerVersion',
-              attributes: <String, String>{'Version': 'Exchange2016'},
+              attributes: <String, String>{
+                'Version': HsaMailProfile.ewsRequestSchemaVersion,
+              },
             );
           },
         );

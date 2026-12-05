@@ -53,6 +53,72 @@ void main() {
 
     expect(events.first.subject, isEmpty);
   });
+
+  test('accepts calendar items without the optional status flags', () {
+    final List<ExchangeCalendarEvent> events = parseExchangeCalendarResponse(
+      _successResponse
+          .replaceFirst('<t:IsAllDayEvent>false</t:IsAllDayEvent>', '')
+          .replaceFirst('<t:IsCancelled>false</t:IsCancelled>', ''),
+    );
+
+    expect(events, hasLength(2));
+    expect(events.first.isAllDay, isFalse);
+    expect(events.first.isCancelled, isFalse);
+    expect(events.last.isAllDay, isTrue);
+  });
+
+  test('accepts numeric XML booleans and preserves cancellations', () {
+    final List<ExchangeCalendarEvent> events = parseExchangeCalendarResponse(
+      _successResponse
+          .replaceFirst(
+            'IncludesLastItemInRange="true"',
+            'IncludesLastItemInRange="1"',
+          )
+          .replaceFirst('<t:IsAllDayEvent>false', '<t:IsAllDayEvent>0')
+          .replaceFirst('<t:IsCancelled>false', '<t:IsCancelled>1'),
+    );
+
+    expect(events.first.isAllDay, isFalse);
+    expect(events.first.isCancelled, isTrue);
+  });
+
+  test('rejects an empty or malformed flag when Exchange sends one', () {
+    for (final String flag in <String>['', 'unknown']) {
+      expect(
+        () => parseExchangeCalendarResponse(
+          _successResponse.replaceFirst(
+            '<t:IsCancelled>false',
+            '<t:IsCancelled>$flag',
+          ),
+        ),
+        throwsA(isA<ExchangeCalendarResponseException>()),
+      );
+    }
+  });
+
+  test('keeps appointments that start and end at the same instant', () {
+    final List<ExchangeCalendarEvent> events = parseExchangeCalendarResponse(
+      _successResponse.replaceFirst(
+        '<t:End>2026-10-05T10:00:00Z</t:End>',
+        '<t:End>2026-10-05T08:00:00Z</t:End>',
+      ),
+    );
+
+    expect(events, hasLength(2));
+    expect(events.first.end, events.first.start);
+  });
+
+  test('rejects appointments that end before they start', () {
+    expect(
+      () => parseExchangeCalendarResponse(
+        _successResponse.replaceFirst(
+          '<t:End>2026-10-05T10:00:00Z</t:End>',
+          '<t:End>2026-10-05T07:00:00Z</t:End>',
+        ),
+      ),
+      throwsA(isA<ExchangeCalendarResponseException>()),
+    );
+  });
 }
 
 const String _successResponse = '''

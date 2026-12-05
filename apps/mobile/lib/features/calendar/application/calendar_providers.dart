@@ -355,6 +355,12 @@ List<DateTime> monthWeekStarts(DateTime day) {
   return starts;
 }
 
+ExchangeCalendarQuery exchangeCalendarQueryForWeeks(List<DateTime> weeks) =>
+    ExchangeCalendarQuery(
+      from: weeks.first,
+      to: TimetableWeek.shift(weeks.last, TimetableWeek.lengthInDays - 1),
+    );
+
 /// Inclusive date bounds for the rolling calendar list.
 @immutable
 class CalendarDateWindow {
@@ -490,10 +496,7 @@ final _calendarMonthDataProvider = Provider.family<CalendarData, DateTime>((
     publicCalendarEntries: publicEnabled
         ? ref.watch(calendarEventMonthEntriesProvider(anchor))
         : _noPublicEntries,
-    exchangeWindow: CalendarDateWindow(
-      from: weeks.first,
-      to: TimetableWeek.shift(weeks.last, TimetableWeek.lengthInDays - 1),
-    ),
+    exchangeQuery: exchangeCalendarQueryForWeeks(weeks),
   );
 }, isAutoDispose: true);
 
@@ -542,7 +545,10 @@ final _calendarListDataProvider = Provider.family<CalendarData, DateTime>((
         ? ref.watch(calendarEventListEntriesProvider(today))
         : _noPublicEntries,
     windowFrom: today,
-    exchangeWindow: listWindow,
+    exchangeQuery: ExchangeCalendarQuery(
+      from: listWindow.from,
+      to: listWindow.to,
+    ),
   );
 }, isAutoDispose: true);
 
@@ -629,9 +635,10 @@ calendarExportDataProvider = Provider<CalendarData>((Ref ref) {
         (timetableStatus?.hasError ?? false),
     timetableFeatureDisabled: timetableFeatureDisabled,
     publicCalendarEntries: publicEntries,
-    exchangeWindow: CalendarDateWindow(
+    exchangeQuery: ExchangeCalendarQuery(
       from: DateTime(today.year - 1, today.month, today.day),
       to: DateTime(today.year + 2, today.month, today.day),
+      refreshAutomatically: false,
     ),
   );
 }, isAutoDispose: true);
@@ -665,7 +672,7 @@ CalendarData _buildCalendarData(
   bool timetableMetadataError = false,
   bool timetableFeatureDisabled = false,
   DateTime? windowFrom,
-  CalendarDateWindow? exchangeWindow,
+  required ExchangeCalendarQuery exchangeQuery,
 }) {
   final Set<CalendarSource> enabled = ref.watch(calendarEnabledSourcesProvider);
   final TimetableLessonInfoFilter lessonInfoFilter = ref.watch(
@@ -930,11 +937,9 @@ CalendarData _buildCalendarData(
   final List<CalendarEntry> exchangeEntries = <CalendarEntry>[];
   bool exchangeLoading = false;
   bool exchangeError = false;
-  if (exchangeEnabled && exchangeConnected && exchangeWindow != null) {
+  if (exchangeEnabled && exchangeConnected) {
     final AsyncValue<List<ExchangeCalendarEvent>> exchange = ref.watch(
-      exchangeCalendarEventsProvider(
-        ExchangeCalendarQuery(from: exchangeWindow.from, to: exchangeWindow.to),
-      ),
+      exchangeCalendarEventsProvider(exchangeQuery),
     );
     exchange.when(
       data: (List<ExchangeCalendarEvent> events) {
