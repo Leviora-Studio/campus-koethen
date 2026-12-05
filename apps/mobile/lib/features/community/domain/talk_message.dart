@@ -11,6 +11,7 @@ class TalkSharedFile {
     required this.path,
     this.mediaType,
     this.sizeBytes,
+    this.isVoiceMessage = false,
   });
 
   final String name;
@@ -19,6 +20,9 @@ class TalkSharedFile {
   final String path;
   final String? mediaType;
   final int? sizeBytes;
+
+  /// A recording Talk marks as a voice message: shown with a player.
+  final bool isVoiceMessage;
 
   /// A photo the chat shows inline: a raster type the platform decodes,
   /// told by the declared type or else the extension. SVG never counts.
@@ -54,10 +58,12 @@ class TalkSharedFile {
       other.name == name &&
       other.path == path &&
       other.mediaType == mediaType &&
-      other.sizeBytes == sizeBytes;
+      other.sizeBytes == sizeBytes &&
+      other.isVoiceMessage == isVoiceMessage;
 
   @override
-  int get hashCode => Object.hash(name, path, mediaType, sizeBytes);
+  int get hashCode =>
+      Object.hash(name, path, mediaType, sizeBytes, isVoiceMessage);
 }
 
 /// A reference to the message being replied to.

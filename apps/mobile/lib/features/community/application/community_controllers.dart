@@ -6,11 +6,13 @@ import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/media/memory_audio_player.dart';
 import '../../../core/prefs/settings_controller.dart';
 import '../data/community_catalog_repository.dart';
 import '../data/group_picture.dart';
 import '../data/photo_location.dart';
 import '../data/talk_attachment_picker.dart';
+import '../data/voice_recorder.dart';
 import '../domain/community_directory.dart';
 import '../domain/community_flags.dart';
 import '../domain/community_folders.dart';
@@ -64,6 +66,22 @@ final Provider<GroupPicturePicker> groupPicturePickerProvider =
 /// Reads and removes the location of chosen photos; replaced in tests.
 final Provider<PhotoLocationTool> photoLocationToolProvider =
     Provider<PhotoLocationTool>((Ref ref) => const PlatformPhotoLocationTool());
+
+/// The microphone for voice messages; replaced in tests.
+final Provider<VoiceRecorder> voiceRecorderProvider = Provider<VoiceRecorder>(
+  (Ref ref) => const PlatformVoiceRecorder(),
+);
+
+/// Makes a player for one voice message; replaced in tests.
+final Provider<AudioPlayback Function()> chatAudioPlayerProvider =
+    Provider<AudioPlayback Function()>(
+      (Ref ref) =>
+          () => MemoryAudioPlayer(
+            sessionId:
+                'chat-${DateTime.now().microsecondsSinceEpoch}-'
+                '${Random().nextInt(1 << 32)}',
+          ),
+    );
 
 /// System photo and file pickers for chat attachments; replaced in tests.
 final Provider<TalkAttachmentPicker> talkAttachmentPickerProvider =

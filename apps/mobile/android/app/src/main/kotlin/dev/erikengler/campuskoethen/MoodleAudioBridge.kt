@@ -5,7 +5,10 @@ import android.media.MediaPlayer
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
 
-/** One in-memory audio player. Never uses a URL or writes audio to disk. */
+/**
+ * One in-memory audio player (Moodle audio, chat voice messages). Never uses a
+ * URL or writes audio to disk. Tells Dart when a session ends.
+ */
 class MoodleAudioBridge(messenger: BinaryMessenger) {
     private val channel = MethodChannel(messenger, "dev.erikengler.campuskoethen/moodle_audio")
     private var player: MediaPlayer? = null
@@ -52,6 +55,7 @@ class MoodleAudioBridge(messenger: BinaryMessenger) {
                     catch (_: Exception) { fail() }
                 }
             }
+            created.setOnCompletionListener { if (player === it) stop() }
             created.setOnErrorListener { source, _, _ -> if (player === source) fail(); true }
             created.prepareAsync()
         } catch (_: Exception) { fail() }
@@ -73,9 +77,11 @@ class MoodleAudioBridge(messenger: BinaryMessenger) {
     fun stop() {
         pending?.error("cancelled", "Audio stopped", null)
         pending = null
+        val ended = session
         session = null
         player?.release()
         player = null
+        if (ended != null) channel.invokeMethod("finished", mapOf("id" to ended))
     }
     fun dispose() { stop(); channel.setMethodCallHandler(null) }
 }

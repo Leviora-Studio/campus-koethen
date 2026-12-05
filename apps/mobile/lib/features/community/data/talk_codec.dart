@@ -95,6 +95,7 @@ Map<String, Object?> encodeMessage(TalkMessage m) => <String, Object?>{
       'p': f.path,
       'm': f.mediaType,
       's': f.sizeBytes,
+      if (f.isVoiceMessage) 'v': true,
     },
   'r': m.reactions,
   'rs': m.ownReactions.toList(),
@@ -144,6 +145,7 @@ TalkMessage? decodeMessage(Object? json) {
             path: as<String>(file, 'p')!,
             mediaType: as<String>(file, 'm'),
             sizeBytes: as<int>(file, 's'),
+            isVoiceMessage: as<bool>(file, 'v') ?? false,
           )
         : null,
     reactions: <String, int>{

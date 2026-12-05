@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:campus_koethen/features/community/data/talk_http_client.dart';
+import 'package:campus_koethen/features/community/domain/talk_api.dart';
 import 'package:campus_koethen/features/community/domain/talk_capabilities.dart';
 import 'package:campus_koethen/features/community/domain/talk_failure.dart';
 import 'package:campus_koethen/features/community/domain/talk_message.dart';
@@ -804,6 +805,85 @@ void main() {
       );
       expect(items.map((TalkNotification n) => n.id), <int>[5, 7]);
       expect(items.last.roomToken, 'efgh6789');
+    });
+  });
+
+  group('voice messages', () {
+    TalkUploadFile recording() => TalkUploadFile(
+      filename: 'AUD_20261205_100000.m4a',
+      mediaType: 'audio/mp4',
+      length: 3,
+      openRead: () =>
+          Stream<Uint8List>.value(Uint8List.fromList(<int>[1, 2, 3])),
+    );
+
+    Future<Map<String, Object?>> shareBody({required bool voice}) async {
+      final (TalkHttpClient client, _Adapter adapter) = _client((
+        RequestOptions r,
+      ) {
+        if (r.method == 'PUT') return _Reply('', status: 201);
+        return _Reply(_ocs(<String, Object?>{}));
+      });
+      await client.shareFile(
+        _credential,
+        'abcd2345',
+        recording(),
+        folder: '/Talk',
+        voiceMessage: voice,
+      );
+      final RequestOptions share = adapter.requests.last;
+      expect(share.uri.path, '/ocs/v2.php/apps/files_sharing/api/v1/shares');
+      final Object? data = share.data;
+      return data is String
+          ? jsonDecode(data) as Map<String, Object?>
+          : Map<String, Object?>.from(data! as Map);
+    }
+
+    test('a recording is shared as a voice message', () async {
+      final Map<String, Object?> body = await shareBody(voice: true);
+      expect(jsonDecode(body['talkMetaData']! as String), <String, Object?>{
+        'messageType': 'voice-message',
+      });
+      expect(body['shareType'], 10);
+    });
+
+    test('an ordinary file carries no voice marker', () async {
+      final Map<String, Object?> body = await shareBody(voice: false);
+      expect(body.containsKey('talkMetaData'), isFalse);
+    });
+
+    test('a received voice message is a comment with its audio', () async {
+      final (TalkHttpClient client, _) = _client(
+        (_) => _Reply(
+          _ocs(<Object?>[
+            <String, Object?>{
+              'id': 21,
+              'actorType': 'users',
+              'actorId': 'demo-other',
+              'actorDisplayName': 'Demo Person',
+              'timestamp': 1764936000,
+              'message': '{file}',
+              'messageType': 'voice-message',
+              'systemMessage': '',
+              'isReplyable': true,
+              'messageParameters': <String, Object?>{
+                'file': <String, Object?>{
+                  'type': 'file',
+                  'id': '31',
+                  'name': 'AUD_20261205_100000.m4a',
+                  'path': 'Talk/AUD_20261205_100000.m4a',
+                  'mimetype': 'audio/mp4',
+                  'size': 3,
+                },
+              },
+            },
+          ]),
+        ),
+      );
+      final TalkChatPage page = await client.messages(_credential, 'abcd2345');
+      final TalkMessage message = page.messages.single;
+      expect(message.kind, TalkMessageKind.comment);
+      expect(message.file?.isVoiceMessage, isTrue);
     });
   });
 }

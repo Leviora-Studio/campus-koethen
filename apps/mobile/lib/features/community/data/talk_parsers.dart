@@ -251,6 +251,7 @@ TalkMessage? tryParseMessage(Object? raw, {required String selfUserId}) {
   final String system = _string(map['systemMessage'], max: 100) ?? '';
   final TalkMessageKind kind = switch (messageType) {
     'comment' when system.isEmpty => TalkMessageKind.comment,
+    'voice-message' when system.isEmpty => TalkMessageKind.comment,
     'comment_deleted' => TalkMessageKind.deleted,
     'system' => TalkMessageKind.system,
     _ when system.isNotEmpty => TalkMessageKind.system,
@@ -277,6 +278,7 @@ TalkMessage? tryParseMessage(Object? raw, {required String selfUserId}) {
             sizeBytes: size is int
                 ? size
                 : (size is String ? int.tryParse(size) : null),
+            isVoiceMessage: messageType == 'voice-message',
           );
         }
       }

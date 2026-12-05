@@ -1,4 +1,5 @@
 /* Campus Köthen App · AGPL-3.0-only */
 "NFCReaderUsageDescription" = "Campus Köthen reads the balance when you start a scan and keeps the last balance encrypted on the device. The card identifier is not stored.";
 "NSCameraUsageDescription" = "Campus Köthen opens the camera when you take a photo for a chat. Only the photo you accept is sent, and only when you tap send.";
+"NSMicrophoneUsageDescription" = "Campus Köthen uses the microphone only while you record a voice message for a chat. The recording is sent only when you tap send.";
 "NSPhotoLibraryUsageDescription" = "Campus Köthen sends the photos and videos you choose to a chat or uses a photo as the picture of your group in Nextcloud Talk.";

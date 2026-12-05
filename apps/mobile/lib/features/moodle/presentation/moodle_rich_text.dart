@@ -14,11 +14,11 @@ import 'package:html/parser.dart' as html;
 
 import '../../../core/links/safe_link_launcher.dart';
 import '../../../core/locale/formatters.dart';
+import '../../../core/media/memory_audio_player.dart';
 import '../../../core/theme/app_dimensions.dart';
 import '../../../core/theme/app_icons.dart';
 import '../../../l10n/l10n.dart';
 import '../application/moodle_providers.dart';
-import '../data/moodle_audio_player.dart';
 import '../domain/moodle_content.dart';
 import '../domain/moodle_downloader.dart';
 import '../domain/moodle_embedded_image.dart';
@@ -279,7 +279,7 @@ class _MoodleEmbeddedAudio extends ConsumerStatefulWidget {
 }
 
 class _MoodleEmbeddedAudioState extends ConsumerState<_MoodleEmbeddedAudio> {
-  final _player = MoodleAudioPlayer(sessionId: UniqueKey().toString());
+  final _player = MemoryAudioPlayer(sessionId: UniqueKey().toString());
   MoodleDownloadCancel? _cancel;
   Uint8List? _bytes;
   bool _busy = false;

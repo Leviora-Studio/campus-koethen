@@ -178,11 +178,14 @@ abstract interface class TalkApi {
     required bool add,
   });
 
+  /// [voiceMessage] marks a recording so Talk shows it with a player
+  /// (`talkMetaData.messageType = voice-message`).
   Future<void> shareFile(
     NextcloudCredential credential,
     String token,
     TalkUploadFile file, {
     required String folder,
+    bool voiceMessage = false,
   });
 
   Future<AppDocument> downloadFile(

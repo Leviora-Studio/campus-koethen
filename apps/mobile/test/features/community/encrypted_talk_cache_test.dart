@@ -75,6 +75,7 @@ void main() {
       path: 'Talk/demo.pdf',
       mediaType: 'application/pdf',
       sizeBytes: 1024,
+      isVoiceMessage: true,
     ),
     reactions: const <String, int>{'👍': 2},
     ownReactions: const <String>{'👍'},
@@ -113,6 +114,7 @@ void main() {
     expect(m.parent?.id, 41);
     expect(m.file?.path, 'Talk/demo.pdf');
     expect(m.file?.sizeBytes, 1024);
+    expect(m.file?.isVoiceMessage, isTrue);
     expect(m.reactions, <String, int>{'👍': 2});
     expect(m.ownReactions, <String>{'👍'});
     expect(m.mentionsSelf, isTrue);

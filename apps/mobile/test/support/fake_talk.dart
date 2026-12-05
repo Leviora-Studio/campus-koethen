@@ -35,6 +35,7 @@ const TalkCapabilities demoTalkCapabilities = TalkCapabilities(
     'chat-read-marker',
     'favorites',
     'notification-levels',
+    'voice-message-sharing',
   },
   descriptionLength: 2000,
   canCreate: true,
@@ -184,6 +185,9 @@ class FakeTalkApi implements TalkApi {
   final Map<String, Uint8List> avatars = <String, Uint8List>{};
 
   /// Content of shared files by path, for downloads.
+  /// Names of files shared as voice messages.
+  final List<String> voiceShares = <String>[];
+
   /// Bytes of each shared file, by its name.
   final Map<String, Uint8List> uploads = <String, Uint8List>{};
   final Map<String, Uint8List> files = <String, Uint8List>{};
@@ -368,7 +372,9 @@ class FakeTalkApi implements TalkApi {
     String t,
     TalkUploadFile f, {
     required String folder,
+    bool voiceMessage = false,
   }) => _do('shareFile:$t:${f.filename}', () async {
+    if (voiceMessage) voiceShares.add(f.filename);
     final BytesBuilder bytes = BytesBuilder(copy: false);
     await for (final Uint8List chunk in f.openRead()) {
       bytes.add(chunk);

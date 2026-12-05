@@ -1,8 +1,10 @@
 // Campus Köthen App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
+import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:campus_koethen/core/media/memory_audio_player.dart';
 import 'package:campus_koethen/core/documents/document_viewer_screen.dart';
 import 'package:campus_koethen/core/network/network_providers.dart';
 import 'package:campus_koethen/core/theme/app_icons.dart';
@@ -13,6 +15,7 @@ import 'package:campus_koethen/features/community/application/community_provider
 import 'package:campus_koethen/features/community/data/group_picture.dart';
 import 'package:campus_koethen/features/community/data/photo_location.dart';
 import 'package:campus_koethen/features/community/data/talk_attachment_picker.dart';
+import 'package:campus_koethen/features/community/data/voice_recorder.dart';
 import 'package:campus_koethen/features/community/domain/talk_api.dart';
 import 'package:campus_koethen/features/community/domain/talk_capabilities.dart';
 import 'package:campus_koethen/features/community/domain/talk_message.dart';
@@ -115,6 +118,8 @@ void main() {
   late _FakePicturePicker picker;
   late _FakeAttachmentPicker attachments;
   late _FakePhotoLocation location;
+  late _FakeVoiceRecorder recorder;
+  late _FakeAudio audio;
 
   setUp(() {
     api = FakeTalkApi()
@@ -144,6 +149,8 @@ void main() {
     picker = _FakePicturePicker();
     attachments = _FakeAttachmentPicker();
     location = _FakePhotoLocation();
+    recorder = _FakeVoiceRecorder();
+    audio = _FakeAudio();
   });
 
   List<Override> overrides({
@@ -156,6 +163,8 @@ void main() {
     groupPicturePickerProvider.overrideWithValue(picker),
     talkAttachmentPickerProvider.overrideWithValue(attachments),
     photoLocationToolProvider.overrideWithValue(location),
+    voiceRecorderProvider.overrideWithValue(recorder),
+    chatAudioPlayerProvider.overrideWithValue(() => audio),
     apiClientProvider.overrideWithValue(
       fakeApiClient(
         _campusApi(
@@ -866,6 +875,117 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
+    testWidgets('an empty composer offers the microphone', (
+      WidgetTester tester,
+    ) async {
+      await pumpChat(tester);
+      expect(find.byTooltip('Sprachnachricht aufnehmen'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'D');
+      await tester.pump();
+      expect(find.byTooltip('Sprachnachricht aufnehmen'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a recording is sent as a voice message', (
+      WidgetTester tester,
+    ) async {
+      await pumpChat(tester);
+      await tester.tap(find.byTooltip('Sprachnachricht aufnehmen'));
+      await tester.pump();
+
+      expect(recorder.calls, <String>['start']);
+      expect(find.textContaining('Aufnahme läuft'), findsOneWidget);
+      expect(find.byType(TextField), findsNothing);
+      await tester.pump(const Duration(seconds: 3));
+      expect(find.textContaining('0:03'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Sprachnachricht senden'));
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(recorder.calls, <String>['start', 'stop', 'discard']);
+      expect(api.voiceShares.single, startsWith('AUD_'));
+      expect(api.voiceShares.single, endsWith('.m4a'));
+      expect(api.uploads[api.voiceShares.single], <int>[7, 7, 7]);
+      expect(find.byType(TextField), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a discarded recording is not sent', (
+      WidgetTester tester,
+    ) async {
+      await pumpChat(tester);
+      await tester.tap(find.byTooltip('Sprachnachricht aufnehmen'));
+      await tester.pump();
+      await tester.tap(find.byTooltip('Aufnahme verwerfen'));
+      await tester.pump();
+
+      expect(recorder.calls, <String>['start', 'cancel']);
+      expect(shared(), isEmpty);
+      expect(find.byTooltip('Sprachnachricht aufnehmen'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a refused microphone says how to allow it', (
+      WidgetTester tester,
+    ) async {
+      recorder.error = const VoiceRecorderDenied();
+      await pumpChat(tester);
+      await tester.tap(find.byTooltip('Sprachnachricht aufnehmen'));
+      await tester.pump();
+
+      expect(
+        find.text(
+          'Kein Zugriff auf das Mikrofon. Erlaube ihn in den Einstellungen.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.byType(TextField), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a voice message plays in the chat', (
+      WidgetTester tester,
+    ) async {
+      api.chat = <TalkMessage>[
+        TalkMessage(
+          id: 9,
+          actorId: 'demo-other',
+          authorName: 'Demo Person',
+          timestamp: DateTime.utc(2026, 12, 5, 10),
+          text: 'AUD_20261205_100000.m4a',
+          file: const TalkSharedFile(
+            name: 'AUD_20261205_100000.m4a',
+            path: '/Talk/AUD_20261205_100000.m4a',
+            mediaType: 'audio/mp4',
+            sizeBytes: 3,
+            isVoiceMessage: true,
+          ),
+        ),
+      ];
+      api.files['/Talk/AUD_20261205_100000.m4a'] = Uint8List.fromList(<int>[
+        5,
+        5,
+        5,
+      ]);
+      await pumpScreen(
+        tester,
+        const TalkChatScreen(token: 'demober1'),
+        overrides: overrides(),
+      );
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(find.text('Sprachnachricht'), findsOneWidget);
+      await tester.tap(find.byTooltip('Sprachnachricht abspielen'));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(audio.played.single, <int>[5, 5, 5]);
+      expect(find.byTooltip('Sprachnachricht anhalten'), findsOneWidget);
+
+      audio.end();
+      await tester.pump();
+      expect(find.byTooltip('Sprachnachricht abspielen'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+
     testWidgets('a removed attachment is not sent', (
       WidgetTester tester,
     ) async {
@@ -1163,3 +1283,53 @@ final Uint8List _demoPng = Uint8List.fromList(<int>[
   0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00, 0x00, 0x00, 0x00, 0x49,
   0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
 ]);
+
+/// Records nothing; hands out a demo recording of three bytes.
+class _FakeVoiceRecorder implements VoiceRecorder {
+  Object? error;
+  final List<String> calls = <String>[];
+
+  @override
+  Future<void> start() async {
+    calls.add('start');
+    if (error case final Object e) throw e;
+  }
+
+  @override
+  Future<VoiceRecording> stop() async {
+    calls.add('stop');
+    return VoiceRecording(
+      duration: const Duration(seconds: 3),
+      length: 3,
+      openRead: () =>
+          Stream<Uint8List>.value(Uint8List.fromList(<int>[7, 7, 7])),
+      discard: () async => calls.add('discard'),
+    );
+  }
+
+  @override
+  Future<void> cancel() async => calls.add('cancel');
+}
+
+/// Remembers what it was asked to play; [end] ends the playback.
+class _FakeAudio implements AudioPlayback {
+  final List<Uint8List> played = <Uint8List>[];
+  final StreamController<void> _finished = StreamController<void>.broadcast();
+
+  void end() => _finished.add(null);
+
+  @override
+  Stream<void> get finished => _finished.stream;
+
+  @override
+  Future<void> play(Uint8List bytes) async => played.add(bytes);
+
+  @override
+  Future<void> pause() async {}
+
+  @override
+  Future<void> resume() async {}
+
+  @override
+  Future<void> stop() async {}
+}

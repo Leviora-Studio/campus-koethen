@@ -292,7 +292,9 @@ class TalkChatController extends AsyncNotifier<TalkChatState> {
   Future<List<TalkUserSuggestion>> mentionSuggestions(String search) =>
       _talk.run((api, c) => api.mentionSuggestions(c, token, search));
 
-  Future<void> shareFile(TalkUploadFile file) async {
+  /// Shares [file] in the chat; [voice] marks a recording as a voice
+  /// message where the server knows them (otherwise it is a plain file).
+  Future<void> shareFile(TalkUploadFile file, {bool voice = false}) async {
     final TalkCapabilities caps = await ref.read(
       talkCapabilitiesProvider.future,
     );
@@ -300,7 +302,13 @@ class TalkChatController extends AsyncNotifier<TalkChatState> {
       throw const TalkFailure(TalkFailureKind.featureUnavailable);
     }
     await _talk.run(
-      (api, c) => api.shareFile(c, token, file, folder: caps.attachmentsFolder),
+      (api, c) => api.shareFile(
+        c,
+        token,
+        file,
+        folder: caps.attachmentsFolder,
+        voiceMessage: voice && caps.has('voice-message-sharing'),
+      ),
     );
   }
 

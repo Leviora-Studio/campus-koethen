@@ -761,6 +761,7 @@ class TalkHttpClient implements TalkApi {
     String token,
     TalkUploadFile file, {
     required String folder,
+    bool voiceMessage = false,
   }) async {
     _room(token);
     final String name = file.filename;
@@ -788,6 +789,10 @@ class TalkHttpClient implements TalkApi {
         'shareWith': token,
         'path': '$folder/$uploaded',
         'referenceId': _referenceId(),
+        if (voiceMessage)
+          'talkMetaData': jsonEncode(<String, String>{
+            'messageType': 'voice-message',
+          }),
       },
     );
   }

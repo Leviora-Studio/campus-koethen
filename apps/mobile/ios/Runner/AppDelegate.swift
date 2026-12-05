@@ -14,6 +14,7 @@ import flutter_local_notifications
   private var moodleAudioBridge: MoodleAudioBridge?
   private let mailNotifications = MailNotificationWork()
   private let backgroundRefresh = BackgroundRefreshWork()
+  private let voiceRecorder = VoiceRecorder()
 
   override func application(
     _ application: UIApplication,
@@ -40,11 +41,95 @@ import flutter_local_notifications
     moodleAudioBridge = MoodleAudioBridge(messenger: messenger)
     FlutterMethodChannel(name: "campus_koethen/photo_location", binaryMessenger: messenger)
       .setMethodCallHandler(PhotoLocation.handle)
+    FlutterMethodChannel(name: "campus_koethen/voice_recorder", binaryMessenger: messenger)
+      .setMethodCallHandler(voiceRecorder.handle)
   }
 
   override func applicationWillResignActive(_ application: UIApplication) {
     moodleAudioBridge?.stop()
     super.applicationWillResignActive(application)
+  }
+}
+
+/// Records a chat voice message while the user holds the recording open:
+/// AAC, mono, into a private temporary file that Dart sends or discards.
+private final class VoiceRecorder {
+  private var recorder: AVAudioRecorder?
+
+  func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    switch call.method {
+    case "start": start(result)
+    case "stop": stop(result)
+    case "cancel": cancel(); result(nil)
+    default: result(FlutterMethodNotImplemented)
+    }
+  }
+
+  private func start(_ result: @escaping FlutterResult) {
+    guard recorder == nil else {
+      result(FlutterError(code: "busy", message: nil, details: nil)); return
+    }
+    let begin: (Bool) -> Void = { [weak self] granted in
+      DispatchQueue.main.async {
+        guard let self = self else { return }
+        guard granted else { result(FlutterError(code: "denied", message: nil, details: nil)); return }
+        self.begin(result)
+      }
+    }
+    if #available(iOS 17.0, *) {
+      AVAudioApplication.requestRecordPermission(completionHandler: begin)
+    } else {
+      AVAudioSession.sharedInstance().requestRecordPermission(begin)
+    }
+  }
+
+  private func begin(_ result: FlutterResult) {
+    let url = FileManager.default.temporaryDirectory
+      .appendingPathComponent("voice-\(UUID().uuidString)").appendingPathExtension("m4a")
+    let settings: [String: Any] = [
+      AVFormatIDKey: kAudioFormatMPEG4AAC,
+      AVSampleRateKey: 44_100,
+      AVNumberOfChannelsKey: 1,
+      AVEncoderAudioQualityKey: AVAudioQuality.medium.rawValue,
+    ]
+    do {
+      let session = AVAudioSession.sharedInstance()
+      try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker])
+      try session.setActive(true)
+      let next = try AVAudioRecorder(url: url, settings: settings)
+      guard next.record() else { throw NSError(domain: "voice", code: 1) }
+      recorder = next
+      result(nil)
+    } catch {
+      try? FileManager.default.removeItem(at: url)
+      release()
+      result(FlutterError(code: "unavailable", message: nil, details: nil))
+    }
+  }
+
+  private func stop(_ result: FlutterResult) {
+    guard let current = recorder else {
+      result(FlutterError(code: "unavailable", message: nil, details: nil)); return
+    }
+    let duration = current.currentTime
+    current.stop()
+    recorder = nil
+    release()
+    result(["path": current.url.path, "durationMs": Int(duration * 1000)])
+  }
+
+  func cancel() {
+    guard let current = recorder else { return }
+    current.stop()
+    current.deleteRecording()
+    recorder = nil
+    release()
+  }
+
+  private func release() {
+    let session = AVAudioSession.sharedInstance()
+    try? session.setActive(false, options: .notifyOthersOnDeactivation)
+    try? session.setCategory(.soloAmbient)
   }
 }
 
@@ -132,17 +217,28 @@ private enum PhotoLocation {
   }
 }
 
-/// Plays data in memory without exposing Moodle files to the filesystem.
-private final class MoodleAudioBridge {
+/// Plays data in memory without exposing the audio to the filesystem
+/// (Moodle audio, chat voice messages). Tells Dart when a session ends.
+private final class MoodleAudioBridge: NSObject, AVAudioPlayerDelegate {
   private let channel: FlutterMethodChannel
   private var player: AVAudioPlayer?
   private var session: String?
 
-  func stop() { player?.stop(); player = nil; session = nil }
+  /// Ends the current session and tells Dart, so its widget resets.
+  func stop() {
+    player?.stop(); player = nil
+    if let ended = session { channel.invokeMethod("finished", arguments: ["id": ended]) }
+    session = nil
+  }
 
   init(messenger: FlutterBinaryMessenger) {
     channel = FlutterMethodChannel(name: "dev.erikengler.campuskoethen/moodle_audio", binaryMessenger: messenger)
+    super.init()
     channel.setMethodCallHandler { [weak self] call, result in self?.handle(call, result: result) }
+  }
+
+  func audioPlayerDidFinishPlaying(_ finished: AVAudioPlayer, successfully flag: Bool) {
+    if finished === player { stop() }
   }
 
   private func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
@@ -155,9 +251,10 @@ private final class MoodleAudioBridge {
             !bytes.data.isEmpty, bytes.data.count <= 25 * 1024 * 1024 else {
         result(FlutterError(code: "invalid", message: "Invalid audio data", details: nil)); return
       }
-      player?.stop(); player = nil; session = nil
+      stop()
       do {
         let next = try AVAudioPlayer(data: bytes.data)
+        next.delegate = self
         guard next.prepareToPlay(), next.play() else {
           result(FlutterError(code: "playback", message: "Audio playback failed", details: nil)); return
         }
@@ -171,7 +268,7 @@ private final class MoodleAudioBridge {
       else if current.play() { result(nil) }
       else { result(FlutterError(code: "playback", message: "Audio playback failed", details: nil)) }
     case "stop":
-      if session == id { player?.stop(); player = nil; session = nil }
+      if session == id { stop() }
       result(nil)
     default: result(FlutterMethodNotImplemented)
     }

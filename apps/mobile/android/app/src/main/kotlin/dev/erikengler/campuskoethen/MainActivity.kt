@@ -13,6 +13,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 class MainActivity : FlutterActivity() {
     private var moodleAudio: MoodleAudioBridge? = null
     private var photoLocation: PhotoLocationBridge? = null
+    private var voiceRecorder: VoiceRecorderBridge? = null
     private val ui = Handler(Looper.getMainLooper())
     private var pendingScan: MethodChannel.Result? = null
     private var timeout: Runnable? = null
@@ -32,8 +33,18 @@ class MainActivity : FlutterActivity() {
             }
         moodleAudio = MoodleAudioBridge(flutterEngine.dartExecutor.binaryMessenger)
         photoLocation = PhotoLocationBridge(flutterEngine.dartExecutor.binaryMessenger, cacheDir)
+        voiceRecorder = VoiceRecorderBridge(flutterEngine.dartExecutor.binaryMessenger, this)
         MailNotificationWork.attach(applicationContext, flutterEngine)
         BackgroundRefreshWork.attach(applicationContext, flutterEngine)
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        voiceRecorder?.onPermissionResult(requestCode, grantResults)
     }
 
     override fun onResume() {
@@ -55,6 +66,8 @@ class MainActivity : FlutterActivity() {
         moodleAudio = null
         photoLocation?.dispose()
         photoLocation = null
+        voiceRecorder?.dispose()
+        voiceRecorder = null
         super.onDestroy()
     }
 

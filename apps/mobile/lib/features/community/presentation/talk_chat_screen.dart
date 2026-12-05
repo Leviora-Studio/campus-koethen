@@ -11,6 +11,7 @@ import 'package:intl/intl.dart';
 
 import '../../../core/documents/app_document.dart';
 import '../../../core/documents/document_viewer_screen.dart';
+import '../../../core/media/memory_audio_player.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimensions.dart';
 import '../../../core/theme/app_icons.dart';
@@ -22,6 +23,7 @@ import '../application/community_controllers.dart';
 import '../application/talk_chat_controller.dart';
 import '../data/photo_location.dart';
 import '../data/talk_attachment_picker.dart';
+import '../data/voice_recorder.dart';
 import '../domain/talk_api.dart';
 import '../domain/talk_capabilities.dart';
 import '../domain/talk_message.dart';
@@ -52,9 +54,23 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen> {
   List<TalkUserSuggestion> _suggestions = const <TalkUserSuggestion>[];
   Timer? _mentionDebounce;
 
+  /// The microphone is on.
+  bool _recording = false;
+  Duration _recordedFor = Duration.zero;
+  Timer? _recordTicker;
+
+  /// A finished recording whose send failed; the send button tries again.
+  VoiceRecording? _recorded;
+  String? _recordedName;
+
   @override
   void dispose() {
     _mentionDebounce?.cancel();
+    _recordTicker?.cancel();
+    // Leaving the chat ends a recording; nothing is kept or sent.
+    final VoiceRecording? recorded = _recorded;
+    if (_recording) unawaited(_quietly(ref.read(voiceRecorderProvider).cancel));
+    if (recorded != null) unawaited(_quietly(recorded.discard));
     _input.dispose();
     _focus.dispose();
     super.dispose();
@@ -306,6 +322,112 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen> {
     );
   }
 
+  static Future<void> _quietly(Future<void> Function() action) async {
+    try {
+      await action();
+    } catch (_) {}
+  }
+
+  /// Turns the microphone on. It stays on only while the recording bar is
+  /// shown; leaving the chat discards the recording.
+  Future<void> _startRecording() async {
+    if (_recording || _recorded != null || _sending) return;
+    final AppLocalizations l10n = context.l10n;
+    final VoiceRecorder recorder = ref.read(voiceRecorderProvider);
+    try {
+      await recorder.start();
+    } on VoiceRecorderDenied {
+      _snack(l10n.communityMicrophoneDenied);
+      return;
+    } catch (_) {
+      _snack(l10n.communityMicrophoneUnavailable);
+      return;
+    }
+    if (!mounted) {
+      unawaited(_quietly(recorder.cancel));
+      return;
+    }
+    _focus.unfocus();
+    setState(() {
+      _recording = true;
+      _recordedFor = Duration.zero;
+    });
+    _recordTicker = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) {
+        setState(() => _recordedFor += const Duration(seconds: 1));
+      }
+    });
+  }
+
+  Future<void> _discardRecording() async {
+    _recordTicker?.cancel();
+    final VoiceRecording? recorded = _recorded;
+    final bool recording = _recording;
+    setState(() {
+      _recording = false;
+      _recorded = null;
+      _recordedName = null;
+    });
+    if (recorded != null) await _quietly(recorded.discard);
+    if (recording) await _quietly(ref.read(voiceRecorderProvider).cancel);
+  }
+
+  /// Ends the recording and shares it as a voice message. A failed upload
+  /// keeps the recording for another try.
+  Future<void> _sendRecording() async {
+    if (_sending) return;
+    final AppLocalizations l10n = context.l10n;
+    setState(() => _sending = true);
+    try {
+      VoiceRecording? recording = _recorded;
+      if (recording == null) {
+        _recordTicker?.cancel();
+        try {
+          recording = await ref.read(voiceRecorderProvider).stop();
+        } on VoiceRecordingTooShort {
+          if (mounted) setState(() => _recording = false);
+          _snack(l10n.communityRecordingTooShort);
+          return;
+        } catch (_) {
+          if (mounted) setState(() => _recording = false);
+          _snack(l10n.communityMicrophoneUnavailable);
+          return;
+        }
+        final String name = voiceMessageName(DateTime.now());
+        if (!mounted) {
+          await _quietly(recording.discard);
+          return;
+        }
+        setState(() {
+          _recording = false;
+          _recorded = recording;
+          _recordedName = name;
+          _recordedFor = recording!.duration;
+        });
+      }
+      await _chat.shareFile(
+        TalkUploadFile(
+          filename: _recordedName!,
+          mediaType: 'audio/mp4',
+          length: recording.length,
+          openRead: recording.openRead,
+        ),
+        voice: true,
+      );
+      await _quietly(recording.discard);
+      if (mounted) {
+        setState(() {
+          _recorded = null;
+          _recordedName = null;
+        });
+      }
+    } catch (error) {
+      if (mounted) _snack(communityFailureMessage(l10n, error));
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
   void _removeAttachment(TalkAttachment attachment) => setState(
     () => _attachments = <TalkAttachment>[
       for (final TalkAttachment a in _attachments)
@@ -523,6 +645,7 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen> {
                             state.messages[state.messages.length - 1 - index];
                         return _MessageTile(
                           message: m,
+                          loadAudio: _chat.download,
                           onLongPress: () => _actions(
                             m,
                             caps,
@@ -594,6 +717,15 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen> {
                 onAttach: _attach,
                 onTakePhoto: _takePhoto,
                 editing: _editing != null,
+                onRecord: _startRecording,
+                voice: _recording || _recorded != null
+                    ? _VoiceDraft(
+                        recording: _recording,
+                        duration: _recordedFor,
+                        onDiscard: _sending ? null : _discardRecording,
+                        onSend: _sending ? null : _sendRecording,
+                      )
+                    : null,
               )
             else
               Padding(
@@ -713,6 +845,7 @@ class _PhotoPlate extends StatelessWidget {
 class _MessageTile extends StatelessWidget {
   const _MessageTile({
     required this.message,
+    required this.loadAudio,
     required this.onLongPress,
     required this.onOpenFile,
     required this.onToggleReaction,
@@ -722,6 +855,7 @@ class _MessageTile extends StatelessWidget {
   final VoidCallback onLongPress;
   final ValueChanged<TalkSharedFile> onOpenFile;
   final ValueChanged<String> onToggleReaction;
+  final Future<AppDocument> Function(TalkSharedFile) loadAudio;
 
   /// A file message without own text: Talk renders it as the file name,
   /// which the file itself already shows.
@@ -841,7 +975,9 @@ class _MessageTile extends StatelessWidget {
                     if (message.file case final TalkSharedFile file)
                       Padding(
                         padding: const EdgeInsets.only(top: AppSpacing.xs),
-                        child: file.isPhoto
+                        child: file.isVoiceMessage
+                            ? _VoiceMessage(file: file, load: loadAudio)
+                            : file.isPhoto
                             ? _ChatPhoto(
                                 file: file,
                                 fallback: _FileButton(
@@ -936,6 +1072,202 @@ class _LocationToggle extends StatelessWidget {
   }
 }
 
+/// What the recording bar shows and does.
+class _VoiceDraft {
+  const _VoiceDraft({
+    required this.recording,
+    required this.duration,
+    required this.onDiscard,
+    required this.onSend,
+  });
+
+  /// The microphone is still on; otherwise the recording waits to be sent.
+  final bool recording;
+  final Duration duration;
+  final VoidCallback? onDiscard;
+  final VoidCallback? onSend;
+}
+
+/// `m:ss`, the way a recording's length is shown.
+String _clock(Duration d) =>
+    '${d.inMinutes}:${(d.inSeconds % 60).toString().padLeft(2, '0')}';
+
+/// Takes the text field's place while a voice message is recorded: discard
+/// on the left, the running time, send on the right.
+class _RecordingBar extends StatelessWidget {
+  const _RecordingBar({required this.draft, required this.sending});
+
+  final _VoiceDraft draft;
+  final bool sending;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = context.l10n;
+    final AppColors colors = context.colors;
+    final String time = _clock(draft.duration);
+    return Row(
+      children: <Widget>[
+        IconButton(
+          tooltip: l10n.communityDiscardRecording,
+          icon: const Icon(AppIcons.delete_outline),
+          onPressed: draft.onDiscard,
+        ),
+        Expanded(
+          child: Semantics(
+            liveRegion: true,
+            child: Row(
+              children: <Widget>[
+                Icon(
+                  draft.recording
+                      ? AppIcons.mic_outlined
+                      : AppIcons.play_outlined,
+                  size: AppSizes.iconSmall,
+                  color: draft.recording ? colors.error : colors.textSecondary,
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Flexible(
+                  child: Text(
+                    draft.recording
+                        ? l10n.communityRecording(time)
+                        : l10n.communityRecorded(time),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        IconButton(
+          tooltip: l10n.communitySendVoice,
+          icon: sending
+              ? const SizedBox.square(
+                  dimension: AppSizes.iconSmall,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(AppIcons.send_outlined),
+          onPressed: draft.onSend,
+        ),
+      ],
+    );
+  }
+}
+
+/// A voice message in the bubble: play and pause. The audio is downloaded
+/// into memory when first played and never written to a file.
+class _VoiceMessage extends ConsumerStatefulWidget {
+  const _VoiceMessage({required this.file, required this.load});
+
+  final TalkSharedFile file;
+  final Future<AppDocument> Function(TalkSharedFile) load;
+
+  @override
+  ConsumerState<_VoiceMessage> createState() => _VoiceMessageState();
+}
+
+class _VoiceMessageState extends ConsumerState<_VoiceMessage> {
+  AudioPlayback? _player;
+  StreamSubscription<void>? _ended;
+  bool _loading = false;
+  bool _playing = false;
+  bool _paused = false;
+
+  @override
+  void dispose() {
+    unawaited(_ended?.cancel());
+    final AudioPlayback? player = _player;
+    if (player != null && (_playing || _paused)) {
+      unawaited(player.stop().catchError((Object _) {}));
+    }
+    super.dispose();
+  }
+
+  AudioPlayback _ensurePlayer() {
+    if (_player case final AudioPlayback player) return player;
+    final AudioPlayback player = ref.read(chatAudioPlayerProvider)();
+    _ended = player.finished.listen((_) {
+      if (mounted) {
+        setState(() {
+          _playing = false;
+          _paused = false;
+        });
+      }
+    });
+    return _player = player;
+  }
+
+  Future<void> _toggle() async {
+    if (_loading) return;
+    final AudioPlayback player = _ensurePlayer();
+    try {
+      if (_playing) {
+        await player.pause();
+        if (mounted) {
+          setState(() {
+            _playing = false;
+            _paused = true;
+          });
+        }
+        return;
+      }
+      if (_paused) {
+        await player.resume();
+        if (mounted) {
+          setState(() {
+            _playing = true;
+            _paused = false;
+          });
+        }
+        return;
+      }
+      setState(() => _loading = true);
+      final AppDocument audio = await widget.load(widget.file);
+      await player.play(audio.bytes);
+      if (mounted) setState(() => _playing = true);
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(communityFailureMessage(context.l10n, error))),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = context.l10n;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        IconButton.filledTonal(
+          tooltip: _playing
+              ? l10n.communityPauseVoice
+              : l10n.communityPlayVoice,
+          icon: _loading
+              ? const SizedBox.square(
+                  dimension: AppSizes.iconSmall,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : Icon(
+                  _playing ? AppIcons.pause_outlined : AppIcons.play_outlined,
+                ),
+          onPressed: _toggle,
+        ),
+        const SizedBox(width: AppSpacing.sm),
+        Flexible(
+          child: Text(
+            l10n.communityVoiceMessage,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _Composer extends StatelessWidget {
   const _Composer({
     required this.controller,
@@ -953,6 +1285,8 @@ class _Composer extends StatelessWidget {
     required this.onAttach,
     required this.onTakePhoto,
     required this.editing,
+    required this.onRecord,
+    required this.voice,
   });
 
   final TextEditingController controller;
@@ -969,6 +1303,11 @@ class _Composer extends StatelessWidget {
   final VoidCallback onSend;
   final VoidCallback onAttach;
   final VoidCallback onTakePhoto;
+  final VoidCallback onRecord;
+
+  /// A voice message being recorded or waiting to be sent; it replaces the
+  /// text field until it is sent or discarded.
+  final _VoiceDraft? voice;
 
   /// While a message is edited only text can be sent.
   final bool editing;
@@ -1007,56 +1346,71 @@ class _Composer extends StatelessWidget {
                 onRemove: sending ? null : onRemoveAttachment,
                 onToggleLocation: sending ? null : onToggleLocation,
               ),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: <Widget>[
-                if (canAttach)
-                  IconButton(
-                    tooltip: l10n.communityAttach,
-                    icon: const Icon(AppIcons.add),
-                    onPressed: sending ? null : onAttach,
-                  ),
-                Expanded(
-                  child: TextField(
-                    controller: controller,
-                    focusNode: focus,
-                    minLines: 1,
-                    maxLines: 5,
-                    textCapitalization: TextCapitalization.sentences,
-                    decoration: InputDecoration(
-                      hintText: l10n.communityMessageHint,
+            if (voice case final _VoiceDraft draft)
+              _RecordingBar(draft: draft, sending: sending)
+            else
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: <Widget>[
+                  if (canAttach)
+                    IconButton(
+                      tooltip: l10n.communityAttach,
+                      icon: const Icon(AppIcons.add),
+                      onPressed: sending ? null : onAttach,
                     ),
-                    onChanged: onChanged,
+                  Expanded(
+                    child: TextField(
+                      controller: controller,
+                      focusNode: focus,
+                      minLines: 1,
+                      maxLines: 5,
+                      textCapitalization: TextCapitalization.sentences,
+                      decoration: InputDecoration(
+                        hintText: l10n.communityMessageHint,
+                      ),
+                      onChanged: onChanged,
+                    ),
                   ),
-                ),
-                // Empty: quick capture instead of a send arrow that has
-                // nothing to send. The first character brings the arrow.
-                ValueListenableBuilder<TextEditingValue>(
-                  valueListenable: controller,
-                  builder: (BuildContext context, TextEditingValue value, _) {
-                    final bool empty =
-                        value.text.trim().isEmpty && attachments.isEmpty;
-                    if (empty && !editing && !sending && canAttach) {
+                  // Empty: quick capture instead of a send arrow that has
+                  // nothing to send. The first character brings the arrow.
+                  ValueListenableBuilder<TextEditingValue>(
+                    valueListenable: controller,
+                    builder: (BuildContext context, TextEditingValue value, _) {
+                      final bool empty =
+                          value.text.trim().isEmpty && attachments.isEmpty;
+                      if (empty && !editing && !sending && canAttach) {
+                        return Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            IconButton(
+                              tooltip: l10n.communityTakePhoto,
+                              icon: const Icon(AppIcons.photo_camera_outlined),
+                              onPressed: onTakePhoto,
+                            ),
+                            IconButton(
+                              tooltip: l10n.communityRecordVoice,
+                              icon: const Icon(AppIcons.mic_outlined),
+                              onPressed: onRecord,
+                            ),
+                          ],
+                        );
+                      }
                       return IconButton(
-                        tooltip: l10n.communityTakePhoto,
-                        icon: const Icon(AppIcons.photo_camera_outlined),
-                        onPressed: onTakePhoto,
+                        tooltip: l10n.communitySend,
+                        icon: sending
+                            ? const SizedBox.square(
+                                dimension: AppSizes.iconSmall,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(AppIcons.send_outlined),
+                        onPressed: sending ? null : onSend,
                       );
-                    }
-                    return IconButton(
-                      tooltip: l10n.communitySend,
-                      icon: sending
-                          ? const SizedBox.square(
-                              dimension: AppSizes.iconSmall,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(AppIcons.send_outlined),
-                      onPressed: sending ? null : onSend,
-                    );
-                  },
-                ),
-              ],
-            ),
+                    },
+                  ),
+                ],
+              ),
           ],
         ),
       ),
