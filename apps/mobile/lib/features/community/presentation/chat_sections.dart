@@ -321,15 +321,11 @@ class _SectionMenu extends ConsumerWidget {
                 child: HairRule(),
               ),
             ],
-            item(
-              AppIcons.layers_clear_outlined,
-              l10n.chatsSectionsCollapseAll,
-              () {
-                close();
-                controller.setAllCollapsed(true);
-              },
-            ),
-            item(AppIcons.layers_outlined, l10n.chatsSectionsExpandAll, () {
+            item(AppIcons.unfold_less, l10n.chatsSectionsCollapseAll, () {
+              close();
+              controller.setAllCollapsed(true);
+            }),
+            item(AppIcons.unfold_more, l10n.chatsSectionsExpandAll, () {
               close();
               controller.setAllCollapsed(false);
             }),

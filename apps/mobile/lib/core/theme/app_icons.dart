@@ -105,6 +105,9 @@ abstract final class AppIcons {
   static const IconData language_outlined = TablerIcons.language;
   static const IconData layers_clear_outlined = TablerIcons.layers_off;
   static const IconData layers_outlined = TablerIcons.layers_intersect;
+  static const IconData playlist_add = TablerIcons.playlist_add;
+  static const IconData unfold_less = TablerIcons.fold;
+  static const IconData unfold_more = TablerIcons.arrows_move_vertical;
   static const IconData library_outlined = TablerIcons.books;
   static const IconData link = TablerIcons.link;
   static const IconData link_off = TablerIcons.link_off;

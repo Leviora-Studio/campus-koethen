@@ -107,7 +107,7 @@ class _RoomActions extends ConsumerWidget {
               _Heading(room: room, sections: sections),
               const SizedBox(height: AppSpacing.sm),
               ListTile(
-                leading: const Icon(AppIcons.layers_outlined),
+                leading: const Icon(AppIcons.playlist_add),
                 title: Text(l10n.chatsAddToSection),
                 onTap: () {
                   Navigator.of(context).pop();

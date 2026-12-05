@@ -81,7 +81,7 @@ class _NewSheet extends ConsumerWidget {
                 onTap: () => then(() => outer.push(AppRoutes.communityCreate)),
               ),
             _Choice(
-              icon: AppIcons.layers_outlined,
+              icon: AppIcons.playlist_add,
               title: l10n.chatsNewSection,
               hint: l10n.chatsNewSectionHint,
               onTap: () => then(() => createSection(outer, ref)),
