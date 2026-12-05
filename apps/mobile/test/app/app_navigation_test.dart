@@ -26,6 +26,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
+import 'package:go_router/go_router.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/fake_http_adapter.dart';
@@ -462,6 +463,25 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(MoreScreen), findsOneWidget);
   });
+
+  testWidgets(
+    'the notice keeps the bar\'s bottom inset away from the screens',
+    (WidgetTester tester) async {
+      // A phone with a notch and a home indicator, in logical pixels × 3.
+      tester.view.padding = const FakeViewPadding(top: 141, bottom: 102);
+      tester.view.viewPadding = const FakeViewPadding(top: 141, bottom: 102);
+      addTearDown(tester.view.reset);
+      await pumpApp(tester, userTestData: true);
+
+      // The bar spends the bottom inset; a screen above it that applies its
+      // own SafeArea must not leave the same strip empty a second time.
+      final EdgeInsets padding = MediaQuery.paddingOf(
+        tester.element(find.byType(StatefulNavigationShell)),
+      );
+      expect(padding.bottom, 0);
+      expect(padding.top, 0);
+    },
+  );
 
   testWidgets(
     'discloses synthetic content once for the whole test environment',

@@ -64,33 +64,39 @@ class AppShell extends ConsumerWidget {
     if (selected == -1) selected = tabs.length;
 
     return Scaffold(
-      body: Column(
-        children: <Widget>[
-          if (discloseUserTestData) const TestEnvironmentNotice(),
-          // A build with no (or a plaintext) Campus API address cannot load
-          // anything. Said once at the top of the shell rather than as a
-          // generic network error on every screen.
-          if (showApiConfigurationNotice)
-            discloseUserTestData
-                ? MediaQuery.removePadding(
-                    context: context,
-                    removeTop: true,
-                    child: const ApiConfigurationNotice(),
-                  )
-                : const ApiConfigurationNotice(),
-          // The notice has already spent the status bar inset on itself. Left
-          // in place, every screen below it applies its own `SafeArea` to the
-          // same inset and opens with a second empty strip.
-          Expanded(
-            child: topInsetConsumed
-                ? MediaQuery.removePadding(
-                    context: context,
-                    removeTop: true,
-                    child: navigationShell,
-                  )
-                : navigationShell,
-          ),
-        ],
+      // The body's own context: there the Scaffold has already taken the
+      // bottom inset away for the navigation bar. Removing the top inset from
+      // the shell's outer context would hand that bottom inset back, and every
+      // screen with a bottom SafeArea would leave the strip empty twice.
+      body: Builder(
+        builder: (BuildContext context) => Column(
+          children: <Widget>[
+            if (discloseUserTestData) const TestEnvironmentNotice(),
+            // A build with no (or a plaintext) Campus API address cannot load
+            // anything. Said once at the top of the shell rather than as a
+            // generic network error on every screen.
+            if (showApiConfigurationNotice)
+              discloseUserTestData
+                  ? MediaQuery.removePadding(
+                      context: context,
+                      removeTop: true,
+                      child: const ApiConfigurationNotice(),
+                    )
+                  : const ApiConfigurationNotice(),
+            // The notice has already spent the status bar inset on itself. Left
+            // in place, every screen below it applies its own `SafeArea` to the
+            // same inset and opens with a second empty strip.
+            Expanded(
+              child: topInsetConsumed
+                  ? MediaQuery.removePadding(
+                      context: context,
+                      removeTop: true,
+                      child: navigationShell,
+                    )
+                  : navigationShell,
+            ),
+          ],
+        ),
       ),
       bottomNavigationBar: TaktNavigationBar(
         semanticLabel: l10n.navigationSemanticLabel,
