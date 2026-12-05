@@ -24,6 +24,7 @@ import '../data/talk_attachment_picker.dart';
 import '../domain/talk_api.dart';
 import '../domain/talk_capabilities.dart';
 import '../domain/talk_message.dart';
+import '../domain/talk_message_rules.dart';
 import '../domain/talk_room.dart';
 import 'community_messages.dart';
 import 'community_widgets.dart';
@@ -231,12 +232,14 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen> {
     TalkMessage m,
     TalkCapabilities caps,
     bool canPost,
+    TalkRoomType roomType,
   ) => showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
     builder: (BuildContext sheet) {
       final AppLocalizations l10n = context.l10n;
       final bool comment = m.kind == TalkMessageKind.comment;
+      final DateTime now = DateTime.now();
       return SafeArea(
         child: SingleChildScrollView(
           child: Column(
@@ -290,7 +293,12 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen> {
                     Clipboard.setData(ClipboardData(text: m.text));
                   },
                 ),
-              if (comment && m.isOwn && caps.canEditMessages && m.file == null)
+              if (canEditTalkMessage(
+                m,
+                caps: caps,
+                roomType: roomType,
+                now: now,
+              ))
                 ListTile(
                   leading: const Icon(AppIcons.edit_outlined),
                   title: Text(l10n.communityEdit),
@@ -304,7 +312,7 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen> {
                     _focus.requestFocus();
                   },
                 ),
-              if (comment && m.isOwn && caps.canDeleteMessages)
+              if (canDeleteTalkMessage(m, caps: caps, now: now))
                 ListTile(
                   leading: const Icon(AppIcons.delete_outline),
                   title: Text(l10n.communityDelete),
@@ -417,7 +425,12 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen> {
                             state.messages[state.messages.length - 1 - index];
                         return _MessageTile(
                           message: m,
-                          onLongPress: () => _actions(m, caps, canPost),
+                          onLongPress: () => _actions(
+                            m,
+                            caps,
+                            canPost,
+                            room?.type ?? TalkRoomType.group,
+                          ),
                           onOpenFile: _open,
                           onToggleReaction: (String r) => _guard(
                             () => _chat.react(
