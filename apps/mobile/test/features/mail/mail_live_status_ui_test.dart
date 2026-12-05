@@ -125,6 +125,10 @@ class _BlockedAdapter implements UniversityServiceAdapter {
       throw UnimplementedError();
 
   @override
+  Future<String> updatePassword(String password, {String? fallbackUsername}) =>
+      throw UnimplementedError();
+
+  @override
   Future<void> disconnect() async => throw const UniversityAccountFailure(
     UniversityAccountFailureKind.operationBlocked,
   );

@@ -381,6 +381,7 @@ class MoodleRepositoryImpl implements MoodleRepository {
   Future<MoodleAccount> connect({
     required String username,
     required String password,
+    int? expectedUserId,
   }) async {
     // 1. Exchange credentials for a token.
     final String tokenValue = await _api.requestToken(
@@ -389,6 +390,9 @@ class MoodleRepositoryImpl implements MoodleRepository {
     );
     // 2. Verify the token BEFORE storing anything.
     final MoodleSiteInfo info = await _api.getSiteInfo(tokenValue);
+    if (expectedUserId != null && info.userId != expectedUserId) {
+      throw const MoodleFailure(MoodleFailureKind.invalidCredentials);
+    }
     // 3. Only now persist — the password itself is never stored.
     final MoodleToken token = MoodleToken(
       value: tokenValue,

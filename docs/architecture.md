@@ -319,9 +319,12 @@ Gemeinsame, nicht verhandelbare Zusagen (G10–G12):
 - „Hochschulzugang vollständig löschen“ ruft für alle verbundenen Dienste genau diese kanonischen
   Wipes auf. Erst wenn jeder erfolgreich war, wird die zentrale Identität zuletzt verifiziert
   gelöscht. Bei Teilfehlern bleiben erfolgreiche Dienst-Wipes bestehen, fehlgeschlagene Dienste
-  werden benannt, und die zentrale Identität bleibt für den Retry erhalten. Bei einem
-  Passwortwechsel wird die Identität über „Zugangsdaten aktualisieren“ erneut an einem bewusst
-  gewählten Dienst geprüft; erst danach ersetzt sie den bisherigen sicheren Wert.
+  werden benannt, und die zentrale Identität bleibt für den Retry erhalten.
+- „Passwort für alle Dienste ändern“ aktualisiert die bestehenden Anmeldungen für E-Mail,
+  Noten und Moodle. Jeder Dienst prüft das neue Passwort für das bereits verbundene Konto.
+  Die App meldet fehlgeschlagene Anmeldungen einzeln. Der zentrale Schlüsselspeicher
+  übernimmt das Passwort, sobald einer der zugehörigen Dienste es akzeptiert hat.
+  Nextcloud verwendet weiterhin die Anmeldung im Browser.
 - Die
   Anträge haben stattdessen ihre eigene Aktion **„Lokale Antragsdaten und Nachweise löschen“**
   (Einstellungen → Daten): sie entfernt Entwürfe, eingereichte Vorgänge, Anhänge und beide

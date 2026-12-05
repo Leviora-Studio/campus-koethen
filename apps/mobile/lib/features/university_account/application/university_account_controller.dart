@@ -52,8 +52,10 @@ class UniversityAccountController
   }
 
   /// Reads the secret just in time for an explicit service connection.
+  Future<UniversityIdentity?> readIdentity() => _store.read();
+
   Future<UniversityIdentity> requireIdentity() async {
-    final UniversityIdentity? identity = await _store.read();
+    final UniversityIdentity? identity = await readIdentity();
     if (identity == null) {
       throw const UniversityAccountFailure(
         UniversityAccountFailureKind.identityMissing,

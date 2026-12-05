@@ -16,6 +16,7 @@ import '../application/university_account_controller.dart';
 import '../application/university_service_connector.dart';
 import '../domain/university_identity.dart';
 import 'university_account_setup_sheet.dart';
+import 'university_password_dialog.dart';
 
 /// Settings card for the optional locally retained university identity and its
 /// deliberately separate service connections.
@@ -34,6 +35,31 @@ class _UniversityAccountCardState extends ConsumerState<UniversityAccountCard> {
   /// Services that were linked to the previous account and wait for the
   /// user's explicit `+` after an account change.
   final Set<DirectService> _awaitingConsent = <DirectService>{};
+
+  Future<void> _showPasswordUpdate() async {
+    final result = await showDialog<UniversityPasswordUpdateResult>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const UniversityPasswordDialog(),
+    );
+    if (!mounted || result == null) return;
+    final l10n = context.l10n;
+    setState(() {
+      for (final service in result.updated) {
+        _errors.remove(service);
+      }
+      for (final service in result.failed) {
+        _errors[service] = l10n.universityAccountPasswordServicesFailed(
+          universityServiceLabel(l10n, service),
+        );
+      }
+    });
+    if (result.isComplete) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(l10n.universityAccountPasswordSaved)),
+      );
+    }
+  }
 
   Future<void> _showSetup({
     DirectService initialService = DirectService.mail,
@@ -265,6 +291,24 @@ class _UniversityAccountCardState extends ConsumerState<UniversityAccountCard> {
                         hasIdentity: hasIdentity,
                       ),
               ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton.icon(
+                  onPressed:
+                      _busy.isEmpty &&
+                          !accountUnavailable &&
+                          connected.any(
+                            (service) => service.usesUniversityIdentity,
+                          )
+                      ? _showPasswordUpdate
+                      : null,
+                  icon: const Icon(AppIcons.password_outlined),
+                  label: Text(l10n.universityAccountChangePassword),
+                ),
+              ),
+            ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
               child: Align(

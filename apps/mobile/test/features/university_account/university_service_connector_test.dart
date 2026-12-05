@@ -60,6 +60,8 @@ class _MemoryIdentityStore implements UniversityIdentityStore {
 }
 
 class _RecordingAdapter implements UniversityServiceAdapter {
+  String? passwordIdentifier;
+  final List<String> passwordUpdates = [];
   UniversityIdentity? connectedWith;
   String? connectedWithDisplayName;
   final List<UniversityIdentity> connections = <UniversityIdentity>[];
@@ -86,6 +88,16 @@ class _RecordingAdapter implements UniversityServiceAdapter {
     connections.add(identity);
     connectedWith = identity;
     connectedWithDisplayName = displayName;
+  }
+
+  @override
+  Future<String> updatePassword(
+    String password, {
+    String? fallbackUsername,
+  }) async {
+    passwordUpdates.add(password);
+    if (connectError case final error?) throw error;
+    return passwordIdentifier!;
   }
 
   @override
@@ -117,6 +129,46 @@ ProviderContainer _container(
 );
 
 void main() {
+  test(
+    'password update saves only verified credentials and reports a partial failure',
+    () async {
+      final store = _MemoryIdentityStore()..value = _identity;
+      final mail = _RecordingAdapter()..passwordIdentifier = _identity.email;
+      final grades = _RecordingAdapter()
+        ..passwordIdentifier = _identity.username;
+      final moodle = _RecordingAdapter()
+        ..connectError = StateError('unavailable');
+      final nextcloud = _RecordingAdapter();
+      final container = _container(
+        store,
+        {
+          DirectService.mail: mail,
+          DirectService.grades: grades,
+          DirectService.moodle: moodle,
+          DirectService.nextcloud: nextcloud,
+        },
+        snapshot: UniversityServiceConnectionSnapshot(
+          connected: DirectService.values.toSet(),
+        ),
+      );
+      addTearDown(container.dispose);
+      final connector = container.read(universityServiceConnectorProvider);
+
+      final result = await connector.updatePassword('new-demo-password');
+
+      expect(result.updated, {DirectService.mail, DirectService.grades});
+      expect(result.failed, {DirectService.moodle});
+      expect(nextcloud.passwordUpdates, isEmpty);
+      expect(store.value?.password, 'new-demo-password');
+
+      mail.connectError = grades.connectError = StateError('rejected');
+      final rejected = await connector.updatePassword('rejected-demo-password');
+      expect(rejected.updated, isEmpty);
+      expect(store.value?.password, 'new-demo-password');
+      expect(store.writes, 1);
+    },
+  );
+
   test(
     'operation gate deterministically drains work and blocks the deletion race',
     () async {
@@ -833,6 +885,7 @@ void main() {
       final FakeMailGateway mailGateway = FakeMailGateway();
       final moodle.InMemoryMoodleTokenStore moodleTokens =
           moodle.InMemoryMoodleTokenStore();
+      final moodleApi = moodle.FakeMoodleApiClient();
       final grades.InMemoryGradeCredentialStore gradeStore =
           grades.InMemoryGradeCredentialStore();
       final grades.InMemoryGradePortalStore portalStore =
@@ -840,14 +893,13 @@ void main() {
       final grades.FakeGradesGateway gradeGateway = grades.FakeGradesGateway(
         report: grades.sampleReport(),
       );
+      final gradeCache = grades.InMemoryGradeCacheStore();
       final ProviderContainer container = ProviderContainer(
         overrides: <Override>[
           universityIdentityStoreProvider.overrideWithValue(identityStore),
           mailCredentialStoreProvider.overrideWithValue(mailStore),
           mailGatewayProvider.overrideWithValue(mailGateway),
-          moodleApiClientProvider.overrideWithValue(
-            moodle.FakeMoodleApiClient(),
-          ),
+          moodleApiClientProvider.overrideWithValue(moodleApi),
           moodleTokenStoreProvider.overrideWithValue(moodleTokens),
           moodleCacheStoreProvider.overrideWithValue(
             moodle.InMemoryMoodleCacheStore(),
@@ -856,9 +908,7 @@ void main() {
           hisInOneGatewayProvider.overrideWithValue(gradeGateway),
           gradeCredentialStoreProvider.overrideWithValue(gradeStore),
           gradePortalStoreProvider.overrideWithValue(portalStore),
-          gradeCacheStoreProvider.overrideWithValue(
-            grades.InMemoryGradeCacheStore(),
-          ),
+          gradeCacheStoreProvider.overrideWithValue(gradeCache),
           gradeClockProvider.overrideWithValue(
             grades.MutableClock(DateTime.utc(2026, 10, 1)),
           ),
@@ -882,6 +932,19 @@ void main() {
       expect(portalStore.lastWritten, GradePortal.hisInOne);
       expect(identityStore.value, _identity);
 
+      final gradeCacheClears = gradeCache.clears;
+      final portalWrites = portalStore.writes;
+      moodleApi.tokenToReturn = 'updated-demo-token';
+      final updated = await connector.updatePassword('new-demo-password');
+
+      expect(updated.updated, DirectService.universityIdentityServices.toSet());
+      expect(updated.failed, isEmpty);
+      expect(mailStore.lastWritten?.password, 'new-demo-password');
+      expect(gradeStore.lastWritten?.password, 'new-demo-password');
+      expect(moodleTokens.token?.value, 'updated-demo-token');
+      expect(identityStore.value?.password, 'new-demo-password');
+      expect(portalStore.writes, portalWrites);
+      expect(gradeCache.clears, gradeCacheClears);
     },
   );
 

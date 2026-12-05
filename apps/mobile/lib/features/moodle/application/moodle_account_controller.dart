@@ -23,13 +23,18 @@ class MoodleAccountController extends AsyncNotifier<MoodleAccount?> {
   Future<void> connect({
     required String username,
     required String password,
+    int? expectedUserId,
   }) async {
     final bool wasConnected = state.value != null;
     final MoodleAccount account;
     try {
       account = await ref
           .read(moodleRepositoryProvider)
-          .connect(username: username, password: password);
+          .connect(
+            username: username,
+            password: password,
+            expectedUserId: expectedUserId,
+          );
     } catch (error, stackTrace) {
       if (wasConnected &&
           error is MoodleFailure &&

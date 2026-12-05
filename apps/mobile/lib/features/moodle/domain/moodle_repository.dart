@@ -94,10 +94,12 @@ abstract interface class MoodleRepository {
   Future<MoodleAccount?> currentAccount();
 
   /// Verifies the credentials against Moodle, and only on success stores the
-  /// token in secure storage. The password is never persisted.
+  /// token in secure storage. When set, [expectedUserId] pins the existing
+  /// account during a password update. The password is never persisted.
   Future<MoodleAccount> connect({
     required String username,
     required String password,
+    int? expectedUserId,
   });
 
   /// Wipes token, user id, encrypted cache, cache key and sync timestamps.

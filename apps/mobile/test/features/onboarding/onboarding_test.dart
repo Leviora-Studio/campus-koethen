@@ -81,6 +81,10 @@ class _RecordingServiceAdapter implements UniversityServiceAdapter {
   }
 
   @override
+  Future<String> updatePassword(String password, {String? fallbackUsername}) =>
+      throw UnimplementedError();
+
+  @override
   Future<void> disconnect() async {}
 }
 

@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../grades/application/grade_account_controller.dart';
 import '../../mail/application/mail_account_controller.dart';
 import '../../moodle/application/moodle_account_controller.dart';
+import '../../moodle/domain/moodle_failure.dart';
 import '../../nextcloud/application/nextcloud_account_controller.dart';
 import '../../settings/domain/direct_service.dart';
 import '../domain/university_identity.dart';
@@ -19,6 +20,11 @@ abstract interface class UniversityServiceAdapter {
   /// sender name). Every other adapter ignores it.
   Future<void> connect(UniversityIdentity identity, {String? displayName});
 
+  /// Refreshes the credentials for the existing account and returns its
+  /// identifier after verification. [fallbackUsername] covers older sessions
+  /// with no stored login name.
+  Future<String> updatePassword(String password, {String? fallbackUsername});
+
   Future<void> disconnect();
 }
 
@@ -26,12 +32,13 @@ abstract interface class UniversityServiceAdapter {
 /// complete deletion.
 class UniversityServiceOperationGate {
   int _activeOperations = 0;
+  bool _updatingPassword = false;
   bool _deleting = false;
   Completer<void>? _idle;
   Completer<void>? _deletionFinished;
 
   Future<T> run<T>(Future<T> Function() operation) async {
-    if (_deleting) {
+    if (_deleting || _updatingPassword) {
       throw const UniversityAccountFailure(
         UniversityAccountFailureKind.operationBlocked,
       );
@@ -48,6 +55,21 @@ class UniversityServiceOperationGate {
       }
     }
   }
+
+  Future<T> runPasswordUpdate<T>(Future<T> Function() operation) =>
+      run(() async {
+        if (_activeOperations > 1) {
+          throw const UniversityAccountFailure(
+            UniversityAccountFailureKind.operationBlocked,
+          );
+        }
+        _updatingPassword = true;
+        try {
+          return await operation();
+        } finally {
+          _updatingPassword = false;
+        }
+      });
 
   /// Blocks new connector work and waits for already-started work. The caller
   /// can then run every canonical service wipe without a late connection
@@ -89,6 +111,21 @@ class _MailUniversityServiceAdapter implements UniversityServiceAdapter {
           );
 
   @override
+  Future<String> updatePassword(
+    String password, {
+    String? fallbackUsername,
+  }) async {
+    final controller = _ref.read(mailAccountControllerProvider.notifier);
+    final credentials = await controller.requireCredentials();
+    await controller.signIn(
+      email: credentials.emailAddress,
+      password: password,
+      displayName: credentials.displayName,
+    );
+    return credentials.emailAddress;
+  }
+
+  @override
   Future<void> disconnect() =>
       _ref.read(mailAccountControllerProvider.notifier).signOut();
 }
@@ -102,6 +139,26 @@ class _MoodleUniversityServiceAdapter implements UniversityServiceAdapter {
       _ref
           .read(moodleAccountControllerProvider.notifier)
           .connect(username: identity.username, password: identity.password);
+
+  @override
+  Future<String> updatePassword(
+    String password, {
+    String? fallbackUsername,
+  }) async {
+    final account = await _ref.read(moodleAccountControllerProvider.future);
+    final username = account?.username ?? fallbackUsername;
+    if (account == null || username == null || username.trim().isEmpty) {
+      throw const MoodleFailure(MoodleFailureKind.invalidCredentials);
+    }
+    await _ref
+        .read(moodleAccountControllerProvider.notifier)
+        .connect(
+          username: username,
+          password: password,
+          expectedUserId: account.userId,
+        );
+    return username;
+  }
 
   @override
   Future<void> disconnect() =>
@@ -123,6 +180,24 @@ class _GradesUniversityServiceAdapter implements UniversityServiceAdapter {
   }
 
   @override
+  Future<String> updatePassword(
+    String password, {
+    String? fallbackUsername,
+  }) async {
+    final account = await _ref.read(gradeAccountControllerProvider.future);
+    final username = account.username;
+    if (username == null) {
+      throw const UniversityAccountFailure(
+        UniversityAccountFailureKind.identityMissing,
+      );
+    }
+    await _ref
+        .read(gradeAccountControllerProvider.notifier)
+        .reauthenticate(password: password);
+    return username;
+  }
+
+  @override
   Future<void> disconnect() =>
       _ref.read(gradeAccountControllerProvider.notifier).deleteEverything();
 }
@@ -133,6 +208,12 @@ class _NextcloudUniversityServiceAdapter implements UniversityServiceAdapter {
 
   @override
   Future<void> connect(UniversityIdentity identity, {String? displayName}) =>
+      throw const UniversityAccountFailure(
+        UniversityAccountFailureKind.operationBlocked,
+      );
+
+  @override
+  Future<String> updatePassword(String password, {String? fallbackUsername}) =>
       throw const UniversityAccountFailure(
         UniversityAccountFailureKind.operationBlocked,
       );
@@ -214,12 +295,91 @@ class UniversityServiceConnectionResult {
   final Set<DirectService> awaitingConsent;
 }
 
+class UniversityPasswordUpdateResult {
+  const UniversityPasswordUpdateResult({
+    required this.updated,
+    required this.failed,
+    required this.savedPasswordUpdateFailed,
+  });
+
+  final Set<DirectService> updated;
+  final Set<DirectService> failed;
+  final bool savedPasswordUpdateFailed;
+
+  bool get isComplete => failed.isEmpty && !savedPasswordUpdateFailed;
+}
+
 /// Connects one service at a time. A shared identity never becomes a shared
 /// cookie, token or server-side session.
 class UniversityServiceConnector {
   const UniversityServiceConnector(this._ref);
 
   final Ref _ref;
+
+  /// Updates the signed-in university services. Each uses its own existing
+  /// account, and a password rejected by one service does not prevent the
+  /// others from verifying it.
+  Future<UniversityPasswordUpdateResult> updatePassword(String password) => _ref
+      .read(universityServiceOperationGateProvider)
+      .runPasswordUpdate(() async {
+        if (password.isEmpty) {
+          throw const UniversityAccountFailure(
+            UniversityAccountFailureKind.invalidIdentity,
+          );
+        }
+        final UniversityAccountController account = _ref.read(
+          universityAccountControllerProvider.notifier,
+        );
+        final UniversityIdentity? previous = await account.readIdentity();
+        final connected = _ref
+            .read(universityServiceConnectionSnapshotProvider)
+            .connected
+            .where((service) => service.usesUniversityIdentity);
+        if (connected.isEmpty) {
+          throw const UniversityAccountFailure(
+            UniversityAccountFailureKind.identityMissing,
+          );
+        }
+        final updated = <DirectService>{};
+        final failed = <DirectService>{};
+        var verifiedSavedIdentity = false;
+        for (final service in connected) {
+          try {
+            final identifier = await _ref
+                .read(universityServiceAdapterProvider(service))
+                .updatePassword(password, fallbackUsername: previous?.username);
+            updated.add(service);
+            final savedIdentifier = service == DirectService.mail
+                ? previous?.email
+                : previous?.username;
+            if (savedIdentifier?.toLowerCase() == identifier.toLowerCase()) {
+              verifiedSavedIdentity = true;
+            }
+          } catch (_) {
+            failed.add(service);
+          }
+        }
+
+        var savedPasswordUpdateFailed = false;
+        if (previous != null && verifiedSavedIdentity) {
+          try {
+            await account.retainVerified(
+              UniversityIdentity(
+                email: previous.email,
+                username: previous.username,
+                password: password,
+              ),
+            );
+          } catch (_) {
+            savedPasswordUpdateFailed = true;
+          }
+        }
+        return UniversityPasswordUpdateResult(
+          updated: Set.unmodifiable(updated),
+          failed: Set.unmodifiable(failed),
+          savedPasswordUpdateFailed: savedPasswordUpdateFailed,
+        );
+      });
 
   /// Validates the supplied identity against [service]. When [retainIdentity]
   /// is true, it is retained centrally only after the service accepted it.

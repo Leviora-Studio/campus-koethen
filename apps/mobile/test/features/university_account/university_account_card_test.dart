@@ -46,11 +46,13 @@ class _MemoryIdentityStore implements UniversityIdentityStore {
 }
 
 class _Adapter implements UniversityServiceAdapter {
-  _Adapter({this.connectGate, this.connectStarted});
+  _Adapter({this.connectGate, this.connectStarted, this.service});
 
   final Completer<void>? connectGate;
   final Completer<void>? connectStarted;
+  final DirectService? service;
   UniversityIdentity? identity;
+  String? updatedPassword;
   int disconnects = 0;
   Object? connectError;
 
@@ -67,6 +69,15 @@ class _Adapter implements UniversityServiceAdapter {
   @override
   Future<void> disconnect() async => disconnects++;
 
+  @override
+  Future<String> updatePassword(
+    String password, {
+    String? fallbackUsername,
+  }) async {
+    if (connectError != null) throw connectError!;
+    updatedPassword = password;
+    return service == DirectService.mail ? _identity.email : _identity.username;
+  }
 }
 
 List<Override> _overrides({
@@ -103,6 +114,39 @@ Future<ProviderContainer> _pump(
 }
 
 void main() {
+  testWidgets('one password updates the three university services', (
+    WidgetTester tester,
+  ) async {
+    final store = _MemoryIdentityStore()..value = _identity;
+    final adapters = {
+      for (final service in DirectService.values)
+        service: _Adapter(service: service),
+    };
+    await _pump(
+      tester,
+      store: store,
+      adapters: adapters,
+      connected: DirectService.values,
+    );
+    await tester.pumpAndSettle();
+
+    final action = find.text('Passwort für alle Dienste ändern');
+    await tester.ensureVisible(action);
+    await tester.tap(action);
+    await tester.pumpAndSettle();
+    expect(find.byType(TextFormField), findsOneWidget);
+    await tester.enterText(find.byType(TextFormField), 'new-demo-password');
+    await tester.tap(find.text('Speichern'));
+    await tester.pumpAndSettle();
+
+    for (final service in DirectService.universityIdentityServices) {
+      expect(adapters[service]!.updatedPassword, 'new-demo-password');
+    }
+    expect(adapters[DirectService.nextcloud]!.updatedPassword, isNull);
+    expect(store.value?.password, 'new-demo-password');
+    expect(find.byType(AlertDialog), findsNothing);
+  });
+
   testWidgets('shows explicit status and semantic plus/minus actions', (
     WidgetTester tester,
   ) async {
