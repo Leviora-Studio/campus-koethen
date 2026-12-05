@@ -150,8 +150,8 @@ enum AppModule {
     route: AppRoutes.community,
     category: ModuleCategory.campus,
     sortOrder: 7,
-    icon: AppIcons.groups_outlined,
-    selectedIcon: AppIcons.groups_outlined,
+    icon: AppIcons.forum_outlined,
+    selectedIcon: AppIcons.forum_outlined,
   ),
 
   // --- App -----------------------------------------------------------------

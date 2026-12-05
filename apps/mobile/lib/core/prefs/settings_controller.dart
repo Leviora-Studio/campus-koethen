@@ -509,6 +509,9 @@ class SettingsController extends Notifier<AppSettings> {
       PreferenceKeys.mailExchangeCalendarEnabled,
       PreferenceKeys.calendarHomeWidgetEnabled,
       PreferenceKeys.calendarHomeWidgetShowDetails,
+      PreferenceKeys.chatsSort,
+      PreferenceKeys.chatsFavoritesFirst,
+      PreferenceKeys.chatsShowArchived,
     ]) {
       // Each key on its own: a throw used to abandon the loop, leaving a half
       // reset behind a snack bar that said it was done — and the untouched

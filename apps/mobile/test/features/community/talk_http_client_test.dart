@@ -344,6 +344,51 @@ void main() {
       ]);
     });
 
+    test('a direct chat is a POST of roomType 1 inviting the person', () async {
+      final (TalkHttpClient client, _Adapter adapter) = _client(
+        (_) => _Reply(
+          _ocs(_roomJson('direct01', 'Demo Person', type: 1)),
+          status: 201,
+        ),
+      );
+      final TalkRoom room = await client.createOneToOne(
+        _credential,
+        'demo-person',
+      );
+      expect(room.type, TalkRoomType.oneToOne);
+      final RequestOptions request = adapter.requests.single;
+      expect(request.method, 'POST');
+      expect(request.uri.path, '/ocs/v2.php/apps/spreed/api/v4/room');
+      expect(jsonDecode(request.data as String), <String, Object?>{
+        'roomType': 1,
+        'invite': 'demo-person',
+      });
+    });
+
+    test('an existing direct chat (200) is returned as well', () async {
+      final (TalkHttpClient client, _) = _client(
+        (_) => _Reply(_ocs(_roomJson('direct01', 'Demo Person', type: 1))),
+      );
+      final TalkRoom room = await client.createOneToOne(
+        _credential,
+        'demo-person',
+      );
+      expect(room.token, 'direct01');
+    });
+
+    test('a direct chat with oneself or nobody is refused locally', () async {
+      final (TalkHttpClient client, _Adapter adapter) = _client(
+        (_) => _Reply(_ocs(null)),
+      );
+      for (final String id in <String>['', 'demo-student']) {
+        await expectLater(
+          client.createOneToOne(_credential, id),
+          throwsA(const TalkFailure(TalkFailureKind.invalidResponse)),
+        );
+      }
+      expect(adapter.requests, isEmpty);
+    });
+
     test('default permissions are a PUT with the bitmask', () async {
       final (TalkHttpClient client, _Adapter adapter) = _client(
         (_) => _Reply(_ocs(null)),

@@ -12,12 +12,14 @@ import '../../../l10n/l10n.dart';
 import '../../nextcloud/domain/nextcloud_account.dart';
 import '../application/community_controllers.dart';
 import '../application/talk_account_controller.dart';
-import 'community_directory_view.dart';
+import 'chat_filter_sheet.dart';
+import 'chat_list_view.dart';
+import 'chat_new_sheet.dart';
 import 'community_messages.dart';
 import 'community_notification_toggle.dart';
-import 'my_chats_view.dart';
 
-/// Entry "Gruppen" under More (`docs/community-groups.md` § 7).
+/// Entry "Chats" under More (`docs/community-groups.md` § 7): direct chats
+/// and groups in Nextcloud Talk.
 class CommunityScreen extends ConsumerWidget {
   const CommunityScreen({super.key});
 
@@ -48,7 +50,16 @@ class CommunityScreen extends ConsumerWidget {
     }
     return ScreenScaffold(
       title: l10n.communityTitle,
-      actions: connected == null ? null : <Widget>[_Menu(account: connected)],
+      actions: connected == null || account.isLoading
+          ? null
+          : <Widget>[
+              const ChatFilterButton(),
+              const NewChatButton(),
+              _Menu(account: connected),
+            ],
+      controls: connected == null || account.isLoading
+          ? null
+          : const ChatListControls(),
       body: body,
     );
   }
@@ -74,7 +85,7 @@ class _SignedOut extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppLocalizations l10n = context.l10n;
     return EmptyView(
-      icon: error == null ? AppIcons.groups_outlined : AppIcons.error_outline,
+      icon: error == null ? AppIcons.forum_outlined : AppIcons.error_outline,
       title: error == null ? l10n.communityTitle : null,
       message: error == null
           ? '${l10n.communitySignedOutBody}\n\n${l10n.communityDirectoryNeedsLogin}'
@@ -145,24 +156,7 @@ class _Connected extends ConsumerWidget {
         ),
       );
     }
-    return DefaultTabController(
-      length: 2,
-      child: Column(
-        children: <Widget>[
-          TabBar(
-            tabs: <Widget>[
-              Tab(text: l10n.communityTabChats),
-              Tab(text: l10n.communityTabDirectory),
-            ],
-          ),
-          const Expanded(
-            child: TabBarView(
-              children: <Widget>[MyChatsView(), CommunityDirectoryView()],
-            ),
-          ),
-        ],
-      ),
-    );
+    return const ChatListBody();
   }
 }
 

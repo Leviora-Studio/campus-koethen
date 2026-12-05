@@ -157,6 +157,24 @@ class FakeTalkApi implements TalkApi {
       _do('leave:$token', () {
         own = own.where((TalkRoom r) => r.token != token).toList();
       });
+  final Map<String, TalkRoom> _direct = <String, TalkRoom>{};
+  @override
+  Future<TalkRoom> createOneToOne(NextcloudCredential c, String userId) =>
+      _do('createOneToOne:$userId', () {
+        final TalkRoom room = _direct.putIfAbsent(
+          userId,
+          () => demoRoom(
+            'direct${_direct.length}x',
+            'Demo $userId',
+            type: TalkRoomType.oneToOne,
+            participantType: 1,
+          ),
+        );
+        if (!own.any((TalkRoom r) => r.token == room.token)) {
+          own = <TalkRoom>[...own, room];
+        }
+        return room;
+      });
   @override
   Future<void> setDefaultPermissions(
     NextcloudCredential c,

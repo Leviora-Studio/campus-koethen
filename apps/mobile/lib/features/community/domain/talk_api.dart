@@ -59,6 +59,13 @@ abstract interface class TalkApi {
 
   Future<TalkRoom> createGroup(NextcloudCredential credential, String name);
 
+  /// Opens the one-to-one chat with [userId]; Talk returns the existing one
+  /// when there is one.
+  Future<TalkRoom> createOneToOne(
+    NextcloudCredential credential,
+    String userId,
+  );
+
   /// Sets the default permissions of every non-moderator (moderators only).
   Future<void> setDefaultPermissions(
     NextcloudCredential credential,

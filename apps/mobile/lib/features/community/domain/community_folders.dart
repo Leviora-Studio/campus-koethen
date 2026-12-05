@@ -3,7 +3,8 @@
 
 import 'package:meta/meta.dart';
 
-/// A personal folder for chats. Exists only on this device (§ 7.2).
+/// A personal section ("Abschnitt") of the chat list. Exists only on this
+/// device (§ 7.2). The code keeps the older name "folder".
 @immutable
 class ChatFolder {
   const ChatFolder({required this.id, required this.name});
@@ -30,99 +31,176 @@ class ChatFolderException implements Exception {
   String toString() => 'ChatFolderException(${reason.name})';
 }
 
-/// The folders and which chat (by Talk token) sits in which folder.
+/// The sections, their order, which chats (by Talk token) sit in which
+/// sections, and which sections are collapsed.
 ///
-/// Immutable; every operation returns a new value. A chat without an
-/// assignment is "without folder". Stored only in the encrypted Talk cache.
+/// Immutable; every operation returns a new value. A chat can sit in several
+/// sections; a chat in none is shown under "Weitere Chats". Stored only in
+/// the encrypted Talk cache.
 @immutable
 class ChatFolders {
   const ChatFolders({
     this.folders = const <ChatFolder>[],
-    this.assignments = const <String, String>{},
+    this.assignments = const <String, Set<String>>{},
+    this.collapsed = const <String>{},
   });
 
   static const ChatFolders empty = ChatFolders();
   static const int maxNameLength = 60;
   static const int maxFolders = 50;
 
+  /// Key of the built-in "Weitere Chats" section in [collapsed].
+  static const String unfiledId = '';
+
+  /// In display order.
   final List<ChatFolder> folders;
 
-  /// Talk token → folder id.
-  final Map<String, String> assignments;
+  /// Talk token → ids of its sections. Never holds an empty set.
+  final Map<String, Set<String>> assignments;
 
-  String? folderOf(String token) => assignments[token];
+  /// Ids of collapsed sections, [unfiledId] included.
+  final Set<String> collapsed;
+
+  bool _exists(String id) => folders.any((ChatFolder f) => f.id == id);
+
+  /// The sections of [token], in section order.
+  List<String> foldersOf(String token) {
+    final Set<String> ids = assignments[token] ?? const <String>{};
+    return <String>[
+      for (final ChatFolder f in folders)
+        if (ids.contains(f.id)) f.id,
+    ];
+  }
+
+  bool isCollapsed(String id) => collapsed.contains(id);
+
+  ChatFolders _copy({
+    List<ChatFolder>? folders,
+    Map<String, Set<String>>? assignments,
+    Set<String>? collapsed,
+  }) => ChatFolders(
+    folders: folders == null
+        ? this.folders
+        : List<ChatFolder>.unmodifiable(folders),
+    assignments: assignments == null
+        ? this.assignments
+        : Map<String, Set<String>>.unmodifiable(<String, Set<String>>{
+            for (final MapEntry<String, Set<String>> e in assignments.entries)
+              if (e.value.isNotEmpty) e.key: Set<String>.unmodifiable(e.value),
+          }),
+    collapsed: collapsed == null
+        ? this.collapsed
+        : Set<String>.unmodifiable(collapsed),
+  );
+
+  Map<String, Set<String>> _mutableAssignments() => <String, Set<String>>{
+    for (final MapEntry<String, Set<String>> e in assignments.entries)
+      e.key: Set<String>.of(e.value),
+  };
 
   ChatFolders create(String name, {required String id}) {
     if (folders.length >= maxFolders) {
       throw const ChatFolderException(ChatFolderFailure.tooMany);
     }
     final String checked = _checkName(name, exceptId: null);
-    return ChatFolders(
-      folders: List<ChatFolder>.unmodifiable(<ChatFolder>[
+    return _copy(
+      folders: <ChatFolder>[
         ...folders,
         ChatFolder(id: id, name: checked),
-      ]),
-      assignments: assignments,
+      ],
     );
   }
 
   ChatFolders rename(String id, String name) {
     final String checked = _checkName(name, exceptId: id);
-    return ChatFolders(
-      folders: List<ChatFolder>.unmodifiable(<ChatFolder>[
+    return _copy(
+      folders: <ChatFolder>[
         for (final ChatFolder folder in folders)
           folder.id == id ? ChatFolder(id: id, name: checked) : folder,
-      ]),
-      assignments: assignments,
+      ],
     );
   }
 
-  /// Deletes the folder; its chats go back to "without folder".
-  ChatFolders delete(String id) => ChatFolders(
-    folders: List<ChatFolder>.unmodifiable(
-      folders.where((ChatFolder f) => f.id != id),
-    ),
-    assignments: Map<String, String>.unmodifiable(
-      Map<String, String>.of(assignments)
-        ..removeWhere((String _, String folder) => folder == id),
-    ),
+  /// Deletes the section; chats only in it go back to "Weitere Chats".
+  ChatFolders delete(String id) => _copy(
+    folders: folders.where((ChatFolder f) => f.id != id).toList(),
+    assignments: _mutableAssignments()
+      ..forEach((String _, Set<String> ids) => ids.remove(id)),
+    collapsed: Set<String>.of(collapsed)..remove(id),
   );
 
-  /// Puts a chat into a folder, or back to "without folder" with `null`.
-  ChatFolders assign(String token, String? folderId) {
-    final Map<String, String> next = Map<String, String>.of(assignments);
-    if (folderId == null || !folders.any((ChatFolder f) => f.id == folderId)) {
-      next.remove(token);
-    } else {
-      next[token] = folderId;
-    }
-    return ChatFolders(
-      folders: folders,
-      assignments: Map<String, String>.unmodifiable(next),
+  /// Adds a chat to a section; an unknown section changes nothing.
+  ChatFolders add(String token, String folderId) {
+    if (!_exists(folderId)) return this;
+    return _copy(
+      assignments: _mutableAssignments()
+        ..putIfAbsent(token, () => <String>{}).add(folderId),
     );
   }
+
+  ChatFolders remove(String token, String folderId) =>
+      _copy(assignments: _mutableAssignments()..[token]?.remove(folderId));
+
+  /// Puts a chat into exactly [folderIds]; unknown ids are ignored.
+  ChatFolders setMembership(String token, Iterable<String> folderIds) => _copy(
+    assignments: _mutableAssignments()
+      ..[token] = <String>{
+        for (final String id in folderIds)
+          if (_exists(id)) id,
+      },
+  );
+
+  /// Moves a section one place up or down; the ends stay where they are.
+  ChatFolders move(String id, {required bool up}) {
+    final int from = folders.indexWhere((ChatFolder f) => f.id == id);
+    final int to = up ? from - 1 : from + 1;
+    if (from < 0 || to < 0 || to >= folders.length) return this;
+    final List<ChatFolder> next = List<ChatFolder>.of(folders);
+    final ChatFolder moved = next.removeAt(from);
+    next.insert(to, moved);
+    return _copy(folders: next);
+  }
+
+  ChatFolders toggleCollapsed(String id) {
+    final Set<String> next = Set<String>.of(collapsed);
+    if (!next.remove(id)) next.add(id);
+    return _copy(collapsed: next);
+  }
+
+  /// Collapses or expands every section, "Weitere Chats" included.
+  ChatFolders setAllCollapsed(bool value) => _copy(
+    collapsed: value
+        ? <String>{unfiledId, for (final ChatFolder f in folders) f.id}
+        : const <String>{},
+  );
 
   /// Forgets chats that are no longer among [memberTokens] (left/deleted).
   ChatFolders prune(Set<String> memberTokens) {
     if (assignments.keys.every(memberTokens.contains)) return this;
-    return ChatFolders(
-      folders: folders,
-      assignments: Map<String, String>.unmodifiable(
-        Map<String, String>.of(assignments)..removeWhere(
-          (String token, String _) => !memberTokens.contains(token),
+    return _copy(
+      assignments: _mutableAssignments()
+        ..removeWhere(
+          (String token, Set<String> _) => !memberTokens.contains(token),
         ),
-      ),
     );
   }
 
-  /// Groups [tokens] by folder id; `null` is "without folder".
+  /// Groups [tokens] by section id, keeping their order; `null` holds the
+  /// chats in no section. A chat appears once in each of its sections.
   Map<String?, List<String>> group(Iterable<String> tokens) {
     final Map<String?, List<String>> result = <String?, List<String>>{
       for (final ChatFolder folder in folders) folder.id: <String>[],
       null: <String>[],
     };
     for (final String token in tokens) {
-      result[assignments[token]]!.add(token);
+      final List<String> ids = foldersOf(token);
+      if (ids.isEmpty) {
+        result[null]!.add(token);
+      } else {
+        for (final String id in ids) {
+          result[id]!.add(token);
+        }
+      }
     }
     return result;
   }
@@ -145,17 +223,23 @@ class ChatFolders {
   }
 
   Map<String, Object?> toJson() => <String, Object?>{
-    'v': 1,
+    'v': 2,
     'folders': <Object?>[
       for (final ChatFolder f in folders)
         <String, Object?>{'id': f.id, 'name': f.name},
     ],
-    'assignments': assignments,
+    'assignments': <String, Object?>{
+      for (final String token in assignments.keys) token: foldersOf(token),
+    },
+    'collapsed': collapsed.toList(),
   };
 
-  /// Decodes cached folders; anything malformed is dropped, never thrown.
+  /// Decodes cached sections; anything malformed is dropped, never thrown.
+  /// Version 1 put each chat into at most one folder.
   static ChatFolders fromJson(Object? json) {
-    if (json is! Map || json['v'] != 1) return empty;
+    if (json is! Map) return empty;
+    final Object? version = json['v'];
+    if (version != 1 && version != 2) return empty;
     var result = empty;
     final Object? rawFolders = json['folders'];
     if (rawFolders is List) {
@@ -166,7 +250,7 @@ class ChatFolders {
         if (id is! String || id.isEmpty || id.length > 64 || name is! String) {
           continue;
         }
-        if (result.folders.any((ChatFolder f) => f.id == id)) continue;
+        if (result._exists(id)) continue;
         try {
           result = result.create(name, id: id);
         } on ChatFolderException {
@@ -178,11 +262,24 @@ class ChatFolders {
     if (rawAssignments is Map) {
       for (final MapEntry<Object?, Object?> entry in rawAssignments.entries) {
         final Object? token = entry.key;
-        final Object? folder = entry.value;
-        if (token is String && token.length <= 64 && folder is String) {
-          result = result.assign(token, folder);
+        if (token is! String || token.length > 64) continue;
+        final Object? value = entry.value;
+        final Iterable<Object?> ids = value is List
+            ? value.take(maxFolders)
+            : <Object?>[value];
+        for (final Object? id in ids) {
+          if (id is String) result = result.add(token, id);
         }
       }
+    }
+    final Object? rawCollapsed = json['collapsed'];
+    if (rawCollapsed is List) {
+      result = result._copy(
+        collapsed: <String>{
+          for (final Object? id in rawCollapsed.take(maxFolders + 1))
+            if (id is String && (id == unfiledId || result._exists(id))) id,
+        },
+      );
     }
     return result;
   }
@@ -191,15 +288,20 @@ class ChatFolders {
   bool operator ==(Object other) {
     if (other is! ChatFolders ||
         other.folders.length != folders.length ||
-        other.assignments.length != assignments.length) {
+        other.assignments.length != assignments.length ||
+        other.collapsed.length != collapsed.length ||
+        !other.collapsed.containsAll(collapsed)) {
       return false;
     }
     for (var i = 0; i < folders.length; i++) {
       if (other.folders[i] != folders[i]) return false;
     }
-    return assignments.entries.every(
-      (MapEntry<String, String> e) => other.assignments[e.key] == e.value,
-    );
+    return assignments.entries.every((MapEntry<String, Set<String>> e) {
+      final Set<String>? theirs = other.assignments[e.key];
+      return theirs != null &&
+          theirs.length == e.value.length &&
+          theirs.containsAll(e.value);
+    });
   }
 
   @override
@@ -207,8 +309,10 @@ class ChatFolders {
     Object.hashAll(folders),
     Object.hashAllUnordered(
       assignments.entries.map(
-        (MapEntry<String, String> e) => Object.hash(e.key, e.value),
+        (MapEntry<String, Set<String>> e) =>
+            Object.hash(e.key, Object.hashAllUnordered(e.value)),
       ),
     ),
+    Object.hashAllUnordered(collapsed),
   );
 }

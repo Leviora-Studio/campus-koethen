@@ -265,4 +265,15 @@ abstract final class PreferenceKeys {
   /// sources (news, calendars, timetable); throttles them to about hourly.
   static const String backgroundPublicRefreshedAt =
       'background.publicRefresh.at.v1';
+
+  // --- Chats (Nextcloud Talk) -----------------------------------------------
+
+  /// Order of the chat list: `activity`, `name` or `unread`.
+  static const String chatsSort = 'chats.sort.v1';
+
+  /// `0` when favourites are no longer kept on top. Absent means on.
+  static const String chatsFavoritesFirst = 'chats.favoritesFirst.v1';
+
+  /// `1` while archived chats are shown in the list.
+  static const String chatsShowArchived = 'chats.showArchived.v1';
 }

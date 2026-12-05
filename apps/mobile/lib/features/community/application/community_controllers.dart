@@ -157,6 +157,24 @@ class TalkRoomsController extends AsyncNotifier<TalkRoomsState> {
     await _forget(token);
   }
 
+  /// Opens the one-to-one chat with [userId] and puts it into the list.
+  Future<TalkRoom> startDirectChat(String userId) async {
+    final TalkRoom room = await ref
+        .read(talkServiceProvider)
+        .run((api, credential) => api.createOneToOne(credential, userId));
+    final TalkRoomsState? current = state.value;
+    final List<TalkRoom> rooms = <TalkRoom>[
+      room,
+      for (final TalkRoom r in current?.rooms ?? const <TalkRoom>[])
+        if (r.token != room.token) r,
+    ];
+    state = AsyncData<TalkRoomsState>(
+      TalkRoomsState(rooms: rooms, fromCache: current?.fromCache ?? false),
+    );
+    await ref.read(talkLocalStoreProvider).writeRooms(rooms);
+    return room;
+  }
+
   /// Uploads an already prepared square PNG (see `prepareGroupPicture`).
   Future<void> setAvatar(String token, Uint8List png) async {
     final TalkRoom updated = await ref
@@ -247,7 +265,8 @@ String _newFolderId() => List<String>.generate(
   (_) => _random.nextInt(36).toRadixString(36),
 ).join();
 
-/// Folders exist only on this device, in the encrypted cache (§ 7.2).
+/// Sections ("Abschnitte") exist only on this device, in the encrypted
+/// cache (§ 7.2).
 class ChatFoldersController extends AsyncNotifier<ChatFolders> {
   @override
   Future<ChatFolders> build() {
@@ -273,8 +292,36 @@ class ChatFoldersController extends AsyncNotifier<ChatFolders> {
 
   Future<void> delete(String id) => _save((ChatFolders f) => f.delete(id));
 
-  Future<void> assign(String token, String? folderId) =>
-      _save((ChatFolders f) => f.assign(token, folderId));
+  Future<void> add(String token, String folderId) =>
+      _save((ChatFolders f) => f.add(token, folderId));
+
+  Future<void> remove(String token, String folderId) =>
+      _save((ChatFolders f) => f.remove(token, folderId));
+
+  Future<void> setMembership(String token, Iterable<String> folderIds) =>
+      _save((ChatFolders f) => f.setMembership(token, folderIds));
+
+  /// Puts every chat in [tokens] into the section and takes all others out.
+  Future<void> setChats(String folderId, Set<String> tokens) =>
+      _save((ChatFolders f) {
+        var next = f;
+        final Set<String> all = <String>{...f.assignments.keys, ...tokens};
+        for (final String token in all) {
+          next = tokens.contains(token)
+              ? next.add(token, folderId)
+              : next.remove(token, folderId);
+        }
+        return next;
+      });
+
+  Future<void> move(String id, {required bool up}) =>
+      _save((ChatFolders f) => f.move(id, up: up));
+
+  Future<void> toggleCollapsed(String id) =>
+      _save((ChatFolders f) => f.toggleCollapsed(id));
+
+  Future<void> setAllCollapsed(bool value) =>
+      _save((ChatFolders f) => f.setAllCollapsed(value));
 
   Future<void> prune(Set<String> memberTokens) async {
     final ChatFolders current = await future;

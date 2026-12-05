@@ -1,0 +1,678 @@
+// Campus Köthen App · AGPL-3.0-only
+// Copyright © 2026 Leviora Studio and Jona Loreen Sommer
+
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../app/app_routes.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_dimensions.dart';
+import '../../../core/theme/app_icons.dart';
+import '../../../core/widgets/section_header.dart';
+import '../../../core/widgets/state_views.dart';
+import '../../../core/widgets/status_banner.dart';
+import '../../../l10n/l10n.dart';
+import '../application/chat_list_controller.dart';
+import '../application/community_controllers.dart';
+import '../domain/chat_list.dart';
+import '../domain/community_folders.dart';
+import '../domain/talk_room.dart';
+import 'chat_actions_sheet.dart';
+import 'chat_new_sheet.dart';
+import 'chat_sections.dart';
+import 'chat_time_label.dart';
+import 'community_messages.dart';
+import 'community_widgets.dart';
+
+/// Search field and the tabs "Alle", "Personen" and "Gruppen". They stay
+/// under the header while the list scrolls.
+class ChatListControls extends ConsumerStatefulWidget {
+  const ChatListControls({super.key});
+
+  @override
+  ConsumerState<ChatListControls> createState() => _ChatListControlsState();
+}
+
+class _ChatListControlsState extends ConsumerState<ChatListControls> {
+  late final TextEditingController _query = TextEditingController(
+    text: ref.read(chatListViewProvider).query,
+  );
+
+  @override
+  void dispose() {
+    _query.dispose();
+    super.dispose();
+  }
+
+  void _set(String value) {
+    ref.read(chatListViewProvider.notifier).setQuery(value);
+    setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = context.l10n;
+    final ChatListView view = ref.watch(chatListViewProvider);
+    final List<TalkRoom> rooms =
+        ref.watch(talkRoomsControllerProvider).value?.rooms ??
+        const <TalkRoom>[];
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.gutter,
+        AppSpacing.md,
+        AppSpacing.gutter,
+        AppSpacing.sm,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          TextField(
+            controller: _query,
+            textInputAction: TextInputAction.search,
+            decoration: InputDecoration(
+              isDense: true,
+              hintText: l10n.chatsSearchHint,
+              prefixIcon: const Icon(AppIcons.search),
+              suffixIcon: _query.text.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: l10n.communityClearSearch,
+                      icon: const Icon(AppIcons.clear),
+                      onPressed: () {
+                        _query.clear();
+                        _set('');
+                      },
+                    ),
+            ),
+            onChanged: _set,
+          ),
+          const SizedBox(height: AppSpacing.md),
+          _KindSwitcher(
+            selected: view.kind,
+            unread: <ChatKind, int>{
+              for (final ChatKind k in ChatKind.values)
+                k: unreadChatCount(rooms, k),
+            },
+            onSelected: ref.read(chatListViewProvider.notifier).setKind,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A segmented switch drawn as a soft track with a raised, outlined pill
+/// for the selected tab. The selection is also bold and announced as
+/// selected; unread chats are counted in a small badge.
+class _KindSwitcher extends StatelessWidget {
+  const _KindSwitcher({
+    required this.selected,
+    required this.unread,
+    required this.onSelected,
+  });
+
+  final ChatKind selected;
+  final Map<ChatKind, int> unread;
+  final ValueChanged<ChatKind> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = context.l10n;
+    final AppColors colors = context.colors;
+    return Semantics(
+      container: true,
+      label: l10n.chatsKindsLabel,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: colors.outline,
+          borderRadius: BorderRadius.circular(AppRadius.card),
+        ),
+        child: Row(
+          children: <Widget>[
+            for (final ChatKind kind in ChatKind.values)
+              Expanded(
+                child: _KindSegment(
+                  label: switch (kind) {
+                    ChatKind.all => l10n.chatsKindAll,
+                    ChatKind.people => l10n.chatsKindPeople,
+                    ChatKind.groups => l10n.chatsKindGroups,
+                  },
+                  unread: unread[kind] ?? 0,
+                  selected: kind == selected,
+                  onTap: () => onSelected(kind),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _KindSegment extends StatelessWidget {
+  const _KindSegment({
+    required this.label,
+    required this.unread,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final int unread;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppColors colors = context.colors;
+    final TextTheme text = Theme.of(context).textTheme;
+    final BorderRadius radius = BorderRadius.circular(AppRadius.card);
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: unread > 0 ? context.l10n.chatsKindUnread(label, unread) : label,
+      excludeSemantics: true,
+      child: InkWell(
+        borderRadius: radius,
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: AppSizes.minTouchTarget),
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.xs),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              curve: Curves.easeOut,
+              alignment: Alignment.center,
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.xs,
+                vertical: AppSpacing.sm,
+              ),
+              decoration: BoxDecoration(
+                color: selected ? colors.surface : colors.outline,
+                borderRadius: BorderRadius.circular(
+                  AppRadius.card - AppSpacing.xs,
+                ),
+                border: Border.all(
+                  color: selected ? colors.textSecondary : colors.outline,
+                  width: AppSizes.hairline,
+                ),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: <Widget>[
+                  Flexible(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: text.labelLarge?.copyWith(
+                        fontWeight: selected
+                            ? FontWeight.w700
+                            : FontWeight.w500,
+                        color: selected
+                            ? colors.textPrimary
+                            : colors.textSecondary,
+                      ),
+                    ),
+                  ),
+                  if (unread > 0) ...<Widget>[
+                    const SizedBox(width: AppSpacing.xs),
+                    _CountPill(count: unread, strong: selected),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CountPill extends StatelessWidget {
+  const _CountPill({required this.count, this.strong = true});
+
+  final int count;
+  final bool strong;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppColors colors = context.colors;
+    return Container(
+      constraints: const BoxConstraints(
+        minWidth: AppSpacing.xl - AppSpacing.xs,
+      ),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.sm - AppSpacing.xxs,
+        vertical: AppSpacing.xxs,
+      ),
+      decoration: BoxDecoration(
+        color: strong ? colors.primary : colors.surface,
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+      ),
+      child: Text(
+        count > 99 ? '99+' : '$count',
+        textAlign: TextAlign.center,
+        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+          color: strong ? colors.onPrimary : colors.textPrimary,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
+}
+
+/// § 7.2 Chats: every conversation, narrowed by tab, search and the filter
+/// sheet, in the person's own collapsible sections.
+class ChatListBody extends ConsumerStatefulWidget {
+  const ChatListBody({super.key});
+
+  @override
+  ConsumerState<ChatListBody> createState() => _ChatListBodyState();
+}
+
+class _ChatListBodyState extends ConsumerState<ChatListBody> {
+  Timer? _refresh;
+
+  @override
+  void initState() {
+    super.initState();
+    // While the list is open it refreshes regularly (§ 8).
+    _refresh = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (mounted) ref.invalidate(talkRoomsControllerProvider);
+    });
+  }
+
+  @override
+  void dispose() {
+    _refresh?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = context.l10n;
+    final AsyncValue<TalkRoomsState> rooms = ref.watch(
+      talkRoomsControllerProvider,
+    );
+    final ChatFolders folders =
+        ref.watch(chatFoldersControllerProvider).value ?? ChatFolders.empty;
+    final ChatListOptions options = ref.watch(chatListOptionsProvider);
+    final ChatListView view = ref.watch(chatListViewProvider);
+    return rooms.when(
+      skipLoadingOnRefresh: true,
+      skipLoadingOnReload: true,
+      loading: () => const LoadingView(),
+      error: (Object error, StackTrace _) => EmptyView(
+        icon: AppIcons.error_outline,
+        message: communityFailureMessage(l10n, error),
+        action: FilledButton.icon(
+          onPressed: () => ref.invalidate(talkRoomsControllerProvider),
+          icon: const Icon(AppIcons.refresh),
+          label: Text(l10n.actionRetry),
+        ),
+      ),
+      data: (TalkRoomsState state) {
+        final List<TalkRoom> visible = filterChats(
+          state.rooms,
+          kind: view.kind,
+          query: view.query,
+          options: options,
+        );
+        // Searching opens every section, so no match hides in a closed one.
+        final bool searching = view.query.trim().isNotEmpty;
+        final List<ChatSectionView> sections = buildChatSections(
+          rooms: visible,
+          folders: folders,
+          narrowed: view.isNarrowed(options),
+        );
+        final DateTime now = DateTime.now();
+        return RefreshIndicator(
+          onRefresh: () =>
+              ref.read(talkRoomsControllerProvider.notifier).refresh(),
+          child: ListView(
+            padding: const EdgeInsets.only(bottom: AppSpacing.xxxl),
+            children: <Widget>[
+              if (state.fromCache)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.gutter,
+                    AppSpacing.sm,
+                    AppSpacing.gutter,
+                    AppSpacing.sm,
+                  ),
+                  child: StatusBanner(
+                    title: l10n.communityChatsOffline,
+                    tone: StatusTone.warning,
+                    icon: AppIcons.cloud_off_outlined,
+                  ),
+                ),
+              if (state.rooms.isEmpty)
+                const _NoChats()
+              else if (visible.isEmpty && sections.every(_isEmpty))
+                Padding(
+                  padding: const EdgeInsets.all(AppSpacing.xxl),
+                  child: Text(
+                    l10n.chatsNoMatches,
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: context.colors.textSecondary,
+                    ),
+                  ),
+                ),
+              for (final ChatSectionView section in sections) ...<Widget>[
+                if (section.showsHeading)
+                  _SectionHeading(
+                    section: section,
+                    collapsed: section.collapsed && !searching,
+                  ),
+                if (!section.showsHeading ||
+                    !section.collapsed ||
+                    searching) ...<Widget>[
+                  if (section.rooms.isEmpty && section.isUserSection)
+                    const _EmptySectionHint(),
+                  for (final TalkRoom room in section.rooms)
+                    _ChatRow(room: room, now: now),
+                ],
+              ],
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  static bool _isEmpty(ChatSectionView s) => s.rooms.isEmpty;
+}
+
+/// A section heading: name, number of chats, a fine rule and the chevron.
+/// A tap folds it, a long press opens its options.
+class _SectionHeading extends ConsumerWidget {
+  const _SectionHeading({required this.section, required this.collapsed});
+
+  final ChatSectionView section;
+  final bool collapsed;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AppLocalizations l10n = context.l10n;
+    final AppColors colors = context.colors;
+    final String name = section.name ?? l10n.chatsSectionOther;
+    final int count = section.rooms.length;
+    return Semantics(
+      container: true,
+      button: true,
+      expanded: !collapsed,
+      label: l10n.chatsSectionSemantics(name, count),
+      onLongPressHint: l10n.chatsSectionOptions,
+      child: InkWell(
+        onTap: () => ref
+            .read(chatFoldersControllerProvider.notifier)
+            .toggleCollapsed(section.id!),
+        onLongPress: () => showSectionMenu(context, section),
+        child: ExcludeSemantics(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              minHeight: AppSizes.minTouchTarget,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.gutter,
+                AppSpacing.md,
+                AppSpacing.gutter - AppSpacing.xs,
+                AppSpacing.xs,
+              ),
+              // The name may take most of the line but never the rule's
+              // share: a loose Flexible next to the Expanded rule would cap
+              // the rule at half and push the chevron off the edge.
+              child: Row(
+                children: <Widget>[
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: MediaQuery.sizeOf(context).width * 0.6,
+                    ),
+                    child: Eyebrow(name, color: colors.textPrimary),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Text(
+                    '$count',
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      color: colors.textSecondary,
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.md),
+                  const Expanded(child: HairRule()),
+                  const SizedBox(width: AppSpacing.xs),
+                  AnimatedRotation(
+                    turns: collapsed ? -0.25 : 0,
+                    duration: const Duration(milliseconds: 180),
+                    child: Icon(
+                      AppIcons.keyboard_arrow_down,
+                      color: colors.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _EmptySectionHint extends StatelessWidget {
+  const _EmptySectionHint();
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(
+      AppSpacing.gutter,
+      AppSpacing.xs,
+      AppSpacing.gutter,
+      AppSpacing.md,
+    ),
+    child: Text(
+      context.l10n.chatsSectionEmpty,
+      style: Theme.of(
+        context,
+      ).textTheme.bodySmall?.copyWith(color: context.colors.textSecondary),
+    ),
+  );
+}
+
+/// One chat: picture, name and time on the first line, the last message
+/// and the unread count on the second. Unread chats are also bold.
+class _ChatRow extends StatelessWidget {
+  const _ChatRow({required this.room, required this.now});
+
+  final TalkRoom room;
+  final DateTime now;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = context.l10n;
+    final AppColors colors = context.colors;
+    final TextTheme text = Theme.of(context).textTheme;
+    final bool unread = room.unreadMessages > 0;
+    final DateTime? at = room.lastActivity?.toLocal();
+    final String? time = at == null
+        ? null
+        : chatTimeLabel(
+            at,
+            now: now,
+            locale: Localizations.localeOf(context).toLanguageTag(),
+            yesterday: l10n.chatsYesterday,
+          );
+    final String preview = <String>[
+      if (room.isArchived) l10n.communityArchived,
+      if (room.lastMessagePreview case final String p when p.isNotEmpty) p,
+    ].join(' · ');
+    final String semantics = <String>[
+      room.displayName,
+      if (unread) l10n.communityUnread(room.unreadMessages),
+      if (room.unreadMention) l10n.communityMentioned,
+      if (room.isFavorite) l10n.communityFavorite,
+      ?time,
+      if (preview.isNotEmpty) preview,
+    ].join(', ');
+    return MergeSemantics(
+      child: Semantics(
+        onLongPressHint: l10n.chatsOptions,
+        child: InkWell(
+          onTap: () => context.push(AppRoutes.communityChat(room.token)),
+          onLongPress: () => showChatActions(context, room),
+          child: Semantics(
+            label: semantics,
+            excludeSemantics: true,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.gutter,
+                vertical: AppSpacing.sm + AppSpacing.xxs,
+              ),
+              child: Row(
+                children: <Widget>[
+                  TalkRoomAvatar(room: room),
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        Row(
+                          children: <Widget>[
+                            if (room.isFavorite) ...<Widget>[
+                              Icon(
+                                AppIcons.star,
+                                size: AppSizes.iconSmall - AppSpacing.xxs,
+                                color: colors.accent,
+                              ),
+                              const SizedBox(width: AppSpacing.xs),
+                            ],
+                            Expanded(
+                              child: Text(
+                                room.displayName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: text.titleSmall?.copyWith(
+                                  fontWeight: unread
+                                      ? FontWeight.w700
+                                      : FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            if (time != null) ...<Widget>[
+                              const SizedBox(width: AppSpacing.sm),
+                              Text(
+                                time,
+                                style: text.labelSmall?.copyWith(
+                                  color: unread
+                                      ? colors.primary
+                                      : colors.textSecondary,
+                                  fontWeight: unread
+                                      ? FontWeight.w700
+                                      : FontWeight.w400,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                        const SizedBox(height: AppSpacing.xxs),
+                        Row(
+                          children: <Widget>[
+                            Expanded(
+                              child: Text(
+                                preview,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: text.bodySmall?.copyWith(
+                                  color: unread
+                                      ? colors.textPrimary
+                                      : colors.textSecondary,
+                                ),
+                              ),
+                            ),
+                            if (room.unreadMention) ...<Widget>[
+                              const SizedBox(width: AppSpacing.xs),
+                              Icon(
+                                AppIcons.alternate_email,
+                                size: AppSizes.iconSmall,
+                                color: colors.primary,
+                              ),
+                            ],
+                            if (unread) ...<Widget>[
+                              const SizedBox(width: AppSpacing.xs),
+                              _CountPill(count: room.unreadMessages),
+                            ],
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// No chat at all yet: the two ways to start.
+class _NoChats extends StatelessWidget {
+  const _NoChats();
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = context.l10n;
+    final TextTheme text = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.gutter,
+        AppSpacing.xxl,
+        AppSpacing.gutter,
+        0,
+      ),
+      child: Column(
+        children: <Widget>[
+          Icon(
+            AppIcons.forum_outlined,
+            size: AppSizes.illustrationIcon,
+            color: context.colors.textSecondary,
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Text(l10n.chatsEmptyTitle, style: text.titleMedium),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            l10n.chatsEmptyBody,
+            textAlign: TextAlign.center,
+            style: text.bodyMedium?.copyWith(
+              color: context.colors.textSecondary,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.sm,
+            children: <Widget>[
+              FilledButton.icon(
+                onPressed: () => showPersonSearch(context),
+                icon: const Icon(AppIcons.message_2),
+                label: Text(l10n.chatsStartDirect),
+              ),
+              OutlinedButton.icon(
+                onPressed: () => context.push(AppRoutes.communityDirectory),
+                icon: const Icon(AppIcons.search),
+                label: Text(l10n.chatsFindGroup),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}

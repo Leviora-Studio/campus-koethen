@@ -162,14 +162,14 @@ void main() {
       api.own = <TalkRoom>[demoRoom('demo0001', 'Demo A')];
       local.folders = ChatFolders.empty
           .create('Studium', id: 'f1')
-          .assign('demo0001', 'f1');
+          .add('demo0001', 'f1');
       final ProviderContainer c = container();
       await c.read(talkRoomsControllerProvider.future);
       await c.read(chatFoldersControllerProvider.future);
       await c.read(talkRoomsControllerProvider.notifier).leave('demo0001');
       expect(api.calls, contains('leave:demo0001'));
       expect(c.read(talkRoomsControllerProvider).value?.rooms, isEmpty);
-      expect(local.folders.folderOf('demo0001'), isNull);
+      expect(local.folders.foldersOf('demo0001'), isEmpty);
     });
 
     test(
@@ -181,7 +181,7 @@ void main() {
         ];
         local.folders = ChatFolders.empty
             .create('Studium', id: 'f1')
-            .assign('demo0001', 'f1');
+            .add('demo0001', 'f1');
         final ProviderContainer c = container();
         await c.read(talkRoomsControllerProvider.future);
         await c.read(chatFoldersControllerProvider.future);
@@ -192,7 +192,7 @@ void main() {
           <String>['demo0002'],
         );
         expect(local.rooms?.map((TalkRoom r) => r.token), <String>['demo0002']);
-        expect(local.folders.folderOf('demo0001'), isNull);
+        expect(local.folders.foldersOf('demo0001'), isEmpty);
       },
     );
 
@@ -206,6 +206,26 @@ void main() {
         throwsA(const TalkFailure(TalkFailureKind.permissionDenied)),
       );
       expect(c.read(talkRoomsControllerProvider).value?.rooms, hasLength(1));
+    });
+
+    test('starting a direct chat adds it to the list once', () async {
+      api.own = <TalkRoom>[demoRoom('demo0001', 'Demo A')];
+      final ProviderContainer c = container();
+      await c.read(talkRoomsControllerProvider.future);
+      final TalkRoomsController rooms = c.read(
+        talkRoomsControllerProvider.notifier,
+      );
+      final TalkRoom first = await rooms.startDirectChat('demo-person');
+      expect(first.type, TalkRoomType.oneToOne);
+      expect(api.calls, contains('createOneToOne:demo-person'));
+      // Talk answers the same room again for an existing chat.
+      await rooms.startDirectChat('demo-person');
+      final List<TalkRoom> list = c
+          .read(talkRoomsControllerProvider)
+          .value!
+          .rooms;
+      expect(list.where((TalkRoom r) => r.token == first.token), hasLength(1));
+      expect(local.rooms!.map((TalkRoom r) => r.token), contains(first.token));
     });
 
     test('a new group picture updates the room and its image', () async {
@@ -286,8 +306,24 @@ void main() {
         chatFoldersControllerProvider.notifier,
       );
       final String id = await folders.create('Studium');
-      await folders.assign('demo0001', id);
-      expect(local.folders.folderOf('demo0001'), id);
+      await folders.add('demo0001', id);
+      expect(local.folders.foldersOf('demo0001'), <String>[id]);
+    });
+
+    test('a section collects several chats and releases others', () async {
+      final ProviderContainer c = container();
+      await c.read(chatFoldersControllerProvider.future);
+      final ChatFoldersController folders = c.read(
+        chatFoldersControllerProvider.notifier,
+      );
+      final String id = await folders.create('Studium');
+      await folders.add('demo0003', id);
+      await folders.setChats(id, <String>{'demo0001', 'demo0002'});
+      expect(local.folders.foldersOf('demo0001'), <String>[id]);
+      expect(local.folders.foldersOf('demo0002'), <String>[id]);
+      expect(local.folders.foldersOf('demo0003'), isEmpty);
+      await folders.toggleCollapsed(id);
+      expect(local.folders.isCollapsed(id), isTrue);
     });
   });
 

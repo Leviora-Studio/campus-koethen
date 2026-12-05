@@ -154,9 +154,24 @@ Future<void> showCommunityReportDialog(BuildContext context, TalkRoom room) {
   );
 }
 
-/// The group's custom picture as a circle, or Talk's kind of icon while it
-/// loads, when there is none, or when it is an emoji picture (SVG is never
-/// rendered from the network). Decorative: the row names the group.
+/// Up to two initials for a person's chat, e.g. "AB" for "Anna Beispiel".
+String chatInitials(String name) {
+  final List<String> words = name
+      .trim()
+      .split(RegExp(r'\s+'))
+      .where((String w) => w.isNotEmpty)
+      .toList();
+  if (words.isEmpty) return '';
+  String first(String w) => String.fromCharCodes(w.runes.take(1)).toUpperCase();
+  return words.length == 1
+      ? first(words.first)
+      : first(words.first) + first(words.last);
+}
+
+/// The chat's custom picture as a circle. Without one — while it loads,
+/// when there is none, or for emoji pictures (SVG is never rendered from
+/// the network) — a soft round plate with the person's initials or an icon
+/// for the kind of chat. Decorative: the row names the chat.
 class TalkRoomAvatar extends ConsumerWidget {
   const TalkRoomAvatar({super.key, required this.room});
 
@@ -164,13 +179,42 @@ class TalkRoomAvatar extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final Widget fallback = SizedBox.square(
-      dimension: AppSizes.listAvatar,
-      child: Icon(
-        room.type == TalkRoomType.oneToOne
-            ? AppIcons.person_outline
-            : AppIcons.groups_outlined,
-        color: context.colors.textSecondary,
+    final AppColors colors = context.colors;
+    final bool person =
+        room.type == TalkRoomType.oneToOne ||
+        room.type == TalkRoomType.formerOneToOne;
+    final String initials = person ? chatInitials(room.displayName) : '';
+    final Widget fallback = ExcludeSemantics(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: person ? colors.primaryContainer : colors.outline,
+          shape: BoxShape.circle,
+        ),
+        child: SizedBox.square(
+          dimension: AppSizes.listAvatar,
+          child: Center(
+            child: initials.isNotEmpty
+                ? Text(
+                    initials,
+                    maxLines: 1,
+                    textScaler: TextScaler.noScaling,
+                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                      color: colors.onPrimaryContainer,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  )
+                : Icon(
+                    switch (room.type) {
+                      TalkRoomType.noteToSelf => AppIcons.edit_note_outlined,
+                      TalkRoomType.changelog => AppIcons.info_outline,
+                      _ when person => AppIcons.person_outline,
+                      _ => AppIcons.groups_outlined,
+                    },
+                    size: AppSizes.iconSmall,
+                    color: colors.textSecondary,
+                  ),
+          ),
+        ),
       ),
     );
     final String? version = room.avatarVersion;

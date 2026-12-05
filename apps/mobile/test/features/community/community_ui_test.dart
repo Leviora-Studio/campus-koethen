@@ -11,13 +11,14 @@ import 'package:campus_koethen/features/community/application/community_controll
 import 'package:campus_koethen/features/community/application/community_providers.dart';
 import 'package:campus_koethen/features/community/data/group_picture.dart';
 import 'package:campus_koethen/features/community/domain/talk_capabilities.dart';
+import 'package:campus_koethen/features/community/domain/talk_message.dart';
 import 'package:campus_koethen/features/community/domain/talk_room.dart';
 import 'package:campus_koethen/features/nextcloud/application/nextcloud_account_controller.dart';
 import 'package:campus_koethen/features/community/presentation/community_directory_view.dart';
 import 'package:campus_koethen/features/community/presentation/community_group_form_screen.dart';
 import 'package:campus_koethen/features/community/presentation/community_screen.dart';
 import 'package:campus_koethen/features/community/presentation/community_widgets.dart';
-import 'package:campus_koethen/features/community/presentation/my_chats_view.dart';
+import 'package:campus_koethen/features/community/presentation/chat_list_view.dart';
 import 'package:campus_koethen/features/community/presentation/talk_chat_screen.dart';
 import 'package:campus_koethen/features/requests/application/requests_providers.dart';
 import 'package:campus_koethen/features/requests/data/attachment_picker.dart';
@@ -29,6 +30,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../support/fake_gremio.dart';
 import '../../support/fake_http_adapter.dart';
@@ -252,26 +254,177 @@ void main() {
     },
   );
 
-  group('folders', () {
-    testWidgets('creating a folder closes the dialog without an error', (
+  group('chat list', () {
+    setUp(() {
+      api.own = <TalkRoom>[
+        demoRoom('demober1', 'Demo Laufgruppe Bernburg'),
+        demoRoom(
+          'demoper1',
+          'Demo Person Anna',
+          type: TalkRoomType.oneToOne,
+          unread: 2,
+        ),
+      ];
+    });
+
+    Future<void> pumpChats(WidgetTester tester) async {
+      await pumpScreen(tester, const CommunityScreen(), overrides: overrides());
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('is called Chats and has filter, new and menu', (
       WidgetTester tester,
     ) async {
-      await pumpScreen(
-        tester,
-        const Scaffold(body: MyChatsView()),
-        overrides: overrides(),
+      await pumpChats(tester);
+      expect(find.text('Chats'), findsWidgets);
+      expect(find.text('Gruppen'), findsOneWidget); // the tab, not the title
+      expect(find.byTooltip('Anzeigen und sortieren'), findsOneWidget);
+      expect(find.byTooltip('Neuer Chat oder Gruppe'), findsOneWidget);
+      expect(find.byTooltip('Weitere Optionen'), findsOneWidget);
+      expect(find.text('Gruppe hinzufügen'), findsNothing);
+    });
+
+    testWidgets('tabs show people or groups only', (WidgetTester tester) async {
+      await pumpChats(tester);
+      expect(find.text('Demo Laufgruppe Bernburg'), findsOneWidget);
+      expect(find.text('Demo Person Anna'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel('Personen, 1 ungelesener Chat'),
+        findsOneWidget,
       );
+
+      await tester.tap(find.text('Personen'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Ordner verwalten'));
+      expect(find.text('Demo Laufgruppe Bernburg'), findsNothing);
+      expect(find.text('Demo Person Anna'), findsOneWidget);
+
+      await tester.tap(find.text('Gruppen'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Neuer Ordner'));
+      expect(find.text('Demo Laufgruppe Bernburg'), findsOneWidget);
+      expect(find.text('Demo Person Anna'), findsNothing);
+    });
+
+    testWidgets('the search narrows the list', (WidgetTester tester) async {
+      await pumpChats(tester);
+      await tester.enterText(find.byType(TextField), 'anna');
       await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField), 'Demo-Ordner');
+      expect(find.text('Demo Laufgruppe Bernburg'), findsNothing);
+      expect(find.text('Demo Person Anna'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'nichts');
+      await tester.pumpAndSettle();
+      expect(find.text('Keine passenden Chats.'), findsOneWidget);
+    });
+
+    testWidgets('the filter shows only unread chats and says it is on', (
+      WidgetTester tester,
+    ) async {
+      await pumpChats(tester);
+      await tester.tap(find.byTooltip('Anzeigen und sortieren'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Nur ungelesene'));
+      await tester.pumpAndSettle();
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+      expect(find.text('Demo Laufgruppe Bernburg'), findsNothing);
+      expect(find.text('Demo Person Anna'), findsOneWidget);
+      expect(
+        find.byTooltip('Anzeigen und sortieren, angepasst'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('a chat goes into a new section, which folds', (
+      WidgetTester tester,
+    ) async {
+      await pumpChats(tester);
+      await tester.longPress(find.text('Demo Person Anna'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Zu Abschnitt hinzufügen'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Neuen Abschnitt erstellen'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.byType(TextField),
+        ),
+        'Demo-Abschnitt',
+      );
       await tester.tap(find.text('Speichern'));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
-      expect(find.byType(AlertDialog), findsNothing);
-      expect(find.text('Demo-Ordner'), findsWidgets);
+      final Finder box = find.widgetWithText(
+        CheckboxListTile,
+        'Demo-Abschnitt',
+      );
+      expect(tester.widget<CheckboxListTile>(box).value, isTrue);
+      await tester.tap(find.text('Fertig'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.bySemanticsLabel('Abschnitt Demo-Abschnitt, 1 Chat'),
+        findsOneWidget,
+      );
+      expect(
+        find.bySemanticsLabel('Abschnitt Weitere Chats, 1 Chat'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('DEMO-ABSCHNITT'));
+      await tester.pumpAndSettle();
+      expect(find.text('Demo Person Anna'), findsNothing);
+      expect(find.text('Demo Laufgruppe Bernburg'), findsOneWidget);
+
+      // A long press on the heading offers its options.
+      await tester.longPress(find.text('DEMO-ABSCHNITT'));
+      await tester.pumpAndSettle();
+      expect(find.text('Umbenennen'), findsOneWidget);
+      expect(find.text('Alle Abschnitte ausklappen'), findsOneWidget);
+      await tester.tap(find.text('Alle Abschnitte ausklappen'));
+      await tester.pumpAndSettle();
+      expect(find.text('Demo Person Anna'), findsOneWidget);
+    });
+
+    testWidgets('starts a direct chat with a person and opens it', (
+      WidgetTester tester,
+    ) async {
+      api.users = const <TalkUserSuggestion>[
+        TalkUserSuggestion(id: 'demo-person', label: 'Demo Person Ben'),
+        TalkUserSuggestion(id: 'demo-user', label: 'Demo Ich'),
+      ];
+      final GoRouter router = GoRouter(
+        routes: <RouteBase>[
+          GoRoute(
+            path: '/',
+            builder: (BuildContext _, GoRouterState _) =>
+                const CommunityScreen(),
+          ),
+          GoRoute(
+            path: '/more/chats/chat/:token',
+            builder: (BuildContext _, GoRouterState state) =>
+                Text('Demo-Chat ${state.pathParameters['token']}'),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+      await pumpScreen(
+        tester,
+        Router<Object>.withConfig(config: router),
+        overrides: overrides(),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Neuer Chat oder Gruppe'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Chat mit Person starten'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).last, 'Demo');
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      // The signed-in person is not offered.
+      expect(find.text('Demo Ich'), findsNothing);
+      await tester.tap(find.text('Demo Person Ben'));
+      await tester.pumpAndSettle();
+      expect(api.calls, contains('createOneToOne:demo-person'));
+      expect(find.textContaining('Demo-Chat direct'), findsOneWidget);
     });
   });
 
@@ -279,11 +432,11 @@ void main() {
     Future<void> openActions(WidgetTester tester) async {
       await pumpScreen(
         tester,
-        const Scaffold(body: MyChatsView()),
+        const Scaffold(body: ChatListBody()),
         overrides: overrides(),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Aktionen für Demo Laufgruppe Bernburg'));
+      await tester.longPress(find.text('Demo Laufgruppe Bernburg'));
       await tester.pumpAndSettle();
     }
 
@@ -309,7 +462,7 @@ void main() {
       await tester.pump(const Duration(seconds: 5));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byTooltip('Aktionen für Demo Laufgruppe Bernburg'));
+      await tester.longPress(find.text('Demo Laufgruppe Bernburg'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Gruppenbild entfernen'));
       await tester.pumpAndSettle();

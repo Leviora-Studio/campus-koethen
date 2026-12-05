@@ -308,6 +308,26 @@ class TalkHttpClient implements TalkApi {
   }
 
   @override
+  Future<TalkRoom> createOneToOne(
+    NextcloudCredential credential,
+    String userId,
+  ) async {
+    if (userId.isEmpty || userId.length > 512 || userId == credential.userId) {
+      throw const TalkFailure(TalkFailureKind.invalidResponse);
+    }
+    final r = await _ocs(
+      credential,
+      'POST',
+      _uri('$_v4/room'),
+      body: <String, Object?>{'roomType': 1, 'invite': userId},
+    );
+    if (r.status != 201 && r.status != 200) {
+      throw const TalkFailure(TalkFailureKind.invalidResponse);
+    }
+    return parseRoom(r.data, selfUserId: credential.userId);
+  }
+
+  @override
   Future<void> setDefaultPermissions(
     NextcloudCredential credential,
     String token,

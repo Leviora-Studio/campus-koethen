@@ -86,7 +86,7 @@ void main() {
     await store.writeRooms(<TalkRoom>[room]);
     final ChatFolders folders = ChatFolders.empty
         .create('Studium', id: 'f1')
-        .assign('demo1234', 'f1');
+        .add('demo1234', 'f1');
     await store.writeFolders(folders);
     await store.writeMessages('demo1234', <TalkMessage>[message]);
     await store.writeNotifiedIds(<int>[1, 2, 3]);
@@ -104,7 +104,7 @@ void main() {
     expect(read.canReact, isFalse);
     expect(read.canDeleteConversation, isTrue);
 
-    expect((await store.readFolders()).folderOf('demo1234'), 'f1');
+    expect((await store.readFolders()).foldersOf('demo1234'), <String>['f1']);
 
     final TalkMessage m = (await store.readMessages('demo1234'))!.single;
     expect(m.id, 42);
