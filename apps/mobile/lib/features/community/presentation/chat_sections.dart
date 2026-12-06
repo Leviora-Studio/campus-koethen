@@ -468,8 +468,8 @@ class _SectionChatsState extends ConsumerState<_SectionChats> {
       options: const ChatListOptions(
         sort: ChatSort.name,
         favoritesFirst: false,
-        showArchived: true,
       ),
+      scope: ChatScope.everything,
     );
     return SafeArea(
       child: ConstrainedBox(

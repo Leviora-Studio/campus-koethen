@@ -124,13 +124,6 @@ class _FilterSheet extends ConsumerWidget {
               onChanged: (bool v) =>
                   controller.update(options.copyWith(favoritesFirst: v)),
             ),
-            SwitchListTile(
-              contentPadding: inset,
-              title: Text(l10n.chatsShowArchived),
-              value: options.showArchived,
-              onChanged: (bool v) =>
-                  controller.update(options.copyWith(showArchived: v)),
-            ),
             const SizedBox(height: AppSpacing.lg),
           ],
         ),

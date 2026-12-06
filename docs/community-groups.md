@@ -314,10 +314,22 @@ WEITERE CHATS  5 ─────────────────────
 - Alle Unterhaltungen, in denen man Mitglied ist: Direktchats, Gruppen, private Gruppen und
   „Notizen an dich“, mit Ungelesen-Zähler, Zeit der letzten Aktivität und Vorschau.
 - **Kopf:** Titel „Chats“, daneben **Filter** (Sortierung nach letzter Aktivität, Ungelesenen oder
-  Name; Favoriten oben; archivierte Chats; nur ungelesene), **„+“** und das Kontomenü
-  (Benachrichtigungen, Schlagworte verwalten, Abmelden). Ein angepasster Filter zeigt ein gefülltes Symbol mit Punkt und
-  sagt es im Tooltip. Sortierung, Favoriten oben und Archiv bleiben als kleine Einstellungen
-  gespeichert; „nur ungelesene“ ist ein flüchtiger Blick und wird nicht gespeichert.
+  Name; Favoriten oben; nur ungelesene), **„+“** und das Kontomenü (Archivierte Chats,
+  Benachrichtigungen, Schlagworte verwalten, Abmelden). Ein angepasster Filter zeigt ein gefülltes
+  Symbol mit Punkt und sagt es im Tooltip. Sortierung und Favoriten oben bleiben als kleine
+  Einstellungen gespeichert; „nur ungelesene“ ist ein flüchtiger Blick und wird nicht gespeichert.
+- **Archiv** (Capability `archived-conversations-v2`), wie in Talk im Browser: Archivierte Chats
+  stehen nicht in der Liste und zählen nicht zu den Ungelesen-Zählern der Reiter. Gibt es welche,
+  steht über der Liste ein schmaler Eintrag **„Archiviert“** mit dem Archivsymbol in der Bildspalte,
+  der Zahl der archivierten Chats und, falls welche Ungelesenes haben, deren Zahl als Badge. Er
+  führt zu **„Archivierte Chats“** (`/more/chats/archive`, auch über das Kontomenü erreichbar, dort
+  mit Hinweis, wie man archiviert, wenn das Archiv leer ist): neueste zuerst, ein Tipp öffnet den
+  Chat, **„Zurückholen“** neben jedem Chat holt ihn in die Liste zurück, mit „Rückgängig“ in der
+  Bestätigung. Die Suche der Chatliste findet archivierte Chats trotzdem und kennzeichnet sie mit
+  „Archiviert“; währenddessen tritt der Eintrag zurück. Archivieren aus den Chat-Optionen bestätigt,
+  wo der Chat nun zu finden ist, ebenfalls mit „Rückgängig“. Der Archivstatus liegt bei Talk und
+  gilt daher auf allen Geräten. Frühere Versionen hatten dafür einen Filter „Archivierte Chats“;
+  dessen gespeicherter Wert wird nur noch beim Zurücksetzen der Einstellungen entfernt.
 - **„+“:** „Chat mit Person starten“ (Personensuche im Adressbuch der Hochschul-Nextcloud ab zwei
   Zeichen, die eigene Person wird nicht angeboten; Talk liefert einen vorhandenen Direktchat
   zurück statt eines zweiten), „Gruppe finden und beitreten“ (§ 7.1), „Neue Gruppe erstellen“

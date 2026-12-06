@@ -45,13 +45,11 @@ class ChatListOptions {
   const ChatListOptions({
     this.sort = ChatSort.activity,
     this.favoritesFirst = true,
-    this.showArchived = false,
     this.unreadOnly = false,
   });
 
   final ChatSort sort;
   final bool favoritesFirst;
-  final bool showArchived;
   final bool unreadOnly;
 
   bool get isDefault => this == const ChatListOptions();
@@ -59,12 +57,10 @@ class ChatListOptions {
   ChatListOptions copyWith({
     ChatSort? sort,
     bool? favoritesFirst,
-    bool? showArchived,
     bool? unreadOnly,
   }) => ChatListOptions(
     sort: sort ?? this.sort,
     favoritesFirst: favoritesFirst ?? this.favoritesFirst,
-    showArchived: showArchived ?? this.showArchived,
     unreadOnly: unreadOnly ?? this.unreadOnly,
   );
 
@@ -73,26 +69,46 @@ class ChatListOptions {
       other is ChatListOptions &&
       other.sort == sort &&
       other.favoritesFirst == favoritesFirst &&
-      other.showArchived == showArchived &&
       other.unreadOnly == unreadOnly;
 
   @override
-  int get hashCode =>
-      Object.hash(sort, favoritesFirst, showArchived, unreadOnly);
+  int get hashCode => Object.hash(sort, favoritesFirst, unreadOnly);
 }
 
-/// The chats of one tab, matching [query] by name, in the chosen order.
+/// Where chats are listed. Talk keeps archived chats out of the list, in
+/// an archive of their own, as on the web.
+enum ChatScope {
+  /// The chat list: archived chats only turn up in a search, so a search
+  /// never misses one.
+  list,
+
+  /// The archive: archived chats only.
+  archive,
+
+  /// Every chat, for pickers that offer all of them.
+  everything;
+
+  bool admits(TalkRoom room, {required bool searching}) => switch (this) {
+    ChatScope.list => searching || !room.isArchived,
+    ChatScope.archive => room.isArchived,
+    ChatScope.everything => true,
+  };
+}
+
+/// The chats of one tab in [scope], matching [query] by name, in the chosen
+/// order.
 List<TalkRoom> filterChats(
   Iterable<TalkRoom> rooms, {
   required ChatKind kind,
   required String query,
   required ChatListOptions options,
+  ChatScope scope = ChatScope.list,
 }) {
   final String needle = query.trim().toLowerCase();
   final List<TalkRoom> result = <TalkRoom>[
     for (final TalkRoom r in rooms)
       if (kind.matches(r) &&
-          (options.showArchived || !r.isArchived) &&
+          scope.admits(r, searching: needle.isNotEmpty) &&
           (!options.unreadOnly || r.unreadMessages > 0 || r.unreadMention) &&
           (needle.isEmpty || r.displayName.toLowerCase().contains(needle)))
         r,
@@ -119,6 +135,17 @@ List<TalkRoom> filterChats(
     };
   });
   return result;
+}
+
+/// What the archive entry above the chat list shows: how many chats are
+/// archived and how many of them have something unread.
+({int count, int unread}) archiveSummary(Iterable<TalkRoom> rooms) {
+  int count = 0, unread = 0;
+  for (final TalkRoom r in rooms.where((TalkRoom r) => r.isArchived)) {
+    count++;
+    if (r.unreadMessages > 0 || r.unreadMention) unread++;
+  }
+  return (count: count, unread: unread);
 }
 
 /// How many chats of [kind] have something unread (archived ones excluded).

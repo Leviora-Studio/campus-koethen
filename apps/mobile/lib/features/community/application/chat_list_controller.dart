@@ -9,9 +9,9 @@ import '../../../core/prefs/preference_keys.dart';
 import '../../../core/prefs/settings_controller.dart';
 import '../domain/chat_list.dart';
 
-/// The filter button's choices. Order, favourites and archive are small
-/// scalar settings and survive a restart; "only unread" is a quick look and
-/// does not.
+/// The filter button's choices. Order and favourites are small scalar
+/// settings and survive a restart; "only unread" is a quick look and does
+/// not. Archived chats have their own screen rather than a filter.
 class ChatListOptionsController extends Notifier<ChatListOptions> {
   KeyValueStore get _store => ref.read(keyValueStoreProvider);
 
@@ -22,7 +22,6 @@ class ChatListOptionsController extends Notifier<ChatListOptions> {
     return ChatListOptions(
       sort: ChatSort.fromStorage(_store.getString(PreferenceKeys.chatsSort)),
       favoritesFirst: _store.getInt(PreferenceKeys.chatsFavoritesFirst) != 0,
-      showArchived: _store.getInt(PreferenceKeys.chatsShowArchived) == 1,
     );
   }
 
@@ -32,10 +31,6 @@ class ChatListOptionsController extends Notifier<ChatListOptions> {
     await _store.setInt(
       PreferenceKeys.chatsFavoritesFirst,
       options.favoritesFirst ? 1 : 0,
-    );
-    await _store.setInt(
-      PreferenceKeys.chatsShowArchived,
-      options.showArchived ? 1 : 0,
     );
   }
 

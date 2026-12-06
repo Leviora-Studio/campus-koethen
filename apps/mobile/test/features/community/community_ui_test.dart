@@ -30,7 +30,9 @@ import 'package:campus_koethen/features/community/presentation/community_group_f
 import 'package:campus_koethen/features/community/presentation/community_moderator_sheet.dart';
 import 'package:campus_koethen/features/community/presentation/community_screen.dart';
 import 'package:campus_koethen/features/community/presentation/community_widgets.dart';
+import 'package:campus_koethen/features/community/presentation/chat_archive_screen.dart';
 import 'package:campus_koethen/features/community/presentation/chat_list_view.dart';
+import 'package:campus_koethen/app/app_routes.dart';
 import 'package:campus_koethen/features/community/presentation/talk_chat_screen.dart';
 import 'package:campus_koethen/features/requests/application/requests_providers.dart';
 import 'package:campus_koethen/features/requests/data/attachment_picker.dart';
@@ -590,6 +592,145 @@ void main() {
       await tester.pumpAndSettle();
       expect(api.calls, contains('createOneToOne:demo-person'));
       expect(find.textContaining('Demo-Chat direct'), findsOneWidget);
+    });
+  });
+
+  group('archive', () {
+    setUp(() {
+      api.own = <TalkRoom>[
+        demoRoom('demober1', 'Demo Laufgruppe Bernburg'),
+        demoRoom('demoarc1', 'Demo Altes Projekt').copyWith(isArchived: true),
+        demoRoom(
+          'demoarc2',
+          'Demo Person Archiv',
+          type: TalkRoomType.oneToOne,
+          unread: 3,
+        ).copyWith(isArchived: true),
+      ];
+    });
+
+    Future<void> pumpWithRouter(WidgetTester tester) async {
+      final GoRouter router = GoRouter(
+        routes: <RouteBase>[
+          GoRoute(
+            path: '/',
+            builder: (BuildContext _, GoRouterState _) =>
+                const CommunityScreen(),
+          ),
+          GoRoute(
+            path: AppRoutes.communityArchive,
+            builder: (BuildContext _, GoRouterState _) =>
+                const ChatArchiveScreen(),
+          ),
+          GoRoute(
+            path: '/more/chats/chat/:token',
+            builder: (BuildContext _, GoRouterState state) =>
+                Text('Demo-Chat ${state.pathParameters['token']}'),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+      await pumpScreen(
+        tester,
+        Router<Object>.withConfig(config: router),
+        overrides: overrides(),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('the list keeps archived chats behind one compact entry', (
+      WidgetTester tester,
+    ) async {
+      await pumpWithRouter(tester);
+      expect(find.text('Demo Laufgruppe Bernburg'), findsOneWidget);
+      expect(find.text('Demo Altes Projekt'), findsNothing);
+      expect(find.text('Archiviert'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel(
+          'Archiviert, 2 Chats, 1 mit ungelesenen Nachrichten',
+        ),
+        findsOneWidget,
+      );
+      // Archived chats do not count towards the tabs' unread badges.
+      expect(find.bySemanticsLabel(RegExp('ungelesener Chat')), findsNothing);
+    });
+
+    testWidgets('a search finds archived chats and says they are archived', (
+      WidgetTester tester,
+    ) async {
+      await pumpWithRouter(tester);
+      await tester.enterText(find.byType(TextField), 'projekt');
+      await tester.pumpAndSettle();
+      expect(find.text('Demo Altes Projekt'), findsOneWidget);
+      expect(find.textContaining('Archiviert'), findsOneWidget);
+      // While searching the entry steps aside; the matches are right there.
+      expect(find.bySemanticsLabel(RegExp('^Archiviert, ')), findsNothing);
+    });
+
+    testWidgets('the archive lists them and restores one, with undo', (
+      WidgetTester tester,
+    ) async {
+      await pumpWithRouter(tester);
+      await tester.tap(find.text('Archiviert'));
+      await tester.pumpAndSettle();
+      expect(find.text('Archivierte Chats'), findsWidgets);
+      expect(find.text('Demo Altes Projekt'), findsOneWidget);
+      expect(find.text('Demo Person Archiv'), findsOneWidget);
+      expect(find.text('Demo Laufgruppe Bernburg'), findsNothing);
+
+      // Screen readers hear which chat the button restores.
+      expect(
+        find.bySemanticsLabel('Demo Altes Projekt aus dem Archiv zurückholen'),
+        findsOneWidget,
+      );
+      // Newest first; without activity by name, so this chat leads.
+      await tester.tap(find.text('Zurückholen').first);
+      await tester.pumpAndSettle();
+      expect(api.calls, contains('archive:demoarc1:false'));
+      expect(find.text('Demo Altes Projekt'), findsNothing);
+      expect(
+        find.text('„Demo Altes Projekt“ ist wieder in der Chatliste.'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('Rückgängig'));
+      await tester.pumpAndSettle();
+      expect(api.calls, contains('archive:demoarc1:true'));
+      expect(find.text('Demo Altes Projekt'), findsOneWidget);
+    });
+
+    testWidgets('an empty archive says how to fill it', (
+      WidgetTester tester,
+    ) async {
+      api.own = <TalkRoom>[demoRoom('demober1', 'Demo Laufgruppe Bernburg')];
+      await pumpWithRouter(tester);
+      // No archived chat, no entry in the list; the menu still leads there.
+      expect(find.text('Archiviert'), findsNothing);
+      await tester.tap(find.byTooltip('Weitere Optionen'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Archivierte Chats'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Keine archivierten Chats.'), findsOneWidget);
+    });
+
+    testWidgets('archiving from the chat options says where it went', (
+      WidgetTester tester,
+    ) async {
+      await pumpWithRouter(tester);
+      await tester.longPress(find.text('Demo Laufgruppe Bernburg'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Archivieren'));
+      await tester.pumpAndSettle();
+      expect(api.calls, contains('archive:demober1:true'));
+      expect(find.text('Demo Laufgruppe Bernburg'), findsNothing);
+      expect(
+        find.textContaining('Du findest den Chat oben unter „Archiviert“.'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Rückgängig'));
+      await tester.pumpAndSettle();
+      expect(api.calls, contains('archive:demober1:false'));
+      expect(find.text('Demo Laufgruppe Bernburg'), findsOneWidget);
     });
   });
 

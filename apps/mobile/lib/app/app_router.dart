@@ -22,6 +22,7 @@ import '../features/mail/presentation/mail_message_screen.dart';
 import '../features/mail/presentation/mail_screen.dart';
 import '../features/mail/presentation/mail_search_screen.dart';
 import '../features/grades/presentation/grades_screen.dart';
+import '../features/community/presentation/chat_archive_screen.dart';
 import '../features/community/presentation/chat_new_sheet.dart';
 import '../features/community/presentation/community_group_form_screen.dart';
 import '../features/community/presentation/community_screen.dart';
@@ -374,6 +375,11 @@ GoRouter createAppRouter({
                 builder: (BuildContext _, GoRouterState _) =>
                     const CommunityScreen(),
                 routes: <RouteBase>[
+                  GoRoute(
+                    path: AppRoutes.communityArchivePath,
+                    builder: (BuildContext _, GoRouterState _) =>
+                        const ChatArchiveScreen(),
+                  ),
                   GoRoute(
                     path: AppRoutes.communityDirectoryPath,
                     builder: (BuildContext _, GoRouterState _) =>

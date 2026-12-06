@@ -68,6 +68,8 @@ abstract final class AppRoutes {
   static String communityChat(String token) =>
       '$community/chat/${Uri.encodeComponent(token)}';
   static const String communityCreate = '$community/$communityCreatePath';
+  static const String communityArchivePath = 'archive';
+  static const String communityArchive = '$community/$communityArchivePath';
   static const String communityDirectoryPath = 'directory';
   static const String communityDirectory = '$community/$communityDirectoryPath';
 

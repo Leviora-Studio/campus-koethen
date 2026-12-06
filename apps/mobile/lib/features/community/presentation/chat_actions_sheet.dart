@@ -37,10 +37,13 @@ class _RoomActions extends ConsumerWidget {
   final TalkRoom room;
   final BuildContext outer;
 
+  /// Closes the sheet and runs [action]. [done] confirms it; with [undo]
+  /// the confirmation offers to take it back.
   Future<void> _run(
     BuildContext context,
     Future<void> Function() action, {
     String? done,
+    Future<void> Function()? undo,
   }) async {
     final AppLocalizations l10n = context.l10n;
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(outer);
@@ -48,7 +51,27 @@ class _RoomActions extends ConsumerWidget {
     try {
       await action();
       if (done != null) {
-        messenger.showSnackBar(SnackBar(content: Text(done)));
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(done),
+            action: undo == null
+                ? null
+                : SnackBarAction(
+                    label: l10n.actionUndo,
+                    onPressed: () async {
+                      try {
+                        await undo();
+                      } catch (error) {
+                        messenger.showSnackBar(
+                          SnackBar(
+                            content: Text(communityFailureMessage(l10n, error)),
+                          ),
+                        );
+                      }
+                    },
+                  ),
+          ),
+        );
       }
     } catch (error) {
       messenger.showSnackBar(
@@ -141,6 +164,10 @@ class _RoomActions extends ConsumerWidget {
                   onTap: () => _run(
                     context,
                     () => rooms.setArchived(room.token, !room.isArchived),
+                    done: room.isArchived
+                        ? l10n.chatsUnarchived(room.displayName)
+                        : l10n.chatsArchivedNotice(room.displayName),
+                    undo: () => rooms.setArchived(room.token, room.isArchived),
                   ),
                 ),
               if (caps.canSetNotificationLevel)

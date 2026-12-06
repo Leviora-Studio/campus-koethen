@@ -180,7 +180,7 @@ void main() {
       );
     });
 
-    test('only unread and archived chats on request', () {
+    test('only unread chats on request', () {
       expect(
         _tokens(
           filterChats(
@@ -191,15 +191,6 @@ void main() {
           ),
         ),
         <String>['per00001'],
-      );
-      expect(
-        filterChats(
-          rooms,
-          kind: ChatKind.all,
-          query: '',
-          options: const ChatListOptions(showArchived: true),
-        ).map((TalkRoom r) => r.token),
-        contains('arch0001'),
       );
     });
 
@@ -213,13 +204,66 @@ void main() {
       const ChatListOptions options = ChatListOptions(
         sort: ChatSort.unreadFirst,
         favoritesFirst: false,
-        showArchived: true,
       );
       expect(
         ChatSort.fromStorage(options.sort.storageValue),
         ChatSort.unreadFirst,
       );
       expect(ChatSort.fromStorage('kaputt'), ChatSort.activity);
+    });
+  });
+
+  group('archive', () {
+    final List<TalkRoom> shelf = <TalkRoom>[
+      ...rooms,
+      _room(
+        'arch0002',
+        'Demo Archiv Person',
+        type: TalkRoomType.oneToOne,
+        minutesAgo: 3,
+        unread: 4,
+        archived: true,
+      ),
+    ];
+
+    List<String> scope(ChatScope scope, {String query = ''}) => _tokens(
+      filterChats(
+        shelf,
+        kind: ChatKind.all,
+        query: query,
+        options: const ChatListOptions(),
+        scope: scope,
+      ),
+    );
+
+    test('the chat list leaves archived chats out', () {
+      expect(scope(ChatScope.list), isNot(contains('arch0001')));
+      expect(scope(ChatScope.list), isNot(contains('arch0002')));
+    });
+
+    test('a search in the chat list finds archived chats too', () {
+      expect(scope(ChatScope.list, query: 'archiv'), <String>[
+        'arch0002',
+        'arch0001',
+      ]);
+    });
+
+    test('the archive holds only archived chats, newest first', () {
+      expect(scope(ChatScope.archive), <String>['arch0002', 'arch0001']);
+      expect(scope(ChatScope.archive, query: 'person'), <String>['arch0002']);
+    });
+
+    test('everything means every chat', () {
+      expect(scope(ChatScope.everything), hasLength(shelf.length));
+    });
+
+    test('the entry counts archived chats and those with news', () {
+      expect(archiveSummary(shelf), (count: 2, unread: 1));
+      expect(archiveSummary(rooms), (count: 1, unread: 0));
+      expect(archiveSummary(rooms.where((TalkRoom r) => !r.isArchived)), (
+        count: 0,
+        unread: 0,
+      ));
     });
   });
 

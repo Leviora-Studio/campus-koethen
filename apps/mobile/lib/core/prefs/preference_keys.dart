@@ -274,6 +274,8 @@ abstract final class PreferenceKeys {
   /// `0` when favourites are no longer kept on top. Absent means on.
   static const String chatsFavoritesFirst = 'chats.favoritesFirst.v1';
 
-  /// `1` while archived chats are shown in the list.
+  /// Retired: `1` while archived chats were shown in the list. They now have
+  /// a screen of their own; the key is only kept so a reset still clears a
+  /// value an older version stored.
   static const String chatsShowArchived = 'chats.showArchived.v1';
 }

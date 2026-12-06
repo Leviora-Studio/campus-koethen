@@ -329,6 +329,12 @@ class _ChatListBodyState extends ConsumerState<ChatListBody> {
           folders: folders,
         );
         final DateTime now = DateTime.now();
+        final ({int count, int unread}) archived = archiveSummary(state.rooms);
+        // Everything archived and no search: the entry alone, not "no
+        // matches" — nothing was filtered away.
+        final bool nothingMatches =
+            visible.isEmpty &&
+            (searching || state.rooms.any((TalkRoom r) => !r.isArchived));
         return RefreshIndicator(
           onRefresh: () =>
               ref.read(talkRoomsControllerProvider.notifier).refresh(),
@@ -349,9 +355,13 @@ class _ChatListBodyState extends ConsumerState<ChatListBody> {
                     icon: AppIcons.cloud_off_outlined,
                   ),
                 ),
+              // A search lists archived matches itself, so the entry steps
+              // aside meanwhile.
+              if (archived.count > 0 && !searching)
+                _ArchiveEntry(count: archived.count, unread: archived.unread),
               if (state.rooms.isEmpty)
                 const _NoChats()
-              else if (visible.isEmpty && sections.every(_isEmpty))
+              else if (nothingMatches && sections.every(_isEmpty))
                 Padding(
                   padding: const EdgeInsets.all(AppSpacing.xxl),
                   child: Text(
@@ -372,7 +382,7 @@ class _ChatListBodyState extends ConsumerState<ChatListBody> {
                     !section.collapsed ||
                     searching) ...<Widget>[
                   for (final TalkRoom room in section.rooms)
-                    _ChatRow(room: room, now: now),
+                    ChatRow(room: room, now: now),
                 ],
               ],
             ],
@@ -464,13 +474,102 @@ class _SectionHeading extends ConsumerWidget {
   }
 }
 
+/// The way into the archive, above the chat list: as slim as a section
+/// heading, with the archive icon where the pictures are, the number of
+/// archived chats and, if any has news, their count as a badge.
+class _ArchiveEntry extends StatelessWidget {
+  const _ArchiveEntry({required this.count, required this.unread});
+
+  final int count;
+  final int unread;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = context.l10n;
+    final AppColors colors = context.colors;
+    final TextTheme text = Theme.of(context).textTheme;
+    return Semantics(
+      button: true,
+      label: <String>[
+        l10n.chatsArchiveEntry,
+        l10n.chatsArchiveCount(count),
+        if (unread > 0) l10n.chatsArchiveUnread(unread),
+      ].join(', '),
+      excludeSemantics: true,
+      child: InkWell(
+        onTap: () => context.push(AppRoutes.communityArchive),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: AppSizes.minTouchTarget),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.gutter,
+              vertical: AppSpacing.xs,
+            ),
+            child: Row(
+              children: <Widget>[
+                SizedBox(
+                  width: AppSizes.listAvatar,
+                  child: Icon(
+                    AppIcons.archive_outlined,
+                    color: colors.textSecondary,
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: Text(
+                    l10n.chatsArchiveEntry,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: text.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                if (unread > 0) ...<Widget>[
+                  _CountPill(count: unread),
+                  const SizedBox(width: AppSpacing.sm),
+                ],
+                Text(
+                  '$count',
+                  style: text.labelMedium?.copyWith(
+                    color: colors.textSecondary,
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.xxs),
+                Icon(
+                  AppIcons.chevron_right,
+                  size: AppSizes.iconSmall,
+                  color: colors.textSecondary,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// One chat: picture, name and time on the first line, the last message
 /// and the unread count on the second. Unread chats are also bold.
-class _ChatRow extends StatelessWidget {
-  const _ChatRow({required this.room, required this.now});
+///
+/// [trailing] sits at the end of the row, outside the row's own tap, for a
+/// direct action such as restoring a chat from the archive.
+class ChatRow extends StatelessWidget {
+  const ChatRow({
+    required this.room,
+    required this.now,
+    this.trailing,
+    this.markArchived = true,
+    super.key,
+  });
 
   final TalkRoom room;
   final DateTime now;
+  final Widget? trailing;
+
+  /// Whether an archived chat says so; the archive itself need not.
+  final bool markArchived;
 
   @override
   Widget build(BuildContext context) {
@@ -488,7 +587,7 @@ class _ChatRow extends StatelessWidget {
             yesterday: l10n.chatsYesterday,
           );
     final String preview = <String>[
-      if (room.isArchived) l10n.communityArchived,
+      if (markArchived && room.isArchived) l10n.communityArchived,
       if (room.lastMessagePreview case final String p when p.isNotEmpty) p,
     ].join(' · ');
     final String semantics = <String>[
@@ -499,7 +598,7 @@ class _ChatRow extends StatelessWidget {
       ?time,
       if (preview.isNotEmpty) preview,
     ].join(', ');
-    return MergeSemantics(
+    final Widget tile = MergeSemantics(
       child: Semantics(
         onLongPressHint: l10n.chatsOptions,
         child: InkWell(
@@ -598,6 +697,16 @@ class _ChatRow extends StatelessWidget {
         ),
       ),
     );
+    if (trailing case final Widget action) {
+      return Row(
+        children: <Widget>[
+          Expanded(child: tile),
+          action,
+          const SizedBox(width: AppSpacing.sm),
+        ],
+      );
+    }
+    return tile;
   }
 }
 

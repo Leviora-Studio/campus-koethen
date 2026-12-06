@@ -26,7 +26,7 @@ void main() {
     expect(container().read(chatListOptionsProvider), const ChatListOptions());
   });
 
-  test('keeps sort, favourites and archive across starts', () async {
+  test('keeps sort and favourites across starts', () async {
     final ProviderContainer first = container();
     await first
         .read(chatListOptionsProvider.notifier)
@@ -34,7 +34,6 @@ void main() {
           const ChatListOptions(
             sort: ChatSort.name,
             favoritesFirst: false,
-            showArchived: true,
             unreadOnly: true,
           ),
         );
@@ -42,7 +41,6 @@ void main() {
     final ChatListOptions restored = container().read(chatListOptionsProvider);
     expect(restored.sort, ChatSort.name);
     expect(restored.favoritesFirst, isFalse);
-    expect(restored.showArchived, isTrue);
     // "Only unread" is a quick look, not a lasting setting.
     expect(restored.unreadOnly, isFalse);
   });

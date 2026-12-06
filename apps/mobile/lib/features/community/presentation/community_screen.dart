@@ -3,6 +3,9 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../app/app_routes.dart';
 
 import '../../../core/theme/app_dimensions.dart';
 import '../../../core/theme/app_icons.dart';
@@ -12,6 +15,7 @@ import '../../../l10n/l10n.dart';
 import '../../nextcloud/domain/nextcloud_account.dart';
 import '../application/community_controllers.dart';
 import '../application/talk_account_controller.dart';
+import '../domain/talk_capabilities.dart';
 import 'chat_filter_sheet.dart';
 import 'chat_list_view.dart';
 import 'chat_tags_screen.dart';
@@ -161,7 +165,7 @@ class _Connected extends ConsumerWidget {
   }
 }
 
-enum _MenuAction { notifications, tags, disconnect }
+enum _MenuAction { archive, notifications, tags, disconnect }
 
 class _Menu extends ConsumerWidget {
   const _Menu({required this.account});
@@ -201,12 +205,14 @@ class _Menu extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final AppLocalizations l10n = context.l10n;
-    final bool canTag =
-        ref.watch(talkCapabilitiesProvider).value?.canTagConversations ?? false;
+    final TalkCapabilities? caps = ref.watch(talkCapabilitiesProvider).value;
+    final bool canTag = caps?.canTagConversations ?? false;
+    final bool canArchive = caps?.canArchive ?? false;
     return PopupMenuButton<_MenuAction>(
       tooltip: l10n.communityMenu,
       icon: const Icon(AppIcons.more_horiz),
       onSelected: (_MenuAction action) => switch (action) {
+        _MenuAction.archive => context.push(AppRoutes.communityArchive),
         _MenuAction.notifications => showCommunityNotificationSettings(context),
         _MenuAction.tags => Navigator.of(context).push<void>(
           MaterialPageRoute<void>(
@@ -220,6 +226,14 @@ class _Menu extends ConsumerWidget {
           enabled: false,
           child: Text(l10n.communityConnectedAs(account.loginName)),
         ),
+        if (canArchive)
+          PopupMenuItem<_MenuAction>(
+            value: _MenuAction.archive,
+            child: ListTile(
+              leading: const Icon(AppIcons.archive_outlined),
+              title: Text(l10n.chatsArchiveTitle),
+            ),
+          ),
         PopupMenuItem<_MenuAction>(
           value: _MenuAction.notifications,
           child: ListTile(
