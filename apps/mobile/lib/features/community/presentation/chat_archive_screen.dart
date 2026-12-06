@@ -85,6 +85,9 @@ class _ArchiveListState extends ConsumerState<_ArchiveList> {
         ..showSnackBar(
           SnackBar(
             content: Text(l10n.chatsUnarchived(room.displayName)),
+            // A note with undo still goes by itself: Flutter keeps it
+            // otherwise until it is tapped.
+            persist: false,
             action: SnackBarAction(
               label: l10n.actionUndo,
               onPressed: () => _undo(messenger, l10n, rooms, room),

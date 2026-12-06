@@ -202,6 +202,9 @@ class TimetableEntryCard extends ConsumerWidget {
     messenger.showSnackBar(
       SnackBar(
         content: Text(l10n.timetableCourseHidden(title)),
+        // Goes by itself like every note; Flutter keeps one with an action
+        // otherwise until it is tapped.
+        persist: false,
         action: SnackBarAction(
           label: l10n.actionUndo,
           onPressed: () => controller.setCourseHidden(title, hidden: false),

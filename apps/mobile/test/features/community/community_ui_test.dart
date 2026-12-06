@@ -693,10 +693,20 @@ void main() {
         findsOneWidget,
       );
 
+      // The note goes by itself, undo or not.
+      await tester.pump(const Duration(seconds: 10));
+      await tester.pumpAndSettle();
+      expect(find.byType(SnackBar), findsNothing);
+
+      // The next one, taken back.
+      await tester.tap(find.text('Zurückholen'));
+      await tester.pumpAndSettle();
+      expect(api.calls, contains('archive:demoarc2:false'));
+      expect(find.text('Demo Person Archiv'), findsNothing);
       await tester.tap(find.text('Rückgängig'));
       await tester.pumpAndSettle();
-      expect(api.calls, contains('archive:demoarc1:true'));
-      expect(find.text('Demo Altes Projekt'), findsOneWidget);
+      expect(api.calls, contains('archive:demoarc2:true'));
+      expect(find.text('Demo Person Archiv'), findsOneWidget);
     });
 
     testWidgets('an empty archive says how to fill it', (
@@ -731,6 +741,16 @@ void main() {
       await tester.pumpAndSettle();
       expect(api.calls, contains('archive:demober1:false'));
       expect(find.text('Demo Laufgruppe Bernburg'), findsOneWidget);
+
+      // Left alone, the note goes by itself.
+      await tester.longPress(find.text('Demo Laufgruppe Bernburg'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Archivieren'));
+      await tester.pumpAndSettle();
+      expect(find.byType(SnackBar), findsOneWidget);
+      await tester.pump(const Duration(seconds: 10));
+      await tester.pumpAndSettle();
+      expect(find.byType(SnackBar), findsNothing);
     });
   });
 

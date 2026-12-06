@@ -54,6 +54,9 @@ class _RoomActions extends ConsumerWidget {
         messenger.showSnackBar(
           SnackBar(
             content: Text(done),
+            // A note with undo still goes by itself: Flutter keeps it
+            // otherwise until it is tapped.
+            persist: false,
             action: undo == null
                 ? null
                 : SnackBarAction(
