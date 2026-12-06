@@ -2788,7 +2788,7 @@
   "contactChatSelf": "This contact card points to your own Talk account.",
   "contactChatFailed": "The chat could not be opened. Check your connection. The user ID may no longer be available.",
   "contactStorageFailed": "Local contact details could not be read or saved.",
-  "contactViewPublications": "View picture shares",
+  "contactViewPublications": "View profile picture shares",
   "contactPublicationsEmpty": "There are no picture shares available for the current Nextcloud account.",
   "contactPublications": "Picture shares",
   "contactEndShare": "End picture share",

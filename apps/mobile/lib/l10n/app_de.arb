@@ -4157,7 +4157,7 @@
   "contactChatSelf": "Diese Kontaktkarte verweist auf dein eigenes Talk-Konto.",
   "contactChatFailed": "Der Chat konnte nicht geöffnet werden. Prüfe die Verbindung. Die Nutzer-ID ist möglicherweise nicht mehr verfügbar.",
   "contactStorageFailed": "Lokale Kontaktdaten konnten nicht gelesen oder gespeichert werden.",
-  "contactViewPublications": "Bildfreigaben ansehen",
+  "contactViewPublications": "Profilbildfreigaben ansehen",
   "contactPublicationsEmpty": "Für den aktuellen Nextcloud-Zugang sind keine Bildfreigaben verfügbar.",
   "contactPublications": "Bildfreigaben",
   "contactEndShare": "Bildfreigabe beenden",

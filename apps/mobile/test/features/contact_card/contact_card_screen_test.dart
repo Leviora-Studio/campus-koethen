@@ -217,8 +217,8 @@ void main() {
       );
       expect(find.text('Cleanup pending'), findsNothing);
       expect(find.textContaining('Picture link expires'), findsNothing);
-      await tester.ensureVisible(find.text('View picture shares'));
-      await tester.tap(find.text('View picture shares'));
+      await tester.ensureVisible(find.text('View profile picture shares'));
+      await tester.tap(find.text('View profile picture shares'));
       await tester.pumpAndSettle();
 
       expect(find.text('Picture shares'), findsOneWidget);
