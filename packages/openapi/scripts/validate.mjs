@@ -36,6 +36,7 @@ const REQUIRED_PATHS = [
   '/v1/calendars/{slug}/entries',
   '/v1/media/files/{filename}',
   '/v1/calendars/google-view-url',
+  '/v1/sports',
 ];
 
 /**
@@ -58,7 +59,16 @@ const ENVELOPE_EXEMPT_PATHS = [
  * `attributes` is excluded from this list on purpose: it is a legitimate word
  * in prose, so it is checked structurally instead (see below).
  */
-const FORBIDDEN_TOKENS = ['documentId', 'populate', 'localizations', 'image_url', 'location_id'];
+const FORBIDDEN_TOKENS = [
+  'documentId',
+  'populate',
+  'localizations',
+  'image_url',
+  'location_id',
+  // anny ids and slugs stay in the backend; the slug only travels inside bookingUrl.
+  'sourceResourceId',
+  'sourceSlug',
+];
 
 const problems = [];
 

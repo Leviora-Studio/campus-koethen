@@ -1368,6 +1368,56 @@
         ]
       }
     },
+    "/v1/sports": {
+      "get": {
+        "description": "Courses, one-off actions, info entries and the card products, read from the public booking system by the worker. Booking happens only on anny, through `bookingUrl`. Names are German source text and never machine-translated; prices are decimal strings.",
+        "operationId": "SportsController_list_v1",
+        "parameters": [
+          {
+            "name": "site",
+            "required": false,
+            "in": "query",
+            "description": "Only offers of this site. Cards are always included.",
+            "schema": {
+              "enum": [
+                "koethen",
+                "bernburg",
+                "dessau"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "locale",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "de",
+                "en"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SportsResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "The course list of the university sports programme.",
+        "tags": [
+          "sports"
+        ]
+      }
+    },
     "/v1/media/uploads/{filename}": {
       "get": {
         "description": "Images only, from the CMS upload directory only. The path is validated against a strict allowlist before anything is fetched, so it cannot be pointed at another target. Cached for a day: editorial images are replaced by uploading a new file, which changes the name. Send the ETag back as `If-None-Match` to revalidate: a still-current image answers 304 without a body instead of being transferred again.",
@@ -1513,6 +1563,10 @@
     {
       "name": "public-calendars",
       "description": "Public Google calendars (read-only, synced via public ICS)"
+    },
+    {
+      "name": "sports",
+      "description": "University sports course list (read-only, booking on anny)"
     }
   ],
   "servers": [],
@@ -3786,6 +3840,165 @@
                 "$ref": "#/components/schemas/CommunityGuidelinesDto"
               }
             ]
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ResponseMetaDto"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ]
+      },
+      "SportsCardDto": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "gym",
+              "flex",
+              "special"
+            ],
+            "example": "gym"
+          },
+          "name": {
+            "type": "string",
+            "example": "GYM-CARD - WiSe26/27",
+            "description": "German source text."
+          },
+          "priceStudents": {
+            "type": "string",
+            "nullable": true,
+            "example": "35.00",
+            "description": "Price for students as a decimal string, never a float. Null when unknown."
+          },
+          "priceStaff": {
+            "type": "string",
+            "nullable": true,
+            "example": "70.00",
+            "description": "Price for staff as a decimal string. Null when unknown."
+          },
+          "bookingUrl": {
+            "type": "string",
+            "example": "https://anny.co/b/book/hs-gym-card",
+            "description": "Finished HTTPS link to the booking page on anny. Opened in the browser."
+          }
+        },
+        "required": [
+          "type",
+          "name",
+          "priceStudents",
+          "priceStaff",
+          "bookingUrl"
+        ]
+      },
+      "SportsOfferDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Own stable id. Not the anny id."
+          },
+          "name": {
+            "type": "string",
+            "example": "Bogenschießen Köthen",
+            "description": "German source text."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "course",
+              "action",
+              "info"
+            ],
+            "description": "course = regular course; action = one-off event; info = no recognisable card (\"Infos auf anny\")."
+          },
+          "site": {
+            "type": "string",
+            "enum": [
+              "koethen",
+              "bernburg",
+              "dessau"
+            ],
+            "nullable": true,
+            "description": "Campus site; null means across sites."
+          },
+          "card": {
+            "type": "string",
+            "enum": [
+              "flex",
+              "gym",
+              "special",
+              "none"
+            ],
+            "nullable": true,
+            "description": "Card the course needs; null for actions and info entries."
+          },
+          "audience": {
+            "type": "string",
+            "enum": [
+              "all",
+              "staff"
+            ],
+            "description": "staff = only for university staff."
+          },
+          "priceStudents": {
+            "type": "string",
+            "nullable": true,
+            "example": "10.00",
+            "description": "SPECIAL fee for students as a decimal string; null when not given."
+          },
+          "priceStaff": {
+            "type": "string",
+            "nullable": true,
+            "example": "20.00",
+            "description": "SPECIAL fee for staff as a decimal string; null when not given."
+          },
+          "bookingUrl": {
+            "type": "string",
+            "example": "https://anny.co/b/book/bogenschiessen"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "site",
+          "card",
+          "audience",
+          "priceStudents",
+          "priceStaff",
+          "bookingUrl"
+        ]
+      },
+      "SportsDataDto": {
+        "type": "object",
+        "properties": {
+          "cards": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SportsCardDto"
+            }
+          },
+          "offers": {
+            "description": "Active entries, sorted by name.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SportsOfferDto"
+            }
+          }
+        },
+        "required": [
+          "cards",
+          "offers"
+        ]
+      },
+      "SportsResponseDto": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SportsDataDto"
           },
           "meta": {
             "$ref": "#/components/schemas/ResponseMetaDto"

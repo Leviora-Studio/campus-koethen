@@ -30,6 +30,7 @@ export function buildOpenApiConfig(builder: DocumentBuilder) {
     .addTag('contacts', 'Contact areas and persons')
     .addTag('canteens', 'Canteens and menus')
     .addTag('public-calendars', 'Public Google calendars (read-only, synced via public ICS)')
+    .addTag('sports', 'University sports course list (read-only, booking on anny)')
     .build();
 }
 
