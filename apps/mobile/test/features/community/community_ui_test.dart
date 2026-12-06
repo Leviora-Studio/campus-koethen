@@ -1259,6 +1259,25 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
+    testWidgets('send sits on the field centre and takes taps at its edge', (
+      WidgetTester tester,
+    ) async {
+      await pumpChat(tester);
+      await tester.enterText(find.byType(TextField), 'Demo');
+      await tester.pump();
+
+      final Rect field = tester.getRect(find.byType(TextField));
+      final Rect send = tester.getRect(find.byTooltip('Senden'));
+      expect(send.height, greaterThanOrEqualTo(48));
+      expect(send.center.dy, moreOrLessEquals(field.center.dy, epsilon: 0.5));
+
+      // Just inside the target's top edge, outside the drawn disc.
+      await tester.tapAt(send.topCenter + const Offset(0, 1));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(api.calls, contains('send:demober1'));
+      await tester.pumpWidget(const SizedBox());
+    });
+
     testWidgets('a camera photo waits in the composer until sent', (
       WidgetTester tester,
     ) async {

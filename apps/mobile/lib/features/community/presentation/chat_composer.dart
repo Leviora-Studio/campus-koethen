@@ -114,7 +114,7 @@ class _RecordingBar extends StatelessWidget {
                   dimension: AppSizes.iconSmall,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
-              : const Icon(AppIcons.send_outlined),
+              : const Icon(AppIcons.send_message),
           onPressed: draft.onSend,
         ),
       ],
@@ -323,6 +323,9 @@ class _SendButton extends StatelessWidget {
     required this.onSendSilently,
   });
 
+  /// The drawn circle inside the 48 dp target.
+  static const double _disc = AppSizes.minTouchTarget - AppSpacing.sm;
+
   final bool sending;
   final VoidCallback? onSend;
   final VoidCallback? onSendSilently;
@@ -339,36 +342,50 @@ class _SendButton extends StatelessWidget {
         button: true,
         enabled: enabled,
         onLongPressHint: onSendSilently == null ? null : l10n.chatSendSilently,
-        child: SizedBox.square(
-          dimension: AppSizes.minTouchTarget,
-          child: Material(
-            color: enabled ? colors.primary : colors.surfaceVariant,
-            shape: const CircleBorder(),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: onSend,
-              onLongPress: onSendSilently == null
-                  ? null
-                  : () {
-                      HapticFeedback.selectionClick();
-                      onSendSilently!();
-                    },
+        // A full-sized target around a slightly smaller disc, so the disc
+        // sits inside the field's height instead of filling it edge to
+        // edge, and its centre is the field's centre while it holds a line.
+        // The whole target takes the tap; only the disc is drawn.
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: onSend,
+            onLongPress: onSendSilently == null
+                ? null
+                : () {
+                    HapticFeedback.selectionClick();
+                    onSendSilently!();
+                  },
+            child: SizedBox.square(
+              dimension: AppSizes.minTouchTarget,
               child: Center(
-                child: sending
-                    ? SizedBox.square(
-                        dimension: AppSizes.iconSmall,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: colors.onPrimary,
-                        ),
-                      )
-                    : Icon(
-                        AppIcons.send_outlined,
-                        size: AppSizes.iconSmall + AppSpacing.xxs,
-                        color: enabled
-                            ? colors.onPrimary
-                            : colors.textSecondary,
-                      ),
+                child: Ink(
+                  width: _disc,
+                  height: _disc,
+                  decoration: ShapeDecoration(
+                    color: enabled ? colors.primary : colors.surfaceVariant,
+                    shape: const CircleBorder(),
+                  ),
+                  child: Center(
+                    child: sending
+                        ? SizedBox.square(
+                            dimension: AppSizes.iconSmall,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: colors.onPrimary,
+                            ),
+                          )
+                        : Icon(
+                            // Level, so its weight is on the disc's centre.
+                            AppIcons.send_message,
+                            size: AppSizes.iconSmall + AppSpacing.xxs,
+                            color: enabled
+                                ? colors.onPrimary
+                                : colors.textSecondary,
+                          ),
+                  ),
+                ),
               ),
             ),
           ),
