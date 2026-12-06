@@ -147,7 +147,24 @@ void main() {
 
       expect(find.text('dokument.pdf'), findsOneWidget);
       expect(find.byType(Image), findsNothing);
-      expect(find.byIcon(AppIcons.insert_drive_file_outlined), findsOneWidget);
+      expect(find.byIcon(AppIcons.description_outlined), findsOneWidget);
+      // The type as people know it, not the raw media type.
+      expect(find.textContaining('PDF ·'), findsOneWidget);
+      expect(find.textContaining('application/pdf'), findsNothing);
+    });
+
+    test('names attachment types the way people know them', () {
+      String label(String filename, String type) => mailAttachmentTypeLabel(
+        MailAttachment(filename: filename, mediaType: type),
+      );
+
+      expect(label('Bericht.docx', 'application/octet-stream'), 'DOCX');
+      expect(label('2', 'image/jpeg'), 'JPEG');
+      expect(label('anhang', 'application/vnd.ms-excel'), 'MS-EXCEL');
+      expect(
+        label('daten', 'application/octet-stream'),
+        'application/octet-stream',
+      );
     });
 
     testWidgets('tapping downloaded attachment opens document viewer', (

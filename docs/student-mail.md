@@ -63,9 +63,10 @@ Hochschule Anhalt verbindet. Es gibt bewusst **keinen** serverseitigen Mail-Prox
   idempotent entfernt. Seine Inhalte werden weder gelesen noch in die neue Box migriert. Kann
   seine Abwesenheit nicht bestätigt werden oder ist der sichere Speicher nicht verfügbar, bleibt
   Mail für diese Sitzung ohne persistente Mailablage; es gibt keinen Klartext-Fallback.
-- HTML-Mails werden lokal mit Flutter-Text und Bildern aus der Nachricht dargestellt. Links und
+- HTML-Mails werden lokal mit Flutter-Widgets und Bildern aus der Nachricht dargestellt. Links und
   extern gehostete HTTPS-Bilder lassen sich bewusst im Browser öffnen. Die App führt keinen
-  Nachrichtencode aus und lädt keine externen Bildquellen.
+  Nachrichtencode aus und lädt keine externen Bildquellen; wie viele externe Bilder nicht geladen
+  wurden, nennt ein Hinweis über dem Text. Tracking-Pixel (≤ 2 px) werden ganz ausgelassen.
 - Verbindungen werden je Aufruf geöffnet und geschlossen. „E-Mail-Verbindung und lokale Daten
   löschen“ sperrt zuerst die laufende Mailsitzung und entfernt dann logisch die dienstbezogene
   Adresse und Passwortkopie, alten und neuen Cache,
@@ -82,6 +83,33 @@ Hochschule Anhalt verbindet. Es gibt bewusst **keinen** serverseitigen Mail-Prox
 Eine geöffnete Nachricht und das Verfassen liegen über der Menüleiste der App; sie erscheint erst
 wieder beim Zurückgehen zum Postfach, das dabei seinen Stand behält. Auch die Vorschau eines
 Anhangs nutzt den ganzen Bildschirm.
+
+- **Postfachliste:** Zeilen mit Initialen, Absender, kompakter Zeit (Uhrzeit heute, „Gestern“,
+  Wochentag, sonst Datum) und bis zu zweizeiligem Betreff, gruppiert in „Heute“, „Gestern“,
+  „Diese Woche“ und danach je Monat. Ungelesen ist dreifach markiert: Akzentbalken am Rand,
+  fette Schrift und Zeit in Akzentfarbe — nie nur über Farbe.
+- **Nachrichtenkopf:** Betreff als Überschrift, Absender mit Initialen und Adresse, eine kompakte
+  Empfängerzeile („An mich, … +2“); ein Tipp darauf zeigt Von, An, Cc, Antwort an und das
+  vollständige Datum.
+- **Anhänge** stehen über dem Text, mit Dateityp (PDF, DOCX …) statt MIME-Typ. Bilder, die der
+  HTML-Text per `cid:` einbettet (Signaturlogos, Banner), erscheinen im Text und werden weder als
+  Anhang gelistet noch mit der Büroklammer markiert. `enough_mail` 2.1.7 findet solche Teile mit
+  `getPartWithContentId` nicht (Vergleich mit/ohne spitze Klammern); die App nutzt daher eine eigene
+  Suche über Teilkopf und `BODYSTRUCTURE` (`mime_content_id.dart`). Vor dieser Korrektur
+  gespeicherte Nachrichten mit `cid:`-Verweisen lädt die App beim Öffnen einmal neu.
+- **Text:** Absätze, Überschriften, Listen, Zitate, Code, Ausrichtung, Fett/Kursiv/Unterstrichen,
+  Schriftgrößen (begrenzt auf 0,8–1,6×) und Absenderfarben, letztere nur bei ausreichendem
+  Kontrast zum Hintergrund (sonst Themenfarbe, wichtig im Dark Mode). Layout-Tabellen
+  (Newsletter-Spalten, Logo neben dem Namen) werden als bildschirmbreite Zeilen gesetzt,
+  Datentabellen mit Kopfzellen oder Rahmen als seitlich scrollbares Raster. Erkannte Signaturen
+  (Outlook, Gmail, Thunderbird, `-- ` im Klartext) setzt ein kurzer Taktstrich ab. Kleine Bilder
+  (≤ 64 px) laufen im Text mit, größere stehen allein und öffnen per Tipp vergrößert.
+- **Verlauf:** Zitierte frühere Nachrichten einer Antwort (Outlook, Gmail, Apple Mail,
+  Thunderbird; im Klartext „Am … schrieb …:“, „Ursprüngliche Nachricht“ oder ein `>`-Block am
+  Ende) sind hinter „Verlauf anzeigen“ eingeklappt. Bleibt darüber nichts stehen, etwa bei einer
+  reinen Weiterleitung, wird nichts eingeklappt.
+- **Antworten** und — nur wenn es weitere Empfänger erreicht — **Allen antworten** liegen in einer
+  festen Leiste am unteren Rand; Verschieben und Löschen in der Kopfzeile.
 
 ## Offline & Synchronisierung
 

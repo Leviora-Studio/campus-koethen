@@ -26,6 +26,7 @@ import '../domain/mail_folder.dart';
 import '../domain/mail_message.dart';
 import 'mail_error_messages.dart';
 import 'mail_folder_labels.dart';
+import 'mail_dates.dart';
 import 'mail_folder_picker.dart';
 import 'mail_header_tile.dart';
 import 'mail_account_settings_dialog.dart';
@@ -228,18 +229,21 @@ class MailInboxScreen extends ConsumerWidget {
               ),
             );
           }
+          final DateTime now = DateTime.now();
+          final List<MailListEntry> entries = sectionMailHeaders(headers, now);
+          final double dividerIndent =
+              context.metrics.screenPadding +
+              AppSizes.listAvatar +
+              AppSpacing.md;
           return RefreshIndicator(
             onRefresh: () =>
                 ref.read(mailInboxControllerProvider.notifier).refresh(),
-            child: ListView.separated(
+            child: ListView.builder(
               physics: const AlwaysScrollableScrollPhysics(),
               // One extra leading row for the sync banner and the freshness
               // line, so both scroll with the list instead of stealing height
               // from it.
-              itemCount: headers.length + 1 + (showPagination ? 1 : 0),
-              separatorBuilder: (_, int index) => index == 0
-                  ? const SizedBox.shrink()
-                  : const Divider(height: 1),
+              itemCount: entries.length + 1 + (showPagination ? 1 : 0),
               itemBuilder: (BuildContext context, int index) {
                 if (index == 0) {
                   return _InboxStatusHeader(
@@ -256,7 +260,7 @@ class MailInboxScreen extends ConsumerWidget {
                         .refresh(),
                   );
                 }
-                if (showPagination && index == headers.length + 1) {
+                if (showPagination && index == entries.length + 1) {
                   return _OlderMessagesFooter(
                     status: pagination,
                     onLoad: () => ref
@@ -264,11 +268,25 @@ class MailInboxScreen extends ConsumerWidget {
                         .loadOlder(),
                   );
                 }
-                final MailMessageHeader header = headers[index - 1];
-                return MailHeaderTile(
-                  header: header,
-                  locale: locale,
-                  showRecipients: folder.role == MailFolderRole.sent,
+                final MailListEntry entry = entries[index - 1];
+                if (entry.section case final MailListSection section) {
+                  return MailSectionHeading(label: section.label(l10n, locale));
+                }
+                final bool divided =
+                    index < entries.length && entries[index].header != null;
+                return Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    MailHeaderTile(
+                      header: entry.header!,
+                      locale: locale,
+                      now: now,
+                      showRecipients: folder.role == MailFolderRole.sent,
+                    ),
+                    if (divided)
+                      Divider(height: AppSizes.hairline, indent: dividerIndent),
+                  ],
                 );
               },
             ),

@@ -10,6 +10,7 @@ import "package:campus_koethen/core/theme/app_icons.dart";
 import '../../../core/documents/app_document.dart';
 import '../../../core/documents/document_share_service.dart';
 import '../../../core/documents/document_viewer_screen.dart';
+import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimensions.dart';
 import '../../../l10n/l10n.dart';
 import '../domain/mail_failure.dart';
@@ -97,7 +98,7 @@ class _MailAttachmentViewState extends State<MailAttachmentView> {
     final TextTheme text = Theme.of(context).textTheme;
     final int? size = _attachment.sizeBytes;
     final String subtitle = <String>[
-      _attachment.mediaType,
+      mailAttachmentTypeLabel(_attachment),
       if (size != null)
         humanFileSize(
           size,
@@ -106,11 +107,7 @@ class _MailAttachmentViewState extends State<MailAttachmentView> {
     ].join(' · ');
 
     final Widget tile = ListTile(
-      leading: Icon(
-        _attachment.isImage
-            ? AppIcons.image_outlined
-            : AppIcons.insert_drive_file_outlined,
-      ),
+      leading: _FileBadge(attachment: _attachment),
       title: Text(
         _attachment.filename,
         maxLines: 1,
@@ -146,9 +143,16 @@ class _MailAttachmentViewState extends State<MailAttachmentView> {
     final Uint8List? imageBytes = _attachment.isImage
         ? _attachment.bytes
         : null;
+    final AppColors colors = context.colors;
     return Card(
       margin: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
+      elevation: 0,
+      color: colors.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        side: BorderSide(color: colors.outline, width: AppSizes.hairline),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
@@ -161,7 +165,7 @@ class _MailAttachmentViewState extends State<MailAttachmentView> {
               child: InkWell(
                 onTap: _open,
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxHeight: 320),
+                  constraints: const BoxConstraints(maxHeight: 240),
                   child: Image.memory(
                     imageBytes,
                     fit: BoxFit.contain,
@@ -177,6 +181,56 @@ class _MailAttachmentViewState extends State<MailAttachmentView> {
             ),
           tile,
         ],
+      ),
+    );
+  }
+}
+
+/// The short type of an attachment as people know it — "PDF", "DOCX",
+/// "PNG" — taken from the file name, else from the media type.
+String mailAttachmentTypeLabel(MailAttachment attachment) {
+  final String name = attachment.filename.trim();
+  final int dot = name.lastIndexOf('.');
+  if (dot > 0 && dot < name.length - 1 && name.length - dot <= 6) {
+    return name.substring(dot + 1).toUpperCase();
+  }
+  final String type = attachment.mediaType.toLowerCase();
+  final int slash = type.indexOf('/');
+  final String sub = (slash < 0 ? type : type.substring(slash + 1))
+      .replaceFirst(RegExp(r'^(?:vnd\.|x-)'), '');
+  final String clean = sub.split(RegExp(r'[;+.]')).first.trim();
+  return clean.isEmpty || clean == 'octet-stream'
+      ? attachment.mediaType
+      : clean.toUpperCase();
+}
+
+/// A square plate with the file type's icon.
+class _FileBadge extends StatelessWidget {
+  const _FileBadge({required this.attachment});
+
+  final MailAttachment attachment;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppColors colors = context.colors;
+    return ExcludeSemantics(
+      child: SizedBox.square(
+        dimension: AppSizes.listAvatar,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: colors.primaryContainer,
+            borderRadius: BorderRadius.circular(AppRadius.badge),
+          ),
+          child: Icon(
+            attachment.isImage
+                ? AppIcons.image_outlined
+                : attachment.mediaType.toLowerCase() == 'application/pdf'
+                ? AppIcons.description_outlined
+                : AppIcons.insert_drive_file_outlined,
+            size: AppSizes.iconSmall,
+            color: colors.onPrimaryContainer,
+          ),
+        ),
       ),
     );
   }

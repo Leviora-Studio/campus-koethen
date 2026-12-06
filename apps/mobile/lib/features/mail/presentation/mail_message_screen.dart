@@ -7,10 +7,14 @@ import 'package:go_router/go_router.dart';
 import "package:campus_koethen/core/theme/app_icons.dart";
 
 import '../../../app/app_routes.dart';
-import '../../../core/links/linkified_text.dart';
 import '../../../core/locale/formatters.dart';
 import '../../../core/theme/app_metrics.dart';
+import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimensions.dart';
+import '../../../core/theme/app_motion.dart';
+import '../../../core/theme/app_typography.dart';
+import '../../community/presentation/community_widgets.dart'
+    show ChatInitialsAvatar;
 import '../../../core/widgets/state_views.dart';
 import '../../../l10n/l10n.dart';
 import '../application/mail_account_controller.dart';
@@ -20,8 +24,10 @@ import '../domain/mail_failure.dart';
 import '../domain/mail_message.dart';
 import 'compose_draft.dart';
 import 'mail_attachment_view.dart';
+import 'mail_dates.dart';
 import 'mail_error_messages.dart';
 import 'mail_html_body.dart';
+import 'mail_message_actions.dart';
 import '../../../core/widgets/screen_scaffold.dart';
 
 /// Reads one message with a native renderer for mail HTML.
@@ -111,6 +117,25 @@ class _MailMessageScreenState extends ConsumerState<MailMessageScreen> {
     }
   }
 
+  Future<void> _move(MailMessageDetail detail) async {
+    final bool moved = await chooseFolderAndMoveMail(
+      context,
+      ref,
+      MailMessageHeader(
+        id: detail.id,
+        subject: detail.subject,
+        from: detail.from,
+        to: detail.to,
+        date: detail.date,
+        isSeen: true,
+        hasAttachments: detail.hasAttachments,
+      ),
+    );
+    if (!moved || !mounted) return;
+    final NavigatorState navigator = Navigator.of(context);
+    if (navigator.canPop()) navigator.pop();
+  }
+
   @override
   Widget build(BuildContext context) {
     final AppLocalizations l10n = context.l10n;
@@ -123,6 +148,8 @@ class _MailMessageScreenState extends ConsumerState<MailMessageScreen> {
       mailMessageProvider(messageRef),
     );
     final MailMessageDetail? detail = message.value;
+    final String self =
+        ref.watch(mailAccountControllerProvider).value?.emailAddress ?? '';
 
     return ScreenScaffold(
       title: l10n.navMailShort,
@@ -130,18 +157,9 @@ class _MailMessageScreenState extends ConsumerState<MailMessageScreen> {
           ? null
           : <Widget>[
               IconButton(
-                onPressed: _deleting
-                    ? null
-                    : () => _reply(context, detail, all: false),
-                tooltip: l10n.mailReply,
-                icon: const Icon(AppIcons.reply),
-              ),
-              IconButton(
-                onPressed: _deleting
-                    ? null
-                    : () => _reply(context, detail, all: true),
-                tooltip: l10n.mailReplyAll,
-                icon: const Icon(AppIcons.reply_all),
+                onPressed: _deleting ? null : () => _move(detail),
+                tooltip: l10n.mailMove,
+                icon: const Icon(AppIcons.folder_outlined),
               ),
               IconButton(
                 onPressed: _deleting ? null : () => _delete(messageRef),
@@ -165,10 +183,102 @@ class _MailMessageScreenState extends ConsumerState<MailMessageScreen> {
             label: Text(l10n.mailRetry),
           ),
         ),
-        data: (MailMessageDetail detail) => _MessageBody(
-          detail: detail,
-          locale: locale,
-          messageRef: messageRef,
+        data: (MailMessageDetail detail) => Column(
+          children: <Widget>[
+            Expanded(
+              child: _MessageBody(
+                detail: detail,
+                locale: locale,
+                selfEmail: self,
+                messageRef: messageRef,
+              ),
+            ),
+            _ReplyBar(
+              enabled: !_deleting,
+              offerReplyAll: _replyAllAddsRecipients(detail, self),
+              onReply: () => _reply(context, detail, all: false),
+              onReplyAll: () => _reply(context, detail, all: true),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// "Reply all" only earns its own button when it reaches more people than
+  /// a plain reply does.
+  static bool _replyAllAddsRecipients(MailMessageDetail detail, String self) {
+    final Set<String> others = <String>{
+      for (final MailAddress a in <MailAddress>[...detail.to, ...detail.cc])
+        if (a.email.trim().isNotEmpty &&
+            a.email.trim().toLowerCase() != self.trim().toLowerCase())
+          a.email.trim().toLowerCase(),
+    }..remove(detail.from.email.trim().toLowerCase());
+    return others.isNotEmpty;
+  }
+}
+
+/// The two answers to a message, always within reach at the bottom.
+class _ReplyBar extends StatelessWidget {
+  const _ReplyBar({
+    required this.enabled,
+    required this.offerReplyAll,
+    required this.onReply,
+    required this.onReplyAll,
+  });
+
+  final bool enabled;
+  final bool offerReplyAll;
+  final VoidCallback onReply;
+  final VoidCallback onReplyAll;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = context.l10n;
+    final AppColors colors = context.colors;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.surface,
+        border: Border(
+          top: BorderSide(color: colors.outline, width: AppSizes.hairline),
+        ),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: context.metrics.screenPadding,
+            vertical: AppSpacing.sm,
+          ),
+          child: Row(
+            children: <Widget>[
+              Expanded(
+                child: FilledButton.tonalIcon(
+                  onPressed: enabled ? onReply : null,
+                  icon: const Icon(AppIcons.reply),
+                  label: Text(
+                    l10n.mailReply,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ),
+              if (offerReplyAll) ...<Widget>[
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: enabled ? onReplyAll : null,
+                    icon: const Icon(AppIcons.reply_all),
+                    label: Text(
+                      l10n.mailReplyAll,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
         ),
       ),
     );
@@ -179,61 +289,83 @@ class _MessageBody extends StatelessWidget {
   const _MessageBody({
     required this.detail,
     required this.locale,
+    required this.selfEmail,
     required this.messageRef,
   });
 
   final MailMessageDetail detail;
   final String locale;
+  final String selfEmail;
   final MailMessageRef messageRef;
 
   @override
   Widget build(BuildContext context) {
     final AppLocalizations l10n = context.l10n;
+    final AppColors colors = context.colors;
     final TextTheme text = Theme.of(context).textTheme;
     final String subject = detail.subject.trim().isEmpty
         ? l10n.mailNoSubject
         : detail.subject;
-    final String sender = detail.from.display.trim().isEmpty
-        ? l10n.mailUnknownSender
-        : detail.from.display;
+    final double padding = context.metrics.screenPadding;
 
     return ListView(
-      padding: EdgeInsets.all(context.metrics.screenPadding),
+      padding: EdgeInsets.fromLTRB(
+        padding,
+        AppSpacing.lg,
+        padding,
+        AppSpacing.xxl,
+      ),
       children: <Widget>[
-        Text(subject, style: text.titleLarge),
-        const SizedBox(height: AppSpacing.md),
-        Text(
-          sender,
-          style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+        Semantics(
+          header: true,
+          child: Text(
+            subject,
+            style: text.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
+          ),
         ),
-        if (detail.from.name != null &&
-            detail.from.name!.trim().isNotEmpty &&
-            detail.from.email.trim().isNotEmpty)
-          Text(detail.from.email, style: text.bodySmall),
-        if (detail.to.isNotEmpty)
-          Text(
-            l10n.mailRecipientLine(
-              detail.to.map((address) => address.display).join(', '),
-            ),
-            style: text.bodySmall,
-          ),
-        if (detail.date != null) ...<Widget>[
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            AppDateFormats.dateTime(detail.date!, locale),
-            style: text.bodySmall,
-          ),
-        ],
-        const Divider(height: AppSpacing.xl),
-        if (detail.html != null)
-          MailHtmlBody(key: ValueKey(messageRef), detail: detail)
-        else
-          LinkifiedText(detail.body, style: text.bodyLarge),
+        const SizedBox(height: AppSpacing.lg),
+        _MessageHeader(detail: detail, locale: locale, selfEmail: selfEmail),
+        const SizedBox(height: AppSpacing.lg),
+        Divider(height: AppSizes.hairline, color: colors.outline),
         if (detail.hasAttachments) ...<Widget>[
-          const SizedBox(height: AppSpacing.xl),
-          Semantics(
-            header: true,
-            child: Text(l10n.mailAttachmentsTitle, style: text.titleMedium),
+          const SizedBox(height: AppSpacing.lg),
+          Row(
+            children: <Widget>[
+              Icon(
+                AppIcons.attach_file,
+                size: AppSizes.iconSmall,
+                color: colors.textSecondary,
+              ),
+              const SizedBox(width: AppSpacing.xs),
+              Semantics(
+                header: true,
+                child: Text(l10n.mailAttachmentsTitle, style: text.titleSmall),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Semantics(
+                label: l10n.mailAttachmentCount(detail.attachments.length),
+                excludeSemantics: true,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: colors.primaryContainer,
+                    borderRadius: BorderRadius.circular(AppRadius.pill),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.sm,
+                      vertical: AppSpacing.xxs,
+                    ),
+                    child: Text(
+                      '${detail.attachments.length}',
+                      style: text.labelMedium?.copyWith(
+                        color: colors.onPrimaryContainer,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: AppSpacing.sm),
           _AttachmentList(
@@ -241,7 +373,262 @@ class _MessageBody extends StatelessWidget {
             attachments: detail.attachments,
           ),
         ],
+        const SizedBox(height: AppSpacing.xl),
+        if (detail.html != null)
+          MailHtmlBody(key: ValueKey(messageRef), detail: detail)
+        else
+          MailPlainTextBody(text: detail.body),
       ],
+    );
+  }
+}
+
+/// Who wrote, to whom and when — compact by default, with every address on
+/// request, like the reading pane of a desktop mail client.
+class _MessageHeader extends StatefulWidget {
+  const _MessageHeader({
+    required this.detail,
+    required this.locale,
+    required this.selfEmail,
+  });
+
+  final MailMessageDetail detail;
+  final String locale;
+  final String selfEmail;
+
+  @override
+  State<_MessageHeader> createState() => _MessageHeaderState();
+}
+
+class _MessageHeaderState extends State<_MessageHeader> {
+  bool _expanded = false;
+
+  String _name(AppLocalizations l10n, MailAddress address) {
+    final String email = address.email.trim().toLowerCase();
+    if (email.isNotEmpty && email == widget.selfEmail.trim().toLowerCase()) {
+      return l10n.mailHeaderMe;
+    }
+    return address.display;
+  }
+
+  String _summary(AppLocalizations l10n) {
+    final List<String> names = <String>[
+      for (final MailAddress a in <MailAddress>[
+        ...widget.detail.to,
+        ...widget.detail.cc,
+      ])
+        if (_name(l10n, a).trim().isNotEmpty) _name(l10n, a),
+    ];
+    if (names.isEmpty) return l10n.mailUnknownRecipients;
+    final String shown = names.take(2).join(', ');
+    return l10n.mailRecipientLine(
+      names.length > 2
+          ? '$shown ${l10n.mailRecipientsMore(names.length - 2)}'
+          : shown,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = context.l10n;
+    final AppColors colors = context.colors;
+    final TextTheme text = Theme.of(context).textTheme;
+    final MailMessageDetail detail = widget.detail;
+    final String sender = detail.from.display.trim().isEmpty
+        ? l10n.mailUnknownSender
+        : detail.from.display;
+    final bool showEmail =
+        detail.from.name != null &&
+        detail.from.name!.trim().isNotEmpty &&
+        detail.from.email.trim().isNotEmpty;
+    final DateTime? date = detail.date?.toLocal();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            ChatInitialsAvatar(name: sender),
+            const SizedBox(width: AppSpacing.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Expanded(
+                        child: Text(
+                          sender,
+                          style: text.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      if (date != null) ...<Widget>[
+                        const SizedBox(width: AppSpacing.sm),
+                        Text(
+                          mailListTimeLabel(
+                            date,
+                            now: DateTime.now(),
+                            locale: widget.locale,
+                            l10n: l10n,
+                          ),
+                          style: text.labelMedium?.copyWith(
+                            color: colors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                  if (showEmail)
+                    Text(detail.from.email, style: context.type.dataSmall),
+                  const SizedBox(height: AppSpacing.xxs),
+                  InkWell(
+                    onTap: () => setState(() => _expanded = !_expanded),
+                    borderRadius: BorderRadius.circular(AppRadius.tight),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        minHeight: AppSizes.minTouchTarget - AppSpacing.md,
+                      ),
+                      child: Row(
+                        children: <Widget>[
+                          Flexible(
+                            child: Text(
+                              _summary(l10n),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: text.bodySmall?.copyWith(
+                                color: colors.textSecondary,
+                              ),
+                            ),
+                          ),
+                          Semantics(
+                            button: true,
+                            label: _expanded
+                                ? l10n.mailHeaderDetailsHide
+                                : l10n.mailHeaderDetailsShow,
+                            child: Icon(
+                              _expanded
+                                  ? AppIcons.keyboard_arrow_up
+                                  : AppIcons.keyboard_arrow_down,
+                              size: AppSizes.iconSmall,
+                              color: colors.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        AnimatedSize(
+          duration: context.motion.medium,
+          curve: context.motion.curve,
+          alignment: Alignment.topCenter,
+          child: _expanded
+              ? Padding(
+                  padding: const EdgeInsets.only(top: AppSpacing.md),
+                  child: _HeaderDetails(
+                    detail: detail,
+                    locale: widget.locale,
+                    name: (MailAddress a) => _name(l10n, a),
+                  ),
+                )
+              : const SizedBox(width: double.infinity),
+        ),
+      ],
+    );
+  }
+}
+
+class _HeaderDetails extends StatelessWidget {
+  const _HeaderDetails({
+    required this.detail,
+    required this.locale,
+    required this.name,
+  });
+
+  final MailMessageDetail detail;
+  final String locale;
+  final String Function(MailAddress) name;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = context.l10n;
+    final AppColors colors = context.colors;
+    final TextTheme text = Theme.of(context).textTheme;
+
+    String addresses(List<MailAddress> list) => list
+        .map((MailAddress a) {
+          final String shown = name(a);
+          return a.email.isNotEmpty && shown != a.email
+              ? '$shown <${a.email}>'
+              : shown;
+        })
+        .join('\n');
+
+    final List<(String, String)> rows = <(String, String)>[
+      (l10n.mailHeaderFrom, addresses(<MailAddress>[detail.from])),
+      if (detail.to.isNotEmpty) (l10n.mailHeaderTo, addresses(detail.to)),
+      if (detail.cc.isNotEmpty) (l10n.mailHeaderCc, addresses(detail.cc)),
+      if (detail.replyTo.isNotEmpty)
+        (l10n.mailHeaderReplyTo, addresses(detail.replyTo)),
+      if (detail.date != null)
+        (
+          l10n.mailHeaderDate,
+          AppDateFormats.dateTime(detail.date!.toLocal(), locale),
+        ),
+    ];
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.surfaceVariant,
+        borderRadius: BorderRadius.circular(AppRadius.badge),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: SelectionArea(
+          child: Table(
+            columnWidths: const <int, TableColumnWidth>{
+              0: IntrinsicColumnWidth(),
+              1: FlexColumnWidth(),
+            },
+            children: <TableRow>[
+              for (final (int i, (String label, String value)) in rows.indexed)
+                TableRow(
+                  children: <Widget>[
+                    Padding(
+                      padding: EdgeInsetsDirectional.only(
+                        top: i == 0 ? 0 : AppSpacing.sm,
+                        end: AppSpacing.md,
+                      ),
+                      child: Text(
+                        label,
+                        style: text.labelMedium?.copyWith(
+                          color: colors.onSurfaceVariant,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    Padding(
+                      padding: EdgeInsets.only(top: i == 0 ? 0 : AppSpacing.sm),
+                      child: Text(
+                        value,
+                        style: context.type.data.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

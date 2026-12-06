@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:campus_koethen/features/mail/domain/mail_message.dart';
 import 'package:campus_koethen/features/mail/presentation/mail_html_body.dart';
@@ -6,6 +7,38 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/pump_app.dart';
+
+final Uint8List _png = base64Decode(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2xUAAAAASUVORK5CYII=',
+);
+
+Future<void> _pumpHtml(
+  WidgetTester tester,
+  String source, {
+  Map<String, Uint8List> images = const <String, Uint8List>{},
+  ThemeMode themeMode = ThemeMode.light,
+}) => pumpScreen(
+  tester,
+  Scaffold(
+    body: SingleChildScrollView(
+      child: MailHtmlBody(
+        detail: MailMessageDetail(
+          id: 'demo',
+          subject: 'Demo',
+          from: const MailAddress(email: 'demo@example.test'),
+          to: const <MailAddress>[],
+          date: null,
+          body: 'Demo',
+          html: source,
+          inlineImages: images,
+        ),
+      ),
+    ),
+  ),
+  themeMode: themeMode,
+);
+
+Finder _text(String text) => find.textContaining(text, findRichText: true);
 
 void main() {
   testWidgets('shows an embedded banner and signature link in the mail body', (
@@ -49,5 +82,139 @@ void main() {
     );
     expect(find.text('Remote graphic'), findsOneWidget);
     expect(find.textContaining('Ignore me', findRichText: true), findsNothing);
+  });
+  testWidgets('collapses the quoted history of a reply until asked', (
+    tester,
+  ) async {
+    await _pumpHtml(tester, '''
+      <div>Demo Antwort</div>
+      <div id="appendonsend"></div><hr>
+      <div id="divRplyFwdMsg"><b>Von:</b> Demo</div>
+      <div>Demo Original</div>
+    ''');
+
+    expect(_text('Demo Antwort'), findsOneWidget);
+    expect(_text('Demo Original'), findsNothing);
+
+    await tester.tap(find.text('Verlauf anzeigen'));
+    await tester.pumpAndSettle();
+
+    expect(_text('Demo Original'), findsOneWidget);
+    expect(find.text('Verlauf ausblenden'), findsOneWidget);
+  });
+
+  testWidgets('counts unloaded remote pictures and skips tracking pixels', (
+    tester,
+  ) async {
+    await _pumpHtml(tester, '''
+      <p>Demo Newsletter</p>
+      <img src="https://example.test/a.png" alt="Demo Banner">
+      <a href="https://example.test/b"><img src="https://example.test/b.png"></a>
+      <img src="https://example.test/deko.png">
+      <img src="https://example.test/pixel.gif" width="1" height="1">
+      <span style="display:none">Demo Vorschauzeile</span>
+    ''');
+
+    expect(
+      find.text(
+        '3 externe Bilder wurden zum Schutz deiner Privatsphäre nicht geladen.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Demo Banner'), findsOneWidget);
+    expect(find.text('Externes Bild'), findsOneWidget);
+    expect(_text('Demo Vorschauzeile'), findsNothing);
+  });
+
+  testWidgets('lays out a signature table with logo beside the name', (
+    tester,
+  ) async {
+    await _pumpHtml(
+      tester,
+      '''
+      <p>Demo Text</p>
+      <div id="Signature">
+        <table border="0" cellpadding="0"><tr>
+          <td><img src="cid:logo@demo" width="120" height="60"></td>
+          <td><b style="color:#1F4E79">Demo Person</b><br>
+              <span style="font-size:9pt">Demo Abteilung</span><br>
+              <img src="cid:icon@demo" width="16" height="16">
+              <a href="https://example.test">example.test</a></td>
+        </tr></table>
+      </div>
+    ''',
+      images: <String, Uint8List>{'logo@demo': _png, 'icon@demo': _png},
+    );
+
+    expect(tester.takeException(), isNull);
+    expect(find.byType(Image), findsNWidgets(2));
+    expect(find.byType(MailSignatureBlock), findsOneWidget);
+    expect(_text('Demo Person'), findsOneWidget);
+    expect(_text('Demo Abteilung'), findsOneWidget);
+    final double logoRight = tester.getTopRight(find.byType(Image).first).dx;
+    final double nameLeft = tester.getTopLeft(_text('Demo Person')).dx;
+    expect(nameLeft, greaterThan(logoRight));
+  });
+
+  testWidgets('keeps a data table as a grid and lists with markers', (
+    tester,
+  ) async {
+    await _pumpHtml(tester, '''
+      <ol start="3"><li>Demo drei</li><li>Demo vier</li></ol>
+      <ul><li>Demo Punkt</li></ul>
+      <table><tr><th>Demo Tag</th><th>Demo Raum</th></tr>
+      <tr><td>Montag</td><td>Demo 101</td></tr></table>
+      <blockquote>Demo Zitat</blockquote>
+    ''');
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('3.'), findsOneWidget);
+    expect(find.text('4.'), findsOneWidget);
+    expect(find.text('•'), findsOneWidget);
+    expect(find.byType(Table), findsOneWidget);
+    expect(_text('Demo 101'), findsOneWidget);
+    expect(_text('Demo Zitat'), findsOneWidget);
+  });
+
+  testWidgets('drops a sender colour that would vanish in dark mode', (
+    tester,
+  ) async {
+    await _pumpHtml(
+      tester,
+      '<p><span style="color:#000000">Demo dunkel</span> '
+      '<span style="color:#FFC000">Demo hell</span></p>',
+      themeMode: ThemeMode.dark,
+    );
+
+    TextStyle? styleOf(String text) {
+      TextStyle? found;
+      for (final RichText rich in tester.widgetList<RichText>(
+        find.byType(RichText),
+      )) {
+        rich.text.visitChildren((InlineSpan span) {
+          if (span is TextSpan && span.text?.contains(text) == true) {
+            found = span.style;
+          }
+          return true;
+        });
+      }
+      return found;
+    }
+
+    expect(styleOf('Demo dunkel')?.color, isNot(const Color(0xFF000000)));
+    expect(styleOf('Demo hell')?.color, const Color(0xFFFFC000));
+  });
+  testWidgets('keeps the empty lines Outlook writes as nbsp paragraphs', (
+    tester,
+  ) async {
+    await _pumpHtml(
+      tester,
+      '<p class="MsoNormal">Demo A</p><p class="MsoNormal">Demo B</p>'
+      '<p class="MsoNormal">&nbsp;</p><p class="MsoNormal">Demo C</p>',
+    );
+
+    double top(String t) => tester.getTopLeft(_text(t)).dy;
+    final double line = top('Demo B') - top('Demo A');
+    expect(top('Demo C') - top('Demo B'), greaterThan(line * 1.8));
   });
 }

@@ -822,6 +822,83 @@ void main() {
   });
 
   group('message detail', () {
+    testWidgets('shows sender, a compact recipient line and details on '
+        'request, and offers reply all only for group mails', (
+      WidgetTester tester,
+    ) async {
+      final store = InMemoryMailCredentialStore()..write(_creds);
+      final gateway = FakeMailGateway(
+        detail: MailMessageDetail(
+          id: '1',
+          subject: 'Demo Gruppe',
+          from: const MailAddress(
+            email: 'demo@hs-anhalt.de',
+            name: 'Demo Person',
+          ),
+          to: const <MailAddress>[
+            MailAddress(email: 'stud@hs-anhalt.de'),
+            MailAddress(email: 'demo2@hs-anhalt.de', name: 'Demo Zwei'),
+            MailAddress(email: 'demo3@hs-anhalt.de', name: 'Demo Drei'),
+          ],
+          cc: const <MailAddress>[
+            MailAddress(email: 'demo4@hs-anhalt.de', name: 'Demo Vier'),
+          ],
+          date: DateTime(2026, 6, 1, 8),
+          body: 'Demo Text',
+        ),
+      );
+      await pumpScreen(
+        tester,
+        const MailMessageScreen(id: '1'),
+        overrides: _mail(gateway, store),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Demo Person'), findsOneWidget);
+      expect(find.text('demo@hs-anhalt.de'), findsOneWidget);
+      expect(find.text('An mich, Demo Zwei +2'), findsOneWidget);
+      expect(find.text('Antworten'), findsOneWidget);
+      expect(find.text('Allen antworten'), findsOneWidget);
+      expect(find.text('Cc'), findsNothing);
+
+      await tester.tap(find.text('An mich, Demo Zwei +2'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Cc'), findsOneWidget);
+      expect(find.text('Demo Vier <demo4@hs-anhalt.de>'), findsOneWidget);
+      expect(find.text('Datum'), findsOneWidget);
+    });
+
+    testWidgets('hides reply all when it would reach nobody else', (
+      WidgetTester tester,
+    ) async {
+      final store = InMemoryMailCredentialStore()..write(_creds);
+      final gateway = FakeMailGateway(
+        detail: const MailMessageDetail(
+          id: '1',
+          subject: 'Demo',
+          from: MailAddress(email: 'demo@hs-anhalt.de'),
+          to: <MailAddress>[MailAddress(email: 'stud@hs-anhalt.de')],
+          date: null,
+          body: 'Demo Text\n\nAm 01.06.2026 um 08:00 schrieb Demo:\n> Demo alt',
+        ),
+      );
+      await pumpScreen(
+        tester,
+        const MailMessageScreen(id: '1'),
+        overrides: _mail(gateway, store),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Antworten'), findsOneWidget);
+      expect(find.text('Allen antworten'), findsNothing);
+      // Quoted history of a plain-text reply is collapsed too.
+      expect(find.textContaining('Demo alt'), findsNothing);
+      await tester.tap(find.text('Verlauf anzeigen'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Demo alt'), findsOneWidget);
+    });
+
     testWidgets('deletes only after confirmation', (WidgetTester tester) async {
       final store = InMemoryMailCredentialStore()..write(_creds);
       final gateway = FakeMailGateway(

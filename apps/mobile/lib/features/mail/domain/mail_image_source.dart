@@ -34,3 +34,23 @@ Uint8List? decodeMailDataImage(String source) {
     return null;
   }
 }
+
+/// The media type of supported picture bytes, read from their signature.
+String? sniffMailImageType(Uint8List bytes) {
+  bool startsWith(List<int> signature, [int offset = 0]) {
+    if (bytes.length < offset + signature.length) return false;
+    for (int i = 0; i < signature.length; i++) {
+      if (bytes[offset + i] != signature[i]) return false;
+    }
+    return true;
+  }
+
+  if (startsWith(const <int>[0x89, 0x50, 0x4E, 0x47])) return 'image/png';
+  if (startsWith(const <int>[0xFF, 0xD8, 0xFF])) return 'image/jpeg';
+  if (startsWith(const <int>[0x47, 0x49, 0x46, 0x38])) return 'image/gif';
+  if (startsWith(const <int>[0x52, 0x49, 0x46, 0x46]) &&
+      startsWith(const <int>[0x57, 0x45, 0x42, 0x50], 8)) {
+    return 'image/webp';
+  }
+  return null;
+}
