@@ -63,6 +63,23 @@ abstract final class AppTheme {
     motion,
   );
 
+  /// [current] with another accent family, for a chat that has its own
+  /// colour. Brightness, contrast and motion stay as they are, and the
+  /// result comes from the same cache, so rebuilding a chat starts no theme
+  /// animation.
+  static ThemeData withAccent(ThemeData current, AccentScheme accent) {
+    final AppColors? colors = current.extension<AppColors>();
+    if (colors == null) return current;
+    return _resolved(
+      AppColors.forScheme(
+        accent,
+        colors.brightness,
+        highContrast: colors.highContrast,
+      ),
+      current.extension<AppMotion>() ?? AppMotion.enabled,
+    );
+  }
+
   /// The assembled themes, one per palette and motion setting.
   ///
   /// The root widget rebuilds whenever ANY setting changes — the language, the

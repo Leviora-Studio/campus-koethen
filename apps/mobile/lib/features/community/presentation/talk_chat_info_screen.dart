@@ -14,18 +14,22 @@ import '../../../core/theme/app_icons.dart';
 import '../../../core/widgets/screen_scaffold.dart';
 import '../../../core/widgets/state_views.dart';
 import '../../../l10n/l10n.dart';
+import '../application/chat_appearance_controller.dart';
 import '../application/community_controllers.dart';
 import '../domain/community_folders.dart';
 import '../domain/community_tags.dart';
 import '../domain/talk_capabilities.dart';
 import '../domain/talk_message.dart';
 import '../domain/talk_room.dart';
+import '../domain/talk_user_status.dart';
 import 'chat_actions_sheet.dart';
+import 'chat_appearance_screen.dart';
 import 'chat_sections.dart';
 import 'community_group_form_screen.dart';
 import 'community_messages.dart';
 import 'community_moderator_sheet.dart';
 import 'community_widgets.dart';
+import 'talk_status_widgets.dart';
 
 /// What a chat is and what can be set for it, opened from the chat header:
 /// picture, name and description, the reader's settings, the members of a
@@ -187,7 +191,11 @@ class _InfoBody extends ConsumerWidget {
         padding: const EdgeInsets.symmetric(vertical: AppSpacing.lg),
         children: <Widget>[
           Center(
-            child: TalkRoomAvatar(room: room, size: avatarSize),
+            child: WithPresence(
+              presence: room.peerStatus?.presence,
+              size: avatarSize / 4,
+              child: TalkRoomAvatar(room: room, size: avatarSize),
+            ),
           ),
           const SizedBox(height: AppSpacing.md),
           Semantics(
@@ -203,6 +211,30 @@ class _InfoBody extends ConsumerWidget {
             textAlign: TextAlign.center,
             style: text.bodyMedium?.copyWith(color: colors.textSecondary),
           ),
+          if (room.peerStatus case final TalkUserStatus status?)
+            Padding(
+              padding: const EdgeInsets.only(top: AppSpacing.xs),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: <Widget>[
+                  ExcludeSemantics(
+                    child: Icon(
+                      presenceIcon(status.presence),
+                      size: AppSizes.iconSmall,
+                      color: presenceColour(context, status.presence),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.xs),
+                  Flexible(
+                    child: Text(
+                      statusSummary(l10n, status),
+                      textAlign: TextAlign.center,
+                      style: text.bodyMedium,
+                    ),
+                  ),
+                ],
+              ),
+            ),
           if (moderator && caps.canSetAvatar)
             Wrap(
               alignment: WrapAlignment.center,
@@ -286,6 +318,21 @@ class _InfoBody extends ConsumerWidget {
               onChanged: (bool v) =>
                   _run(context, () => rooms.setArchived(room.token, v)),
             ),
+          ListTile(
+            leading: const Icon(AppIcons.tune),
+            title: Text(l10n.chatLookColourAndBackground),
+            subtitle: Text(
+              ref.watch(chatLookOverrideProvider(room.token)) == null
+                  ? l10n.chatLookLikeAll
+                  : l10n.chatLookOwn,
+            ),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (BuildContext _) =>
+                    ChatAppearanceScreen(token: room.token),
+              ),
+            ),
+          ),
           if (caps.canTagConversations)
             ListTile(
               leading: const Icon(AppIcons.playlist_add),

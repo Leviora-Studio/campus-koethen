@@ -4,6 +4,7 @@
 import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
+import 'dart:ui' show Codec, ImmutableBuffer;
 
 import 'package:flutter/painting.dart';
 import 'package:image_picker/image_picker.dart';
@@ -58,17 +59,9 @@ class DeviceChatWallpaperFiles implements ChatWallpaperFiles {
 
   @override
   ImageProvider image(String id) {
-    // Known once a picture was saved or listed; before that the folder is
-    // resolved synchronously from the cached path.
-    final Directory? dir = _dir;
-    if (dir == null || !isCustomWallpaperId(id)) {
-      return const _MissingWallpaper();
-    }
-    return FileImage(_file(dir, id));
+    if (!isCustomWallpaperId(id)) return const _MissingWallpaper();
+    return _WallpaperFileImage(id, this);
   }
-
-  /// Resolves the folder early, so [image] works from the first frame.
-  Future<void> prepare() => _folder();
 
   @override
   Future<void> keepOnly(Set<String> ids) async {
@@ -87,6 +80,42 @@ class DeviceChatWallpaperFiles implements ChatWallpaperFiles {
       }
     }
   }
+}
+
+/// An own picture by id. The folder is found when the image is first
+/// needed, so it works from the first frame without preparing anything.
+class _WallpaperFileImage extends ImageProvider<FileImage> {
+  const _WallpaperFileImage(this.id, this.files);
+
+  final String id;
+  final DeviceChatWallpaperFiles files;
+
+  @override
+  Future<FileImage> obtainKey(ImageConfiguration configuration) async =>
+      FileImage(files._file(await files._folder(), id));
+
+  @override
+  ImageStreamCompleter loadImage(FileImage key, ImageDecoderCallback decode) =>
+      MultiFrameImageStreamCompleter(
+        codec: _decode(key.file, decode),
+        scale: key.scale,
+      );
+
+  static Future<Codec> _decode(File file, ImageDecoderCallback decode) async {
+    // A missing or empty file fails here, and the chat keeps its plain
+    // background.
+    if (await file.length() == 0) throw StateError('wallpaper empty');
+    return decode(await ImmutableBuffer.fromFilePath(file.path));
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is _WallpaperFileImage &&
+      other.id == id &&
+      identical(other.files, files);
+
+  @override
+  int get hashCode => Object.hash(id, files);
 }
 
 /// Stands in where an own picture is gone; the chat then shows its plain

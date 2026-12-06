@@ -106,6 +106,7 @@ class _MessageTile extends StatefulWidget {
   const _MessageTile({
     required this.item,
     required this.room,
+    required this.spacing,
     required this.showSender,
     required this.delivery,
     required this.highlighted,
@@ -126,6 +127,9 @@ class _MessageTile extends StatefulWidget {
 
   /// The chat, for the sender's picture in a direct chat.
   final TalkRoom? room;
+
+  /// How tightly messages are set.
+  final ChatSpacing spacing;
 
   /// A group: other people's runs show their name and initials.
   final bool showSender;
@@ -202,15 +206,11 @@ class _MessageTileState extends State<_MessageTile> {
 
     if (_m.kind == TalkMessageKind.system || _m.kind == TalkMessageKind.other) {
       return Padding(
-        padding: const EdgeInsets.symmetric(
-          vertical: AppSpacing.sm,
+        padding: EdgeInsets.symmetric(
+          vertical: widget.spacing.runGap / 2 + AppSpacing.xs,
           horizontal: AppSpacing.xl,
         ),
-        child: Text(
-          '${_m.text} · $time',
-          textAlign: TextAlign.center,
-          style: text.bodySmall?.copyWith(color: colors.textSecondary),
-        ),
+        child: Center(child: _ChatPill('${_m.text} · $time')),
       );
     }
 
@@ -326,15 +326,7 @@ class _MessageTileState extends State<_MessageTile> {
             : BorderSide.none,
       ),
       clipBehavior: Clip.antiAlias,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.md,
-          AppSpacing.sm,
-          AppSpacing.md,
-          AppSpacing.sm,
-        ),
-        child: content,
-      ),
+      child: Padding(padding: widget.spacing.bubblePadding, child: content),
     );
 
     final List<CustomSemanticsAction> roomActions = <CustomSemanticsAction>[
@@ -439,7 +431,9 @@ class _MessageTileState extends State<_MessageTile> {
 
     return Padding(
       padding: EdgeInsets.only(
-        top: widget.item.startsGroup ? AppSpacing.md : AppSpacing.xxs,
+        top: widget.item.startsGroup
+            ? widget.spacing.runGap
+            : widget.spacing.messageGap,
       ),
       child: deleted
           ? row
@@ -804,7 +798,6 @@ class _DayChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppLocalizations l10n = context.l10n;
-    final AppColors colors = context.colors;
     final String locale = Localizations.localeOf(context).toLanguageTag();
     final DateTime now = DateTime.now();
     final DateTime today = DateTime(now.year, now.month, now.day);
@@ -819,25 +812,46 @@ class _DayChip extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(top: AppSpacing.lg, bottom: AppSpacing.xs),
       child: Center(
-        child: Semantics(
-          header: true,
-          child: DecoratedBox(
-            decoration: ShapeDecoration(
-              color: colors.surfaceVariant,
-              shape: const StadiumBorder(),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.md,
-                vertical: AppSpacing.xs,
-              ),
-              child: Text(
-                label,
-                style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  color: colors.onSurfaceVariant,
-                ),
-              ),
-            ),
+        child: Semantics(header: true, child: _ChatPill(label, strong: true)),
+      ),
+    );
+  }
+}
+
+/// A short note set into the chat, such as the day or "Nachricht gelöscht"
+/// from Talk: frosted like the bars, so it reads on any wallpaper.
+class _ChatPill extends StatelessWidget {
+  const _ChatPill(this.label, {this.strong = false, this.ink});
+
+  final String label;
+
+  /// A heading such as the day, set a little heavier.
+  final bool strong;
+  final Color? ink;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppColors colors = context.colors;
+    return DecoratedBox(
+      decoration: ShapeDecoration(
+        color: colors.highContrast
+            ? colors.surface
+            : colors.surface.withValues(alpha: AppColors.glassAlpha),
+        shape: StadiumBorder(
+          side: BorderSide(color: colors.outline, width: AppSizes.hairline),
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.md,
+          vertical: AppSpacing.xs,
+        ),
+        child: Text(
+          label,
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.labelMedium?.copyWith(
+            color: ink ?? colors.textSecondary,
+            fontWeight: strong ? FontWeight.w700 : null,
           ),
         ),
       ),
@@ -861,12 +875,10 @@ class _UnreadDivider extends StatelessWidget {
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
-            child: Text(
+            child: _ChatPill(
               context.l10n.chatUnreadDivider,
-              style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                color: colors.primary,
-                fontWeight: FontWeight.w700,
-              ),
+              strong: true,
+              ink: colors.primary,
             ),
           ),
           Expanded(
@@ -1075,6 +1087,10 @@ class _AudioMessageState extends ConsumerState<_AudioMessage> {
                 Semantics(
                   label: l10n.communityAudioPosition,
                   child: Slider(
+                    // Neutral track: the bubble already carries the colour.
+                    activeColor: colors.primary,
+                    inactiveColor: colors.outline,
+                    thumbColor: colors.primary,
                     padding: const EdgeInsets.symmetric(
                       horizontal: AppSpacing.sm,
                       vertical: AppSpacing.md,

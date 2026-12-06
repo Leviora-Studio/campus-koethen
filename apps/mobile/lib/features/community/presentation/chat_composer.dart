@@ -193,136 +193,120 @@ class _Composer extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppLocalizations l10n = context.l10n;
     final AppColors colors = context.colors;
+    // Neutral, not the accent: the field is paper set into the frosted bar,
+    // and only its outline darkens while it has the focus.
+    OutlineInputBorder outline(Color color) => OutlineInputBorder(
+      borderRadius: const BorderRadius.all(Radius.circular(AppRadius.sheet)),
+      borderSide: BorderSide(color: color, width: AppSizes.hairline),
+    );
+    // Transparent, so the frosted bar it sits in shows; it still takes taps.
     return Material(
-      color: colors.surface,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          border: Border(
-            top: BorderSide(color: colors.outline, width: AppSizes.hairline),
+      type: MaterialType.transparency,
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.xs,
+            AppSpacing.sm,
+            AppSpacing.sm,
+            AppSpacing.sm,
           ),
-        ),
-        child: SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.xs,
-              AppSpacing.xs,
-              AppSpacing.sm,
-              AppSpacing.xs,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                if (context_ case final _ComposerContext c)
-                  _ContextCard(context_: c, onCancel: onCancelContext),
-                if (attachments.isNotEmpty)
-                  _AttachmentStrip(
-                    attachments: attachments,
-                    onRemove: sending ? null : onRemoveAttachment,
-                    onToggleLocation: sending ? null : onToggleLocation,
-                  ),
-                if (voice case final _VoiceDraft draft)
-                  _RecordingBar(draft: draft, sending: sending)
-                else
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: <Widget>[
-                      if (showPlus)
-                        IconButton(
-                          tooltip: l10n.communityAttach,
-                          icon: const Icon(AppIcons.add),
-                          onPressed: sending ? null : onAttach,
-                        )
-                      else
-                        const SizedBox(width: AppSpacing.xs),
-                      Expanded(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            vertical: AppSpacing.xxs,
-                          ),
-                          child: TextField(
-                            controller: controller,
-                            focusNode: focus,
-                            minLines: 1,
-                            maxLines: 6,
-                            textCapitalization: TextCapitalization.sentences,
-                            decoration: InputDecoration(
-                              hintText: l10n.communityMessageHint,
-                              filled: true,
-                              fillColor: colors.surfaceVariant,
-                              isDense: true,
-                              contentPadding: const EdgeInsets.symmetric(
-                                horizontal: AppSpacing.lg,
-                                vertical: AppSpacing.md,
-                              ),
-                              border: const OutlineInputBorder(
-                                borderRadius: BorderRadius.all(
-                                  Radius.circular(AppRadius.sheet),
-                                ),
-                                borderSide: BorderSide.none,
-                              ),
-                              enabledBorder: const OutlineInputBorder(
-                                borderRadius: BorderRadius.all(
-                                  Radius.circular(AppRadius.sheet),
-                                ),
-                                borderSide: BorderSide.none,
-                              ),
-                              focusedBorder: OutlineInputBorder(
-                                borderRadius: const BorderRadius.all(
-                                  Radius.circular(AppRadius.sheet),
-                                ),
-                                borderSide: BorderSide(
-                                  color: colors.primary,
-                                  width: AppSizes.hairline,
-                                ),
-                              ),
-                            ),
-                            onChanged: onChanged,
-                          ),
-                        ),
-                      ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              if (context_ case final _ComposerContext c)
+                _ContextCard(context_: c, onCancel: onCancelContext),
+              if (attachments.isNotEmpty)
+                _AttachmentStrip(
+                  attachments: attachments,
+                  onRemove: sending ? null : onRemoveAttachment,
+                  onToggleLocation: sending ? null : onToggleLocation,
+                ),
+              if (voice case final _VoiceDraft draft)
+                _RecordingBar(draft: draft, sending: sending)
+              else
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: <Widget>[
+                    if (showPlus)
+                      IconButton(
+                        tooltip: l10n.communityAttach,
+                        icon: const Icon(AppIcons.add),
+                        onPressed: sending ? null : onAttach,
+                      )
+                    else
                       const SizedBox(width: AppSpacing.xs),
-                      // Empty: quick capture instead of a send arrow that has
-                      // nothing to send. The first character brings the arrow.
-                      ValueListenableBuilder<TextEditingValue>(
-                        valueListenable: controller,
-                        builder:
-                            (BuildContext context, TextEditingValue value, _) {
-                              final bool empty =
-                                  value.text.trim().isEmpty &&
-                                  attachments.isEmpty;
-                              if (empty && !editing && !sending && canAttach) {
-                                return Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: <Widget>[
-                                    IconButton(
-                                      tooltip: l10n.communityTakePhoto,
-                                      icon: const Icon(
-                                        AppIcons.photo_camera_outlined,
-                                      ),
-                                      onPressed: onTakePhoto,
-                                    ),
-                                    IconButton(
-                                      tooltip: l10n.communityRecordVoice,
-                                      icon: const Icon(AppIcons.mic_outlined),
-                                      onPressed: onRecord,
-                                    ),
-                                  ],
-                                );
-                              }
-                              return _SendButton(
-                                sending: sending,
-                                onSend: sending ? null : onSend,
-                                onSendSilently: sending || editing
-                                    ? null
-                                    : onSendSilently,
-                              );
-                            },
+                    Expanded(
+                      // As tall as the buttons beside it while it holds
+                      // one line, so they line up on its centre; taller
+                      // text grows it upwards and they stay at the bottom.
+                      child: TextField(
+                        controller: controller,
+                        focusNode: focus,
+                        minLines: 1,
+                        maxLines: 6,
+                        textCapitalization: TextCapitalization.sentences,
+                        textAlignVertical: TextAlignVertical.center,
+                        decoration: InputDecoration(
+                          hintText: l10n.communityMessageHint,
+                          filled: true,
+                          fillColor: colors.background,
+                          isDense: true,
+                          constraints: const BoxConstraints(
+                            minHeight: AppSizes.minTouchTarget,
+                          ),
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.lg,
+                            vertical: AppSpacing.sm + AppSpacing.xxs,
+                          ),
+                          border: outline(colors.outline),
+                          enabledBorder: outline(colors.outline),
+                          focusedBorder: outline(colors.textSecondary),
+                        ),
+                        onChanged: onChanged,
                       ),
-                    ],
-                  ),
-              ],
-            ),
+                    ),
+                    const SizedBox(width: AppSpacing.xs),
+                    // Empty: quick capture instead of a send arrow that has
+                    // nothing to send. The first character brings the arrow.
+                    ValueListenableBuilder<TextEditingValue>(
+                      valueListenable: controller,
+                      builder:
+                          (BuildContext context, TextEditingValue value, _) {
+                            final bool empty =
+                                value.text.trim().isEmpty &&
+                                attachments.isEmpty;
+                            if (empty && !editing && !sending && canAttach) {
+                              return Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: <Widget>[
+                                  IconButton(
+                                    tooltip: l10n.communityTakePhoto,
+                                    icon: const Icon(
+                                      AppIcons.photo_camera_outlined,
+                                    ),
+                                    onPressed: onTakePhoto,
+                                  ),
+                                  IconButton(
+                                    tooltip: l10n.communityRecordVoice,
+                                    icon: const Icon(AppIcons.mic_outlined),
+                                    onPressed: onRecord,
+                                  ),
+                                ],
+                              );
+                            }
+                            return _SendButton(
+                              sending: sending,
+                              onSend: sending ? null : onSend,
+                              onSendSilently: sending || editing
+                                  ? null
+                                  : onSendSilently,
+                            );
+                          },
+                    ),
+                  ],
+                ),
+            ],
           ),
         ),
       ),

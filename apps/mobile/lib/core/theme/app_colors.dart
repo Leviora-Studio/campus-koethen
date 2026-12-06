@@ -129,6 +129,14 @@ class AppColors extends ThemeExtension<AppColors> {
   /// below the floor.
   static const double railPastAlpha = 0.5;
 
+  /// Opacity of [surface] in the chat's frosted header and composer: enough
+  /// to carry text, little enough that the wallpaper still shows through.
+  static const double glassAlpha = 0.8;
+
+  /// Opacity of the [background] veil over a person's own chat picture,
+  /// whose contrast nobody chose for reading.
+  static const double wallpaperVeilAlpha = 0.24;
+
   /// The rail as it is actually painted over [ground].
   ///
   /// An alpha pair is something the contrast helper cannot see, so the value

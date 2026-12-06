@@ -8,7 +8,12 @@ import 'package:campus_koethen/core/media/memory_audio_player.dart';
 import 'package:campus_koethen/core/documents/document_viewer_screen.dart';
 import 'package:campus_koethen/core/network/network_providers.dart';
 import 'package:campus_koethen/core/theme/app_dimensions.dart';
+import 'package:campus_koethen/core/theme/app_colors.dart';
 import 'package:campus_koethen/core/theme/app_icons.dart';
+import 'package:campus_koethen/core/theme/appearance_preferences.dart';
+import 'package:campus_koethen/features/community/application/chat_appearance_controller.dart';
+import 'package:campus_koethen/features/community/domain/chat_look.dart';
+import 'package:campus_koethen/features/community/presentation/chat_glass.dart';
 import 'package:campus_koethen/core/prefs/key_value_store.dart';
 import 'package:campus_koethen/core/prefs/preference_keys.dart';
 import 'package:campus_koethen/features/community/application/community_controllers.dart';
@@ -24,6 +29,7 @@ import 'package:campus_koethen/features/community/domain/talk_message.dart';
 import 'package:campus_koethen/features/community/domain/talk_poll.dart';
 import 'package:campus_koethen/features/community/domain/talk_room.dart';
 import 'package:campus_koethen/features/community/domain/talk_tags.dart';
+import 'package:campus_koethen/features/community/domain/talk_user_status.dart';
 import 'package:campus_koethen/features/nextcloud/application/nextcloud_account_controller.dart';
 import 'package:campus_koethen/features/community/presentation/community_directory_view.dart';
 import 'package:campus_koethen/features/community/presentation/community_group_form_screen.dart';
@@ -170,9 +176,11 @@ void main() {
   List<Override> overrides({
     bool publishedGuidelines = false,
     bool categoriesMissing = false,
+    InMemoryTalkLocalStore? store,
   }) => <Override>[
     talkCredentialStoreProvider.overrideWithValue(credentials),
-    talkLocalStoreProvider.overrideWithValue(InMemoryTalkLocalStore()),
+    talkLocalStoreProvider.overrideWithValue(store ?? InMemoryTalkLocalStore()),
+    chatWallpaperFilesProvider.overrideWithValue(FakeChatWallpaperFiles()),
     talkApiProvider.overrideWithValue(api),
     groupPicturePickerProvider.overrideWithValue(picker),
     talkAttachmentPickerProvider.overrideWithValue(attachments),
@@ -723,6 +731,79 @@ void main() {
       expect(find.textContaining('Keine archivierten Chats.'), findsOneWidget);
     });
 
+    testWidgets('the menu offers the own status only with the status app', (
+      WidgetTester tester,
+    ) async {
+      await pumpWithRouter(tester);
+      await tester.tap(find.byTooltip('Weitere Optionen'));
+      await tester.pumpAndSettle();
+      expect(find.text('Mein Status'), findsNothing);
+      expect(api.calls, isNot(contains('ownStatus')));
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('the menu shows the own status and leads to it', (
+      WidgetTester tester,
+    ) async {
+      api
+        ..caps = TalkCapabilities(
+          features: demoTalkCapabilities.features,
+          hasUserStatus: true,
+          userStatusEmoji: true,
+        )
+        ..status = const TalkUserStatus(
+          presence: TalkPresence.away,
+          icon: '☕',
+          message: 'Demo: Pause',
+        );
+      await pumpWithRouter(tester);
+      await tester.tap(find.byTooltip('Weitere Optionen'));
+      await tester.pumpAndSettle();
+      expect(find.text('☕ Demo: Pause · Abwesend'), findsOneWidget);
+      await tester.tap(find.text('Mein Status'));
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('Erreichbarkeit'), findsOneWidget);
+    });
+
+    testWidgets('a direct chat in the list carries the person\'s state', (
+      WidgetTester tester,
+    ) async {
+      api.own = <TalkRoom>[
+        ...api.own,
+        demoRoom(
+          'demodir2',
+          'Demo Person Status',
+          type: TalkRoomType.oneToOne,
+          peerStatus: const TalkUserStatus(presence: TalkPresence.online),
+        ),
+        demoRoom(
+          'demodir3',
+          'Demo Person Zwei',
+          type: TalkRoomType.oneToOne,
+          peerStatus: const TalkUserStatus(presence: TalkPresence.invisible),
+        ),
+      ];
+      await pumpWithRouter(tester);
+      expect(find.bySemanticsLabel(RegExp('Online')), findsOneWidget);
+      // Invisible people look offline, as in Nextcloud.
+      expect(find.bySemanticsLabel(RegExp('Unsichtbar')), findsNothing);
+    });
+
+    testWidgets('the menu leads to the appearance of all chats', (
+      WidgetTester tester,
+    ) async {
+      await pumpWithRouter(tester);
+      await tester.tap(find.byTooltip('Weitere Optionen'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Darstellung'));
+      await tester.pumpAndSettle();
+      expect(
+        find.bySemanticsLabel('Abstände in der Chatliste'),
+        findsOneWidget,
+      );
+      expect(find.bySemanticsLabel('Chatfarbe'), findsOneWidget);
+    });
+
     testWidgets('archiving from the chat options says where it went', (
       WidgetTester tester,
     ) async {
@@ -866,8 +947,75 @@ void main() {
         overrides: overrides(),
       );
       await tester.pump(const Duration(seconds: 1));
+      await tester.pump(); // the bars are measured, the list makes room
       expect(find.byIcon(AppIcons.phone_outlined), findsNothing);
       expect(find.byTooltip('Anruf oder Video in Talk öffnen'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a chat shows its own wallpaper and colour', (
+      WidgetTester tester,
+    ) async {
+      final InMemoryTalkLocalStore store = InMemoryTalkLocalStore()
+        ..looks = <String, ChatLookOverride>{
+          'demober1': ChatLookOverride(
+            wallpaper: PresetWallpaper(chatWallpaperPresets.first),
+            colour: const ChatColour(AccentScheme.green),
+          ),
+        };
+      await pumpScreen(
+        tester,
+        const TalkChatScreen(token: 'demober1'),
+        overrides: overrides(store: store),
+      );
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+
+      final DecoratedBox wall = tester.widget<DecoratedBox>(
+        find
+            .descendant(
+              of: find.byType(ChatWallpaperView),
+              matching: find.byType(DecoratedBox),
+            )
+            .first,
+      );
+      final ResizeImage picture =
+          (wall.decoration as BoxDecoration).image!.image as ResizeImage;
+      expect(
+        (picture.imageProvider as AssetImage).assetName,
+        'assets/chat_wallpapers/01-doodles-light.webp',
+      );
+      expect(
+        Theme.of(tester.element(find.byType(TextField))).extension<AppColors>(),
+        AppColors.forScheme(AccentScheme.green, Brightness.light),
+      );
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('the newest message stays clear of the frosted composer', (
+      WidgetTester tester,
+    ) async {
+      api.chat = <TalkMessage>[
+        TalkMessage(
+          id: 1,
+          actorId: 'demo-other',
+          authorName: 'Demo Person',
+          timestamp: DateTime.utc(2026, 12, 5, 10),
+          text: 'Demo: die neueste Nachricht',
+        ),
+      ];
+      await pumpScreen(
+        tester,
+        const TalkChatScreen(token: 'demober1'),
+        overrides: overrides(),
+      );
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      final double messageBottom = tester
+          .getBottomLeft(find.textContaining('Demo: die neueste'))
+          .dy;
+      final double composerTop = tester.getTopLeft(find.byType(TextField)).dy;
+      expect(messageBottom, lessThan(composerTop - AppSpacing.sm));
       await tester.pumpWidget(const SizedBox());
     });
 
@@ -921,6 +1069,7 @@ void main() {
         overrides: overrides(),
       );
       await tester.pump(const Duration(seconds: 1));
+      await tester.pump(); // the bars are measured, the list makes room
       await tester.longPress(find.textContaining('Demo alt'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Bearbeiten'));
@@ -953,6 +1102,7 @@ void main() {
         overrides: overrides(),
       );
       await tester.pump(const Duration(seconds: 1));
+      await tester.pump(); // the bars are measured, the list makes room
     }
 
     Future<void> choose(WidgetTester tester, String source) async {
@@ -1566,6 +1716,7 @@ void main() {
         overrides: overrides(),
       );
       await tester.pump(const Duration(seconds: 1));
+      await tester.pump(); // the bars are measured, the list makes room
       await tester.tap(find.byTooltip('Anhang hinzufügen'));
       await tester.pumpAndSettle();
       expect(find.text('Fotos und Videos'), findsOneWidget);
@@ -1701,6 +1852,7 @@ void main() {
         overrides: overrides(),
       );
       await tester.pump(const Duration(seconds: 1));
+      await tester.pump(); // the bars are measured, the list makes room
     }
 
     Future<void> doubleTap(WidgetTester tester, Finder finder) async {
@@ -2064,6 +2216,30 @@ void main() {
         api.descriptions['demober1'],
         'Neu\n\nStandort: Bernburg\nKategorie: Freizeit',
       );
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a direct chat shows the status of the person', (
+      WidgetTester tester,
+    ) async {
+      api.own = <TalkRoom>[
+        ...api.own,
+        demoRoom(
+          'demodir1',
+          'Demo Person',
+          type: TalkRoomType.oneToOne,
+          peerStatus: const TalkUserStatus(
+            presence: TalkPresence.dnd,
+            icon: '🎧',
+            message: 'Demo: Konzentriert',
+          ),
+        ),
+      ];
+      await openInfo(tester, 'demodir1', 'Demo Person');
+
+      expect(find.text('🎧 Demo: Konzentriert · Nicht stören'), findsOneWidget);
+      // The mark on the picture says it in words as well.
+      expect(find.bySemanticsLabel('Nicht stören'), findsWidgets);
       await tester.pumpWidget(const SizedBox());
     });
 

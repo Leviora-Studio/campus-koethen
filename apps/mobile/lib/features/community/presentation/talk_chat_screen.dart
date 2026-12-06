@@ -17,6 +17,8 @@ import '../../../core/media/memory_audio_player.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimensions.dart';
 import '../../../core/theme/app_icons.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/appearance_preferences.dart';
 import '../../../core/widgets/screen_scaffold.dart';
 import '../../../core/widgets/state_views.dart';
 import '../../../core/widgets/status_banner.dart';
@@ -24,12 +26,14 @@ import '../../../l10n/l10n.dart';
 import '../../campusmap/application/campus_map_providers.dart';
 import '../../campusmap/domain/room_mention.dart';
 import '../../campusmap/presentation/room_link.dart';
+import '../application/chat_appearance_controller.dart';
 import '../application/community_controllers.dart';
 import '../application/talk_chat_controller.dart';
 import '../data/photo_location.dart';
 import '../data/talk_attachment_picker.dart';
 import '../data/voice_recorder.dart';
 import '../domain/chat_layout.dart';
+import '../domain/chat_look.dart';
 import '../domain/chat_message_info.dart';
 import '../domain/chat_timeline.dart';
 import '../domain/talk_api.dart';
@@ -39,8 +43,11 @@ import '../domain/talk_message.dart';
 import '../domain/talk_message_rules.dart';
 import '../domain/talk_poll.dart';
 import '../domain/talk_room.dart';
+import 'chat_glass.dart';
 import 'chat_message_info_sheet.dart';
 import 'chat_reactions.dart';
+import 'chat_spacing.dart';
+import 'talk_status_widgets.dart';
 import 'community_messages.dart';
 import 'community_widgets.dart';
 import 'talk_chat_info_screen.dart';
@@ -974,10 +981,31 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen> {
     // Talk has no polls in direct chats.
     final bool canPoll =
         caps.has('talk-polls') && room != null && room.type.isGroupLike;
-    return ScreenScaffold(
+    final ChatLook look = ref.watch(chatLookProvider(widget.token));
+    final ChatSpacing spacing = ChatSpacing.of(
+      ref.watch(
+        chatAppearanceProvider.select((ChatAppearance a) => a.messageDensity),
+      ),
+    );
+    final AccentScheme? accent = look.colour.scheme;
+    final ThemeData theme = accent == null
+        ? Theme.of(context)
+        : AppTheme.withAccent(Theme.of(context), accent);
+    final TalkMessage? replyTo = _replyTo;
+    final TalkMessage? editing = _editing;
+    // The composer belongs to a loaded chat, as the messages do.
+    final bool loaded = chat.hasValue && !chat.hasError;
+
+    final Widget header = ScreenHeader(
       title: room?.displayName ?? l10n.communityTitle,
       compactTitle: true,
-      titleLeading: room == null ? null : TalkRoomAvatar(room: room),
+      rule: false,
+      titleLeading: room == null
+          ? null
+          : WithPresence(
+              presence: room.peerStatus?.presence,
+              child: TalkRoomAvatar(room: room),
+            ),
       titleTapHint: l10n.communityInfoOpen,
       onTitleTap: room == null
           ? null
@@ -995,162 +1023,30 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen> {
             onPressed: () => showCommunityReportDialog(context, room),
           ),
       ],
-      body: chat.when(
-        skipLoadingOnRefresh: true,
-        loading: () => const LoadingView(),
-        error: (Object error, StackTrace _) => EmptyView(
-          icon: AppIcons.error_outline,
-          message: communityFailureMessage(l10n, error),
-          action: FilledButton.icon(
-            onPressed: () =>
-                ref.invalidate(talkChatControllerProvider(widget.token)),
-            icon: const Icon(AppIcons.refresh),
-            label: Text(l10n.actionRetry),
-          ),
-        ),
-        data: (TalkChatState state) {
-          final List<ChatItem> items = layoutChat(
-            state.messages,
-            lastReadId: state.lastReadAtOpen,
-          );
-          final int? read =
-              caps.hasReadStatus && roomType != TalkRoomType.noteToSelf
-              ? state.lastCommonRead
-              : null;
-          final Map<GlobalKey, int> indexOf = <GlobalKey, int>{};
-          Widget itemAt(int index) {
-            final ChatItem item = items[items.length - 1 - index];
-            switch (item) {
-              case ChatDayItem(:final DateTime day):
-                return _DayChip(day: day);
-              case ChatUnreadItem():
-                return const _UnreadDivider();
-              case ChatMessageItem(:final TalkMessage message):
-                final TalkMessage m = message;
-                final GlobalKey key = _keys.putIfAbsent(m.id, GlobalKey.new);
-                indexOf[key] = index;
-                final bool replyable =
-                    canPost && m.isComment && m.isReplyable && caps.canReply;
-                return KeyedSubtree(
-                  key: key,
-                  child: _MessageTile(
-                    item: item,
-                    room: room,
-                    showSender: group,
-                    delivery: read == null || !m.isOwn || !m.isComment
-                        ? null
-                        : m.id <= read
-                        ? _Delivery.read
-                        : _Delivery.sent,
-                    highlighted: _highlight == m.id,
-                    rooms: rooms,
-                    canReact: canReact && m.isComment,
-                    onActions: (Rect _) =>
-                        _actions(m, caps, canPost, roomType, canReact),
-                    onReactionBar: (Rect anchor) => _openReactionBar(m, anchor),
-                    onReply: replyable ? () => _startReply(m) : null,
-                    onInfo: () => _showInfo(m, caps, room),
-                    onOpenFile: _open,
-                    onOpenPoll: (TalkPollRef poll) => showTalkPollSheet(
-                      context,
-                      token: widget.token,
-                      ref: poll,
-                      isModerator: room?.isModerator ?? false,
-                    ),
-                    onToggleReaction: (String r) => _guard(
-                      () => _chat.react(
-                        m.id,
-                        r,
-                        add: !m.ownReactions.contains(r),
-                      ),
-                    ),
-                    onShowReactors: () => _showReactors(m),
-                    onJumpToParent: _jumpTo,
-                  ),
-                );
-            }
-          }
+    );
 
-          final TalkMessage? replyTo = _replyTo;
-          final TalkMessage? editing = _editing;
-          return Column(
+    final Widget? bottom = !loaded
+        ? null
+        : Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              if (state.fromCache)
-                Padding(
-                  padding: const EdgeInsets.all(AppSpacing.md),
-                  child: StatusBanner(
-                    title: l10n.communityChatOffline,
-                    tone: StatusTone.warning,
-                    icon: AppIcons.cloud_off_outlined,
-                    action: TextButton(
-                      onPressed: () => ref.invalidate(
-                        talkChatControllerProvider(widget.token),
-                      ),
-                      child: Text(l10n.actionRetry),
-                    ),
-                  ),
-                ),
-              Expanded(
-                child: state.messages.isEmpty
-                    ? Center(child: Text(l10n.communityChatEmpty))
-                    : Stack(
-                        children: <Widget>[
-                          ListView.builder(
-                            controller: _scroll,
-                            reverse: true,
-                            padding: const EdgeInsets.fromLTRB(
-                              AppSpacing.md,
-                              AppSpacing.sm,
-                              AppSpacing.md,
-                              AppSpacing.md,
-                            ),
-                            itemCount:
-                                items.length + (state.canLoadOlder ? 1 : 0),
-                            findChildIndexCallback: (Key key) =>
-                                key is GlobalKey ? indexOf[key] : null,
-                            itemBuilder: (BuildContext context, int index) {
-                              if (index == items.length) {
-                                return Center(
-                                  child: TextButton(
-                                    onPressed: () => _guard(_chat.loadOlder),
-                                    child: Text(l10n.communityLoadOlder),
-                                  ),
-                                );
-                              }
-                              return itemAt(index);
-                            },
-                          ),
-                          if (_away)
-                            PositionedDirectional(
-                              end: AppSpacing.md,
-                              bottom: AppSpacing.md,
-                              child: _JumpToLatest(
-                                count: _newWhileAway,
-                                onTap: _toLatest,
-                              ),
-                            ),
-                        ],
-                      ),
-              ),
               if (_suggestions.isNotEmpty)
                 Semantics(
                   container: true,
                   label: l10n.communityMentionSuggestions,
-                  child: Material(
-                    elevation: 2,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        for (final TalkUserSuggestion s in _suggestions)
-                          ListTile(
-                            dense: true,
-                            minTileHeight: AppSizes.minTouchTarget,
-                            leading: const Icon(AppIcons.alternate_email),
-                            title: Text(s.label),
-                            onTap: () => _insertMention(s),
-                          ),
-                      ],
-                    ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      for (final TalkUserSuggestion s in _suggestions)
+                        ListTile(
+                          dense: true,
+                          minTileHeight: AppSizes.minTouchTarget,
+                          leading: const Icon(AppIcons.alternate_email),
+                          title: Text(s.label),
+                          onTap: () => _insertMention(s),
+                        ),
+                    ],
                   ),
                 ),
               if (canPost)
@@ -1220,19 +1116,166 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen> {
                       : null,
                 )
               else
-                Padding(
-                  padding: const EdgeInsets.all(AppSpacing.lg),
-                  child: Row(
-                    children: <Widget>[
-                      const Icon(AppIcons.lock_outline),
-                      const SizedBox(width: AppSpacing.sm),
-                      Expanded(child: Text(l10n.communityReadOnly)),
-                    ],
+                SafeArea(
+                  top: false,
+                  child: Padding(
+                    padding: const EdgeInsets.all(AppSpacing.lg),
+                    child: Row(
+                      children: <Widget>[
+                        const Icon(AppIcons.lock_outline),
+                        const SizedBox(width: AppSpacing.sm),
+                        Expanded(child: Text(l10n.communityReadOnly)),
+                      ],
+                    ),
                   ),
                 ),
             ],
           );
-        },
+
+    Widget body(BuildContext context, EdgeInsets insets) => chat.when(
+      skipLoadingOnRefresh: true,
+      loading: () => Padding(padding: insets, child: const LoadingView()),
+      error: (Object error, StackTrace _) => Padding(
+        padding: insets,
+        child: EmptyView(
+          icon: AppIcons.error_outline,
+          message: communityFailureMessage(l10n, error),
+          action: FilledButton.icon(
+            onPressed: () =>
+                ref.invalidate(talkChatControllerProvider(widget.token)),
+            icon: const Icon(AppIcons.refresh),
+            label: Text(l10n.actionRetry),
+          ),
+        ),
+      ),
+      data: (TalkChatState state) {
+        final List<ChatItem> items = layoutChat(
+          state.messages,
+          lastReadId: state.lastReadAtOpen,
+        );
+        final int? read =
+            caps.hasReadStatus && roomType != TalkRoomType.noteToSelf
+            ? state.lastCommonRead
+            : null;
+        final Map<GlobalKey, int> indexOf = <GlobalKey, int>{};
+        Widget itemAt(int index) {
+          final ChatItem item = items[items.length - 1 - index];
+          switch (item) {
+            case ChatDayItem(:final DateTime day):
+              return _DayChip(day: day);
+            case ChatUnreadItem():
+              return const _UnreadDivider();
+            case ChatMessageItem(:final TalkMessage message):
+              final TalkMessage m = message;
+              final GlobalKey key = _keys.putIfAbsent(m.id, GlobalKey.new);
+              indexOf[key] = index;
+              final bool replyable =
+                  canPost && m.isComment && m.isReplyable && caps.canReply;
+              return KeyedSubtree(
+                key: key,
+                child: _MessageTile(
+                  item: item,
+                  room: room,
+                  spacing: spacing,
+                  showSender: group,
+                  delivery: read == null || !m.isOwn || !m.isComment
+                      ? null
+                      : m.id <= read
+                      ? _Delivery.read
+                      : _Delivery.sent,
+                  highlighted: _highlight == m.id,
+                  rooms: rooms,
+                  canReact: canReact && m.isComment,
+                  onActions: (Rect _) =>
+                      _actions(m, caps, canPost, roomType, canReact),
+                  onReactionBar: (Rect anchor) => _openReactionBar(m, anchor),
+                  onReply: replyable ? () => _startReply(m) : null,
+                  onInfo: () => _showInfo(m, caps, room),
+                  onOpenFile: _open,
+                  onOpenPoll: (TalkPollRef poll) => showTalkPollSheet(
+                    context,
+                    token: widget.token,
+                    ref: poll,
+                    isModerator: room?.isModerator ?? false,
+                  ),
+                  onToggleReaction: (String r) => _guard(
+                    () =>
+                        _chat.react(m.id, r, add: !m.ownReactions.contains(r)),
+                  ),
+                  onShowReactors: () => _showReactors(m),
+                  onJumpToParent: _jumpTo,
+                ),
+              );
+          }
+        }
+
+        return Stack(
+          children: <Widget>[
+            if (state.messages.isEmpty)
+              Padding(
+                padding: insets,
+                child: Center(child: _ChatPill(l10n.communityChatEmpty)),
+              )
+            else
+              ListView.builder(
+                controller: _scroll,
+                reverse: true,
+                padding: EdgeInsets.fromLTRB(
+                  AppSpacing.md,
+                  insets.top + AppSpacing.sm,
+                  AppSpacing.md,
+                  insets.bottom + AppSpacing.md,
+                ),
+                itemCount: items.length + (state.canLoadOlder ? 1 : 0),
+                findChildIndexCallback: (Key key) =>
+                    key is GlobalKey ? indexOf[key] : null,
+                itemBuilder: (BuildContext context, int index) {
+                  if (index == items.length) {
+                    return Center(
+                      child: TextButton(
+                        onPressed: () => _guard(_chat.loadOlder),
+                        child: Text(l10n.communityLoadOlder),
+                      ),
+                    );
+                  }
+                  return itemAt(index);
+                },
+              ),
+            if (state.fromCache)
+              Positioned(
+                top: insets.top + AppSpacing.sm,
+                left: AppSpacing.md,
+                right: AppSpacing.md,
+                child: StatusBanner(
+                  title: l10n.communityChatOffline,
+                  tone: StatusTone.warning,
+                  icon: AppIcons.cloud_off_outlined,
+                  action: TextButton(
+                    onPressed: () => ref.invalidate(
+                      talkChatControllerProvider(widget.token),
+                    ),
+                    child: Text(l10n.actionRetry),
+                  ),
+                ),
+              ),
+            if (_away && state.messages.isNotEmpty)
+              PositionedDirectional(
+                end: AppSpacing.md,
+                bottom: insets.bottom + AppSpacing.md,
+                child: _JumpToLatest(count: _newWhileAway, onTap: _toLatest),
+              ),
+          ],
+        );
+      },
+    );
+
+    return Theme(
+      data: theme,
+      child: ChatGlassScaffold(
+        wallpaper: look.wallpaper,
+        header: header,
+        bottom: bottom,
+        body: body,
       ),
     );
   }

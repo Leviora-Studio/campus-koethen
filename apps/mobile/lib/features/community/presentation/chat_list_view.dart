@@ -15,17 +15,21 @@ import '../../../core/widgets/section_header.dart';
 import '../../../core/widgets/state_views.dart';
 import '../../../core/widgets/status_banner.dart';
 import '../../../l10n/l10n.dart';
+import '../application/chat_appearance_controller.dart';
 import '../application/chat_list_controller.dart';
 import '../application/community_controllers.dart';
 import '../domain/chat_list.dart';
 import '../domain/community_folders.dart';
 import '../domain/talk_room.dart';
+import '../domain/talk_user_status.dart';
 import 'chat_actions_sheet.dart';
 import 'chat_new_sheet.dart';
 import 'chat_sections.dart';
+import 'chat_spacing.dart';
 import 'chat_time_label.dart';
 import 'community_messages.dart';
 import 'community_widgets.dart';
+import 'talk_status_widgets.dart';
 
 /// Search field and the tabs "Alle", "Personen" and "Gruppen". They stay
 /// under the header while the list scrolls.
@@ -477,14 +481,20 @@ class _SectionHeading extends ConsumerWidget {
 /// The way into the archive, above the chat list: as slim as a section
 /// heading, with the archive icon where the pictures are, the number of
 /// archived chats and, if any has news, their count as a badge.
-class _ArchiveEntry extends StatelessWidget {
+class _ArchiveEntry extends ConsumerWidget {
   const _ArchiveEntry({required this.count, required this.unread});
 
   final int count;
   final int unread;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    // Its icon stands in the column of the pictures below, at any density.
+    final double column = ChatSpacing.of(
+      ref.watch(
+        chatAppearanceProvider.select((ChatAppearance a) => a.listDensity),
+      ),
+    ).avatar;
     final AppLocalizations l10n = context.l10n;
     final AppColors colors = context.colors;
     final TextTheme text = Theme.of(context).textTheme;
@@ -508,7 +518,7 @@ class _ArchiveEntry extends StatelessWidget {
             child: Row(
               children: <Widget>[
                 SizedBox(
-                  width: AppSizes.listAvatar,
+                  width: column,
                   child: Icon(
                     AppIcons.archive_outlined,
                     color: colors.textSecondary,
@@ -555,7 +565,7 @@ class _ArchiveEntry extends StatelessWidget {
 ///
 /// [trailing] sits at the end of the row, outside the row's own tap, for a
 /// direct action such as restoring a chat from the archive.
-class ChatRow extends StatelessWidget {
+class ChatRow extends ConsumerWidget {
   const ChatRow({
     required this.room,
     required this.now,
@@ -572,7 +582,12 @@ class ChatRow extends StatelessWidget {
   final bool markArchived;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final ChatSpacing spacing = ChatSpacing.of(
+      ref.watch(
+        chatAppearanceProvider.select((ChatAppearance a) => a.listDensity),
+      ),
+    );
     final AppLocalizations l10n = context.l10n;
     final AppColors colors = context.colors;
     final TextTheme text = Theme.of(context).textTheme;
@@ -592,6 +607,9 @@ class ChatRow extends StatelessWidget {
     ].join(' · ');
     final String semantics = <String>[
       room.displayName,
+      if (room.peerStatus?.presence case final TalkPresence p
+          when PresenceBadge.shows(p))
+        presenceLabel(l10n, p),
       if (unread) l10n.communityUnread(room.unreadMessages),
       if (room.unreadMention) l10n.communityMentioned,
       if (room.isFavorite) l10n.communityFavorite,
@@ -608,13 +626,17 @@ class ChatRow extends StatelessWidget {
             label: semantics,
             excludeSemantics: true,
             child: Padding(
-              padding: const EdgeInsets.symmetric(
+              padding: EdgeInsets.symmetric(
                 horizontal: AppSpacing.gutter,
-                vertical: AppSpacing.sm + AppSpacing.xxs,
+                vertical: spacing.rowVertical,
               ),
               child: Row(
                 children: <Widget>[
-                  TalkRoomAvatar(room: room),
+                  WithPresence(
+                    presence: room.peerStatus?.presence,
+                    size: spacing.avatar / 3,
+                    child: TalkRoomAvatar(room: room, size: spacing.avatar),
+                  ),
                   const SizedBox(width: AppSpacing.md),
                   Expanded(
                     child: Column(
