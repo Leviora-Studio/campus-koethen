@@ -45,6 +45,17 @@ void main() {
       expect(AppModule.grades.selectedIcon, AppIcons.grade_outlined);
       expect(AppModule.requests.icon, AppIcons.file_pencil);
       expect(AppModule.requests.selectedIcon, AppIcons.file_pencil);
+      expect(AppModule.sports.icon, AppIcons.directions_run);
+    });
+
+    test('university sports is a pinnable campus module under More', () {
+      expect(AppModule.sports.storageValue, 'sports');
+      expect(AppModule.sports.route, '/more/sports');
+      expect(AppModule.sports.category, ModuleCategory.campus);
+      expect(AppModule.sports.pinnable, isTrue);
+      expect(AppModule.fromStorage('sports'), AppModule.sports);
+      // The default bar does not change (docs/sports.md §8).
+      expect(NavigationConfig.defaults.tabs, isNot(contains(AppModule.sports)));
     });
 
     test('the categories hold what the product defines', () {
@@ -65,6 +76,7 @@ void main() {
         AppModule.requests,
         AppModule.library,
         AppModule.community,
+        AppModule.sports,
         AppModule.contactCard,
       ]);
       expect(AppModule.inCategory(ModuleCategory.app), <AppModule>[
@@ -89,7 +101,7 @@ void main() {
       expect(AppModule.settings.pinnable, isFalse);
       expect(AppModule.about.pinnable, isFalse);
       expect(AppModule.pinnableModules, isNot(contains(AppModule.settings)));
-      expect(AppModule.pinnableModules, hasLength(14));
+      expect(AppModule.pinnableModules, hasLength(15));
     });
 
     test('the pinnable modules are the leading values of the enum', () {
@@ -135,6 +147,7 @@ void main() {
         AppModule.requests,
         AppModule.library,
         AppModule.community,
+        AppModule.sports,
         AppModule.contactCard,
       ]);
       expect(modulesUnder(entries, ModuleCategory.app), <AppModule>[

@@ -45,6 +45,7 @@ import '../features/notifications/presentation/notification_settings_screen.dart
 import '../features/calendar/home_widget/calendar_home_widget_settings_screen.dart';
 import '../features/settings/presentation/navigation_settings_screen.dart';
 import '../features/settings/presentation/settings_screen.dart';
+import '../features/sports/presentation/sports_screen.dart';
 import '../features/todos/presentation/todos_screen.dart';
 import '../features/timetable/presentation/timetable_screen.dart';
 import '../core/prefs/settings_controller.dart';
@@ -402,6 +403,16 @@ GoRouter createAppRouter({
                         ),
                   ),
                 ],
+              ),
+            ],
+          ),
+          // AppModule.sports
+          StatefulShellBranch(
+            routes: <RouteBase>[
+              GoRoute(
+                path: AppRoutes.sports,
+                builder: (BuildContext _, GoRouterState _) =>
+                    const SportsScreen(),
               ),
             ],
           ),

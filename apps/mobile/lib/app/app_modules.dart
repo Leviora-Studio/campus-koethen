@@ -153,12 +153,20 @@ enum AppModule {
     icon: AppIcons.forum_outlined,
     selectedIcon: AppIcons.forum_outlined,
   ),
+  sports(
+    storageValue: 'sports',
+    route: AppRoutes.sports,
+    category: ModuleCategory.campus,
+    sortOrder: 8,
+    icon: AppIcons.directions_run,
+    selectedIcon: AppIcons.directions_run,
+  ),
 
   contactCard(
     storageValue: 'contact-card',
     route: AppRoutes.contactCard,
     category: ModuleCategory.campus,
-    sortOrder: 8,
+    sortOrder: 9,
     pinnable: false,
     icon: AppIcons.account_circle_outlined,
     selectedIcon: AppIcons.account_circle_outlined,
@@ -227,6 +235,7 @@ enum AppModule {
     AppModule.requests => l10n.requestsTitle,
     AppModule.library => l10n.libraryTitle,
     AppModule.community => l10n.communityTitle,
+    AppModule.sports => l10n.sportsTitle,
     AppModule.contactCard => l10n.contactCardTitle,
     AppModule.settings => l10n.moreSettings,
     AppModule.about => l10n.aboutTitle,
@@ -256,6 +265,7 @@ enum AppModule {
     AppModule.requests => l10n.requestsSubtitle,
     AppModule.library => l10n.librarySubtitle,
     AppModule.community => l10n.communitySubtitle,
+    AppModule.sports => l10n.sportsSubtitle,
     AppModule.contactCard => l10n.contactCardSubtitle,
     _ => null,
   };

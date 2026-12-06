@@ -100,6 +100,9 @@ abstract final class AppRoutes {
   // The library's catalogues, nested under More.
   static const String library = '/more/library';
 
+  // The university sports course list, nested under More.
+  static const String sports = '/more/sports';
+
   static String campusMapForBuilding(String buildingKey) =>
       '$campusMapFloors?$campusMapBuildingParam=${Uri.encodeQueryComponent(buildingKey)}';
 
