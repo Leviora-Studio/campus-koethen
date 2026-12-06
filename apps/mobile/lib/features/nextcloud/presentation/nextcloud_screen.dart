@@ -107,11 +107,7 @@ class _NextcloudScreenState extends ConsumerState<NextcloudScreen> {
             },
           );
       if (!mounted || cancellation.isCompleted) return;
-      await Navigator.of(context).push<void>(
-        MaterialPageRoute<void>(
-          builder: (BuildContext _) => DocumentViewerScreen(document: document),
-        ),
-      );
+      await openDocumentViewer(context, document);
     } catch (error) {
       if (!mounted) return;
       if (error is NextcloudFailure &&

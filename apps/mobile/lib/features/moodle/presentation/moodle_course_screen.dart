@@ -1,6 +1,8 @@
 // Campus Köthen App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import "package:campus_koethen/core/theme/app_icons.dart";
@@ -1256,7 +1258,6 @@ class _FileTileState extends ConsumerState<_FileTile> {
   Future<void> _open() async {
     if (_downloading) return;
     final AppLocalizations l10n = context.l10n;
-    final NavigatorState navigator = Navigator.of(context);
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
     final MoodleRepository repo = ref.read(moodleRepositoryProvider);
 
@@ -1305,11 +1306,7 @@ class _FileTileState extends ConsumerState<_FileTile> {
         );
       }
       if (!mounted || cancel.token.isCancelled) return;
-      navigator.push(
-        MaterialPageRoute<void>(
-          builder: (BuildContext _) => DocumentViewerScreen(document: doc),
-        ),
-      );
+      unawaited(openDocumentViewer(context, doc));
     } on MoodleDownloadCancelled {
       // A deliberate stop is not a failure: no error message for it.
     } catch (error) {

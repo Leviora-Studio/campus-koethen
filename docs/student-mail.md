@@ -80,7 +80,8 @@ Hochschule Anhalt verbindet. Es gibt bewusst **keinen** serverseitigen Mail-Prox
 ## Darstellung
 
 Eine geöffnete Nachricht und das Verfassen liegen über der Menüleiste der App; sie erscheint erst
-wieder beim Zurückgehen zum Postfach, das dabei seinen Stand behält.
+wieder beim Zurückgehen zum Postfach, das dabei seinen Stand behält. Auch die Vorschau eines
+Anhangs nutzt den ganzen Bildschirm.
 
 ## Offline & Synchronisierung
 

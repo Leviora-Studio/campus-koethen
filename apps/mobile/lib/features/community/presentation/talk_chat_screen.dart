@@ -469,11 +469,7 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen> {
     await _guard(() async {
       final AppDocument document = await _chat.download(file);
       if (!mounted) return;
-      await Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (BuildContext _) => DocumentViewerScreen(document: document),
-        ),
-      );
+      await openDocumentViewer(context, document);
     });
   }
 
@@ -849,11 +845,7 @@ class _ChatPhoto extends ConsumerWidget {
         excludeSemantics: true,
         child: InkWell(
           borderRadius: radius,
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (BuildContext _) => DocumentViewerScreen(document: doc),
-            ),
-          ),
+          onTap: () => openDocumentViewer(context, doc),
           child: ClipRRect(
             borderRadius: radius,
             child: ConstrainedBox(

@@ -2,6 +2,7 @@
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:campus_koethen/app/app_router.dart';
 import 'package:campus_koethen/app/app_routes.dart';
@@ -9,6 +10,8 @@ import 'package:campus_koethen/app/campus_app.dart';
 import 'package:campus_koethen/app/takt_navigation_bar.dart';
 import 'package:campus_koethen/core/cache/cache_providers.dart';
 import 'package:campus_koethen/core/cache/content_cache.dart';
+import 'package:campus_koethen/core/documents/app_document.dart';
+import 'package:campus_koethen/core/documents/document_viewer_screen.dart';
 import 'package:campus_koethen/core/locale/locale_mode.dart';
 import 'package:campus_koethen/core/network/network_providers.dart';
 import 'package:campus_koethen/core/prefs/key_value_store.dart';
@@ -544,6 +547,43 @@ void main() {
         find.text('Testumgebung – Inhalte können synthetisch sein'),
         findsOneWidget,
       );
+    });
+
+    testWidgets('a file preview opened in a tab covers the navigation bar', (
+      WidgetTester tester,
+    ) async {
+      await pumpApp(tester, userTestData: true);
+      // A page inside a tab, as the Nextcloud files or a Moodle course are.
+      final BuildContext tab = tester.element(find.byType(NewsListScreen));
+      expect(
+        Navigator.of(tab),
+        isNot(same(Navigator.of(tab, rootNavigator: true))),
+      );
+
+      unawaited(
+        openDocumentViewer(
+          tab,
+          AppDocument(
+            filename: 'demo.txt',
+            mediaType: 'text/plain',
+            bytes: utf8.encode('Demo'),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(DocumentViewerScreen), findsOneWidget);
+      expect(find.byType(TaktNavigationBar), findsNothing);
+      expect(
+        find.text('Testumgebung – Inhalte können synthetisch sein'),
+        findsOneWidget,
+      );
+
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(DocumentViewerScreen), findsNothing);
+      expect(find.byType(TaktNavigationBar), findsOneWidget);
     });
   });
 }

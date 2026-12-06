@@ -1,6 +1,7 @@
 // Campus Köthen App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -87,12 +88,7 @@ class _MailAttachmentViewState extends State<MailAttachmentView> {
       }
     }
     if (!mounted) return;
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (BuildContext _) =>
-            DocumentViewerScreen(document: _asDocument(_attachment)),
-      ),
-    );
+    unawaited(openDocumentViewer(context, _asDocument(_attachment)));
   }
 
   @override

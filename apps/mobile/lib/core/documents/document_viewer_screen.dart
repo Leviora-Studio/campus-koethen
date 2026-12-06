@@ -7,11 +7,23 @@ import 'package:flutter/material.dart';
 import 'package:pdfrx/pdfrx.dart';
 import "package:campus_koethen/core/theme/app_icons.dart";
 
+import '../../app/full_screen_route.dart';
 import '../../l10n/l10n.dart';
 import '../theme/app_dimensions.dart';
 import 'app_document.dart';
 import 'document_share_service.dart';
 import '../widgets/screen_scaffold.dart';
+
+/// Opens [document] in a [DocumentViewerScreen] over the navigation bar,
+/// wherever it comes from (Nextcloud, mail, Moodle, chat, …).
+Future<void> openDocumentViewer(
+  BuildContext context,
+  AppDocument document, {
+  bool allowSharing = true,
+}) => pushFullScreen<void>(
+  context,
+  DocumentViewerScreen(document: document, allowSharing: allowSharing),
+);
 
 /// Full-screen in-app viewer for a downloaded [AppDocument]: images (zoomable),
 /// PDFs (native renderer, no WebView), plain text; anything else offers a

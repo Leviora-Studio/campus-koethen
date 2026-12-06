@@ -438,12 +438,7 @@ class _SubmissionDetailScreenState extends ConsumerState<SubmissionDetailScreen>
 
     switch (result) {
       case DocumentLoaded(:final AppDocument document):
-        await Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (BuildContext _) =>
-                DocumentViewerScreen(document: document, allowSharing: false),
-          ),
-        );
+        await openDocumentViewer(context, document, allowSharing: false);
       case DocumentRefused():
         _message(l10n.requestsDocumentRefused);
       case DocumentTooLarge():

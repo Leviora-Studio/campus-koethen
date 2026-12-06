@@ -539,7 +539,6 @@ class _ExamReportRowState extends ConsumerState<_ExamReportRow> {
   String? _error;
 
   Future<void> _generate() async {
-    final NavigatorState navigator = Navigator.of(context);
     setState(() {
       _busy = true;
       _error = null;
@@ -558,12 +557,7 @@ class _ExamReportRowState extends ConsumerState<_ExamReportRow> {
             bytes: bytes,
             sizeBytes: bytes.length,
           );
-          await navigator.push(
-            MaterialPageRoute<void>(
-              builder: (BuildContext _) =>
-                  DocumentViewerScreen(document: document),
-            ),
-          );
+          await openDocumentViewer(context, document);
         case ExamReportTooLarge():
           setState(() => _error = l10n.gradeExamReportErrorTooLarge);
         case ExamReportUnavailable(:final reason):

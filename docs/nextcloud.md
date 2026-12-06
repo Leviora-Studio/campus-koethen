@@ -86,6 +86,9 @@ Nextcloud ebenfalls vorgesehene Pfad `https://cloud.hs-anhalt.de/index.php/s/{To
 Fragment, Userinfo, ein fremder Port oder Host werden abgewiesen. Der Link wird weder geloggt noch
 persistiert oder in eine App-Route aufgenommen.
 
+Die Vorschau einer geöffneten Datei liegt wie ein geöffneter Chat über der Menüleiste der App; sie
+erscheint erst beim Zurückgehen zur Dateiliste wieder.
+
 ## 4. Datenhaltung und Löschung
 
 Verzeichnislisten, Metadaten, geladene Dateien und erzeugte Freigabelinks bleiben nur im
