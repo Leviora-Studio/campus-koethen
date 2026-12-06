@@ -245,7 +245,6 @@ abstract final class AppTheme {
 
       listTileTheme: ListTileThemeData(
         iconColor: colors.textSecondary,
-        textColor: colors.textPrimary,
         minVerticalPadding: AppSpacing.sm,
         // Pull every row onto the same 24 dp measure as the headings.
         contentPadding: EdgeInsets.symmetric(horizontal: metrics.screenPadding),
@@ -470,7 +469,15 @@ abstract final class AppTheme {
         ),
       ),
 
+      // Radios only ever sit in a RadioListTile, whose whole row is the touch
+      // target. Without their own padding the circle takes the place of a
+      // leading icon, so a choice lines up with the rows around it.
       radioTheme: RadioThemeData(
+        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        visualDensity: const VisualDensity(
+          horizontal: VisualDensity.minimumDensity,
+          vertical: VisualDensity.minimumDensity,
+        ),
         fillColor: WidgetStateProperty.resolveWith(
           (Set<WidgetState> states) => states.contains(WidgetState.selected)
               ? colors.primary
