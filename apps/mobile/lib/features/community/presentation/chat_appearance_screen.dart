@@ -15,6 +15,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/appearance_preferences.dart';
 import '../../../core/widgets/screen_scaffold.dart';
 import '../../../core/widgets/section_header.dart';
+import '../../../core/widgets/segment_choice.dart';
 import '../../../l10n/l10n.dart';
 import '../application/chat_appearance_controller.dart';
 import '../domain/chat_look.dart';
@@ -348,27 +349,14 @@ class _DensityChoice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppLocalizations l10n = context.l10n;
-    return Padding(
-      padding: EdgeInsets.symmetric(horizontal: context.metrics.screenPadding),
-      child: SegmentedButton<ChatDensity>(
-        segments: <ButtonSegment<ChatDensity>>[
-          ButtonSegment<ChatDensity>(
-            value: ChatDensity.comfortable,
-            label: Text(l10n.chatDensityComfortable),
-          ),
-          ButtonSegment<ChatDensity>(
-            value: ChatDensity.standard,
-            label: Text(l10n.chatDensityStandard),
-          ),
-          ButtonSegment<ChatDensity>(
-            value: ChatDensity.compact,
-            label: Text(l10n.chatDensityCompact),
-          ),
-        ],
-        selected: <ChatDensity>{value},
-        showSelectedIcon: true,
-        onSelectionChanged: (Set<ChatDensity> s) => onChanged(s.single),
-      ),
+    return SegmentChoice<ChatDensity>(
+      value: value,
+      onChanged: onChanged,
+      segments: <(ChatDensity, String)>[
+        (ChatDensity.comfortable, l10n.chatDensityComfortable),
+        (ChatDensity.standard, l10n.chatDensityStandard),
+        (ChatDensity.compact, l10n.chatDensityCompact),
+      ],
     );
   }
 }
