@@ -213,34 +213,36 @@ Wie bei Moodle ([`moodle.md`](moodle.md) § 3), zentral und nicht umgehbar:
 Pfade nach der Talk-API-Dokumentation (<https://nextcloud-talk.readthedocs.io/>). Vor der
 Implementierung jeden Endpunkt dort und gegen die Capabilities der Instanz prüfen.
 
-| Zweck                            | Endpunkt                                                                                                     |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| Fähigkeiten                      | `GET /ocs/v2.php/cloud/capabilities`                                                                         |
-| Eigene Unterhaltungen            | `GET /ocs/v2.php/apps/spreed/api/v4/room`                                                                    |
-| Offene Unterhaltungen            | `GET /ocs/v2.php/apps/spreed/api/v4/listed-room?searchTerm=`                                                 |
-| Beitreten / Verlassen            | `POST …/room/{token}/participants/active` · `DELETE …/room/{token}/participants/self`                        |
-| Gruppe löschen (Moderierende)    | `DELETE …/room/{token}`                                                                                      |
-| Gruppe anlegen                   | `POST …/room` (`roomType: 2`, `roomName`)                                                                    |
-| Direktchat mit einer Person      | `POST …/room` (`roomType: 1`, `invite`: Nutzer-ID); 200 = schon vorhanden, 201 = neu                         |
-| Standardrechte neuer Gruppen     | `PUT …/room/{token}/permissions/default` (`permissions`)                                                     |
-| Gruppenbild                      | `POST`/`DELETE`/`GET …/api/v1/room/{token}/avatar`                                                           |
-| Beschreibung, offen schalten     | `PUT …/room/{token}/description` · `PUT …/room/{token}/listable` (`scope: 1`)                                |
-| Teilnehmende, Moderator          | `GET`/`POST …/room/{token}/participants` · `POST …/room/{token}/moderators`                                  |
-| Favorit, Archiv                  | `POST`/`DELETE …/room/{token}/favorite` · `POST`/`DELETE …/room/{token}/archive`                             |
-| Abschnitte (Schlagworte)         | `GET`/`POST …/api/v4/tags` · `PUT`/`DELETE …/tags/{id}` · `PUT …/tags/reorder` · `PUT …/tags/{id}/collapsed` |
-| Abschnitte eines Chats           | `POST …/api/v4/room/{token}/tags` (`tagIds`)                                                                 |
-| Benachrichtigungsstufe           | `POST …/room/{token}/notify`                                                                                 |
-| Nachrichten lesen (Long Polling) | `GET /ocs/v2.php/apps/spreed/api/v1/chat/{token}`                                                            |
-| Senden, Bearbeiten, Löschen      | `POST`/`PUT`/`DELETE …/api/v1/chat/{token}[/{messageId}]`; lautlos mit `silent` (`silent-send`)              |
-| Lesemarker                       | `POST …/api/v1/chat/{token}/read`                                                                            |
-| Erwähnungen                      | `GET …/api/v1/chat/{token}/mentions`                                                                         |
-| Reaktionen                       | `POST`/`DELETE /ocs/v2.php/apps/spreed/api/v1/reaction/{token}/{messageId}`                                  |
-| Wer hat reagiert                 | `GET …/api/v1/reaction/{token}/{messageId}`                                                                  |
-| Erinnern (`remind-me-later`)     | `GET`/`POST`/`DELETE …/api/v1/chat/{token}/{messageId}/reminder` (`timestamp`)                               |
-| Umfragen                         | `POST …/api/v1/poll/{token}` · `GET`/`POST`/`DELETE …/api/v1/poll/{token}/{pollId}`                          |
-| Dateien, Sprachnachrichten       | WebDAV-Upload in den Talk-Ordner + Freigabe in die Unterhaltung (`talkMetaData`)                             |
-| Personensuche                    | `GET /ocs/v2.php/core/autocomplete/get`                                                                      |
-| Benachrichtigungen               | `GET /ocs/v2.php/apps/notifications/api/v2/notifications`                                                    |
+| Zweck                            | Endpunkt                                                                                                                                                                  |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Fähigkeiten                      | `GET /ocs/v2.php/cloud/capabilities`                                                                                                                                      |
+| Eigene Unterhaltungen            | `GET /ocs/v2.php/apps/spreed/api/v4/room`                                                                                                                                 |
+| Offene Unterhaltungen            | `GET /ocs/v2.php/apps/spreed/api/v4/listed-room?searchTerm=`                                                                                                              |
+| Beitreten / Verlassen            | `POST …/room/{token}/participants/active` · `DELETE …/room/{token}/participants/self`                                                                                     |
+| Gruppe löschen (Moderierende)    | `DELETE …/room/{token}`                                                                                                                                                   |
+| Gruppe anlegen                   | `POST …/room` (`roomType: 2`, `roomName`)                                                                                                                                 |
+| Direktchat mit einer Person      | `POST …/room` (`roomType: 1`, `invite`: Nutzer-ID); 200 = schon vorhanden, 201 = neu                                                                                      |
+| Standardrechte neuer Gruppen     | `PUT …/room/{token}/permissions/default` (`permissions`)                                                                                                                  |
+| Gruppenbild                      | `POST`/`DELETE`/`GET …/api/v1/room/{token}/avatar`                                                                                                                        |
+| Beschreibung, offen schalten     | `PUT …/room/{token}/description` · `PUT …/room/{token}/listable` (`scope: 1`)                                                                                             |
+| Teilnehmende, Moderator          | `GET`/`POST …/room/{token}/participants` · `POST …/room/{token}/moderators`                                                                                               |
+| Favorit, Archiv                  | `POST`/`DELETE …/room/{token}/favorite` · `POST`/`DELETE …/room/{token}/archive`                                                                                          |
+| Abschnitte (Schlagworte)         | `GET`/`POST …/api/v4/tags` · `PUT`/`DELETE …/tags/{id}` · `PUT …/tags/reorder` · `PUT …/tags/{id}/collapsed`                                                              |
+| Abschnitte eines Chats           | `POST …/api/v4/room/{token}/tags` (`tagIds`)                                                                                                                              |
+| Benachrichtigungsstufe           | `POST …/room/{token}/notify`                                                                                                                                              |
+| Nachrichten lesen (Long Polling) | `GET /ocs/v2.php/apps/spreed/api/v1/chat/{token}`                                                                                                                         |
+| Senden, Bearbeiten, Löschen      | `POST`/`PUT`/`DELETE …/api/v1/chat/{token}[/{messageId}]`; lautlos mit `silent` (`silent-send`)                                                                           |
+| Lesemarker                       | `POST …/api/v1/chat/{token}/read`                                                                                                                                         |
+| Erwähnungen                      | `GET …/api/v1/chat/{token}/mentions`                                                                                                                                      |
+| Reaktionen                       | `POST`/`DELETE /ocs/v2.php/apps/spreed/api/v1/reaction/{token}/{messageId}`                                                                                               |
+| Wer hat reagiert                 | `GET …/api/v1/reaction/{token}/{messageId}`                                                                                                                               |
+| Erinnern (`remind-me-later`)     | `GET`/`POST`/`DELETE …/api/v1/chat/{token}/{messageId}/reminder` (`timestamp`)                                                                                            |
+| Umfragen                         | `POST …/api/v1/poll/{token}` · `GET`/`POST`/`DELETE …/api/v1/poll/{token}/{pollId}`                                                                                       |
+| Dateien, Sprachnachrichten       | WebDAV-Upload in den Talk-Ordner + Freigabe in die Unterhaltung (`talkMetaData`)                                                                                          |
+| Personensuche                    | `GET /ocs/v2.php/core/autocomplete/get`                                                                                                                                   |
+| Benachrichtigungen               | `GET /ocs/v2.php/apps/notifications/api/v2/notifications`                                                                                                                 |
+| Status in Direktchats            | `includeStatus=true` an `GET …/api/v4/room`                                                                                                                               |
+| Eigener Status (`user_status`)   | `GET`/`PUT …/apps/user_status/api/v1/user_status[/status]` · `PUT …/message/custom`/`…/message/predefined` · `DELETE …/user_status/message` · `GET …/predefined_statuses` |
 
 Geprüftes Verhalten: Die Liste offener Unterhaltungen (`listed-room`) enthält **keine**
 Unterhaltungen, in denen man schon Mitglied ist, und sucht nur im Namen
@@ -588,6 +590,45 @@ Konto verweist die Aktion auf den bestehenden Login. Scannen und Speichern erste
 Unterhaltung und senden keine Nachricht. Campus API, Strapi, Telemetrie und Protokolle
 erhalten die ID nicht. Das Trennen von Talk entfernt den Talk-Cache. Bewusst gespeicherte
 Karten lassen sich unter Mehr → „Kontaktkarten“ löschen.
+
+### 7.8 Darstellung
+
+Unter Chats → „…“ → „Darstellung“ gelten Einstellungen für alle Chats; in der Kontakt- oder
+Gruppeninfo führt „Farbe und Hintergrund“ zu denselben Wahlen nur für diesen Chat („Wie alle
+Chats“ hebt sie wieder auf).
+
+- **Abstände:** Großzügig, Standard, Kompakt, getrennt für die Chatliste und die Nachrichten.
+  Auch kompakt bleiben Zeilen mindestens 48 dp hoch.
+- **Chatfarbe:** „Wie die App“ folgt der Akzentfarbe der App; sonst eine der fünf
+  Akzentfarben. Hell, Dunkel und hoher Kontrast bleiben erhalten.
+- **Hintergrund:** Ohne, 21 mitgelieferte Vorlagen (`apps/mobile/assets/chat_wallpapers`, je
+  eine helle und eine dunkle Fassung) oder ein eigenes Bild. Die Vorlagen hat das Projekt
+  bereitgestellt; ihre Nutzungsrechte sind vor einem Store-Release schriftlich festzuhalten
+  (AGENTS.md § 5).
+- **Eigenes Bild:** wird aus der Fotoauswahl übernommen und nur im App-Speicher des Geräts
+  abgelegt. Es wird nicht hochgeladen, nicht mit Talk geteilt und nicht gesichert.
+- Der Hintergrund liegt unter Kopf und Eingabe; beide sind leicht durchscheinend. Bei hohem
+  Kontrast sind sie deckend.
+
+Alle Darstellungswahlen sind kleine lokale Einstellungen; Chat-Inhalte berühren sie nicht.
+
+### 7.9 Status
+
+Ist auf der Instanz die Nextcloud-App `user_status` aktiv (Capability `user_status.enabled`),
+zeigt das Menü der Chatliste „Mein Status“. Ohne die Capability fehlt der Eintrag, und die App
+fragt keinen Status ab.
+
+- **Erreichbarkeit:** Online, Abwesend, Beschäftigt (nur mit `supports_busy`), Nicht stören,
+  Unsichtbar. Die Wahl gilt sofort.
+- **Statusnachricht:** Emoji (mit `supports_emoji`) und höchstens 80 Zeichen, mit „Entfernen
+  nach“ (nie, 30 Minuten, 1 Stunde, 4 Stunden, heute, diese Woche). Die Vorschläge sind
+  Nextclouds eigene Vorlagen in der Sprache des Kontos.
+- Der Status gilt für das ganze Konto auf der Hochschul-Nextcloud. Andere Personen dort sehen
+  ihn, auch außerhalb von Talk. Der Bildschirm sagt das.
+- **Status anderer:** In Direktchats liefert Talks Raumliste den Status der anderen Person. Die
+  App zeigt ihn als Zeichen am Profilbild (Form und Wort, nicht nur Farbe) und in der
+  Kontaktinfo. Unsichtbare Personen erscheinen wie in Nextcloud ohne Zeichen.
+- Status bleiben nur im Arbeitsspeicher. Der Talk-Cache speichert sie nicht.
 
 ## 8. Benachrichtigungen
 

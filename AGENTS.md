@@ -118,7 +118,14 @@ Diese Datei ist für automatisierte und menschliche Beiträge gleichermaßen ver
      Personensuche `core/autocomplete/get`, die Notifications-API
      `/ocs/v2.php/apps/notifications/api/v2/notifications` sowie für bewusst gesendete Dateien
      ein WebDAV-Upload unter `/remote.php/dav/files/{eigene Nutzer-ID}/Talk` und die Freigabe in
-     die Unterhaltung (`shareType=10`). Keine Redirects mit Zugangsdaten. Die Abschnitte der
+     die Unterhaltung (`shareType=10`). Für den **eigenen Status** sind zusätzlich genau die
+     Pfade der Nextcloud-App `user_status` unter `/ocs/v2.php/apps/user_status/api/v1/`
+     erlaubt: `user_status` (lesen), `user_status/status`, `user_status/message`,
+     `user_status/message/custom`, `user_status/message/predefined` und `predefined_statuses`;
+     nie die Statusliste aller Personen oder der Status einer bestimmten anderen Person. Den
+     Status der Person in einem Direktchat liefert ausschließlich Talks Raumliste
+     (`includeStatus=true`). Status bleiben nur im Arbeitsspeicher und gelangen nicht in den
+     Cache. Keine Redirects mit Zugangsdaten. Die Abschnitte der
      Chatliste sind Talks eigene Schlagworte (`…/api/v4/tags`, `…/api/v4/room/{token}/tags`) und
      liegen beim Konto auf der Instanz. Chat-Inhalte, Unterhaltungslisten und Schlagworte liegen
      auf dem Gerät nur im verschlüsselten `hive_ce`-Cache.
