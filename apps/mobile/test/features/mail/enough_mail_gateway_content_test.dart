@@ -240,6 +240,64 @@ final _Message _imageAndPdf = _Message(
   },
 );
 
+/// Demo message as Outlook sends a signature: the HTML body and its logo in
+/// a `multipart/related` part (logo referenced by `cid:`), plus a PDF.
+_Message _signature({bool withPdf = true}) {
+  const String html =
+      '<p>Demo Text</p><p><img src="cid:image001.png@01DA0000.00000000"></p>';
+  return _Message(
+    raw: _crlf(<String>[
+      'From: Demo Absender <demo@hs-anhalt.de>',
+      'To: stud@hs-anhalt.de',
+      'Subject: Demo Signatur',
+      'Date: Thu, 4 Jun 2026 08:00:00 +0200',
+      'MIME-Version: 1.0',
+      'Content-Type: multipart/mixed; boundary="m1"',
+      '',
+      '--m1',
+      'Content-Type: multipart/related; boundary="r1"',
+      '',
+      '--r1',
+      'Content-Type: text/html; charset=utf-8',
+      'Content-Transfer-Encoding: 7bit',
+      '',
+      html,
+      '--r1',
+      'Content-Type: image/png; name="image001.png"',
+      'Content-Description: image001.png',
+      'Content-Disposition: inline; filename="image001.png"',
+      'Content-ID: <image001.png@01DA0000.00000000>',
+      'Content-Transfer-Encoding: base64',
+      '',
+      'iVBORw0KGgo=',
+      '--r1--',
+      if (withPdf) ...<String>[
+        '--m1',
+        'Content-Type: application/pdf; name="plan.pdf"',
+        'Content-Disposition: attachment; filename="plan.pdf"',
+        'Content-Transfer-Encoding: base64',
+        '',
+        'JVBERi0xLjQK',
+      ],
+      '--m1--',
+    ]),
+    structure:
+        '((("TEXT" "HTML" ("CHARSET" "utf-8") NIL NIL "7BIT" ${html.length} 1 '
+        'NIL NIL NIL NIL)("IMAGE" "PNG" ("NAME" "image001.png") '
+        '"<image001.png@01DA0000.00000000>" "image001.png" "BASE64" 14 NIL '
+        '("INLINE" ("FILENAME" "image001.png")) NIL NIL) "RELATED" '
+        '("BOUNDARY" "r1") NIL NIL NIL)'
+        '${withPdf ? '("APPLICATION" "PDF" ("NAME" "plan.pdf") NIL NIL "BASE64" '
+                  '14 NIL ("ATTACHMENT" ("FILENAME" "plan.pdf")) NIL NIL)' : ''}'
+        ' "MIXED" ("BOUNDARY" "m1") NIL NIL NIL)',
+    parts: <String, String>{
+      '1.1': '$html\r\n',
+      '1.2': 'iVBORw0KGgo=\r\n',
+      if (withPdf) '2': 'JVBERi0xLjQK\r\n',
+    },
+  );
+}
+
 /// Demo message: plain text only, but noticeably larger than the others.
 final _Message _longText = _Message(
   raw: _crlf(<String>[
@@ -283,6 +341,47 @@ void main() {
       'sekretariat-demo@hs-anhalt.de',
     ]);
     expect(detail.replyTo.single.name, 'Demo Sekretariat');
+  });
+
+  group('embedded signature images', () {
+    for (final bool download in <bool>[true, false]) {
+      test('show inline and are no attachment '
+          '(attachment download ${download ? 'on' : 'off'})', () async {
+        final EnoughMailGateway gateway = await gatewayFor(<int, _Message>{
+          10: _signature(),
+        });
+
+        final MailMessageDetail detail = await gateway.fetchMessage(
+          _credentials,
+          id: '10',
+          includeAttachmentBytes: download,
+        );
+
+        expect(detail.html, contains('cid:image001.png@01DA0000.00000000'));
+        expect(detail.inlineImages.keys, <String>[
+          'image001.png@01da0000.00000000',
+        ]);
+        expect(detail.inlineImages.values.single, isNotEmpty);
+        expect(
+          detail.attachments.map((MailAttachment a) => a.filename),
+          <String>['plan.pdf'],
+        );
+      });
+    }
+
+    test('alone do not mark the header as having attachments', () async {
+      final EnoughMailGateway gateway = await gatewayFor(<int, _Message>{
+        10: _signature(withPdf: false),
+        11: _signature(),
+      });
+
+      final MailHeaderPage page = await gateway.fetchHeaders(_credentials);
+
+      final Map<String, bool> marked = <String, bool>{
+        for (final MailMessageHeader h in page.headers) h.id: h.hasAttachments,
+      };
+      expect(marked, <String, bool>{'10': false, '11': true});
+    });
   });
 
   group('attachments without "Content-Disposition: attachment" (C-08)', () {

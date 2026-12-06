@@ -72,6 +72,7 @@ abstract final class MailCacheCodec {
     'date': d.date?.toUtc().toIso8601String(),
     'body': d.body,
     'richBodyChecked': d.richBodyChecked,
+    'inlineImagesResolved': true,
     if (d.html != null) 'html': d.html,
     if (d.inlineImages.isNotEmpty)
       'inlineImages': d.inlineImages.map(
@@ -94,12 +95,25 @@ abstract final class MailCacheCodec {
         body: (json['body'] as String?) ?? '',
         html: json['html'] as String?,
         richBodyChecked:
-            json['richBodyChecked'] == true || json['html'] is String,
+            (json['richBodyChecked'] == true || json['html'] is String) &&
+            !_hasUnresolvedInlineImages(json),
         inlineImages: _map(
           json['inlineImages'],
         ).map((key, value) => MapEntry(key, base64Decode(value as String))),
         attachments: _list(json['attachments']).map(attachmentFrom).toList(),
       );
+
+  /// Entries written before embedded `cid:` pictures could be resolved
+  /// carry HTML that references them but no picture bytes. Reporting such an
+  /// entry as unchecked makes opening the message load it once more from the
+  /// server (and keeps the cached copy offline); the entry stored then is
+  /// marked as resolved.
+  static bool _hasUnresolvedInlineImages(Map<String, dynamic> json) {
+    final Object? html = json['html'];
+    return json['inlineImagesResolved'] != true &&
+        html is String &&
+        html.toLowerCase().contains('cid:');
+  }
 
   /// The searchable text of a stored message, read straight off the JSON.
   ///

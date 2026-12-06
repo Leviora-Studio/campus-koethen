@@ -98,4 +98,47 @@ void main() {
       isNot(contains(base64Encode(message.attachments.single.bytes!))),
     );
   });
+
+  group('embedded pictures cached before they could be resolved', () {
+    Map<String, dynamic> legacy(String html) => <String, dynamic>{
+      'id': '7',
+      'subject': 'Demo',
+      'from': <String, dynamic>{'email': 'demo@example.test'},
+      'to': <dynamic>[],
+      'cc': <dynamic>[],
+      'body': 'Demo',
+      'richBodyChecked': true,
+      'html': html,
+      'attachments': <dynamic>[],
+    };
+
+    test('make the message load once more from the server', () {
+      final MailMessageDetail decoded = MailCacheCodec.detailFrom(
+        legacy('<p>Demo</p><img src="cid:logo@demo">'),
+      );
+
+      expect(decoded.richBodyChecked, isFalse);
+    });
+
+    test('do not affect HTML without embedded pictures', () {
+      final MailMessageDetail decoded = MailCacheCodec.detailFrom(
+        legacy('<p>Demo</p>'),
+      );
+
+      expect(decoded.richBodyChecked, isTrue);
+    });
+
+    test('are settled once the message is stored again', () {
+      final MailMessageDetail fresh = MailCacheCodec.detailFrom(
+        legacy('<p>Demo</p><img src="cid:logo@demo">'),
+      );
+      final MailMessageDetail decoded = MailCacheCodec.detailFrom(
+        Map<String, dynamic>.from(
+          jsonDecode(jsonEncode(MailCacheCodec.detail(fresh))) as Map,
+        ),
+      );
+
+      expect(decoded.richBodyChecked, isTrue);
+    });
+  });
 }
