@@ -117,13 +117,15 @@ class _SourcesSheet extends ConsumerWidget {
             },
           ),
         const Divider(),
-        const ExchangeCalendarSwitch(),
         const SavedEventsCalendarSwitch(),
         CalendarColorTile(
           styleKey: CalendarColorKeys.source(CalendarSource.savedEvents),
           label: l10n.calendarSourceSavedEvents,
         ),
         const CanteenFavouriteMealsSwitch(),
+        // Personal appointments of the mail account, last: the one source
+        // that needs an account of its own.
+        const ExchangeCalendarSwitch(),
       ],
     );
   }

@@ -45,9 +45,8 @@ Diese Datei ist für automatisierte und menschliche Beiträge gleichermaßen ver
      Bodies, Teilnehmerlisten, Schreiboperationen oder Redirects. Termine bleiben im regulären
      Betrieb flüchtig im Arbeitsspeicher und werden ausschließlich lokal mit den anderen
      Kalenderquellen vereinigt. Sie dürfen weder in den persistenten Homescreen-Widget-Payload
-     noch in geplante Betriebssystem-Benachrichtigungen gelangen. Nur ein vom Nutzer bewusst
-     ausgelöster ICS-Export darf die aktuell geladenen Termine an ein vom Nutzer gewähltes Ziel
-     übergeben;
+     noch in geplante Betriebssystem-Benachrichtigungen gelangen. Der Kalender bietet keinen
+     ICS-Export und kein Teilen der zusammengeführten Termine;
    - der **Notenspiegel** → direkt und **nur** zu genau dem Host des Portals, auf dem das
      jeweilige Konto eingerichtet wurde. Die Hochschule Anhalt betreibt zwei Prüfungsportale
      parallel; jedes hat seine EIGENE, getrennte Host-Allowlist (kein gemeinsamer Pool):

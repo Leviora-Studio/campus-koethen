@@ -12,21 +12,20 @@ Aufwand: **S** wenige Tage · **M** ein bis zwei Wochen · **L** mehrere Wochen 
 
 Diese Ideen brauchen **keine neue Schnittstelle**, nur Oberfläche.
 
-| Idee                                          | Wo die Daten schon liegen                      | Nutzen                                                                                                           | Aufwand |
-| --------------------------------------------- | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ------- |
-|                                               |
-|                                               |
-|                                               |
-|                                               |
-|                                               |
-|                                               |
-| **Termine in den Systemkalender exportieren** | ICS-Export existiert                           | Ein Tipp auf einen Stundenplan- oder Event-Eintrag fügt ihn dem Systemkalender hinzu, nicht nur der Gesamtexport | S       |
-| **Mail: Entwürfe und Vorlagen**               | Mailclient mit Senden vorhanden                | Textbausteine für Standardanfragen (Prüfungsamt, Praktikumsamt, Bescheinigung), lokal gespeichert                | S       |
-| **Mail: Anhänge direkt in Nextcloud/Wallet**  | Beide Module bestehen                          | „Speichern in Nextcloud“ aus einem Anhang, „In Wallet“ für Bescheinigungen                                       | M       |
-| **Wallet: Ablauf und Erinnerungen**           | Wallet speichert Bescheinigungen verschlüsselt | Erinnerung vor Ablauf einer Immatrikulationsbescheinigung (z. B. BAföG, Krankenkasse)                            | S       |
-|                                               |
-|                                               |
-| **Feedback-Status im Überblick**              | Anträge speichern Statuslinks verschlüsselt    | Statusliste aller eigenen Anträge mit Hinweis bei Statusänderung beim nächsten Öffnen                            | S       |
+| Idee                                         | Wo die Daten schon liegen                      | Nutzen                                                                                            | Aufwand |
+| -------------------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------- | ------- |
+|                                              |
+|                                              |
+|                                              |
+|                                              |
+|                                              |
+|                                              |
+| **Mail: Entwürfe und Vorlagen**              | Mailclient mit Senden vorhanden                | Textbausteine für Standardanfragen (Prüfungsamt, Praktikumsamt, Bescheinigung), lokal gespeichert | S       |
+| **Mail: Anhänge direkt in Nextcloud/Wallet** | Beide Module bestehen                          | „Speichern in Nextcloud“ aus einem Anhang, „In Wallet“ für Bescheinigungen                        | M       |
+| **Wallet: Ablauf und Erinnerungen**          | Wallet speichert Bescheinigungen verschlüsselt | Erinnerung vor Ablauf einer Immatrikulationsbescheinigung (z. B. BAföG, Krankenkasse)             | S       |
+|                                              |
+|                                              |
+| **Feedback-Status im Überblick**             | Anträge speichern Statuslinks verschlüsselt    | Statusliste aller eigenen Anträge mit Hinweis bei Statusänderung beim nächsten Öffnen             | S       |
 
 ## 2. Neue oder übersehene Services der Hochschule und der Studierendenschaft
 

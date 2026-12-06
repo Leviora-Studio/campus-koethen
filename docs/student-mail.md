@@ -218,9 +218,8 @@ Details stehen in [notifications.md](notifications.md).
 - Abmelden oder vollständiges Löschen des Mailzugangs invalidiert laufende EWS-Anfragen über
   dieselbe Session-Generation wie IMAP. Eine verspätete Antwort kann danach keine Termine erneut
   sichtbar machen.
-- Tages-, Wochen- und Listenansicht verwenden denselben lokalen Exchange-Opt-in. Der bewusst
-  ausgelöste ICS-Export fragt für Exchange ausdrücklich höchstens ein Jahr Vergangenheit und zwei
-  Jahre Zukunft ab, weil EWS keine Retentionsgrenze ausliefert. Homescreen-Widget und geplante
+- Tages-, Wochen- und Listenansicht verwenden denselben lokalen Exchange-Opt-in. Der Kalender
+  exportiert und teilt keine Termine. Homescreen-Widget und geplante
   Benachrichtigungen erhalten keine Exchange-Inhalte, weil deren Betriebssystem-Payloads
   persistiert werden.
 

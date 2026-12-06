@@ -90,8 +90,8 @@ und optionalen persönlichen Exchange-Terminen (Pfad 2) im Kalender-Tab geschieh
 **ausschließlich lokal auf dem Gerät**. Kein Server sieht die kombinierte Ansicht. EWS wird nur
 nach ausdrücklichem Opt-in angesprochen; die Termine bleiben im Arbeitsspeicher und gelangen in
 keinen Inhaltscache. Weil Homescreen-Widgets und geplante Betriebssystem-Benachrichtigungen ihre
-Payloads persistieren, erhalten sie keine Exchange-Inhalte. Nur ein bewusst ausgelöster ICS-Export
-darf aktuell geladene Termine an das vom Nutzer gewählte Ziel übergeben.
+Payloads persistieren, erhalten sie keine Exchange-Inhalte. Einen ICS-Export oder ein Teilen der
+zusammengeführten Termine gibt es nicht.
 
 ## 2. Harte Systemgrenzen
 

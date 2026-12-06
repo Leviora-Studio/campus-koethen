@@ -1,16 +1,11 @@
 // Campus Köthen App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
-import 'dart:convert';
-import 'dart:typed_data';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import "package:campus_koethen/core/theme/app_icons.dart";
 
 import '../../../app/app_modules.dart';
-import '../../../core/documents/app_document.dart';
-import '../../../core/documents/document_share_service.dart';
 import '../../../core/locale/formatters.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimensions.dart';
@@ -35,7 +30,6 @@ import '../../timetable/presentation/timetable_group_picker_sheet.dart';
 import '../application/calendar_providers.dart';
 import '../domain/calendar_entry.dart';
 import '../domain/calendar_entry_details.dart';
-import '../domain/calendar_ics_export.dart';
 import '../domain/entry_rooms.dart';
 import 'calendar_entry_sheet.dart';
 import 'calendar_list_rows.dart';
@@ -59,15 +53,7 @@ import 'week_strip.dart';
 /// column, the gaps between them are visible as gaps, and "now" is a marker
 /// drawn straight across.
 class CalendarScreen extends ConsumerStatefulWidget {
-  const CalendarScreen({
-    this.exportShareService = const DocumentShareService(),
-    super.key,
-  });
-
-  /// Injectable so a test can verify what the export action hands off
-  /// without opening the real OS share sheet — same pattern as
-  /// `DocumentViewerScreen.shareService`.
-  final DocumentShareService exportShareService;
+  const CalendarScreen({super.key});
 
   @override
   ConsumerState<CalendarScreen> createState() => _CalendarScreenState();
@@ -106,7 +92,6 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       eyebrow: ModuleCategory.study.label(l10n),
       title: l10n.navCalendar,
       actions: <Widget>[
-        _ExportCalendarAction(shareService: widget.exportShareService),
         IconButton(
           tooltip: l10n.calendarSourcesLabel,
           onPressed: () => showCalendarSourcesSheet(context, ref),
@@ -121,136 +106,6 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         CalendarViewMode.list => _ListView(data: data),
       },
     );
-  }
-}
-
-/// "Kalender exportieren": writes everything currently merged into ONE
-/// RFC 5545 file and hands it to the OS share sheet — a one-time, local
-/// export the reader saves or forwards wherever they like, never a
-/// server-hosted subscription feed (`docs/implementation-phases-quality-audit-2026-09-30.md`,
-/// Phase 14 §1, flags what a live feed would need and deliberately leaves it
-/// open; this sidesteps that question rather than answering it).
-///
-/// Reads a dedicated aggregation over each source's complete known range
-/// rather than only the current day/week/month or the list view's rolling
-/// future window. It is subscribed only while this action runs: merely opening
-/// the calendar must not fetch historic backend ranges or personal Exchange
-/// appointments just because the export icon exists.
-class _ExportCalendarAction extends ConsumerStatefulWidget {
-  const _ExportCalendarAction({required this.shareService});
-
-  final DocumentShareService shareService;
-
-  @override
-  ConsumerState<_ExportCalendarAction> createState() =>
-      _ExportCalendarActionState();
-}
-
-class _ExportCalendarActionState extends ConsumerState<_ExportCalendarAction> {
-  bool _busy = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final AppLocalizations l10n = context.l10n;
-
-    return IconButton(
-      tooltip: l10n.calendarExportAction,
-      icon: _busy
-          ? const SizedBox.square(
-              dimension: AppSizes.icon,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            )
-          : const Icon(AppIcons.ios_share),
-      onPressed: _busy ? null : _export,
-    );
-  }
-
-  Future<void> _export() async {
-    final AppLocalizations l10n = context.l10n;
-    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
-    setState(() => _busy = true);
-    ProviderSubscription<CalendarData>? exportSubscription;
-
-    try {
-      // Keep the auto-disposed export aggregation alive only for this user
-      // action. Merely opening the calendar must not fetch every historic
-      // backend range or personal Exchange appointment.
-      exportSubscription = ref.listenManual<CalendarData>(
-        calendarExportDataProvider,
-        (_, _) {},
-      );
-      CalendarData data = exportSubscription.read();
-      final DateTime deadline = DateTime.now().add(const Duration(seconds: 30));
-      while (data.isLoading && DateTime.now().isBefore(deadline) && mounted) {
-        await Future<void>.delayed(const Duration(milliseconds: 150));
-        data = exportSubscription.read();
-      }
-      if (!mounted) return;
-
-      final bool incomplete =
-          data.isLoading ||
-          data.hasTimetableError ||
-          data.hasMoodleError ||
-          data.hasPublicCalendarError ||
-          data.hasSavedEventsError ||
-          data.hasCanteenFavouritesError ||
-          data.hasExchangeCalendarError ||
-          (data.enabledSources.contains(CalendarSource.moodle) &&
-              !data.moodleConnected) ||
-          (data.enabledSources.contains(CalendarSource.exchangeCalendar) &&
-              !data.exchangeCalendarConnected) ||
-          (data.timetableState != CalendarTimetableState.hidden &&
-              data.timetableState != CalendarTimetableState.ready);
-      if (incomplete) {
-        final bool exportPartial =
-            await showDialog<bool>(
-              context: context,
-              builder: (BuildContext context) => AlertDialog(
-                title: Text(l10n.calendarExportIncompleteTitle),
-                content: Text(l10n.calendarExportIncompleteMessage),
-                actions: <Widget>[
-                  TextButton(
-                    onPressed: () => Navigator.of(context).pop(false),
-                    child: Text(l10n.calendarExportCancel),
-                  ),
-                  FilledButton(
-                    onPressed: () => Navigator.of(context).pop(true),
-                    child: Text(l10n.calendarExportPartialAction),
-                  ),
-                ],
-              ),
-            ) ??
-            false;
-        if (!exportPartial || !mounted) return;
-      }
-
-      if (data.entries.isEmpty) {
-        messenger.showSnackBar(
-          SnackBar(content: Text(l10n.calendarExportEmpty)),
-        );
-        return;
-      }
-      final String ics = icsFromCalendarEntries(
-        data.entries,
-        calendarName: l10n.calendarExportCalendarName,
-      );
-      await widget.shareService.share(
-        AppDocument(
-          filename: 'campus-koethen-kalender.ics',
-          mediaType: 'text/calendar',
-          bytes: Uint8List.fromList(utf8.encode(ics)),
-        ),
-      );
-    } catch (_) {
-      if (mounted) {
-        messenger.showSnackBar(
-          SnackBar(content: Text(l10n.calendarExportFailed)),
-        );
-      }
-    } finally {
-      exportSubscription?.close();
-      if (mounted) setState(() => _busy = false);
-    }
   }
 }
 
