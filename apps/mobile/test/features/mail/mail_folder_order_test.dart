@@ -64,28 +64,30 @@ void main() {
       ]);
     });
 
-    test('an own order comes first, unknown folders follow in default order',
-        () {
-      final List<MailFolder> server = <MailFolder>[
-        _inbox,
-        _sent,
-        _projects,
-        _seminar,
-        _trash,
-      ];
-      expect(
-        _paths(sortMailFolders(server, const <String>['Seminar', 'INBOX'])),
-        <String>['Seminar', 'INBOX', 'Sent', 'Projekte', 'Trash'],
-      );
-    });
+    test(
+      'an own order comes first, unknown folders follow in default order',
+      () {
+        final List<MailFolder> server = <MailFolder>[
+          _inbox,
+          _sent,
+          _projects,
+          _seminar,
+          _trash,
+        ];
+        expect(
+          _paths(sortMailFolders(server, const <String>['Seminar', 'INBOX'])),
+          <String>['Seminar', 'INBOX', 'Sent', 'Projekte', 'Trash'],
+        );
+      },
+    );
 
     test('paths of folders that no longer exist are ignored', () {
       expect(
         _paths(
-          sortMailFolders(<MailFolder>[
-            _inbox,
-            _sent,
-          ], const <String>['Gone', 'Sent']),
+          sortMailFolders(
+            <MailFolder>[_inbox, _sent],
+            const <String>['Gone', 'Sent'],
+          ),
         ),
         <String>['Sent', 'INBOX'],
       );

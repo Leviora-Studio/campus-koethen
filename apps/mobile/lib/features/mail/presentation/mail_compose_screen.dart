@@ -360,13 +360,16 @@ class _MailComposeScreenState extends ConsumerState<MailComposeScreen> {
       onPopInvokedWithResult: _onPopInvoked,
       child: ScreenScaffold(
         title: l10n.mailComposeTitle,
+        compactTitle: true,
+        singleLineTitle: true,
         actions: <Widget>[
           IconButton(
             onPressed: sending ? null : _pickAttachments,
             tooltip: l10n.mailComposeAttach,
             icon: const Icon(AppIcons.attach_file),
           ),
-          IconButton(
+          // The one thing this screen is for, so it carries the accent.
+          IconButton.filled(
             onPressed: sending ? null : _send,
             tooltip: l10n.mailComposeSend,
             icon: sending
@@ -377,6 +380,7 @@ class _MailComposeScreenState extends ConsumerState<MailComposeScreen> {
                   )
                 : const Icon(AppIcons.send_outlined),
           ),
+          const SizedBox(width: AppSpacing.xs),
         ],
         body: SafeArea(
           top: false,
@@ -564,21 +568,21 @@ class _HeaderLine extends StatelessWidget {
           bottom: BorderSide(color: colors.outline, width: AppSizes.hairline),
         ),
       ),
+      // On the text's baseline, so the name and what is typed beside it
+      // read as one line at every text size.
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.baseline,
+        textBaseline: TextBaseline.alphabetic,
         children: <Widget>[
           if (name != null)
             SizedBox(
               width: _labelWidth,
-              child: Padding(
-                padding: const EdgeInsets.only(top: AppSpacing.md),
-                child: ExcludeSemantics(
-                  child: Text(
-                    name,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: colors.textSecondary,
-                    ),
-                  ),
+              child: ExcludeSemantics(
+                child: Text(
+                  name,
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodyMedium?.copyWith(color: colors.textSecondary),
                 ),
               ),
             ),

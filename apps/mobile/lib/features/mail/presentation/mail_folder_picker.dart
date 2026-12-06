@@ -19,6 +19,8 @@ import 'mail_folder_labels.dart';
 Future<void> showMailFolderPicker(BuildContext context) {
   return showModalBottomSheet<void>(
     context: context,
+    // Above the tab bar, so the end of a long folder list is reachable.
+    useRootNavigator: true,
     showDragHandle: true,
     isScrollControlled: true,
     builder: (BuildContext _) => const _MailFolderPickerSheet(),
