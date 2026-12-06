@@ -7,6 +7,7 @@ import "package:campus_koethen/core/theme/app_icons.dart";
 
 import '../../../core/network/loaded.dart';
 import '../../../core/theme/app_dimensions.dart';
+import '../../../core/theme/app_metrics.dart';
 import '../../../core/theme/hex_color.dart';
 import '../../../core/widgets/state_views.dart';
 import '../../../l10n/l10n.dart';
@@ -98,7 +99,7 @@ class ChannelPickerList extends ConsumerWidget {
       itemBuilder: (BuildContext context, int index) {
         final NewsChannel channel = channels[index];
         final bool subscribed = subscriptions.isSubscribed(channel.slug);
-        return SwitchListTile.adaptive(
+        return SwitchListTile(
           value: subscribed,
           title: Text(channel.name),
           secondary: switch (parseHexColor(channel.colorHex)) {
@@ -136,10 +137,10 @@ class ChannelPickerList extends ConsumerWidget {
       children: <Widget>[
         if (showTitle)
           Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.lg,
+            padding: EdgeInsets.fromLTRB(
+              context.metrics.screenPadding,
               0,
-              AppSpacing.lg,
+              context.metrics.screenPadding,
               AppSpacing.sm,
             ),
             child: Semantics(
@@ -151,7 +152,9 @@ class ChannelPickerList extends ConsumerWidget {
             ),
           ),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+          padding: EdgeInsets.symmetric(
+            horizontal: context.metrics.screenPadding,
+          ),
           child: Text(
             l10n.newsChannelCountLabel(subscriptions.selectedSlugs.length),
             style: Theme.of(context).textTheme.bodySmall,

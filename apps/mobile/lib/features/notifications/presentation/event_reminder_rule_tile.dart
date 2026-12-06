@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_icons.dart';
 import '../../../core/theme/app_dimensions.dart';
+import '../../../core/theme/app_metrics.dart';
 import '../../../l10n/l10n.dart';
 import '../../calendar/domain/calendar_entry.dart';
 import '../application/notification_settings_controller.dart';
@@ -77,8 +78,8 @@ class _ReminderDropdown extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppLocalizations l10n = context.l10n;
     return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.lg,
+      padding: EdgeInsets.symmetric(
+        horizontal: context.metrics.screenPadding,
         vertical: AppSpacing.sm,
       ),
       child: Row(

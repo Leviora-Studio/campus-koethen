@@ -11,6 +11,7 @@ import '../../../core/documents/app_document.dart';
 import '../../../core/documents/document_viewer_screen.dart';
 import '../../../core/theme/app_dimensions.dart';
 import '../../../core/theme/app_icons.dart';
+import '../../../core/theme/app_metrics.dart';
 import '../../../core/widgets/screen_scaffold.dart';
 import '../../../core/widgets/state_views.dart';
 import '../../../l10n/l10n.dart';
@@ -391,10 +392,10 @@ class _NextcloudScreenState extends ConsumerState<NextcloudScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.lg,
+            padding: EdgeInsets.fromLTRB(
+              context.metrics.screenPadding,
               AppSpacing.sm,
-              AppSpacing.lg,
+              context.metrics.screenPadding,
               0,
             ),
             child: Text(
@@ -436,10 +437,10 @@ class _NextcloudScreenState extends ConsumerState<NextcloudScreen> {
               ),
             ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.lg,
+            padding: EdgeInsets.fromLTRB(
+              context.metrics.screenPadding,
               0,
-              AppSpacing.lg,
+              context.metrics.screenPadding,
               AppSpacing.sm,
             ),
             child: Column(
@@ -532,11 +533,10 @@ class _NextcloudScreenState extends ConsumerState<NextcloudScreen> {
             onRefresh: _refresh,
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.sm,
-                AppSpacing.sm,
-                AppSpacing.sm,
-                AppSpacing.xxl,
+              // No side padding: the rows bring the 24 dp measure themselves.
+              padding: const EdgeInsets.only(
+                top: AppSpacing.sm,
+                bottom: AppSpacing.xxl,
               ),
               children: <Widget>[
                 if (_path != '/')
@@ -697,7 +697,11 @@ class _Breadcrumbs extends StatelessWidget {
       height: AppSizes.minTouchTarget,
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+        // A text button pads its label by `sm`, so the first crumb's text
+        // starts on the page measure.
+        padding: EdgeInsets.symmetric(
+          horizontal: context.metrics.screenPadding - AppSpacing.sm,
+        ),
         child: Row(children: children),
       ),
     );

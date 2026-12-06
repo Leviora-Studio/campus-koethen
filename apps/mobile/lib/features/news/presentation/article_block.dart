@@ -98,7 +98,15 @@ class ArticleBlock extends ConsumerWidget {
       toggled: expanded,
       container: true,
       child: Panel(
-        padding: EdgeInsets.all(context.metrics.cardPadding),
+        // The byline's 48 dp target centres its one line of text; the
+        // top padding gives back that slack, so the text sits as far from
+        // the card's edge as everything else does.
+        padding: EdgeInsets.fromLTRB(
+          context.metrics.cardPadding,
+          context.metrics.cardPadding - AppSpacing.md,
+          context.metrics.cardPadding,
+          context.metrics.cardPadding,
+        ),
         onTap: showFullContent ? null : onToggle,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -268,37 +276,42 @@ class _Byline extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppTypography type = context.type;
 
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        if (channels.isNotEmpty)
-          Expanded(
-            child: Wrap(
-              crossAxisAlignment: WrapCrossAlignment.start,
-              spacing: AppSpacing.md,
-              children: <Widget>[
-                for (final NewsChannelRef channel in channels)
-                  _ChannelLink(
-                    channel: channel,
-                    locationName: channelLocationNames[channel.slug],
-                    l10n: l10n,
-                  ),
-              ],
+    // As tall as a channel link's target, with the age on the same line
+    // as the channel name, also when there is no channel.
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: AppSizes.minTouchTarget),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: <Widget>[
+          if (channels.isNotEmpty)
+            Expanded(
+              child: Wrap(
+                crossAxisAlignment: WrapCrossAlignment.start,
+                spacing: AppSpacing.md,
+                children: <Widget>[
+                  for (final NewsChannelRef channel in channels)
+                    _ChannelLink(
+                      channel: channel,
+                      locationName: channelLocationNames[channel.slug],
+                      l10n: l10n,
+                    ),
+                ],
+              ),
+            )
+          else
+            const Spacer(),
+          if (age != null) ...<Widget>[
+            const SizedBox(width: AppSpacing.sm),
+            // The timestamp is data, so it is set in the data face. It also
+            // stops the age from being mistaken for another channel handle.
+            Text(
+              newsAgeText(l10n, locale, age!),
+              textAlign: TextAlign.end,
+              style: type.dataSmall,
             ),
-          )
-        else
-          const Spacer(),
-        if (age != null) ...<Widget>[
-          const SizedBox(width: AppSpacing.sm),
-          // The timestamp is data, so it is set in the data face. It also
-          // stops the age from being mistaken for another channel handle.
-          Text(
-            newsAgeText(l10n, locale, age!),
-            textAlign: TextAlign.end,
-            style: type.dataSmall,
-          ),
+          ],
         ],
-      ],
+      ),
     );
   }
 }
@@ -337,7 +350,7 @@ class _ChannelLink extends StatelessWidget {
         style: TextButton.styleFrom(
           minimumSize: const Size(0, AppSizes.minTouchTarget),
           padding: EdgeInsets.zero,
-          alignment: AlignmentDirectional.topStart,
+          alignment: AlignmentDirectional.centerStart,
           tapTargetSize: MaterialTapTargetSize.padded,
         ),
         child: Row(
