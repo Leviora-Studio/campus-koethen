@@ -13,12 +13,14 @@ import '../domain/chat_timeline.dart';
 import '../domain/talk_api.dart';
 import '../domain/talk_capabilities.dart';
 import '../domain/talk_failure.dart';
+import '../domain/talk_local_store.dart';
 import '../domain/talk_message.dart';
 import '../domain/talk_photo_store.dart';
 import '../domain/talk_poll.dart';
 import '../domain/talk_room.dart';
 import 'community_controllers.dart';
 import 'community_providers.dart';
+import 'talk_chat_memory.dart';
 
 /// Photos larger than this are shown as a file, not inline.
 const int kMaxInlinePhotoBytes = 15 * 1024 * 1024;
@@ -157,15 +159,6 @@ Future<TalkSharedAudio?> _downloadAudio(
   }
 }
 
-/// The messages of every chat opened in this session, by token — in
-/// memory only, so opening a chat again shows it in the same frame. Gone
-/// with the Talk session; on disk they live only in the encrypted cache.
-final Provider<Map<String, List<TalkMessage>>> talkChatMemoryProvider =
-    Provider<Map<String, List<TalkMessage>>>((Ref ref) {
-      ref.watch(talkSessionGenerationProvider);
-      return <String, List<TalkMessage>>{};
-    });
-
 class TalkChatState {
   const TalkChatState({
     required this.messages,
@@ -234,10 +227,13 @@ class TalkChatController extends AsyncNotifier<TalkChatState> {
     });
     // Opened before in this session: shown in the same frame, no loading
     // step at all, and brought up to date behind it.
-    final List<TalkMessage>? seen = ref.read(talkChatMemoryProvider)[token];
-    if (seen != null && seen.isNotEmpty) {
+    final TalkChatMemo? seen = ref.read(talkChatMemoryProvider)[token];
+    if (seen != null && seen.messages.isNotEmpty) {
       unawaited(_refresh(stop));
-      return TalkChatState(messages: seen);
+      return TalkChatState(
+        messages: seen.messages,
+        lastCommonRead: seen.lastCommonRead,
+      );
     }
     return _open(stop);
   }
@@ -245,13 +241,14 @@ class TalkChatController extends AsyncNotifier<TalkChatState> {
   /// First open in this session: the encrypted cache if it holds the chat
   /// (refreshed behind it), else Talk itself.
   Future<TalkChatState> _open(Completer<void> stop) async {
+    final TalkLocalStore store = ref.read(talkLocalStoreProvider);
     final List<TalkMessage> cached =
-        await ref.read(talkLocalStoreProvider).readMessages(token) ??
-        const <TalkMessage>[];
+        await store.readMessages(token) ?? const <TalkMessage>[];
     if (cached.isNotEmpty) {
-      _remember(cached);
+      final int? read = await store.readCommonRead(token);
+      _remember(cached, read);
       unawaited(_refresh(stop));
-      return TalkChatState(messages: cached);
+      return TalkChatState(messages: cached, lastCommonRead: read);
     }
     final TalkChatPage page = await _talk.run(
       (api, c) => api.messages(c, token),
@@ -318,12 +315,13 @@ class TalkChatController extends AsyncNotifier<TalkChatState> {
       page,
     );
     _lastKnown = newestMessageId(messages);
-    _remember(messages);
-    await ref.read(talkLocalStoreProvider).writeMessages(token, messages);
+    // Talk leaves it out where nothing changed; the last seen still holds.
+    final int? read = page.lastCommonRead ?? shown.lastCommonRead;
+    await _store(messages, read);
     return TalkChatState(
       messages: messages,
       canLoadOlder: page.messages.length >= 100,
-      lastCommonRead: page.lastCommonRead,
+      lastCommonRead: read,
       lastReadAtOpen: shown.lastReadAtOpen,
       unreadAtOpen: shown.unreadAtOpen,
     );
@@ -335,8 +333,21 @@ class TalkChatController extends AsyncNotifier<TalkChatState> {
     unawaited(_poll(stop));
   }
 
-  void _remember(List<TalkMessage> messages) =>
-      ref.read(talkChatMemoryProvider)[token] = messages;
+  void _remember(List<TalkMessage> messages, int? lastCommonRead) =>
+      ref.read(talkChatMemoryProvider)[token] = TalkChatMemo(
+        messages: messages,
+        lastCommonRead: lastCommonRead,
+      );
+
+  /// Keeps the chat in memory and in the encrypted cache.
+  Future<void> _store(List<TalkMessage> messages, int? lastCommonRead) async {
+    _remember(messages, lastCommonRead);
+    final TalkLocalStore store = ref.read(talkLocalStoreProvider);
+    await store.writeMessages(token, messages);
+    if (lastCommonRead != null) {
+      await store.writeCommonRead(token, lastCommonRead);
+    }
+  }
 
   Future<void> _publish(
     List<TalkMessage> messages, {
@@ -352,15 +363,13 @@ class TalkChatController extends AsyncNotifier<TalkChatState> {
                 lastCommonRead > current.lastCommonRead!)
         ? lastCommonRead
         : null;
-    state = AsyncData<TalkChatState>(
-      current.copyWith(
-        messages: messages,
-        canLoadOlder: canLoadOlder,
-        lastCommonRead: read,
-      ),
+    final TalkChatState next = current.copyWith(
+      messages: messages,
+      canLoadOlder: canLoadOlder,
+      lastCommonRead: read,
     );
-    _remember(messages);
-    await ref.read(talkLocalStoreProvider).writeMessages(token, messages);
+    state = AsyncData<TalkChatState>(next);
+    await _store(messages, next.lastCommonRead);
   }
 
   Future<void> _apply(TalkChatPage page) async {

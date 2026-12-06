@@ -1028,6 +1028,121 @@ void main() {
       },
     );
 
+    test('opens with the read ticks the device last saw', () async {
+      local
+        ..messages['demo0001'] = <TalkMessage>[m(1), m(2)]
+        ..commonRead['demo0001'] = 2;
+      api.error = const TalkFailure(TalkFailureKind.networkUnavailable);
+      final ProviderContainer c = container();
+      final TalkChatState first = await c.read(
+        talkChatControllerProvider('demo0001').future,
+      );
+      // No waiting for Talk: the ticks are there with the messages.
+      expect(first.lastCommonRead, 2);
+    });
+
+    test('keeps the read ticks when Talk does not repeat them', () async {
+      local
+        ..messages['demo0001'] = <TalkMessage>[m(1)]
+        ..commonRead['demo0001'] = 1;
+      api.chat = <TalkMessage>[m(2), m(1)];
+      final ProviderContainer c = container();
+      final ProviderSubscription<AsyncValue<TalkChatState>> sub = c.listen(
+        talkChatControllerProvider('demo0001'),
+        (_, _) {},
+      );
+      await c.read(talkChatControllerProvider('demo0001').future);
+      await pumpEventQueue();
+      final TalkChatState fresh = c
+          .read(talkChatControllerProvider('demo0001'))
+          .value!;
+      expect(fresh.messages.map((TalkMessage x) => x.id), <int>[1, 2]);
+      expect(fresh.lastCommonRead, 1);
+      sub.close();
+    });
+
+    test('stores how far everyone has read with the messages', () async {
+      api
+        ..chat = <TalkMessage>[m(1), m(2)]
+        ..lastCommonRead = 2;
+      final ProviderContainer c = container();
+      await c.read(talkChatControllerProvider('demo0001').future);
+      expect(local.commonRead['demo0001'], 2);
+    });
+
+    test('a chat opened again keeps its read ticks', () async {
+      api
+        ..chat = <TalkMessage>[m(1)]
+        ..lastCommonRead = 1;
+      final ProviderContainer c = container();
+      ProviderSubscription<AsyncValue<TalkChatState>> sub = c.listen(
+        talkChatControllerProvider('demo0001'),
+        (_, _) {},
+      );
+      await c.read(talkChatControllerProvider('demo0001').future);
+      await pumpEventQueue();
+      sub.close();
+      await pumpEventQueue();
+
+      sub = c.listen(talkChatControllerProvider('demo0001'), (_, _) {});
+      final AsyncValue<TalkChatState> reopened = c.read(
+        talkChatControllerProvider('demo0001'),
+      );
+      expect(reopened.value!.lastCommonRead, 1);
+      sub.close();
+    });
+
+    group('ahead of opening', () {
+      TalkRoom active(DateTime at) => TalkRoom(
+        token: 'demo0001',
+        type: TalkRoomType.group,
+        displayName: 'Demo Gruppe',
+        lastActivity: at,
+      );
+
+      test('loads a chat with news without marking it read', () async {
+        api
+          ..own = <TalkRoom>[active(DateTime.utc(2026, 12, 2))]
+          ..chat = <TalkMessage>[m(1)];
+        final ProviderContainer c = container();
+        await c.read(talkRoomsControllerProvider.future);
+        await pumpEventQueue();
+        expect(api.calls, contains('messages:demo0001'));
+        expect(api.calls.where((String x) => x.startsWith('read:')), isEmpty);
+        expect(local.messages['demo0001'], hasLength(1));
+
+        final ProviderSubscription<AsyncValue<TalkChatState>> sub = c.listen(
+          talkChatControllerProvider('demo0001'),
+          (_, _) {},
+        );
+        final AsyncValue<TalkChatState> opened = c.read(
+          talkChatControllerProvider('demo0001'),
+        );
+        expect(opened.isLoading, isFalse);
+        expect(opened.value!.messages.single.id, 1);
+        sub.close();
+      });
+
+      test('a chat the device already has is not loaded again', () async {
+        local.messages['demo0001'] = <TalkMessage>[m(1)];
+        api.own = <TalkRoom>[active(DateTime.utc(2026, 12, 1))];
+        final ProviderContainer c = container();
+        await c.read(talkRoomsControllerProvider.future);
+        await pumpEventQueue();
+        expect(api.calls, isNot(contains('messages:demo0001')));
+
+        final ProviderSubscription<AsyncValue<TalkChatState>> sub = c.listen(
+          talkChatControllerProvider('demo0001'),
+          (_, _) {},
+        );
+        expect(
+          c.read(talkChatControllerProvider('demo0001')).isLoading,
+          isFalse,
+        );
+        sub.close();
+      });
+    });
+
     test('remembers how far everyone has read', () async {
       api
         ..chat = <TalkMessage>[m(1), m(2)]

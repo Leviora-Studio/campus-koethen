@@ -351,7 +351,7 @@ List<String> _split(String list) => List<String>.unmodifiable(
   list.split(' ').where((String e) => e.isNotEmpty),
 );
 
-/// The whole emoji choice: emojis already used in this chat, the curated
+/// The whole emoji choice: the emojis used last in this chat, the curated
 /// categories, and the keyboard for anything else. Answers one emoji.
 Future<String?> showChatEmojiPicker(
   BuildContext context, {
@@ -401,13 +401,23 @@ class _EmojiPickerState extends State<_EmojiPicker> {
   @override
   Widget build(BuildContext context) {
     final AppLocalizations l10n = context.l10n;
-    final List<(String, String, List<String>)> tabs =
-        <(String, String, List<String>)>[
+    // The recent ones carry a clock, as keyboards mark them; every other
+    // category shows one of its own emojis.
+    final List<(String, Widget, List<String>)> tabs =
+        <(String, Widget, List<String>)>[
           if (widget.inChat.isNotEmpty)
-            (l10n.chatEmojiInChat, widget.inChat.first, widget.inChat),
+            (
+              l10n.chatEmojiRecent,
+              const Icon(AppIcons.schedule_outlined),
+              widget.inChat,
+            ),
           for (final (String Function(AppLocalizations), String, List<String>) c
               in _categories)
-            (c.$1(l10n), c.$2, c.$3),
+            (
+              c.$1(l10n),
+              Text(c.$2, style: const TextStyle(fontSize: _emojiSize)),
+              c.$3,
+            ),
         ];
     return DefaultTabController(
       length: tabs.length,
@@ -443,18 +453,12 @@ class _EmojiPickerState extends State<_EmojiPicker> {
             isScrollable: true,
             tabAlignment: TabAlignment.start,
             tabs: <Widget>[
-              for (final (String label, String icon, List<String> _) in tabs)
+              for (final (String label, Widget icon, List<String> _) in tabs)
                 Tab(
                   child: Semantics(
                     label: label,
                     excludeSemantics: true,
-                    child: Tooltip(
-                      message: label,
-                      child: Text(
-                        icon,
-                        style: const TextStyle(fontSize: _emojiSize),
-                      ),
-                    ),
+                    child: Tooltip(message: label, child: icon),
                   ),
                 ),
             ],
@@ -462,7 +466,7 @@ class _EmojiPickerState extends State<_EmojiPicker> {
           Expanded(
             child: TabBarView(
               children: <Widget>[
-                for (final (String _, String _, List<String> emojis) in tabs)
+                for (final (String _, Widget _, List<String> emojis) in tabs)
                   GridView.extent(
                     maxCrossAxisExtent: AppSizes.minTouchTarget + AppSpacing.sm,
                     padding: const EdgeInsets.all(AppSpacing.md),
