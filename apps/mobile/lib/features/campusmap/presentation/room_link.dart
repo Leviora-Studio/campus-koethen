@@ -86,9 +86,11 @@ class RoomSearchButton extends StatelessWidget {
 
   final bool closeSheet;
 
+  /// A text link, like the link of a room the map knows: a search beside
+  /// every unknown room must not outweigh the entry it belongs to.
   @override
-  Widget build(BuildContext context) => OutlinedButton.icon(
-    icon: const Icon(AppIcons.search),
+  Widget build(BuildContext context) => TextButton.icon(
+    icon: const Icon(AppIcons.search, size: AppSizes.iconSmall),
     label: Text(context.l10n.campusMapSearchLabel),
     onPressed: () => openRoomSearch(context, closeSheet: closeSheet),
   );
@@ -107,12 +109,16 @@ class UnmappedRoomSearchRow extends StatelessWidget {
   final TextStyle? textStyle;
   final bool closeSheet;
 
+  /// The search follows the room name directly, rather than floating
+  /// somewhere in the middle of the line, and moves below it when large
+  /// text leaves no room beside it.
   @override
-  Widget build(BuildContext context) => Row(
+  Widget build(BuildContext context) => Wrap(
+    crossAxisAlignment: WrapCrossAlignment.center,
+    spacing: AppSpacing.sm,
     children: <Widget>[
-      Expanded(child: Text(label, style: textStyle)),
-      const SizedBox(width: AppSpacing.xs),
-      Flexible(flex: 2, child: RoomSearchButton(closeSheet: closeSheet)),
+      Text(label, style: textStyle),
+      RoomSearchButton(closeSheet: closeSheet),
     ],
   );
 }

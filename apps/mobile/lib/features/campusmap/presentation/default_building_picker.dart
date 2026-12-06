@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/prefs/settings_controller.dart';
 import '../../../core/theme/app_dimensions.dart';
 import '../../../core/theme/app_icons.dart';
+import '../../../core/theme/app_metrics.dart';
 import '../../../core/widgets/state_views.dart';
 import '../../../l10n/l10n.dart';
 import '../application/campus_map_providers.dart';
@@ -88,10 +89,10 @@ class _DefaultBuildingSheet extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.lg,
+            padding: EdgeInsets.fromLTRB(
+              context.metrics.screenPadding,
               0,
-              AppSpacing.lg,
+              context.metrics.screenPadding,
               AppSpacing.sm,
             ),
             child: Semantics(
@@ -153,12 +154,12 @@ class DefaultBuildingOptions extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
           if (offerNone)
-            RadioListTile<String>.adaptive(
+            RadioListTile<String>(
               value: _none,
               title: Text(l10n.settingsDefaultBuildingNone),
             ),
           for (final MapBuilding building in buildings)
-            RadioListTile<String>.adaptive(
+            RadioListTile<String>(
               value: building.buildingKey,
               title: Text(building.name.resolve(locale)),
             ),
