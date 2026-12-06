@@ -119,6 +119,9 @@ abstract final class CacheKeys {
   static String canteenMenu(String locale, String slug) =>
       'canteen.menu.$locale.$slug';
 
+  /// Course list of the university sports programme (`/v1/sports`).
+  static String sports(String locale) => 'sports.catalog.$locale';
+
   /// Cached first page of the timetable group picker.
   static String timetableGroups(String locale) => 'timetable.groups.$locale';
 
