@@ -1298,12 +1298,80 @@ wie News (§ 5); entfernte Blocktypen stehen in `meta.droppedBlockTypes`. Fehlt 
 Fassung, kommt die deutsche mit `translationFallback: true`. Bei `data: null` zeigt die App ihren
 eingebauten Standardtext.
 
+## 11b. Hochschulsport
+
+Die Kursliste des Hochschulsports. Der Worker liest sie aus dem öffentlichen Buchungssystem anny
+([data-sources.md](data-sources.md) §6, [sports.md](sports.md)); die App ruft anny nie direkt ab.
+
+### `GET /v1/sports`
+
+Parameter: `locale`, `site` (`koethen` | `bernburg` | `dessau`, optional). Ohne `site` kommt die
+vollständige Liste; die App lädt so und gruppiert selbst. Mit `site` enthält `offers` nur Einträge
+genau dieses Standorts; `cards` sind immer vollständig.
+
+```json
+{
+  "data": {
+    "cards": [
+      {
+        "type": "gym",
+        "name": "GYM-CARD - WiSe26/27",
+        "priceStudents": "35.00",
+        "priceStaff": "70.00",
+        "bookingUrl": "https://anny.co/b/book/hs-gym-card"
+      }
+    ],
+    "offers": [
+      {
+        "id": "4f0c2b9e-6a51-4a8e-9d36-0d5b1f2e7c11",
+        "name": "Bogenschießen Köthen",
+        "kind": "course",
+        "site": "koethen",
+        "card": "special",
+        "audience": "all",
+        "priceStudents": "10.00",
+        "priceStaff": "20.00",
+        "bookingUrl": "https://anny.co/b/book/bogenschiessen"
+      }
+    ]
+  },
+  "meta": {
+    "requestedLocale": "en",
+    "resolvedLocale": "de",
+    "translationFallback": true,
+    "lastSuccessfulSyncAt": "2026-12-06T18:00:00.000Z",
+    "dataStale": false
+  }
+}
+```
+
+- `kind`: `course` | `action` (einmalige Veranstaltung) | `info` (Details nur auf anny).
+- `card`: `flex` | `gym` | `special` | `none`, nur bei `course` gesetzt, sonst `null`.
+- `audience`: `all` | `staff` („Nur für Mitarbeitende“). `site` ist `null`, wenn der Name keinen
+  oder mehrere Standorte nennt.
+- `cards[].type`: `gym` | `flex` | `special`, in dieser Reihenfolge. `offers` nach Name sortiert.
+- Geldwerte sind Dezimal-Strings oder `null`, nie Floats. Preise je Kurs gibt es nur bei `special`.
+- `id` ist eine eigene ID. Die anny-ID wird nie ausgeliefert; der anny-Slug steckt nur im fertigen
+  `bookingUrl` (analog `googleOpenUrl`).
+- Namen sind deutscher Quelltext und werden nie maschinell übersetzt. `resolvedLocale` ist immer
+  `de`, `translationFallback` bei `locale=en` deshalb `true`. Die Bezeichnungen für `kind`, `card`,
+  `audience` und `site` liefert die App.
+- Nur aktive Einträge. `lastSuccessfulSyncAt` ist `null`, solange kein Lauf erfolgreich war;
+  `dataStale` ist `true`, wenn er älter als `SPORTS_STALE_AFTER_MINUTES` ist oder fehlt.
+
+#### Fehlercodes
+
+| Code                | Status                 |
+| ------------------- | ---------------------- |
+| `VALIDATION_FAILED` | 400 (ungültige `site`) |
+
 ## 12. Was der Client garantiert nicht braucht
 
 - keine Strapi-URL, kein Strapi-Token
 - keine `location_id` und keine Kenntnis der Preisfeld-Nummerierung der Quelle
 - keine WebUntis-URL, keinen WebUntis-Header, keine Schuljahres-ID, keine externe Gruppen-ID
 - keine Google-Kalender-ID, keine ICS-Feed-URL und keinen ETag
+- keine anny-ID, keine anny-Adresse außer dem fertigen `bookingUrl` und keine Zuordnungsregeln
 - keine Talk-Token außer dem redaktionellen `joinUrl`, keine Talk-Inhalte, keine Mitgliedschaften
 - keine hartcodierte Kanal-, Mensa-, Bereichs-, Gruppen- oder Kalenderliste
 - keine `RRULE`-Auswertung — Wiederholungen kommen bereits expandiert an

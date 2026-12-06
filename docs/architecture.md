@@ -39,8 +39,10 @@ Sensibilität der Daten.
                                                 │      alle 2 h
                                                 ├──► hsa.webuntis.com  (öffentliche View-API)
                                                 │      WEBUNTIS_ENABLED, Default false
-                                                └──► calendar.google.com  (öffentlicher ICS-Feed)
-                                                       PUBLIC_CALENDAR_ENABLED, Default false
+                                                ├──► calendar.google.com  (öffentlicher ICS-Feed)
+                                                │      PUBLIC_CALENDAR_ENABLED, Default false
+                                                └──► b.anny.co  (Hochschulsport, öffentliche Liste)
+                                                       alle 6 h, SPORTS_ENABLED, Default true
 ```
 
 ### 1.2 Pfad 2 — persönliche Dienste direkt vom Gerät
@@ -99,7 +101,7 @@ Verstöße gegen diese Regeln sind Blocker, keine Stilfragen.
 
 | #   | Grenze                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| G1  | Für öffentliche und redaktionelle Daten spricht Flutter **ausschließlich** mit der Campus API unter `/v1`. Kein direkter Zugriff auf Strapi, `meine-mensa.de`, WebUntis oder den ICS-Feed.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| G1  | Für öffentliche und redaktionelle Daten spricht Flutter **ausschließlich** mit der Campus API unter `/v1`. Kein direkter Zugriff auf Strapi, `meine-mensa.de`, WebUntis, den ICS-Feed oder `anny.co`; Links öffnet die App im Browser.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | G2  | Das Backend liest Strapi **ausschließlich** über dessen REST-API mit einem serverseitigen Read-only-Token. Kein Zugriff auf Strapi-Tabellen.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | G3  | Redaktionelle Inhalte liegen in Strapi. Importierte Mensa-, Stundenplan- und Kalenderdaten sowie Sync-Zustände liegen in `campus_app_<env>`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | G4  | CMS und operative Daten nutzen **getrennte Datenbanken und getrennte Rollen**. Keine Rolle hat Zugriff auf beide.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
@@ -174,15 +176,17 @@ src/
                      Google-Freigabelink-Validierung
     rooms/           /v1/rooms/*, Raumkatalog aus Strapi, RoomReference für Kontakte
     locations/       /v1/locations, Standort-Mapping und `location`-Filter für Kanäle/Kalender
+    sports/          /v1/sports, Sync-Service, anny-Client + Zod-Schema, Zuordnung über Namen
   cli/               administrative Kommandos: OpenAPI erzeugen, Mensen seeden,
-                     Mensa- und Stundenplan-Sync manuell auslösen
+                     Mensa-, Stundenplan- und Hochschulsport-Sync manuell auslösen
   main.ts            API-Bootstrap
   worker.ts          Worker-Bootstrap
 ```
 
 Der Worker läuft als **eigener Container** aus demselben Image. Er teilt sich die Datenbank mit der
 API, aber nicht den Prozess — ein Sync-Fehler kann die API nicht blockieren. Jeder Job hat einen
-eigenen Overlap-Guard; Mensa, Stundenplan und Kalender sind unabhängig voneinander schaltbar.
+eigenen Overlap-Guard; Mensa, Stundenplan, Kalender und Hochschulsport sind unabhängig voneinander
+schaltbar.
 
 ### 3.3 `apps/mobile` — Flutter
 
@@ -203,6 +207,8 @@ lib/
     news/  canteen/  contacts/  settings/  about/  legal/    Pfad 1, über die Campus API
     timetable/                                               Pfad 1, serverseitig schaltbar
     campusmap/                                               Pfad 1 (Namen) + lokales Asset (Geometrie)
+    sports/                                                  Pfad 1, Hochschulsport; Buchung nur
+                                                             per Link auf anny im Browser
     calendar/                                                lokale Zusammenführung + öffentliche Kalender
     mail/  grades/  moodle/                                  Pfad 2, direkt vom Gerät
     todos/                                                   rein lokal, ohne Netz
@@ -363,7 +369,7 @@ Statuslinks — sie existieren ausschließlich auf dem Gerät.
 
 ### 4.2 Operatives Schema (Prisma)
 
-13 Modelle in drei fachlichen Gruppen. Vollständig: [`../apps/backend/prisma/schema.prisma`](../apps/backend/prisma/schema.prisma).
+Die Modelle nach fachlichen Gruppen. Vollständig: [`../apps/backend/prisma/schema.prisma`](../apps/backend/prisma/schema.prisma).
 
 **Mensa**
 
@@ -403,6 +409,18 @@ PublicCalendar          slug (unique), googleCalendarId (nur serverseitig), Anze
 PublicCalendarEvent     calendarId + occurrenceKey (unique), uid, recurrenceId, title,
                         description?, location?, startsAt/endsAt, allDay, status
 PublicCalendarSyncRun   kind (catalog | events), status, Fenster, Zähler, redigierter Fehler
+```
+
+**Hochschulsport (öffentliche Liste auf anny)**
+
+```text
+SportsOffer             sourceResourceId (unique) ← Upsert-Schlüssel, sourceSlug, name,
+                        kind (course | action | info), site?, card?, audience, priceStudents?,
+                        priceStaff? (Decimal), active, lastSeenAt
+SportsCard              sourceResourceId (unique), type (gym | flex | special), name, Preise
+                        (Decimal), active, lastSeenAt
+SportsSyncRun           status (success | failed | empty | partial), Zähler, klassifizierter
+                        Fehlercode ohne Fremdtext
 ```
 
 Durchgehende Regeln:
@@ -581,6 +599,23 @@ werden nur im Zielfenster expandiert, mit harten Obergrenzen pro Event und pro L
 Für jeden Feed entstehen strukturierte Betriebsmetriken zu Status, Gesamtlaufzeit, tatsächlich
 empfangenen UTF-8-Bytes, Fehlerklasse und Datensatzanzahlen. Sie enthalten weder URL noch
 Google-Kalender-ID, Slug oder Termininhalte; die interne Feed-Zuordnung verbleibt im Sync-Run.
+
+### 6.4 Hochschulsport
+
+Ein Job alle 6 Stunden und beim Start, über `SPORTS_ENABLED` schaltbar (Default `true`). Ein Lauf
+liest alle Seiten der Liste und die Leistungen jedes Eintrags, ordnet sie über eine reine Funktion
+zu und schreibt das Ergebnis in **einer Transaktion**.
+
+| Fall                                          | Verhalten                                                               |
+| --------------------------------------------- | ----------------------------------------------------------------------- |
+| Erster Seitenabruf scheitert                  | `failed`, Bestand unverändert                                           |
+| Seite oder Leistungen fehlen, Liste unstimmig | `partial`, Bestand unverändert                                          |
+| Leere Liste                                   | `empty`, Bestand unverändert                                            |
+| Vollständiger Lauf                            | Upsert über die anny-ID; Fehlende werden `active = false`, nie gelöscht |
+
+Der Client folgt keinen Redirects, begrenzt jede Antwort in Bytes, wartet zwischen Anfragen und
+beachtet `Retry-After`. `SportsSyncRun` speichert nur Zähler und einen Fehlercode. Details:
+[sports.md](sports.md).
 
 ## 7. Betrieb
 

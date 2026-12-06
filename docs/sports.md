@@ -2,7 +2,7 @@
 
 # Hochschulsport (Kursübersicht über anny)
 
-**Status:** Konzeption, noch nicht umgesetzt. Stand der Quelldaten: 06.12.2026.
+**Status:** umgesetzt. Stand der Quelldaten: 06.12.2026.
 
 Die App zeigt alle Kurse des Hochschulsports an den drei Standorten Köthen, Bernburg und Dessau.
 Zu jedem Kurs steht, welche Karte man dafür braucht. Ein Link öffnet die Buchungsseite auf

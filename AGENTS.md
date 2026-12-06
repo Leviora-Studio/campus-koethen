@@ -30,7 +30,8 @@ Diese Datei ist für automatisierte und menschliche Beiträge gleichermaßen ver
 ## 2. Systemgrenzen — Architekturverstöße sind Blocker
 
 1. Öffentliche, redaktionelle und allgemeine Campusdaten laufen **ausschließlich** über die
-   Campus API unter `/v1`. Kein direkter Zugriff auf Strapi oder `meine-mensa.de` aus der App.
+   Campus API unter `/v1`. Kein direkter Zugriff auf Strapi, `meine-mensa.de` oder `anny.co` aus
+   der App; Links auf anny im Browser zu öffnen bleibt erlaubt.
 
    **Eng begrenzte, ausdrücklich beschlossene Ausnahme (nur diese):** Persönliche, besonders
    sensible Dienste dürfen aus Datenschutzgründen **direkt** vom Gerät an den jeweiligen

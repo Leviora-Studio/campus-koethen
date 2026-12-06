@@ -17,22 +17,24 @@ studiert, isst vielleicht in Dessau.
 
 ## 2. Was sie bewirkt
 
-| Bereich  | Wirkung                                                                                                                                                                                                                         |
-| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Mensa    | Die Mensen des eigenen Standorts stehen zuerst und sind in der Auswahl unter einer Standortüberschrift gruppiert (nur, wenn mehr als ein Standort angeboten wird). Ohne eigene Wahl zeigt die App die erste Mensa des Standorts |
-| Lageplan | Die Offline-Übersicht öffnet den gewählten Standort. Die Standortauswahl im Lageplan ändert die Einstellung nicht. Raum- und Gebäudelinks führen zum verlinkten Etagenplan.                                                     |
-| Kontakte | Die Bereiche sind nach Standort gegliedert, der eigene zuerst; Überschriften nur, wenn mehr als ein Standort Bereiche hat                                                                                                       |
+| Bereich        | Wirkung                                                                                                                                                                                                                         |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Mensa          | Die Mensen des eigenen Standorts stehen zuerst und sind in der Auswahl unter einer Standortüberschrift gruppiert (nur, wenn mehr als ein Standort angeboten wird). Ohne eigene Wahl zeigt die App die erste Mensa des Standorts |
+| Lageplan       | Die Offline-Übersicht öffnet den gewählten Standort. Die Standortauswahl im Lageplan ändert die Einstellung nicht. Raum- und Gebäudelinks führen zum verlinkten Etagenplan.                                                     |
+| Kontakte       | Die Bereiche sind nach Standort gegliedert, der eigene zuerst; Überschriften nur, wenn mehr als ein Standort Bereiche hat                                                                                                       |
+| Hochschulsport | Die Kurse sind nach Standort gruppiert, der eigene zuerst (ohne Wahl Köthen), danach „Standortübergreifend“. Die Filter-Chips stehen auf „Alle“ und ändern die Einstellung nicht                                                |
 
 Eine **von Hand gewählte Mensa** hat Vorrang vor der Standort-Vorauswahl. Das
 **Standardgebäude** gilt für Etagenpläne innerhalb seines Standorts.
 
 ## 3. Herkunft der Standortangabe
 
-| Quelle          | Feld                                                                 | Fehlt es?                                 |
-| --------------- | -------------------------------------------------------------------- | ----------------------------------------- |
-| Kartenkatalog   | `siteKey` je Gebäude (`packages/campus-map`, validiert)              | Köthen. Alle bisherigen Pläne sind Köthen |
-| Mensen          | `site` in `/v1/canteens` aus `canteens.config.ts` (`siteKey`)        | unbekannt: die App ordnet sie hinten ein  |
-| Kontaktbereiche | `site` in `/v1/contacts/areas*` aus dem CMS-Feld `site` (Aufzählung) | Köthen                                    |
+| Quelle          | Feld                                                                                                  | Fehlt es?                                 |
+| --------------- | ----------------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| Kartenkatalog   | `siteKey` je Gebäude (`packages/campus-map`, validiert)                                               | Köthen. Alle bisherigen Pläne sind Köthen |
+| Mensen          | `site` in `/v1/canteens` aus `canteens.config.ts` (`siteKey`)                                         | unbekannt: die App ordnet sie hinten ein  |
+| Kontaktbereiche | `site` in `/v1/contacts/areas*` aus dem CMS-Feld `site` (Aufzählung)                                  | Köthen                                    |
+| Hochschulsport  | `site` in `/v1/sports`, im Worker aus Name, dann Slug des anny-Eintrags ([sports.md](sports.md) §4.4) | leer: „Standortübergreifend“              |
 
 Die App kennt keine Standortlisten außerhalb dieser Felder. Ein weiterer Standort ist eine Änderung
 am Enum `CampusSite` (App), `CAMPUS_SITES` (Backend) und `SITE_KEYS` (Kartenpaket) zugleich.

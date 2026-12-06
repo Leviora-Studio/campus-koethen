@@ -7,10 +7,10 @@ Strapi and the canteen source so the client never reaches either directly.
 
 One codebase, two entrypoints:
 
-| Entrypoint | Command               | Role                                     |
-| ---------- | --------------------- | ---------------------------------------- |
-| API        | `node dist/main.js`   | HTTP server on `0.0.0.0:3000`            |
-| Worker     | `node dist/worker.js` | Canteen synchronisation, every two hours |
+| Entrypoint | Command               | Role                                                                 |
+| ---------- | --------------------- | -------------------------------------------------------------------- |
+| API        | `node dist/main.js`   | HTTP server on `0.0.0.0:3000`                                        |
+| Worker     | `node dist/worker.js` | Canteen synchronisation every two hours, university sports every six |
 
 They run as **separate containers from the same image**, so a slow or failing
 sync can never block the API or trigger its restart.
@@ -25,6 +25,7 @@ sync can never block the API or trigger its restart.
 | `GET /v1/posts/channels`, `/v1/posts/tags`, `/v1/posts/events`, `/v1/posts`, `/v1/posts/:slug` | Posts (Beiträge und Events)                             |
 | `GET /v1/contact-areas`, `/v1/contact-areas/:slug`                                             | Contacts                                                |
 | `GET /v1/canteens`, `/v1/canteens/:slug/menu`                                                  | Canteens                                                |
+| `GET /v1/sports`                                                                               | University sports course list (read from anny)          |
 
 The binding contract is [`docs/api.md`](../../docs/api.md); the generated
 artefact is [`packages/openapi/openapi.json`](../../packages/openapi/openapi.json),
@@ -53,6 +54,8 @@ Requires the local database from
 pnpm --filter @campus/backend seed:canteens        # idempotent
 pnpm --filter @campus/backend sync:canteens        # against the live source
 pnpm --filter @campus/backend sync:canteens -- --fixture  # against stored fixtures
+pnpm --filter @campus/backend sync:sports         # university sports, live
+pnpm --filter @campus/backend sync:sports -- --fixture    # against stored fixtures
 pnpm --filter @campus/backend openapi:generate
 ```
 

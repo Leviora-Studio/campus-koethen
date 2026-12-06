@@ -91,6 +91,9 @@ damit die App das Hochschulpasswort nie erhält und nur ein widerrufbares App-Pa
 - **Öffentliche Google-Kalender** über deren öffentlichen ICS-Feed, redaktionell in Strapi
   gepflegt — vollständig umgesetzt, aber über `PUBLIC_CALENDAR_ENABLED` **standardmäßig
   deaktiviert**; ohne Google API Key, ohne OAuth, ohne Anbindung persönlicher Google-Konten
+- **Hochschulsport**: Kursübersicht der drei Standorte mit nötiger Karte, Zielgruppe und Link zur
+  Buchung auf anny. Der Worker liest die öffentliche Liste von anny, die App liest sie über die
+  Campus API; gebucht wird ausschließlich auf anny im Browser ([sports.md](../sports.md))
 
 **Quellenübergreifender Kalender**
 
@@ -389,6 +392,23 @@ es gibt kein WebView, kein JavaScript und keine automatische Nachladung entfernt
   Flutter-Änderung.
 
 Details: [`../campus-map.md`](../campus-map.md).
+
+### 4.6a Hochschulsport
+
+- Eigenes Modul unter „Mehr“, in der Navigation einstellbar; die Standardbelegung ändert sich nicht.
+- Die App ruft anny **nie** direkt ab. Kurse kommen über `GET /v1/sports`; der Worker liest die
+  öffentliche Liste alle 6 Stunden.
+- Aufbau: Hinweis, Karten (GYM-CARD und FLEX-CARD mit beiden Preisen, SPECIAL-CARD als Info),
+  Aktionen, Kurse nach Standort mit Filter-Chips, eigener Standort zuerst, danach
+  „Standortübergreifend“.
+- Jede Zeile nennt die nötige Karte als Text mit Symbol und kennzeichnet Kurse „Nur für
+  Mitarbeitende“ — nie nur über Farbe. Tippen öffnet die Buchungsseite im externen Browser.
+- Kein anny-Konto, kein Login und keine Buchung in der App. Preise und Kartenangaben ohne Gewähr.
+- Offline aus dem Cache mit Altershinweis; Veraltet-Hinweis, wenn der letzte erfolgreiche Abruf zu
+  lange zurückliegt; Leer- und Fehlerzustand mit Link auf die Übersicht bei anny.
+- Kursnamen bleiben deutscher Quelltext und werden nicht maschinell übersetzt.
+
+Details: [`../sports.md`](../sports.md).
 
 ### 4.7 Lokale Aufgabenliste
 
