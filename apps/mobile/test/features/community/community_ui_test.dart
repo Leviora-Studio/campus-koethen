@@ -453,6 +453,91 @@ void main() {
       expect(api.calls, contains('reorderTags:100,1,2'));
     });
 
+    testWidgets(
+      'an unused tag is hidden in the list and managed from the menu',
+      (WidgetTester tester) async {
+        api.tagList = const <TalkTag>[
+          TalkTag(id: '1', name: 'Favorites', kind: TalkTagKind.favorites),
+          TalkTag(id: '100', name: 'Demo Sport', sortOrder: 1),
+          TalkTag(id: '101', name: 'Demo Leer', sortOrder: 2),
+          TalkTag(
+            id: '2',
+            name: 'Other',
+            kind: TalkTagKind.other,
+            sortOrder: 3,
+          ),
+        ];
+        api.own = <TalkRoom>[
+          demoRoom(
+            'demober1',
+            'Demo Laufgruppe Bernburg',
+          ).copyWith(tagIds: <String>['100']),
+          demoRoom(
+            'demoper1',
+            'Demo Person Anna',
+            type: TalkRoomType.oneToOne,
+          ).copyWith(isFavorite: true),
+        ];
+        await pumpChats(tester);
+        expect(find.text('DEMO SPORT'), findsOneWidget);
+        expect(find.text('DEMO LEER'), findsNothing);
+
+        await tester.tap(find.byTooltip('Weitere Optionen'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Schlagworte verwalten'));
+        await tester.pumpAndSettle();
+        // Every tag in Talk's order, with how many chats it holds.
+        expect(find.text('Favoriten'), findsOneWidget);
+        expect(find.text('Demo Sport'), findsOneWidget);
+        expect(find.text('Demo Leer'), findsOneWidget);
+        expect(find.text('Weitere Chats'), findsOneWidget);
+        expect(find.text('1 Chat'), findsOneWidget); // Demo Sport
+        expect(find.text('Keine Chats'), findsOneWidget); // Demo Leer
+        expect(find.text('1 Chat · Von Talk vorgegeben'), findsOneWidget);
+        expect(find.text('Keine Chats · Von Talk vorgegeben'), findsOneWidget);
+
+        // The unused tag still gets a place in the order.
+        await tester.tap(find.byTooltip('Optionen für Demo Leer'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Nach oben verschieben'));
+        await tester.pumpAndSettle();
+        expect(api.calls, contains('reorderTags:1,101,100,2'));
+
+        await tester.tap(find.byTooltip('Optionen für Demo Leer'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Umbenennen'));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.descendant(
+            of: find.byType(AlertDialog),
+            matching: find.byType(TextField),
+          ),
+          'Demo Neu',
+        );
+        await tester.tap(find.text('Speichern'));
+        await tester.pumpAndSettle();
+        expect(api.calls, contains('renameTag:101:Demo Neu'));
+        expect(find.text('Demo Neu'), findsOneWidget);
+
+        await tester.tap(find.byTooltip('Optionen für Demo Neu'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Abschnitt löschen'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Löschen'));
+        await tester.pumpAndSettle();
+        expect(api.calls, contains('deleteTag:101'));
+        expect(find.text('Demo Neu'), findsNothing);
+
+        // Talk's own two move but keep their name.
+        await tester.tap(find.byTooltip('Optionen für Favoriten'));
+        await tester.pumpAndSettle();
+        expect(find.text('Umbenennen'), findsNothing);
+        expect(find.text('Abschnitt löschen'), findsNothing);
+        expect(find.text('Nach unten verschieben'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
     testWidgets('starts a direct chat with a person and opens it', (
       WidgetTester tester,
     ) async {

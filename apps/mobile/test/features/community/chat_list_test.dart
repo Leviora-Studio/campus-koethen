@@ -255,7 +255,6 @@ void main() {
       final List<ChatSectionView> sections = buildChatSections(
         rooms: rooms.take(2).toList(),
         folders: ChatFolders.empty,
-        narrowed: false,
       );
       expect(sections, hasLength(1));
       expect(sections.single.id, isNull);
@@ -266,7 +265,14 @@ void main() {
       final List<ChatSectionView> sections = buildChatSections(
         rooms: visible(ChatKind.all),
         folders: ChatFolders.fromTalk(<TalkTag>[tags[0], tags[4]], tagged),
-        narrowed: false,
+      );
+      expect(sections.single.showsHeading, isFalse);
+    });
+
+    test('own tags without a chat make no sections either', () {
+      final List<ChatSectionView> sections = buildChatSections(
+        rooms: visible(ChatKind.all),
+        folders: ChatFolders.fromTalk(tags, rooms),
       );
       expect(sections.single.showsHeading, isFalse);
     });
@@ -275,13 +281,12 @@ void main() {
       final List<ChatSectionView> sections = buildChatSections(
         rooms: visible(ChatKind.all),
         folders: folders,
-        narrowed: false,
       );
+      // "Leer" holds no chat, so the list does not show it.
       expect(sections.map((ChatSectionView s) => s.id), <String?>[
         '1',
         '10',
         '11',
-        '12',
         '2',
       ]);
       expect(sections[0].kind, TalkTagKind.favorites);
@@ -292,21 +297,28 @@ void main() {
       expect(sections[1].isUserSection, isTrue);
       expect(_tokens(sections[2].rooms), <String>['per00001']);
       expect(sections[2].collapsed, isTrue);
-      // An empty own section stays visible in the plain view, to be filled.
-      expect(sections[3].rooms, isEmpty);
-      expect(sections[4].kind, TalkTagKind.other);
-      expect(_tokens(sections[4].rooms), <String>['note0001', 'per00002']);
-      expect(sections[4].isUserSection, isFalse);
+      expect(sections[3].kind, TalkTagKind.other);
+      expect(_tokens(sections[3].rooms), <String>['note0001', 'per00002']);
+      expect(sections[3].isUserSection, isFalse);
     });
 
-    test('a narrowed list hides sections left without chats', () {
+    test('a tab or search hides sections left without chats', () {
       final List<ChatSectionView> sections = buildChatSections(
         rooms: visible(ChatKind.groups),
         folders: folders,
-        narrowed: true,
       );
       expect(sections.map((ChatSectionView s) => s.id), <String?>['1', '10']);
       expect(_tokens(sections[1].rooms), <String>['grp00001']);
+    });
+
+    test('counts every section\'s chats, an unused tag with none', () {
+      expect(chatCountsBySection(tagged, folders), <String, int>{
+        '1': 1,
+        '10': 2,
+        '11': 1,
+        '12': 0,
+        '2': 2,
+      });
     });
 
     test('counts unread chats per kind for the tabs', () {

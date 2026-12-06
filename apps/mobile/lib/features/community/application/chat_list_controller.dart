@@ -57,11 +57,6 @@ class ChatListView {
   final ChatKind kind;
   final String query;
 
-  /// Whether sections that end up without chats are hidden: they are only
-  /// worth showing empty in the plain list, where one can fill them.
-  bool isNarrowed(ChatListOptions options) =>
-      kind != ChatKind.all || query.trim().isNotEmpty || options.unreadOnly;
-
   @override
   bool operator ==(Object other) =>
       other is ChatListView && other.kind == kind && other.query == query;

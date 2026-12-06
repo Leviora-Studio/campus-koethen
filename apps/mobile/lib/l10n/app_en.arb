@@ -2641,8 +2641,6 @@
   "@chatsSectionOther": {},
   "chatsSectionSemantics": "Section {name}, {count, plural, =0{no chats} =1{1 chat} other{{count} chats}}",
   "@chatsSectionSemantics": {"placeholders": {"name": {"type": "String"}, "count": {"type": "int"}}},
-  "chatsSectionEmpty": "Still empty. Long-press a chat to add it.",
-  "@chatsSectionEmpty": {},
   "chatsSectionOptions": "Edit section",
   "@chatsSectionOptions": {},
   "chatsSectionRename": "Rename",
@@ -2772,5 +2770,19 @@
         "type": "String"
       }
     }
-  }
+  },
+  "chatsTagsManage": "Manage tags",
+  "@chatsTagsManage": {},
+  "chatsTagsIntro": "Your tags are the sections of the chat list. Their order also applies in Talk in the browser. Tags without chats are hidden in the chat list and come back in their place as soon as a chat is added.",
+  "@chatsTagsIntro": {},
+  "chatsTagsEmpty": "No tags of your own yet. Press and hold a chat and choose “Add to section”.",
+  "@chatsTagsEmpty": {},
+  "chatsTagChatCount": "{count, plural, =0{No chats} =1{1 chat} other{{count} chats}}",
+  "@chatsTagChatCount": {},
+  "chatsTagBuiltIn": "{count} · Built into Talk",
+  "@chatsTagBuiltIn": {},
+  "chatsTagOptions": "Options for {name}",
+  "@chatsTagOptions": {},
+  "chatsTagDrag": "Move {name}",
+  "@chatsTagDrag": {}
 }

@@ -3989,8 +3989,6 @@
   "@chatsSectionOther": {},
   "chatsSectionSemantics": "Abschnitt {name}, {count, plural, =0{keine Chats} =1{1 Chat} other{{count} Chats}}",
   "@chatsSectionSemantics": {"placeholders": {"name": {"type": "String"}, "count": {"type": "int"}}},
-  "chatsSectionEmpty": "Noch leer. Halte einen Chat gedrückt, um ihn hinzuzufügen.",
-  "@chatsSectionEmpty": {},
   "chatsSectionOptions": "Abschnitt bearbeiten",
   "@chatsSectionOptions": {},
   "chatsSectionRename": "Umbenennen",
@@ -4127,5 +4125,19 @@
         "type": "String"
       }
     }
-  }
+  },
+  "chatsTagsManage": "Schlagworte verwalten",
+  "@chatsTagsManage": {},
+  "chatsTagsIntro": "Deine Schlagworte sind die Abschnitte der Chatliste. Die Reihenfolge gilt auch in Talk im Browser. Schlagworte ohne Chats sind in der Chatliste ausgeblendet und erscheinen an ihrer Stelle wieder, sobald ein Chat dazukommt.",
+  "@chatsTagsIntro": {},
+  "chatsTagsEmpty": "Noch keine eigenen Schlagworte. Halte einen Chat gedrückt und wähle „Zu Abschnitt hinzufügen“.",
+  "@chatsTagsEmpty": {},
+  "chatsTagChatCount": "{count, plural, =0{Keine Chats} =1{1 Chat} other{{count} Chats}}",
+  "@chatsTagChatCount": {"placeholders": {"count": {"type": "int"}}},
+  "chatsTagBuiltIn": "{count} · Von Talk vorgegeben",
+  "@chatsTagBuiltIn": {"placeholders": {"count": {"type": "String"}}},
+  "chatsTagOptions": "Optionen für {name}",
+  "@chatsTagOptions": {"placeholders": {"name": {"type": "String"}}},
+  "chatsTagDrag": "{name} verschieben",
+  "@chatsTagDrag": {"placeholders": {"name": {"type": "String"}}}
 }

@@ -22,10 +22,67 @@ import 'community_widgets.dart';
 
 /// The heading of [section]: its own name or the label of a built-in one.
 String sectionName(AppLocalizations l10n, ChatSectionView section) =>
-    section.name ??
-    (section.kind == TalkTagKind.favorites
-        ? l10n.chatsSectionFavorites
-        : l10n.chatsSectionOther);
+    section.name ?? _builtInLabel(l10n, section.kind);
+
+/// [folder]'s name, or the label of a built-in section.
+String folderLabel(AppLocalizations l10n, ChatFolder folder) =>
+    folder.isCustom ? folder.name : _builtInLabel(l10n, folder.kind);
+
+String _builtInLabel(AppLocalizations l10n, TalkTagKind? kind) =>
+    kind == TalkTagKind.favorites
+    ? l10n.chatsSectionFavorites
+    : l10n.chatsSectionOther;
+
+/// Asks for a new name of section [id] and renames it in Talk.
+Future<void> renameSection(
+  BuildContext context,
+  WidgetRef ref,
+  String id,
+  String name,
+) async {
+  final String? renamed = await askSectionName(
+    context,
+    initial: name,
+    creating: false,
+  );
+  if (renamed == null || !context.mounted) return;
+  await _guard(
+    context,
+    () => ref.read(chatFoldersControllerProvider.notifier).rename(id, renamed),
+  );
+}
+
+/// Asks before deleting section [id]; its chats stay.
+Future<void> deleteSection(
+  BuildContext context,
+  WidgetRef ref,
+  String id,
+  String name,
+) async {
+  final AppLocalizations l10n = context.l10n;
+  final bool? ok = await showDialog<bool>(
+    context: context,
+    builder: (BuildContext dialogContext) => AlertDialog(
+      title: Text(l10n.chatsSectionDeleteTitle(name)),
+      content: Text(l10n.chatsSectionDeleteBody),
+      actions: <Widget>[
+        TextButton(
+          onPressed: () => Navigator.of(dialogContext).pop(false),
+          child: Text(l10n.communityCancel),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(dialogContext).pop(true),
+          child: Text(l10n.communityDelete),
+        ),
+      ],
+    ),
+  );
+  if (ok != true || !context.mounted) return;
+  await _guard(
+    context,
+    () => ref.read(chatFoldersControllerProvider.notifier).delete(id),
+  );
+}
 
 /// Runs [change] and reports a failure — a duplicate name, too many
 /// sections, Talk unreachable — as a snackbar on [context].
@@ -318,15 +375,9 @@ class _SectionMenu extends ConsumerWidget {
           children: <Widget>[
             _SheetTitle(title: name),
             if (id != null) ...<Widget>[
-              item(AppIcons.edit_outlined, l10n.chatsSectionRename, () async {
+              item(AppIcons.edit_outlined, l10n.chatsSectionRename, () {
                 close();
-                final String? renamed = await askSectionName(
-                  outer,
-                  initial: name,
-                  creating: false,
-                );
-                if (renamed == null || !outer.mounted) return;
-                await _guard(outer, () => controller.rename(id, renamed));
+                renameSection(outer, ref, id, name);
               }),
               item(AppIcons.checklist, l10n.chatsSectionChooseChats, () {
                 close();
@@ -374,27 +425,9 @@ class _SectionMenu extends ConsumerWidget {
                 padding: EdgeInsets.symmetric(horizontal: AppSpacing.xl),
                 child: HairRule(),
               ),
-              item(AppIcons.delete_outline, l10n.chatsSectionDelete, () async {
+              item(AppIcons.delete_outline, l10n.chatsSectionDelete, () {
                 close();
-                final bool? ok = await showDialog<bool>(
-                  context: outer,
-                  builder: (BuildContext dialogContext) => AlertDialog(
-                    title: Text(l10n.chatsSectionDeleteTitle(name)),
-                    content: Text(l10n.chatsSectionDeleteBody),
-                    actions: <Widget>[
-                      TextButton(
-                        onPressed: () => Navigator.of(dialogContext).pop(false),
-                        child: Text(l10n.communityCancel),
-                      ),
-                      FilledButton(
-                        onPressed: () => Navigator.of(dialogContext).pop(true),
-                        child: Text(l10n.communityDelete),
-                      ),
-                    ],
-                  ),
-                );
-                if (ok != true || !outer.mounted) return;
-                await _guard(outer, () => controller.delete(id));
+                deleteSection(outer, ref, id, name);
               }),
             ],
             const SizedBox(height: AppSpacing.sm),

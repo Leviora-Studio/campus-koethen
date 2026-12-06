@@ -484,6 +484,19 @@ class ChatFoldersController extends AsyncNotifier<TalkTagsState> {
     await _setTags(await _run((api, c) => api.reorderTags(c, order)));
   }
 
+  /// Puts the tags into [order], which must name every tag Talk listed
+  /// exactly once (the built-in ones and unused ones included).
+  Future<void> reorder(List<String> order) async {
+    final Set<String> known = <String>{
+      for (final ChatFolder f in (await _folders()).folders)
+        if (f.id != ChatFolders.unfiledId) f.id,
+    };
+    if (order.length != known.length || !known.containsAll(order)) {
+      throw ArgumentError.value(order, 'order', 'must name every tag once');
+    }
+    await _setTags(await _run((api, c) => api.reorderTags(c, order)));
+  }
+
   Future<void> toggleCollapsed(String id) async {
     final TalkTag? tag = _tags.where((TalkTag t) => t.id == id).firstOrNull;
     if (tag == null) return;

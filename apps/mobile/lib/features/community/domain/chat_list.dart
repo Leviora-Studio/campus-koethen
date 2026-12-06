@@ -161,15 +161,15 @@ class ChatSectionView {
 /// Splits [rooms] (already filtered and sorted) into sections the way Talk
 /// on the web does: "favorites" holds the chats with a star, each own tag
 /// its chats (a chat can sit in several), "other" the chats neither
-/// favourite nor tagged. Without an own tag the list stays one list.
+/// favourite nor tagged. While no own tag holds a chat the list stays one
+/// list.
 ///
-/// [narrowed] — a tab, a search or "only unread" is active: own sections
-/// left without chats disappear. In the plain view an empty own section
-/// stays so it can be filled; empty built-in sections never show.
+/// A section without chats in [rooms] is not shown: an own tag nobody uses
+/// keeps its place in Talk's order and comes back once a chat is added
+/// ("Schlagworte verwalten" lists it meanwhile).
 List<ChatSectionView> buildChatSections({
   required List<TalkRoom> rooms,
   required ChatFolders folders,
-  required bool narrowed,
 }) {
   if (!folders.hasSections) {
     return <ChatSectionView>[
@@ -178,19 +178,11 @@ List<ChatSectionView> buildChatSections({
   }
   List<TalkRoom> roomsOf(ChatFolder f) => <TalkRoom>[
     for (final TalkRoom r in rooms)
-      if (switch (f.kind) {
-        TalkTagKind.favorites => r.isFavorite,
-        TalkTagKind.other =>
-          !r.isFavorite && folders.foldersOf(r.token).isEmpty,
-        TalkTagKind.custom =>
-          folders.assignments[r.token]?.contains(f.id) ?? false,
-      })
-        r,
+      if (_holds(f, r, folders)) r,
   ];
   return <ChatSectionView>[
     for (final ChatFolder f in folders.folders)
-      if (roomsOf(f) case final List<TalkRoom> inside
-          when inside.isNotEmpty || (f.isCustom && !narrowed))
+      if (roomsOf(f) case final List<TalkRoom> inside when inside.isNotEmpty)
         ChatSectionView(
           id: f.id,
           name: f.isCustom ? f.name : null,
@@ -200,3 +192,25 @@ List<ChatSectionView> buildChatSections({
         ),
   ];
 }
+
+/// Whether section [f] holds [room], as Talk on the web sorts them.
+bool _holds(ChatFolder f, TalkRoom room, ChatFolders folders) =>
+    switch (f.kind) {
+      TalkTagKind.favorites => room.isFavorite,
+      TalkTagKind.other =>
+        !room.isFavorite && folders.foldersOf(room.token).isEmpty,
+      TalkTagKind.custom =>
+        folders.assignments[room.token]?.contains(f.id) ?? false,
+    };
+
+/// Section id → how many of [rooms] it holds, every section listed, unused
+/// ones with 0. Archived chats are not counted, as the list hides them.
+Map<String, int> chatCountsBySection(
+  Iterable<TalkRoom> rooms,
+  ChatFolders folders,
+) => <String, int>{
+  for (final ChatFolder f in folders.folders)
+    f.id: rooms
+        .where((TalkRoom r) => !r.isArchived && _holds(f, r, folders))
+        .length,
+};

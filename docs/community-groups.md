@@ -313,7 +313,7 @@ WEITERE CHATS  5 ─────────────────────
   „Notizen an dich“, mit Ungelesen-Zähler, Zeit der letzten Aktivität und Vorschau.
 - **Kopf:** Titel „Chats“, daneben **Filter** (Sortierung nach letzter Aktivität, Ungelesenen oder
   Name; Favoriten oben; archivierte Chats; nur ungelesene), **„+“** und das Kontomenü
-  (Benachrichtigungen, Abmelden). Ein angepasster Filter zeigt ein gefülltes Symbol mit Punkt und
+  (Benachrichtigungen, Schlagworte verwalten, Abmelden). Ein angepasster Filter zeigt ein gefülltes Symbol mit Punkt und
   sagt es im Tooltip. Sortierung, Favoriten oben und Archiv bleiben als kleine Einstellungen
   gespeichert; „nur ungelesene“ ist ein flüchtiger Blick und wird nicht gespeichert.
 - **„+“:** „Chat mit Person starten“ (Personensuche im Adressbuch der Hochschul-Nextcloud ab zwei
@@ -333,8 +333,11 @@ WEITERE CHATS  5 ─────────────────────
   Chat kann in mehreren Abschnitten stehen. Talk erlaubt höchstens 100 eigene Abschnitte und 20
   pro Chat; die App begrenzt Namen auf 60 Zeichen. Ein langer Druck auf den Abschnittskopf öffnet
   Umbenennen, Chats auswählen, Nach oben/unten, Alle einklappen, Alle ausklappen und Löschen (mit
-  Bestätigung; die Chats bleiben). Bei aktivem Reiter, Suche oder „nur ungelesene“ verschwinden
-  Abschnitte ohne passende Chats; während einer Suche sind alle Abschnitte aufgeklappt. Offline
+  Bestätigung; die Chats bleiben). Ein Abschnitt ohne Chats wird nicht angezeigt, auch nicht bei
+  aktivem Reiter, Suche oder „nur ungelesene“; ein eigenes Schlagwort ohne Chat behält seinen Platz
+  in der Reihenfolge und erscheint dort wieder, sobald ein Chat dazukommt. Solange kein eigenes
+  Schlagwort einen Chat hat, bleibt die Liste ungegliedert. Während einer Suche sind alle Abschnitte
+  aufgeklappt. Offline
   zeigt die App die zuletzt geladenen Schlagworte aus dem verschlüsselten `hive_ce`-Cache;
   Änderungen gehen nur online. Abschnitte, die frühere Versionen nur lokal gespeichert haben,
   überträgt die App beim ersten Laden mit frischer Chatliste einmalig nach Talk (gleichnamige
@@ -342,6 +345,11 @@ WEITERE CHATS  5 ─────────────────────
   bleiben sie für den nächsten Versuch erhalten. Einen neuen Abschnitt legt man wie in Talk an,
   indem man einen Chat zuordnet: „Zu Abschnitt hinzufügen“ → „Neuen Abschnitt erstellen“ legt das
   Schlagwort an und ordnet den Chat sofort zu. Leere Abschnitte ohne Chat entstehen so nicht.
+- **Schlagworte verwalten** (Kontomenü „…“, nur mit `conversation-tags`): alle Schlagworte in
+  Talks Reihenfolge, die eingebauten „Favoriten“ und „Weitere Chats“ eingeschlossen, jeweils mit der
+  Zahl der Chats (archivierte nicht mitgezählt). Eigene Schlagworte lassen sich umbenennen und
+  löschen, alle per Ziehen am Griff oder über „Nach oben/unten“ neu ordnen, auch solche ohne Chats.
+  Die neue Reihenfolge geht als Ganzes an Talk (`PUT …/tags/reorder`).
 - **Langer Druck auf einen Chat** öffnet seine Optionen, darunter „Zu Abschnitt hinzufügen“
   (Mehrfachauswahl der Abschnitte und „Neuen Abschnitt erstellen“).
 - Ergänzend die geräteübergreifenden Talk-Funktionen Favorit und Archiv.
@@ -366,7 +374,9 @@ Bildschirmfreigabe gibt es in der App nicht, auch keinen Knopf, der sie in der T
 Browser öffnet.
 
 Ein geöffneter Chat liegt wie bei Messengern über der Menüleiste der App; sie erscheint erst wieder
-beim Zurückgehen zur Chatliste. Die Liste darunter behält dabei ihren Stand.
+beim Zurückgehen zur Chatliste. Die Liste darunter behält dabei ihren Stand. Dasselbe gilt für die
+Vorschau einer Datei oder eines Fotos, überall in der App (Chat, E-Mail, Nextcloud, Moodle, Noten,
+Anträge): Sie nutzt den ganzen Bildschirm, der Hinweis auf die Testumgebung bleibt sichtbar.
 
 Bearbeiten und Löschen bietet die App nur an, solange Talk sie annimmt: eigene Textnachrichten
 bearbeiten bis 24 Stunden nach dem Senden (in „Notiz an mich“ ohne Grenze, wenn die Instanz

@@ -124,9 +124,9 @@ class ChatFolders {
       if (f.isCustom) f,
   ];
 
-  /// The list is split into sections once there is a custom one, as in
-  /// Talk on the web.
-  bool get hasSections => folders.any((ChatFolder f) => f.isCustom);
+  /// The list is split into sections once a custom one holds a chat. An
+  /// unused tag is not shown in the list.
+  bool get hasSections => assignments.isNotEmpty;
 
   ChatFolder? folder(String id) {
     for (final ChatFolder f in folders) {

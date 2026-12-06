@@ -391,6 +391,33 @@ void main() {
       expect(folders(c).foldersOf('demo0001'), isEmpty);
     });
 
+    test('a whole new order goes to Talk, unused tags included', () async {
+      final ProviderContainer c = await ready();
+      final ChatFoldersController sections = c.read(
+        chatFoldersControllerProvider.notifier,
+      );
+      final String a = await sections.create('Demo A');
+      final String b = await sections.create('Demo B');
+      // Neither holds a chat; both keep their place for later.
+      await sections.reorder(<String>['2', b, '1', a]);
+      expect(api.calls, contains('reorderTags:2,$b,1,$a'));
+      expect(folders(c).folders.map((ChatFolder f) => f.id), <String>[
+        '2',
+        b,
+        '1',
+        a,
+      ]);
+      // An order that leaves a tag out or adds one is not sent.
+      api.calls.clear();
+      for (final List<String> bad in <List<String>>[
+        <String>['2', b, '1'],
+        <String>['2', b, '1', a, '999'],
+      ]) {
+        await expectLater(sections.reorder(bad), throwsArgumentError);
+      }
+      expect(api.calls, isEmpty);
+    });
+
     test('collapsing everything includes the built-in sections', () async {
       final ProviderContainer c = await ready();
       final ChatFoldersController sections = c.read(

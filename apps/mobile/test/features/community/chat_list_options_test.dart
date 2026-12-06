@@ -67,16 +67,4 @@ void main() {
     );
     expect(container().read(chatListViewProvider), const ChatListView());
   });
-
-  test('a narrowed list is one filtered by tab, search or unread', () {
-    const ChatListOptions plain = ChatListOptions();
-    expect(const ChatListView().isNarrowed(plain), isFalse);
-    expect(const ChatListView(kind: ChatKind.groups).isNarrowed(plain), isTrue);
-    expect(const ChatListView(query: '  ').isNarrowed(plain), isFalse);
-    expect(const ChatListView(query: 'a').isNarrowed(plain), isTrue);
-    expect(
-      const ChatListView().isNarrowed(const ChatListOptions(unreadOnly: true)),
-      isTrue,
-    );
-  });
 }

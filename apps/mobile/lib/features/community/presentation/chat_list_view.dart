@@ -327,7 +327,6 @@ class _ChatListBodyState extends ConsumerState<ChatListBody> {
         final List<ChatSectionView> sections = buildChatSections(
           rooms: visible,
           folders: folders,
-          narrowed: view.isNarrowed(options),
         );
         final DateTime now = DateTime.now();
         return RefreshIndicator(
@@ -372,8 +371,6 @@ class _ChatListBodyState extends ConsumerState<ChatListBody> {
                 if (!section.showsHeading ||
                     !section.collapsed ||
                     searching) ...<Widget>[
-                  if (section.rooms.isEmpty && section.isUserSection)
-                    const _EmptySectionHint(),
                   for (final TalkRoom room in section.rooms)
                     _ChatRow(room: room, now: now),
                 ],
@@ -465,26 +462,6 @@ class _SectionHeading extends ConsumerWidget {
       ),
     );
   }
-}
-
-class _EmptySectionHint extends StatelessWidget {
-  const _EmptySectionHint();
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(
-      AppSpacing.gutter,
-      AppSpacing.xs,
-      AppSpacing.gutter,
-      AppSpacing.md,
-    ),
-    child: Text(
-      context.l10n.chatsSectionEmpty,
-      style: Theme.of(
-        context,
-      ).textTheme.bodySmall?.copyWith(color: context.colors.textSecondary),
-    ),
-  );
 }
 
 /// One chat: picture, name and time on the first line, the last message

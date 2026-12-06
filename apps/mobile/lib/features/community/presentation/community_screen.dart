@@ -14,6 +14,7 @@ import '../application/community_controllers.dart';
 import '../application/talk_account_controller.dart';
 import 'chat_filter_sheet.dart';
 import 'chat_list_view.dart';
+import 'chat_tags_screen.dart';
 import 'chat_new_sheet.dart';
 import 'community_messages.dart';
 import 'community_notification_toggle.dart';
@@ -160,7 +161,7 @@ class _Connected extends ConsumerWidget {
   }
 }
 
-enum _MenuAction { notifications, disconnect }
+enum _MenuAction { notifications, tags, disconnect }
 
 class _Menu extends ConsumerWidget {
   const _Menu({required this.account});
@@ -200,11 +201,18 @@ class _Menu extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final AppLocalizations l10n = context.l10n;
+    final bool canTag =
+        ref.watch(talkCapabilitiesProvider).value?.canTagConversations ?? false;
     return PopupMenuButton<_MenuAction>(
       tooltip: l10n.communityMenu,
       icon: const Icon(AppIcons.more_horiz),
       onSelected: (_MenuAction action) => switch (action) {
         _MenuAction.notifications => showCommunityNotificationSettings(context),
+        _MenuAction.tags => Navigator.of(context).push<void>(
+          MaterialPageRoute<void>(
+            builder: (BuildContext _) => const ChatTagsScreen(),
+          ),
+        ),
         _MenuAction.disconnect => _disconnect(context, ref),
       },
       itemBuilder: (BuildContext _) => <PopupMenuEntry<_MenuAction>>[
@@ -219,6 +227,14 @@ class _Menu extends ConsumerWidget {
             title: Text(l10n.communityNotificationsSetting),
           ),
         ),
+        if (canTag)
+          PopupMenuItem<_MenuAction>(
+            value: _MenuAction.tags,
+            child: ListTile(
+              leading: const Icon(AppIcons.label_outline),
+              title: Text(l10n.chatsTagsManage),
+            ),
+          ),
         PopupMenuItem<_MenuAction>(
           value: _MenuAction.disconnect,
           child: ListTile(

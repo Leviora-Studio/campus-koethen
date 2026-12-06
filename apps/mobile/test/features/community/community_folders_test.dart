@@ -37,7 +37,14 @@ void main() {
       ]);
       expect(folders.isCollapsed('20'), isTrue);
       expect(folders.isCollapsed('10'), isFalse);
-      expect(folders.hasSections, isTrue);
+      // Sections show once one of them holds a chat.
+      expect(folders.hasSections, isFalse);
+      expect(
+        ChatFolders.fromTalk(tags, <TalkRoom>[
+          demoRoom('aaaa1111', 'Demo A').copyWith(tagIds: <String>['10']),
+        ]).hasSections,
+        isTrue,
+      );
       expect(folders.available, isTrue);
     });
 
