@@ -22,33 +22,78 @@ import 'community_providers.dart';
 /// Photos larger than this are shown as a file, not inline.
 const int kMaxInlinePhotoBytes = 15 * 1024 * 1024;
 
-/// A shared photo for the inline view, in memory only. Kept for two minutes
-/// after the last bubble showing it scrolled away, so scrolling back does
-/// not download it again; nothing is written to disk. `null`: too large or
-/// not loadable — the bubble shows the file button instead.
+/// Downloaded photos and audio of the chats, in memory only, for the
+/// whole Talk session: a chat opened again shows its pictures at once
+/// instead of fetching them anew. Nothing is written to disk. The least
+/// recently shown go first once [budgetBytes] is reached.
+class TalkMediaMemory {
+  TalkMediaMemory({this.budgetBytes = 128 * 1024 * 1024});
+
+  final int budgetBytes;
+  final Map<TalkSharedFile, (Object, int)> _entries =
+      <TalkSharedFile, (Object, int)>{};
+  int _bytes = 0;
+
+  /// The kept value for [file], marked as just used; `null` if none.
+  T? get<T extends Object>(TalkSharedFile file) {
+    final (Object, int)? entry = _entries.remove(file);
+    if (entry == null) return null;
+    _entries[file] = entry;
+    final Object value = entry.$1;
+    return value is T ? value : null;
+  }
+
+  void put(TalkSharedFile file, Object value, int bytes) {
+    if (bytes > budgetBytes) return;
+    final (Object, int)? old = _entries.remove(file);
+    if (old != null) _bytes -= old.$2;
+    _entries[file] = (value, bytes);
+    _bytes += bytes;
+    while (_bytes > budgetBytes && _entries.isNotEmpty) {
+      final TalkSharedFile oldest = _entries.keys.first;
+      _bytes -= _entries.remove(oldest)!.$2;
+    }
+  }
+}
+
+final Provider<TalkMediaMemory> talkMediaMemoryProvider =
+    Provider<TalkMediaMemory>((Ref ref) {
+      ref.watch(talkSessionGenerationProvider);
+      return TalkMediaMemory();
+    });
+
+/// A shared photo for the inline view, from [TalkMediaMemory] when it was
+/// shown before in this session — then synchronously, so the bubble has
+/// its picture in the first frame. `null`: too large or not loadable — the
+/// bubble shows the file button instead.
 final talkSharedPhotoProvider = FutureProvider.autoDispose
-    .family<AppDocument?, TalkSharedFile>((Ref ref, TalkSharedFile file) async {
+    .family<AppDocument?, TalkSharedFile>((Ref ref, TalkSharedFile file) {
       final int? size = file.sizeBytes;
       if (!file.isPhoto || (size != null && size > kMaxInlinePhotoBytes)) {
         return null;
       }
-      final link = ref.keepAlive();
-      Timer? release;
-      ref.onCancel(
-        () => release = Timer(const Duration(minutes: 2), link.close),
-      );
-      ref.onResume(() => release?.cancel());
-      ref.onDispose(() => release?.cancel());
-      try {
-        final AppDocument doc = await ref
-            .read(talkServiceProvider)
-            .run((api, credential) => api.downloadFile(credential, file));
-        return doc.bytes.isEmpty ? null : doc;
-      } catch (_) {
-        link.close();
-        return null;
-      }
+      final TalkMediaMemory memory = ref.watch(talkMediaMemoryProvider);
+      final AppDocument? known = memory.get<AppDocument>(file);
+      if (known != null) return known;
+      return _downloadPhoto(ref, file, memory);
     }, retry: (_, _) => null);
+
+Future<AppDocument?> _downloadPhoto(
+  Ref ref,
+  TalkSharedFile file,
+  TalkMediaMemory memory,
+) async {
+  try {
+    final AppDocument doc = await ref
+        .read(talkServiceProvider)
+        .run((api, credential) => api.downloadFile(credential, file));
+    if (doc.bytes.isEmpty) return null;
+    memory.put(file, doc, doc.bytes.length);
+    return doc;
+  } catch (_) {
+    return null;
+  }
+}
 
 /// Shared audio ready for the in-chat player: its bytes and its length.
 class TalkSharedAudio {
@@ -58,43 +103,54 @@ class TalkSharedAudio {
   final Duration length;
 }
 
-/// A shared audio for the in-chat player, in memory only and kept like
-/// [talkSharedPhotoProvider]. Loaded as the bubble appears, so it shows its
+/// A shared audio for the in-chat player, in memory only and kept in
+/// [TalkMediaMemory] like [talkSharedPhotoProvider]. Loaded as the bubble appears, so it shows its
 /// length before it is played, like a messenger. `null`: too large, not
 /// loadable, or a format the device cannot play — the bubble shows the file
 /// button instead.
 final talkSharedAudioProvider = FutureProvider.autoDispose
-    .family<TalkSharedAudio?, TalkSharedFile>((
-      Ref ref,
-      TalkSharedFile file,
-    ) async {
+    .family<TalkSharedAudio?, TalkSharedFile>((Ref ref, TalkSharedFile file) {
       final int? size = file.sizeBytes;
       if (!file.isAudio || (size != null && size > kMaxInMemoryPreviewBytes)) {
         return null;
       }
-      final link = ref.keepAlive();
-      Timer? release;
-      ref.onCancel(
-        () => release = Timer(const Duration(minutes: 2), link.close),
-      );
-      ref.onResume(() => release?.cancel());
-      ref.onDispose(() => release?.cancel());
-      try {
-        final AppDocument doc = await ref
-            .read(talkServiceProvider)
-            .run((api, credential) => api.downloadFile(credential, file));
-        if (doc.bytes.isEmpty) {
-          link.close();
-          return null;
-        }
-        final AudioPlayback probe = ref.read(chatAudioPlayerProvider)();
-        final Duration length = await probe.probe(doc.bytes);
-        return TalkSharedAudio(bytes: doc.bytes, length: length);
-      } catch (_) {
-        link.close();
-        return null;
-      }
+      final TalkMediaMemory memory = ref.watch(talkMediaMemoryProvider);
+      final TalkSharedAudio? known = memory.get<TalkSharedAudio>(file);
+      if (known != null) return known;
+      return _downloadAudio(ref, file, memory);
     }, retry: (_, _) => null);
+
+Future<TalkSharedAudio?> _downloadAudio(
+  Ref ref,
+  TalkSharedFile file,
+  TalkMediaMemory memory,
+) async {
+  try {
+    final AppDocument doc = await ref
+        .read(talkServiceProvider)
+        .run((api, credential) => api.downloadFile(credential, file));
+    if (doc.bytes.isEmpty) return null;
+    final AudioPlayback probe = ref.read(chatAudioPlayerProvider)();
+    final Duration length = await probe.probe(doc.bytes);
+    final TalkSharedAudio audio = TalkSharedAudio(
+      bytes: doc.bytes,
+      length: length,
+    );
+    memory.put(file, audio, doc.bytes.length);
+    return audio;
+  } catch (_) {
+    return null;
+  }
+}
+
+/// The messages of every chat opened in this session, by token — in
+/// memory only, so opening a chat again shows it in the same frame. Gone
+/// with the Talk session; on disk they live only in the encrypted cache.
+final Provider<Map<String, List<TalkMessage>>> talkChatMemoryProvider =
+    Provider<Map<String, List<TalkMessage>>>((Ref ref) {
+      ref.watch(talkSessionGenerationProvider);
+      return <String, List<TalkMessage>>{};
+    });
 
 class TalkChatState {
   const TalkChatState({
@@ -153,7 +209,7 @@ class TalkChatController extends AsyncNotifier<TalkChatState> {
   TalkService get _talk => ref.read(talkServiceProvider);
 
   @override
-  Future<TalkChatState> build() async {
+  FutureOr<TalkChatState> build() {
     ref.watch(talkSessionGenerationProvider);
     final Completer<void> stop = Completer<void>();
     _active = true;
@@ -162,21 +218,85 @@ class TalkChatController extends AsyncNotifier<TalkChatState> {
       _backoff?.cancel();
       if (!stop.isCompleted) stop.complete();
     });
+    // Opened before in this session: shown in the same frame, no loading
+    // step at all, and brought up to date behind it.
+    final List<TalkMessage>? seen = ref.read(talkChatMemoryProvider)[token];
+    if (seen != null && seen.isNotEmpty) {
+      unawaited(_refresh(stop));
+      return TalkChatState(messages: seen);
+    }
+    return _open(stop);
+  }
+
+  /// First open in this session: the encrypted cache if it holds the chat
+  /// (refreshed behind it), else Talk itself.
+  Future<TalkChatState> _open(Completer<void> stop) async {
     final List<TalkMessage> cached =
         await ref.read(talkLocalStoreProvider).readMessages(token) ??
         const <TalkMessage>[];
+    if (cached.isNotEmpty) {
+      _remember(cached);
+      unawaited(_refresh(stop));
+      return TalkChatState(messages: cached);
+    }
+    final TalkChatPage page = await _talk.run(
+      (api, c) => api.messages(c, token),
+    );
+    final TalkChatState opened = await _accept(
+      page,
+      const TalkChatState(messages: <TalkMessage>[]),
+    );
+    _follow(stop);
+    return opened;
+  }
+
+  /// Loads the newest page behind what is already shown. A failure keeps
+  /// the messages on screen and marks them as cached — except a refused
+  /// session, which is shown, because nothing can be refreshed until the
+  /// person signs in again.
+  Future<void> _refresh(Completer<void> stop) async {
+    try {
+      // Called from build: the first state has to be there first.
+      await future;
+    } catch (_) {
+      return;
+    }
     final TalkChatPage page;
     try {
       page = await _talk.run((api, c) => api.messages(c, token));
     } catch (error) {
+      if (!_active) return;
       final TalkFailure failure = talkFailureOf(error);
-      if (cached.isNotEmpty &&
-          failure.kind != TalkFailureKind.notConnected &&
-          failure.kind != TalkFailureKind.sessionExpired) {
-        return TalkChatState(messages: cached, fromCache: true);
+      if (failure.kind == TalkFailureKind.notConnected ||
+          failure.kind == TalkFailureKind.sessionExpired) {
+        state = AsyncError<TalkChatState>(failure, StackTrace.current);
+        return;
       }
-      throw failure;
+      final TalkChatState? current = state.value;
+      if (current != null) {
+        state = AsyncData<TalkChatState>(current.copyWith(fromCache: true));
+      }
+      return;
     }
+    if (!_active) return;
+    final TalkChatState next = await _accept(
+      page,
+      state.value ?? const TalkChatState(messages: <TalkMessage>[]),
+    );
+    if (!_active) return;
+    // Where the unread messages began may have been noted meanwhile.
+    final TalkChatState? latest = state.value;
+    state = AsyncData<TalkChatState>(
+      next.copyWith(
+        lastReadAtOpen: latest?.lastReadAtOpen,
+        unreadAtOpen: latest?.unreadAtOpen,
+      ),
+    );
+    _follow(stop);
+  }
+
+  /// Takes the newest page as the chat and stores it.
+  Future<TalkChatState> _accept(TalkChatPage page, TalkChatState shown) async {
     // The newest page replaces the cache: older cached messages could have
     // been deleted meanwhile without an update reaching this device.
     final List<TalkMessage> messages = mergeChatMessages(
@@ -184,15 +304,25 @@ class TalkChatController extends AsyncNotifier<TalkChatState> {
       page,
     );
     _lastKnown = newestMessageId(messages);
+    _remember(messages);
     await ref.read(talkLocalStoreProvider).writeMessages(token, messages);
-    unawaited(_markRead());
-    unawaited(_poll(stop));
     return TalkChatState(
       messages: messages,
       canLoadOlder: page.messages.length >= 100,
       lastCommonRead: page.lastCommonRead,
+      lastReadAtOpen: shown.lastReadAtOpen,
+      unreadAtOpen: shown.unreadAtOpen,
     );
   }
+
+  /// Marks the chat read and keeps it current from now on.
+  void _follow(Completer<void> stop) {
+    unawaited(_markRead());
+    unawaited(_poll(stop));
+  }
+
+  void _remember(List<TalkMessage> messages) =>
+      ref.read(talkChatMemoryProvider)[token] = messages;
 
   Future<void> _publish(
     List<TalkMessage> messages, {
@@ -215,6 +345,7 @@ class TalkChatController extends AsyncNotifier<TalkChatState> {
         lastCommonRead: read,
       ),
     );
+    _remember(messages);
     await ref.read(talkLocalStoreProvider).writeMessages(token, messages);
   }
 

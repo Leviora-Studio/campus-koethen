@@ -24,7 +24,9 @@ class _FileButton extends StatelessWidget {
 
 /// A shared photo as a picture in the bubble; tap opens it full screen.
 /// While it loads a quiet plate holds the place; if it cannot be shown
-/// inline, [fallback] (the file button) takes over.
+/// inline, [fallback] (the file button) takes over. Photos shown before in
+/// this session come from memory in the first frame (see
+/// [TalkMediaMemory]), so reopening a chat does not flicker.
 class _ChatPhoto extends ConsumerWidget {
   const _ChatPhoto({required this.file, required this.fallback});
 
@@ -76,20 +78,23 @@ class _ChatPhoto extends ConsumerWidget {
   }
 }
 
-/// Holds a photo's place while it downloads and decodes.
+/// Holds a photo's place while it downloads and decodes: a quiet plate
+/// with the picture mark, no spinner — a photo seen before this session
+/// comes from memory and never shows it at all.
 class _PhotoPlate extends StatelessWidget {
   const _PhotoPlate();
 
   @override
   Widget build(BuildContext context) => ColoredBox(
     color: context.colors.outline,
-    child: const SizedBox(
+    child: SizedBox(
       width: double.infinity,
       height: _ChatPhoto._maxHeight / 2,
       child: Center(
-        child: SizedBox.square(
-          dimension: AppSizes.iconSmall,
-          child: CircularProgressIndicator(strokeWidth: 2),
+        child: Icon(
+          AppIcons.image_outlined,
+          size: AppSizes.icon,
+          color: context.colors.textSecondary,
         ),
       ),
     ),

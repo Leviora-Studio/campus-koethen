@@ -880,11 +880,76 @@ void main() {
       local.messages['demo0001'] = <TalkMessage>[m(1)];
       api.error = const TalkFailure(TalkFailureKind.networkUnavailable);
       final ProviderContainer c = container();
-      final TalkChatState state = await c.read(
-        talkChatControllerProvider('demo0001').future,
+      final ProviderSubscription<AsyncValue<TalkChatState>> sub = c.listen(
+        talkChatControllerProvider('demo0001'),
+        (_, _) {},
       );
+      await c.read(talkChatControllerProvider('demo0001').future);
+      await pumpEventQueue();
+      final TalkChatState state = c
+          .read(talkChatControllerProvider('demo0001'))
+          .value!;
       expect(state.fromCache, isTrue);
       expect(state.messages.single.id, 1);
+      sub.close();
+    });
+
+    test('opens with the cached messages, then shows what Talk has', () async {
+      local.messages['demo0001'] = <TalkMessage>[m(1)];
+      api.chat = <TalkMessage>[m(2), m(1)];
+      final ProviderContainer c = container();
+      final ProviderSubscription<AsyncValue<TalkChatState>> sub = c.listen(
+        talkChatControllerProvider('demo0001'),
+        (_, _) {},
+      );
+      final TalkChatState first = await c.read(
+        talkChatControllerProvider('demo0001').future,
+      );
+      // No waiting for Talk: what the device knows is there at once.
+      expect(first.messages.map((TalkMessage x) => x.id), <int>[1]);
+      await pumpEventQueue();
+      final TalkChatState fresh = c
+          .read(talkChatControllerProvider('demo0001'))
+          .value!;
+      expect(fresh.messages.map((TalkMessage x) => x.id), <int>[1, 2]);
+      expect(fresh.fromCache, isFalse);
+      expect(api.calls, contains('read:demo0001:2'));
+      expect(api.calls, contains('poll:demo0001'));
+      sub.close();
+    });
+
+    test('a chat opened again this session is there without loading', () async {
+      api.chat = <TalkMessage>[m(1)];
+      final ProviderContainer c = container();
+      ProviderSubscription<AsyncValue<TalkChatState>> sub = c.listen(
+        talkChatControllerProvider('demo0001'),
+        (_, _) {},
+      );
+      await c.read(talkChatControllerProvider('demo0001').future);
+      await pumpEventQueue();
+      sub.close();
+      await pumpEventQueue();
+
+      sub = c.listen(talkChatControllerProvider('demo0001'), (_, _) {});
+      final AsyncValue<TalkChatState> reopened = c.read(
+        talkChatControllerProvider('demo0001'),
+      );
+      expect(reopened.isLoading, isFalse);
+      expect(reopened.value!.messages.single.id, 1);
+      sub.close();
+    });
+
+    test('a refused session on refresh is shown, not the cache', () async {
+      local.messages['demo0001'] = <TalkMessage>[m(1)];
+      api.error = const TalkFailure(TalkFailureKind.sessionExpired);
+      final ProviderContainer c = container();
+      final ProviderSubscription<AsyncValue<TalkChatState>> sub = c.listen(
+        talkChatControllerProvider('demo0001'),
+        (_, _) {},
+      );
+      await pumpEventQueue();
+      expect(c.read(talkChatControllerProvider('demo0001')).hasError, isTrue);
+      sub.close();
     });
 
     test('edit replaces the message', () async {
