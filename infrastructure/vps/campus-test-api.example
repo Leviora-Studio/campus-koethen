@@ -150,6 +150,25 @@ WEBUNTIS_LOOKBACK_DAYS=7
 WEBUNTIS_LOOKAHEAD_DAYS=28
 WEBUNTIS_STALE_AFTER_MINUTES=180
 
+# --- Hochschulsport (anny.co, public Customer API, no token) ---------------
+# Public course list of the university sports programme, read by the worker
+# and served as GET /v1/sports. The app never calls anny directly; it only
+# opens the finished booking links. See docs/sports.md.
+SPORTS_ENABLED=true
+SPORTS_SYNC_CRON="0 */6 * * *"
+SPORTS_SYNC_ON_BOOT=true
+SPORTS_SOURCE_BASE_URL=https://b.anny.co/api/v1
+SPORTS_ORGANIZATION_SLUG=hochschulsport
+SPORTS_BOOKING_BASE_URL=https://anny.co/b/book
+SPORTS_HTTP_TIMEOUT_MS=15000
+SPORTS_RETRY_ATTEMPTS=2
+SPORTS_REQUEST_SPACING_MS=500
+# Largest single source response we buffer. Enforced while reading.
+SPORTS_MAX_RESPONSE_BYTES=2000000
+SPORTS_STALE_AFTER_MINUTES=1440
+# Neutral User-Agent without person or project data.
+SPORTS_USER_AGENT=course-list-sync
+
 # --- Public Google calendars via public ICS -------------------------------
 # No Google credential is required. Public calendar definitions are maintained
 # in Strapi. From each public Google share URL, the backend constructs the fixed

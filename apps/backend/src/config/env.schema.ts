@@ -212,6 +212,46 @@ export const envSchema = z.object({
    */
   PUBLIC_CALENDAR_API_MAX_EVENTS: z.coerce.number().int().min(1).max(20000).default(2000),
 
+  // --- Hochschulsport (anny.co, public Customer API) ----------------------
+  /**
+   * The course list of the university sports programme. Public campus data
+   * read from anny's public Customer API without any token (docs/sports.md).
+   * The app never talks to anny itself; it only opens finished booking links.
+   */
+  SPORTS_ENABLED: booleanFromEnv.default(true),
+  /** Every six hours, plus once at worker start. */
+  SPORTS_SYNC_CRON: z.string().min(1).default('0 */6 * * *'),
+  SPORTS_SYNC_ON_BOOT: booleanFromEnv.default(true),
+  SPORTS_SOURCE_BASE_URL: z.url({ protocol: /^https$/ }).default('https://b.anny.co/api/v1'),
+  /** Becomes a path segment of the source URL, so only a plain slug is accepted. */
+  SPORTS_ORGANIZATION_SLUG: z
+    .string()
+    .regex(/^[a-z0-9][a-z0-9-]{0,99}$/, 'must be a plain lowercase slug')
+    .default('hochschulsport'),
+  /** Prefix of the finished booking link `{base}/{resourceSlug}` the API delivers. */
+  SPORTS_BOOKING_BASE_URL: z.url({ protocol: /^https$/ }).default('https://anny.co/b/book'),
+  SPORTS_HTTP_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120_000).default(15_000),
+  /** Repeats after the first attempt, only for 5xx, 429 and transport failures. */
+  SPORTS_RETRY_ATTEMPTS: z.coerce.number().int().min(0).max(5).default(2),
+  /**
+   * Gap between consecutive requests. One run is about 75 requests; at 500 ms
+   * that stays well below anny's published read limit of 150 per minute.
+   */
+  SPORTS_REQUEST_SPACING_MS: z.coerce.number().int().min(0).max(60_000).default(500),
+  /** Largest single response we buffer, enforced while reading. */
+  SPORTS_MAX_RESPONSE_BYTES: z.coerce
+    .number()
+    .int()
+    .min(64_000)
+    .max(64_000_000)
+    .default(2_000_000),
+  SPORTS_STALE_AFTER_MINUTES: z.coerce.number().int().min(5).max(43_200).default(1440),
+  /**
+   * A neutral identifier of our own. anny refused the default Python agent
+   * with 403; the value deliberately names neither a person nor the project.
+   */
+  SPORTS_USER_AGENT: z.string().min(1).max(200).default('course-list-sync'),
+
   // --- Worker scheduling --------------------------------------------------
   /** Explicit wall-clock zone for every cron expression. */
   WORKER_TIME_ZONE: ianaTimeZone.default('UTC'),
