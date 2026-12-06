@@ -623,7 +623,10 @@ describe('PublicCalendarSyncService lifecycle', () => {
     });
 
     it('keeps the conditional fast path while the window has barely moved', async () => {
+      // Noon UTC: one hour later is still the same UTC day. Starting from the wall clock
+      // would cross midnight between 23:00 and 24:00 UTC and trigger the daily full pass.
       const first = new Date();
+      first.setUTCHours(12, 0, 0, 0);
       strapi.de = [strapiEntry()];
       await sync.syncCatalog();
       google.feeds.set(ID_A, { body: weeklySeriesFeed(), etag: '"v1"' });
