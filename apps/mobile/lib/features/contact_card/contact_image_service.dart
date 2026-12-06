@@ -90,7 +90,7 @@ class ContactImageService {
         etag: etag,
       );
       _checkSession(session);
-      if (share.expiry != expiry ||
+      if (share.expiry.value != expiry.value ||
           expiry != ContactImageExpiry.afterCreation(_now())) {
         throw const NextcloudFailure(NextcloudFailureKind.shareFailed);
       }
@@ -98,7 +98,7 @@ class ContactImageService {
         ContactImageRecord(
           owner: record.owner,
           filename: filename,
-          expiry: expiry,
+          expiry: share.expiry,
           shareId: share.shareId,
           etag: etag,
         ),

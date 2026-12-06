@@ -661,11 +661,15 @@ void main() {
     () async {
       const filename = 'contact-card-00000000000000000000000000000000.png';
       final expiry = ContactImageExpiry.afterCreation(DateTime(2026, 12, 31));
-      for (final (expiration, permissions) in [
-        ('2027-01-03 00:00:00', 1),
-        ('2027-01-04 00:00:00', 1),
-        (null, 1),
-        ('2027-01-03 00:00:00', 3),
+      for (final (expiration, permissions, accepted) in [
+        ('2027-01-03 00:00:00', 1, true),
+        ('2027-01-03 23:59:59', 1, true),
+        ('2027-01-03 23:59:59', 17, true),
+        ('2027-01-03 23:59:59', 19, false),
+        ('2027-01-03 23:59:59', 16, false),
+        ('2027-01-04 23:59:59', 1, false),
+        (null, 1, false),
+        ('2027-01-03 23:59:59', 3, false),
       ]) {
         final gateway = _gateway(
           _Adapter((request) {
@@ -693,8 +697,15 @@ void main() {
           }),
         );
         final result = gateway.shareContactImage(_credential, filename, expiry);
-        if (expiration == '2027-01-03 00:00:00' && permissions == 1) {
-          expect((await result).shareId, 42);
+        if (accepted) {
+          final share = await result;
+          expect(share.shareId, 42);
+          expect(share.expiry.value, '2027-01-03');
+          expect(
+            share.expiry.isDue(DateTime(2027, 1, 3, 12)),
+            expiration == '2027-01-03 00:00:00',
+          );
+          expect(share.expiry.isDue(DateTime(2027, 1, 4)), isTrue);
         } else {
           await expectLater(result, throwsA(isA<NextcloudFailure>()));
         }

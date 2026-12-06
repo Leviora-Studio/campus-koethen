@@ -10,7 +10,6 @@ enum ContactField {
   study(120),
   email(160),
   phone(40),
-  profile(320),
   webex(320);
 
   const ContactField(this.maxLength);
@@ -23,8 +22,7 @@ enum ContactField {
       name || study => true,
       email => RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(value),
       phone => RegExp(r'^\+?[0-9][0-9 ()/.-]*$').hasMatch(value),
-      profile => _httpsUri(value) != null,
-      webex => _isWebex(_httpsUri(value)),
+      webex => _isWebexLink(value),
     };
   }
 }
@@ -46,7 +44,7 @@ class ContactCard {
     'study',
     'email',
     'phone',
-    'profile',
+    'profile', // Legacy v1 field, validated but never exposed or encoded.
     'webex',
     'image',
     'talk',
@@ -87,7 +85,7 @@ class ContactCard {
     return payload;
   }
 
-  static ContactCard decode(String payload) {
+  static ContactCard decode(String payload, {bool allowEmptyLegacy = false}) {
     if (!payload.startsWith(_prefix) ||
         payload.length > _maxBytes ||
         utf8.encode(payload).length > _maxBytes) {
@@ -103,11 +101,18 @@ class ContactCard {
           )) {
         throw const FormatException();
       }
-      return ContactCard(
-        parseFields(values),
-        imageLink: values['image'] as String?,
-        talkId: values['talk'] as String?,
-      );
+      final legacyProfile = values['profile'] as String?;
+      final fields = parseFields(values);
+      final imageLink = values['image'] as String?;
+      final talkId = values['talk'] as String?;
+      if ((legacyProfile != null && _httpsUri(legacyProfile) == null) ||
+          (fields.isEmpty &&
+              imageLink == null &&
+              talkId == null &&
+              !allowEmptyLegacy)) {
+        throw const FormatException();
+      }
+      return ContactCard(fields, imageLink: imageLink, talkId: talkId);
     } on FormatException {
       throw const FormatException('Invalid contact card');
     }
@@ -146,8 +151,24 @@ Uri? _httpsUri(String value) {
   return uri;
 }
 
-bool _isWebex(Uri? uri) =>
-    uri != null &&
-    (uri.host == 'webex.com' || uri.host.endsWith('.webex.com')) &&
-    uri.pathSegments.isNotEmpty &&
-    uri.pathSegments.first.isNotEmpty;
+bool _isWebexLink(String value) {
+  final uri = _httpsUri(value);
+  if (uri != null) {
+    return (uri.host == 'webex.com' || uri.host.endsWith('.webex.com')) &&
+        uri.pathSegments.isNotEmpty &&
+        uri.pathSegments.first.isNotEmpty;
+  }
+
+  // Cisco's one-to-one action with exactly one email parameter.
+  final match = RegExp(
+    r'^webexteams://im\?email=((?:[A-Za-z0-9._@-]|%[0-9A-Fa-f]{2})+)$',
+  ).firstMatch(value);
+  if (match == null) return false;
+  try {
+    final email = Uri.decodeQueryComponent(match.group(1)!);
+    return ContactField.email.accepts(email) &&
+        RegExp(r'^[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+$').hasMatch(email);
+  } on FormatException {
+    return false;
+  }
+}

@@ -9,7 +9,6 @@ void main() {
     final card = ContactCard({
       ContactField.name: 'Demo · Köthen 📚',
       ContactField.study: 'Demo',
-      ContactField.profile: 'https://example.org/demo',
       ContactField.webex: 'https://webex.com/meet/demo',
     });
     final selected = card.select({ContactField.name, ContactField.webex});
@@ -17,6 +16,54 @@ void main() {
     expect(decoded.fields, selected.fields);
     expect(decoded.talkId, isNull);
     expect(decoded.imageLink, isNull);
+  });
+
+  test('round trips a Webex one-to-one app link', () {
+    for (final demoLink in [
+      'webexteams://im?email=demo@example.invalid',
+      'webexteams://im?email=demo%2Btest%40example.invalid',
+    ]) {
+      final card = ContactCard({ContactField.webex: demoLink});
+      final scanned = ContactCard.decode(card.encode());
+      expect(scanned.fields[ContactField.webex], demoLink);
+    }
+  });
+
+  test('Webex app links accept only the one-to-one email action', () {
+    for (final demoLink in [
+      'webexteams://im?space=demo',
+      'webexteams://meet?email=demo@example.invalid',
+      'webexteams://im:80?email=demo@example.invalid',
+      'webexteams://other@im?email=demo@example.invalid',
+      'webexteams://im/?email=demo@example.invalid',
+      'webexteams://im?email=demo@example.invalid&space=demo',
+      'webexteams://im?email=demo@example.invalid&email=demo@example.invalid',
+      'webexteams://im?email=demo@example.invalid#demo',
+      'webexteams://im?email=demo%0A@example.invalid',
+      'webexteams://im?email=demo%26space@example.invalid',
+      'webexteams://im?email=demo%FF@example.invalid',
+      'webexteams://im?email=demo%ZZ@example.invalid',
+    ]) {
+      expect(
+        () => ContactCard({ContactField.webex: demoLink}),
+        throwsFormatException,
+        reason: demoLink,
+      );
+    }
+  });
+
+  test('legacy profile links are discarded when importing and sharing', () {
+    final imported = ContactCard.decode(
+      'CKC:1:{"name":"Demo","profile":"https://example.invalid/demo"}',
+    );
+    expect(imported.fields, {ContactField.name: 'Demo'});
+    expect(imported.encode(), 'CKC:1:{"name":"Demo"}');
+    expect(
+      () => ContactCard.decode(
+        'CKC:1:{"profile":"https://example.invalid/demo"}',
+      ),
+      throwsFormatException,
+    );
   });
 
   test('image and chat can each be shared independently', () {

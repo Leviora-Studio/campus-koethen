@@ -45,7 +45,7 @@ class ContactCardStore implements ContactImageJournal {
       if (data?['payload'] case final String payload) {
         result.add((
           id: key.substring(_contactPrefix.length),
-          card: ContactCard.decode(payload),
+          card: ContactCard.decode(payload, allowEmptyLegacy: true),
         ));
       }
     }
@@ -101,7 +101,7 @@ class ContactCardStore implements ContactImageJournal {
   Future<void> putImage(ContactImageRecord record) =>
       _write('$_imagePrefix${record.filename}', {
         'owner': record.owner,
-        if (record.expiry case final expiry?) 'expiry': expiry.value,
+        if (record.expiry case final expiry?) 'expiry': expiry.storageValue,
         'shareId': ?record.shareId,
         'etag': ?record.etag,
       });

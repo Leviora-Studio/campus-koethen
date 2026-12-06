@@ -71,6 +71,7 @@ class _ContactPreviewScreenState extends ConsumerState<ContactPreviewScreen> {
         .saveContact(id, widget.card, _picture);
     if (!mounted) return;
     ref.invalidate(savedContactsProvider);
+    ref.invalidate(savedContactPictureProvider(id));
     setState(() {
       _savedId = id;
       _savedPicture = _picture != null;
@@ -93,6 +94,7 @@ class _ContactPreviewScreenState extends ConsumerState<ContactPreviewScreen> {
       await ref.read(contactCardStoreProvider).deleteContact(id);
       if (!mounted) return;
       ref.invalidate(savedContactsProvider);
+      ref.invalidate(savedContactPictureProvider(id));
       Navigator.pop(context);
     }, l10n.contactStorageFailed);
   }
@@ -160,28 +162,11 @@ class _ContactPreviewScreenState extends ConsumerState<ContactPreviewScreen> {
       title: _savedId == null ? l10n.contactPreview : l10n.contactUnnamed,
       body: ContactBody(
         children: [
-          if (_picture case final picture?) ContactPicture(picture),
+          ContactCardPanel(card: card, picture: _picture),
           if (card.imageLink case final url? when _picture == null)
             OutlinedButton(
               onPressed: _busy ? null : () => _loadImage(url),
               child: Text(l10n.contactLoadImage),
-            ),
-          for (final field in ContactField.values)
-            if (card.fields[field] case final value?)
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    contactFieldLabel(l10n, field),
-                    style: Theme.of(context).textTheme.labelLarge,
-                  ),
-                  SelectableText(value),
-                ],
-              ),
-          if (card.fields[ContactField.profile] case final url?)
-            OutlinedButton(
-              onPressed: _busy ? null : () => _openLink(url),
-              child: Text(l10n.contactOpenProfile),
             ),
           if (card.fields[ContactField.webex] case final url?)
             OutlinedButton(

@@ -1,6 +1,8 @@
 // Campus Köthen App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
+import 'dart:typed_data';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/cache/encrypted_box.dart';
@@ -30,6 +32,11 @@ final contactProfileProvider = FutureProvider.autoDispose<ContactProfile>(
 final savedContactsProvider = FutureProvider.autoDispose<List<SavedContact>>(
   (ref) => ref.watch(contactCardStoreProvider).readContacts(),
 );
+
+final savedContactPictureProvider = FutureProvider.autoDispose
+    .family<Uint8List?, String>(
+      (ref, id) => ref.watch(contactCardStoreProvider).readPicture(id),
+    );
 
 final contactImagePublicationsProvider =
     FutureProvider.autoDispose<List<ContactImageRecord>>((ref) async {

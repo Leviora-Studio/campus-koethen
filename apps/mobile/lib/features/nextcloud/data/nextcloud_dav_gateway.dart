@@ -822,19 +822,27 @@ class NextcloudDavGateway implements NextcloudGateway, NextcloudContactImages {
     final url = data['url'];
     final link = url is String ? publicContactImageUri(url) : null;
     final id = data['id'];
+    final confirmedExpiry = expiry.confirmedBy(data['expiration']);
     final shareId = id is int ? id : (id is String ? int.tryParse(id) : null);
+    // Nextcloud may add the federation bit to the requested read bit.
+    // These are the only two masks without file mutation rights that we accept.
+    final permissions = data['permissions'];
     if (link == null ||
         shareId == null ||
         shareId <= 0 ||
         data['share_type'] != 3 ||
-        data['permissions'] != 1 ||
+        (permissions != 1 && permissions != 17) ||
         data['path'] != path ||
         data['uid_file_owner'] != account.userId ||
         data['item_type'] != 'file' ||
-        !expiry.matchesServer(data['expiration'])) {
+        confirmedExpiry == null) {
       throw const NextcloudFailure(NextcloudFailureKind.shareFailed);
     }
-    return NextcloudContactShare(link: link, expiry: expiry, shareId: shareId);
+    return NextcloudContactShare(
+      link: link,
+      expiry: confirmedExpiry,
+      shareId: shareId,
+    );
   }
 
   @override

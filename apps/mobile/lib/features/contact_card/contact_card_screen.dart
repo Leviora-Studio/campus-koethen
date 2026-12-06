@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/theme/app_dimensions.dart';
 import '../../core/widgets/screen_scaffold.dart';
 import '../../l10n/l10n.dart';
 import '../community/application/community_controllers.dart';
@@ -13,6 +14,7 @@ import 'contact_card.dart';
 import 'contact_card_providers.dart';
 import 'contact_card_store.dart';
 import 'contact_card_widgets.dart';
+import 'contact_collection_screen.dart';
 import 'contact_image_service.dart';
 import 'contact_preview_screen.dart';
 import 'contact_scan_screen.dart';
@@ -75,80 +77,164 @@ class _ContactCardScreenState extends ConsumerState<ContactCardScreen> {
     final heading = Theme.of(context).textTheme.titleLarge;
     return ScreenScaffold(
       title: l10n.contactCardTitle,
-      body: ContactBody(
-        children: [
-          Text(l10n.contactOwnCard, style: heading),
-          if (profile.asData?.value case final data?) ...[
-            if (data.picture case final picture?) ContactPicture(picture),
-            if (data.card.fields.isNotEmpty)
-              Text(contactCardLabel(l10n, data.card)),
-            FilledButton.tonal(
-              onPressed: () =>
-                  pushContactPage<void>(context, _ContactEditor(profile: data)),
-              child: Text(l10n.contactEdit),
-            ),
-            FilledButton(
-              onPressed: () => pushContactPage<void>(
-                context,
-                ContactShareScreen(profile: data),
-              ),
-              child: Text(l10n.contactShare),
-            ),
-          ],
-          if (profile.hasError ||
-              contacts.hasError ||
-              publications.hasError) ...[
-            ContactStatus(l10n.contactStorageFailed),
-            OutlinedButton(
-              onPressed: () {
-                ref.invalidate(contactProfileProvider);
-                ref.invalidate(savedContactsProvider);
-                ref.invalidate(contactImagePublicationsProvider);
-              },
-              child: Text(l10n.actionRetry),
-            ),
-          ],
-          if (profile.isLoading || contacts.isLoading || _removing)
-            const LinearProgressIndicator(),
-          OutlinedButton(onPressed: _scan, child: Text(l10n.contactScan)),
-          if (contacts.asData?.value case final values?
-              when values.isNotEmpty) ...[
-            Text(l10n.contactSaved, style: heading),
-            for (final saved in values)
-              OutlinedButton(
-                onPressed: () => pushContactPage<void>(
-                  context,
-                  ContactPreviewScreen(card: saved.card, savedId: saved.id),
+      body: Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: contactContentWidth),
+          child: ContactBody(
+            children: [
+              if (profile.asData?.value case final data?) ...[
+                ContactCardPanel(
+                  card: data.card,
+                  picture: data.picture,
+                  label: l10n.contactOwnCard,
                 ),
-                child: Text(contactCardLabel(l10n, saved.card)),
-              ),
-          ],
-          if (_failedRemoval case final failure?) ContactStatus(failure),
-          if (publications.asData?.value case final entries?
-              when entries.isNotEmpty) ...[
-            Text(l10n.contactPublications, style: heading),
-            for (final record in entries)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(
-                  record.expiry == null || record.expiry!.isDue(DateTime.now())
-                      ? l10n.contactRemovePending
-                      : l10n.contactImageExpiry(
-                          MaterialLocalizations.of(
-                            context,
-                          ).formatMediumDate(record.expiry!.date),
-                        ),
-                ),
-                subtitle: Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: TextButton(
-                    onPressed: _removing ? null : () => _remove(record),
-                    child: Text(l10n.contactEndShare),
+                _OwnCardActions(
+                  onEdit: () => pushContactPage<void>(
+                    context,
+                    _ContactEditor(profile: data),
+                  ),
+                  onShare: () => pushContactPage<void>(
+                    context,
+                    ContactShareScreen(profile: data),
                   ),
                 ),
+              ],
+              if (profile.isLoading || _removing)
+                const LinearProgressIndicator(),
+              OutlinedButton.icon(
+                onPressed: _scan,
+                icon: const Icon(Icons.qr_code_scanner),
+                label: Text(l10n.contactScan),
               ),
+              const SizedBox(height: AppSpacing.xs),
+              _CollectionEntry(
+                count: contacts.asData?.value.length,
+                onOpen: () => pushContactPage<void>(
+                  context,
+                  ContactCollectionScreen(onScan: _scan),
+                ),
+              ),
+              if (profile.hasError || publications.hasError) ...[
+                ContactStatus(l10n.contactStorageFailed),
+                OutlinedButton(
+                  onPressed: () {
+                    ref.invalidate(contactProfileProvider);
+                    ref.invalidate(contactImagePublicationsProvider);
+                  },
+                  child: Text(l10n.actionRetry),
+                ),
+              ],
+              if (_failedRemoval case final failure?) ContactStatus(failure),
+              if (publications.asData?.value case final entries?
+                  when entries.isNotEmpty) ...[
+                Text(l10n.contactPublications, style: heading),
+                for (final record in entries)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(
+                      record.expiry == null ||
+                              record.expiry!.isDue(DateTime.now())
+                          ? l10n.contactRemovePending
+                          : l10n.contactImageExpiry(
+                              MaterialLocalizations.of(
+                                context,
+                              ).formatMediumDate(record.expiry!.date),
+                            ),
+                    ),
+                    subtitle: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: TextButton(
+                        onPressed: _removing ? null : () => _remove(record),
+                        child: Text(l10n.contactEndShare),
+                      ),
+                    ),
+                  ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _OwnCardActions extends StatelessWidget {
+  const _OwnCardActions({required this.onEdit, required this.onShare});
+
+  final VoidCallback onEdit;
+  final VoidCallback onShare;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final share = FilledButton.icon(
+      onPressed: onShare,
+      icon: const Icon(Icons.ios_share),
+      label: Text(l10n.contactShare),
+    );
+    final edit = OutlinedButton.icon(
+      onPressed: onEdit,
+      icon: const Icon(Icons.edit_outlined),
+      label: Text(l10n.contactEdit),
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < 320 ||
+            MediaQuery.textScalerOf(context).scale(16) > 19) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              share,
+              const SizedBox(height: AppSpacing.xs),
+              edit,
+            ],
+          );
+        }
+        return Row(
+          children: [
+            Expanded(child: edit),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(child: share),
           ],
-        ],
+        );
+      },
+    );
+  }
+}
+
+class _CollectionEntry extends StatelessWidget {
+  const _CollectionEntry({required this.count, required this.onOpen});
+
+  final int? count;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Material(
+      color: colors.primaryContainer,
+      borderRadius: BorderRadius.circular(AppRadius.card),
+      clipBehavior: Clip.antiAlias,
+      child: ListTile(
+        onTap: onOpen,
+        leading: const Icon(Icons.style_outlined),
+        title: Text(
+          l10n.contactSaved,
+          style: theme.textTheme.titleMedium?.copyWith(
+            color: colors.onPrimaryContainer,
+          ),
+        ),
+        subtitle: switch (count) {
+          final value? => Text(l10n.contactSavedCount(value)),
+          null => null,
+        },
+        trailing: const Icon(Icons.chevron_right),
+        iconColor: colors.onPrimaryContainer,
+        textColor: colors.onPrimaryContainer,
+        minVerticalPadding: AppSpacing.md,
       ),
     );
   }
@@ -246,7 +332,6 @@ class _ContactEditorState extends ConsumerState<_ContactEditor> {
                 keyboardType: switch (entry.key) {
                   ContactField.email => TextInputType.emailAddress,
                   ContactField.phone => TextInputType.phone,
-                  ContactField.profile ||
                   ContactField.webex => TextInputType.url,
                   _ => TextInputType.text,
                 },
@@ -257,7 +342,6 @@ class _ContactEditorState extends ConsumerState<_ContactEditor> {
                   final value = input?.trim() ?? '';
                   if (value.isEmpty || entry.key.accepts(value)) return null;
                   return switch (entry.key) {
-                    ContactField.profile ||
                     ContactField.webex => l10n.contactInvalidField,
                     _ => l10n.contactInvalidValue,
                   };

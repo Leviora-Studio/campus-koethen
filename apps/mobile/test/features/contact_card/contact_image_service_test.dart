@@ -39,7 +39,10 @@ void main() {
     expect(cloud.events, ['upload', 'share']);
     await service.cleanup();
     expect(cloud.events, ['upload', 'share']);
-    now = DateTime(2027, 1, 3);
+    now = DateTime(2027, 1, 3, 12);
+    await service.cleanup();
+    expect(cloud.events, ['upload', 'share']);
+    now = DateTime(2027, 1, 4);
     await service.cleanup();
     await service.cleanup();
     expect(cloud.events, ['upload', 'share', 'delete']);
@@ -178,7 +181,7 @@ class _Cloud implements NextcloudContactImages {
     }
     return NextcloudContactShare(
       link: Uri.parse('https://cloud.hs-anhalt.de/s/DemoToken'),
-      expiry: expiry,
+      expiry: ContactImageExpiry.parse('${expiry.value} 23:59:59')!,
       shareId: 7,
     );
   }

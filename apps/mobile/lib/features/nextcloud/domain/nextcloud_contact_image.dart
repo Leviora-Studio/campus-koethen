@@ -31,40 +31,47 @@ Uri? publicContactImageUri(String value) {
 }
 
 class ContactImageExpiry {
-  const ContactImageExpiry._(this.value, this.date);
+  const ContactImageExpiry._(this.date);
 
-  factory ContactImageExpiry.afterCreation(DateTime date) {
-    final expiry = DateTime(date.year, date.month, date.day + 3);
-    return ContactImageExpiry._(
-      expiry.toIso8601String().substring(0, 10),
-      expiry,
-    );
-  }
+  factory ContactImageExpiry.afterCreation(DateTime date) =>
+      ContactImageExpiry._(DateTime(date.year, date.month, date.day + 3));
+
+  static final _format = RegExp(
+    r'^(\d{4}-\d{2}-\d{2})(?: (?:00:00:00|23:59:59))?$',
+  );
 
   static ContactImageExpiry? parse(String value) {
-    if (!RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(value)) return null;
+    final day = _format.firstMatch(value)?.group(1);
+    if (day == null) return null;
     final date = DateTime.tryParse(value);
-    if (date == null || !date.toIso8601String().startsWith('${value}T')) {
+    if (date == null || !date.toIso8601String().startsWith('${day}T')) {
       return null;
     }
-    return ContactImageExpiry._(value, date);
+    return ContactImageExpiry._(date);
   }
 
-  final String value;
   final DateTime date;
 
-  bool isDue(DateTime now) =>
-      !DateTime(now.year, now.month, now.day).isBefore(date);
+  /// The OCS request takes a calendar date, without a time.
+  String get value => date.toIso8601String().substring(0, 10);
 
-  bool matchesServer(Object? expiration) =>
-      expiration == value || expiration == '$value 00:00:00';
+  /// Keep the server-confirmed time for cleanup after a restart.
+  String get storageValue =>
+      date.toIso8601String().substring(0, 19).replaceFirst('T', ' ');
+
+  bool isDue(DateTime now) => !now.isBefore(date);
+
+  ContactImageExpiry? confirmedBy(Object? expiration) {
+    final confirmed = expiration is String ? parse(expiration) : null;
+    return confirmed?.value == value ? confirmed : null;
+  }
 
   @override
   bool operator ==(Object other) =>
-      other is ContactImageExpiry && value == other.value;
+      other is ContactImageExpiry && date == other.date;
 
   @override
-  int get hashCode => value.hashCode;
+  int get hashCode => date.hashCode;
 }
 
 class NextcloudContactShare {

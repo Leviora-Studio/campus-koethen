@@ -12,6 +12,8 @@ import '../../l10n/l10n.dart';
 import '../nextcloud/application/nextcloud_account_controller.dart';
 import '../nextcloud/application/nextcloud_providers.dart';
 import '../nextcloud/domain/nextcloud_contact_image.dart';
+import '../nextcloud/domain/nextcloud_failure.dart';
+import '../nextcloud/presentation/nextcloud_messages.dart';
 import 'contact_card.dart';
 import 'contact_card_providers.dart';
 import 'contact_card_store.dart';
@@ -28,14 +30,30 @@ class ContactShareScreen extends ConsumerStatefulWidget {
 }
 
 class _ContactShareScreenState extends ConsumerState<ContactShareScreen> {
-  final Set<ContactField> _fields = {};
+  late final Set<ContactField> _fields = widget.profile.card.fields.keys
+      .toSet();
   TalkContactSession? _talkConsent;
-  bool _includeImage = false;
+  bool _talkDefaultApplied = false;
+  bool _includeImage = true;
   bool _busy = false;
   bool _generated = false;
   int? _imageGeneration;
   NextcloudContactShare? _imageShare;
   String? _message;
+
+  @override
+  void initState() {
+    super.initState();
+    ref.listenManual(contactTalkSessionProvider, (_, session) {
+      if (_talkDefaultApplied ||
+          session == null ||
+          !isContactTalkId(session.userId)) {
+        return;
+      }
+      _talkDefaultApplied = true;
+      setState(() => _talkConsent = session);
+    }, fireImmediately: true);
+  }
 
   void _update(VoidCallback update) => setState(() {
     update();
@@ -49,6 +67,9 @@ class _ContactShareScreenState extends ConsumerState<ContactShareScreen> {
 
   Future<void> _generate() async {
     if (_busy) return;
+    // Once generation starts, a later account load or switch must not add
+    // an ID to this QR code or silently select a different account.
+    _talkDefaultApplied = true;
     final l10n = context.l10n;
     final session = ref.read(contactTalkSessionProvider);
     final owner = _filesOwner;
@@ -96,14 +117,17 @@ class _ContactShareScreenState extends ConsumerState<ContactShareScreen> {
         try {
           if (_filesOwner != owner ||
               ref.read(nextcloudSessionGenerationProvider) != generation) {
-            throw StateError('File account changed');
+            throw const NextcloudFailure(NextcloudFailureKind.notConnected);
           }
           share = await ref.read(contactImageServiceProvider).publish(picture);
-        } catch (_) {
+        } catch (error) {
           if (!mounted) return;
+          final reason = error is NextcloudFailure
+              ? nextcloudFailureMessage(l10n, error)
+              : l10n.contactPublishFailed;
           setState(() {
             _includeImage = false;
-            _message = l10n.contactPublishFailed;
+            _message = l10n.contactShareWithoutImage(reason);
           });
         } finally {
           if (mounted) ref.invalidate(contactImagePublicationsProvider);
@@ -130,6 +154,8 @@ class _ContactShareScreenState extends ConsumerState<ContactShareScreen> {
     final canShareTalk = session != null && isContactTalkId(session.userId);
     final hasPicture = widget.profile.picture != null;
     final canShareImage = hasPicture && filesAccount.asData?.value != null;
+    final awaitingFileAccount =
+        hasPicture && _includeImage && filesAccount.isLoading;
     final share =
         _imageGeneration == generation &&
             canShareImage &&
@@ -205,7 +231,7 @@ class _ContactShareScreenState extends ConsumerState<ContactShareScreen> {
               child: Text(l10n.nextcloudConnect),
             ),
           FilledButton(
-            onPressed: _busy ? null : _generate,
+            onPressed: _busy || awaitingFileAccount ? null : _generate,
             child: Text(l10n.contactShowQr),
           ),
           if (_busy) const LinearProgressIndicator(),

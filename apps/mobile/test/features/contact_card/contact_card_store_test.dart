@@ -8,20 +8,59 @@ import 'dart:typed_data';
 import 'package:campus_koethen/core/cache/encrypted_box.dart';
 import 'package:campus_koethen/features/contact_card/contact_card.dart';
 import 'package:campus_koethen/features/contact_card/contact_card_store.dart';
+import 'package:campus_koethen/features/contact_card/contact_image_service.dart';
+import 'package:campus_koethen/features/nextcloud/domain/nextcloud_contact_image.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
 
-ContactCardStore _store() => ContactCardStore(
-  EncryptedBox(
-    boxName: 'contact-test',
-    keyStorageKey: 'contact-test-key',
-    initializeHive: () async {},
-    discardUnreadable: false,
-  ),
+EncryptedBox _box() => EncryptedBox(
+  boxName: 'contact-test',
+  keyStorageKey: 'contact-test-key',
+  initializeHive: () async {},
+  discardUnreadable: false,
 );
 
+ContactCardStore _store() => ContactCardStore(_box());
+
 void main() {
+  test(
+    'previously saved cards remain readable after removing profile links',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'contact-card-legacy-test-',
+      );
+      addTearDown(() async {
+        await Hive.close();
+        await directory.delete(recursive: true);
+      });
+      Hive.init(directory.path);
+      FlutterSecureStorage.setMockInitialValues({});
+      final box = _box();
+      await box.writeChecked(
+        'profile',
+        jsonEncode({
+          'fields': {'name': 'Demo', 'profile': 'https://example.invalid/demo'},
+        }),
+      );
+      await box.writeChecked(
+        'contact/demo',
+        jsonEncode({
+          'payload': 'CKC:1:{"profile":"https://example.invalid/demo"}',
+        }),
+      );
+
+      final store = ContactCardStore(box);
+      expect((await store.readProfile()).card.fields, {
+        ContactField.name: 'Demo',
+      });
+      final legacy = (await store.readContacts()).single;
+      expect(legacy.card.fields, isEmpty);
+      await store.deleteContact(legacy.id);
+      expect(await store.readContacts(), isEmpty);
+    },
+  );
+
   test(
     'saved contacts reopen offline with an encrypted picture copy and can be deleted',
     () async {
@@ -51,6 +90,14 @@ void main() {
         ),
         picture,
       );
+      final expiry = ContactImageExpiry.parse('2027-01-03 23:59:59')!;
+      await store.putImage(
+        ContactImageRecord(
+          owner: 'demo',
+          filename: 'contact-card-00000000000000000000000000000000.png',
+          expiry: expiry,
+        ),
+      );
       await Hive.close();
 
       final encryptedBytes = await File(
@@ -62,6 +109,9 @@ void main() {
       expect(onDisk, isNot(contains(base64Encode(picture))));
 
       final reopened = _store();
+      final record = (await reopened.readImages()).single;
+      expect(record.expiry, expiry);
+      expect(record.expiry!.isDue(DateTime(2027, 1, 3, 12)), isFalse);
       final contact = (await reopened.readContacts()).single;
       expect(contact.id, contactId);
       expect(contact.card.talkId, talkId);

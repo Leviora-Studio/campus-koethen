@@ -564,7 +564,7 @@ An jeder Community-Gruppe gibt es „Gruppe melden“:
 
 ### 7.7 Direktchat aus einer Kontaktkarte
 
-Unter Mehr → „Das bin ich“ kann die Person „Chat-Kontakt mitgeben“ wählen. Der QR-Code
+Unter Mehr → „Kontaktkarten“ kann die Person „Chat-Kontakt mitgeben“ wählen. Der QR-Code
 enthält dafür ausschließlich die eigene Nutzer-ID aus dem aktuell verbundenen Talk-Konto
 (`cloud/user`). Die Freigabe ist unabhängig vom Profilbild und an die Talk-Sitzung gebunden.
 Nach Trennung oder Kontowechsel muss die ID für eine neu geteilte Karte erneut ausgewählt
@@ -578,7 +578,7 @@ Chat-Route. Talk gibt für einen vorhandenen Direktchat dessen Raum zurück. Ohn
 Konto verweist die Aktion auf den bestehenden Login. Scannen und Speichern erstellen keine
 Unterhaltung und senden keine Nachricht. Campus API, Strapi, Telemetrie und Protokolle
 erhalten die ID nicht. Das Trennen von Talk entfernt den Talk-Cache. Bewusst gespeicherte
-Kontaktkarten werden über „Das bin ich“ gelöscht.
+Karten lassen sich unter Mehr → „Kontaktkarten“ löschen.
 
 ## 8. Benachrichtigungen
 

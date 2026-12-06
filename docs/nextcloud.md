@@ -113,7 +113,7 @@ dass eine verspätete Poll-Antwort das App-Passwort danach erneut schreibt.
 
 ## 5. Profilbilder für Kontaktkarten
 
-„Das bin ich“ verwendet den bestehenden Nextcloud-Dateizugang. Das ausgewählte Profilbild
+Die Funktion „Kontaktkarten“ verwendet den bestehenden Nextcloud-Dateizugang. Das ausgewählte Profilbild
 bleibt zunächst lokal und wird für die Karte als quadratisches PNG mit höchstens 512 × 512
 Pixeln ohne Kamerametadaten neu kodiert. Vor dem Upload muss die Person bestätigen, dass jede
 Person mit dem Link die Kopie abrufen kann. Die App legt bei Bedarf den eigenen Ordner
@@ -124,8 +124,11 @@ Die OCS-Share-API erhält `shareType=3`, `permissions=1` und `expireDate=YYYY-MM
 (drei Kalendertage nach Erstellung). Die App zeigt das bestätigte Datum und nimmt nur den
 öffentlichen Link in den QR-Code auf. Die OCS-Antwort muss das erwartete Datum, den exakten
 Dateipfad, das eigene Konto als Dateieigentümer und eine öffentliche Nur-Lese-Freigabe für
-eine Datei bestätigen. Die Karte kann
-ohne Bild freigegeben werden, wenn Nextcloud die Freigabe ablehnt.
+eine Datei bestätigen. Bei eingeschalteter Föderation kann Nextcloud das Leserecht
+zusammen mit dem Föderationsbit bestätigen (`17`). Schreib-, Erstell- und Löschrechte
+führen zur Ablehnung. Nextcloud 34 bestätigt öffentliche Links mit `23:59:59` am
+gewählten Tag. Die App übernimmt die bestätigte Uhrzeit für die Bereinigung. Die Karte
+kann ohne Bild freigegeben werden, wenn Nextcloud die Freigabe ablehnt.
 
 Der öffentliche Abruf erfolgt erst nach „Profilbild laden“, ohne Dateizugang und nur von
 `https://cloud.hs-anhalt.de`. Die App akzeptiert `/s/{Token}` und `/index.php/s/{Token}`

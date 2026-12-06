@@ -85,7 +85,7 @@ Diese Datei ist für automatisierte und menschliche Beiträge gleichermaßen ver
      Bestätigung darf die OCS-Share-API einen nur lesbaren öffentlichen Link (`shareType=3`,
      `permissions=1`) erzeugen. Der Link bleibt flüchtig, wird nie geloggt oder persistiert und
      darf nur an das OS-Share-Sheet übergeben werden. Keine Umbenennungen, Verschiebungen,
-     Hintergrundmutationen oder frei konfigurierbaren Nextcloud-Server. Für **„Das bin ich“**
+     Hintergrundmutationen oder frei konfigurierbaren Nextcloud-Server. Für **„Kontaktkarten“**
      darf der Dateizugang nach separater Bestätigung eine verkleinerte Kopie ohne Kamerametadaten
      im eigenen Ordner `/Campus Koethen Kontaktbilder` anlegen und einen öffentlichen Nur-Lese-Link
      mit bestätigtem Ablaufdatum drei Kalendertage später erzeugen. Ausschließlich dieser Link
@@ -127,7 +127,7 @@ Diese Datei ist für automatisierte und menschliche Beiträge gleichermaßen ver
      Benachrichtigungen entstehen nur nach ausdrücklichem Opt-in durch einen lokalen
      Hintergrundabruf ohne Push-Dienst (ADR-0001, Nachtrag vom 05.12.2026). `−` widerruft das
      App-Passwort serverseitig und löscht die lokalen Daten der Talk-Integration. Für
-     **„Das bin ich“** darf die eigene vom aktuell verbundenen Talk-Konto gelieferte Nutzer-ID
+     **„Kontaktkarten“** darf die eigene vom aktuell verbundenen Talk-Konto gelieferte Nutzer-ID
      freiwillig im QR-Code stehen. Empfänger dürfen sie als unbestätigtes Kontaktfeld geschützt
      auf dem Gerät speichern. Ausschließlich ein bewusst ausgelöster Direktchat über
      `startDirectChat(userId)` sendet sie an die feste Hochschul-Nextcloud. Scannen und

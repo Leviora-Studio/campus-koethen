@@ -15,7 +15,6 @@ void main() {
         {
           ContactField.name: 'Demo · Köthen 📚',
           ContactField.study: 'Ü' * 120,
-          ContactField.profile: 'https://example.org/${'x' * 300}',
           ContactField.webex: 'https://webex.com/meet/${'y' * 280}',
         },
         talkId: 'demo',
