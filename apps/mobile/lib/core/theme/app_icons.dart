@@ -196,6 +196,7 @@ abstract final class AppIcons {
   static const IconData star_outline = TablerIcons.star;
   static const IconData style_outlined = TablerIcons.cards;
   static const IconData sort_ascending = TablerIcons.sort_ascending;
+  static const IconData sort_descending = TablerIcons.sort_descending;
   static const IconData support_agent_outlined = TablerIcons.headset;
   static const IconData swap_horiz = TablerIcons.arrows_exchange;
   static const IconData sync = TablerIcons.refresh;

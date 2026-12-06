@@ -14,7 +14,9 @@ weder Zugangsdaten noch Dateinamen, Metadaten oder Dateiinhalte.
 Der freigegebene Umfang umfasst:
 
 - Anmeldung über den offiziellen Nextcloud Login Flow v2 im Systembrowser;
-- Ordner auflisten und öffnen;
+- Ordner auflisten und öffnen, nach Name, Änderungsdatum oder Größe sortiert, jeweils auf- oder
+  absteigend (Ordner stehen immer vor Dateien; ein neu gewähltes Kriterium beginnt mit Namen A–Z
+  beziehungsweise dem Neuesten und Größten zuerst);
 - accountgebundene Favoritenpfade im sicheren Schlüsselspeicher verwalten;
 - Dateien bis 25 MiB bewusst laden und im vorhandenen lokalen Dokumentbetrachter öffnen oder über
   dessen explizite Teilen-/Speichern-Aktion an das Betriebssystem übergeben;
@@ -22,12 +24,11 @@ Der freigegebene Umfang umfasst:
   vorhandene Datei gleichen Namens still zu überschreiben;
 - eine Datei oder einen Ordner erst nach Bestätigung dauerhaft löschen; bei Ordnern weist der
   Dialog ausdrücklich darauf hin, dass der gesamte Inhalt rekursiv betroffen ist;
-- nach einer gesonderten Warnung einen öffentlichen, nur lesbaren Link erstellen und unmittelbar
-  an das Teilen-Menü des Betriebssystems übergeben;
 - Verbindung trennen und das ausgegebene App-Passwort widerrufen.
 
-Nicht enthalten sind Umbenennen, Verschieben, beschreibbare oder passwortgeschützte Freigaben,
-Versionsverwaltung, Synchronisation im Hintergrund und frei konfigurierbare Server.
+Nicht enthalten sind Umbenennen, Verschieben, Freigaben jeder Art (insbesondere öffentliche
+Links; das ist ausdrücklich so entschieden), Versionsverwaltung, Synchronisation im Hintergrund und
+frei konfigurierbare Server. Freigaben erstellt die Person in Nextcloud selbst.
 
 ## 2. Anmeldung
 
@@ -78,32 +79,19 @@ empfangenen Bytes. Oberhalb von 25 MiB wird der In-Memory-Download beendet. Netz
 Pfade und Tokens erscheinen nie in Exceptions oder UI-Fehlern; die Oberfläche erhält nur
 klassifizierte Fehler.
 
-Die öffentliche Freigabe nutzt ausschließlich
-`POST /ocs/v2.php/apps/files_sharing/api/v1/shares?format=json` mit `shareType=3` und
-`permissions=1`. Erfolgsstatus und Antwortstruktur werden typisiert geprüft. Eine zurückgegebene
-URL wird nur akzeptiert, wenn sie exakt `https://cloud.hs-anhalt.de/s/{Token}` oder der von
-Nextcloud ebenfalls vorgesehene Pfad `https://cloud.hs-anhalt.de/index.php/s/{Token}` ist; Query,
-Fragment, Userinfo, ein fremder Port oder Host werden abgewiesen. Der Link wird weder geloggt noch
-persistiert oder in eine App-Route aufgenommen.
-
 Die Vorschau einer geöffneten Datei liegt wie ein geöffneter Chat über der Menüleiste der App; sie
 erscheint erst beim Zurückgehen zur Dateiliste wieder.
 
 ## 4. Datenhaltung und Löschung
 
-Verzeichnislisten, Metadaten, geladene Dateien und erzeugte Freigabelinks bleiben nur im
-Arbeitsspeicher.
+Verzeichnislisten, Metadaten und geladene Dateien bleiben nur im Arbeitsspeicher.
 Es gibt keinen Hive- oder SharedPreferences-Cache und keine Hintergrundsynchronisation. Der
 Dokumentbetrachter hält eine geladene Datei nur so lange, wie die Ansicht beziehungsweise der
 zugehörige Navigationsvorgang lebt. Eine Weitergabe erfolgt ausschließlich nach der bewussten
 Teilen-/Speichern-Aktion der nutzenden Person.
 
 Der System-Dateipicker liefert für einen Upload nur Name, MIME-Typ, Größe und einen lesenden
-Stream. Campus Köthen kopiert die Datei nicht in einen eigenen persistenten Cache. Öffentliche Links
-werden nach der Bestätigung unmittelbar an das OS-Share-Sheet übergeben. Das Erzeugen eines
-Links macht die ausgewählte Ressource für jede Person mit dem Link lesbar; die App weist darauf vor
-dem Netzwerkaufruf ausdrücklich hin. Die Freigabe bleibt serverseitig aktiv, bis sie in Nextcloud
-widerrufen wird; die App verwaltet oder persistiert die Freigabe nach der Übergabe nicht.
+Stream. Campus Köthen kopiert die Datei nicht in einen eigenen persistenten Cache.
 
 `−` und „Hochschulzugang vollständig löschen“ versuchen zuerst
 `DELETE /ocs/v2.php/core/apppassword` mit dem aktuellen App-Passwort. Auch wenn Nextcloud offline
@@ -116,9 +104,8 @@ dass eine verspätete Poll-Antwort das App-Passwort danach erneut schreibt.
 Die Funktion „Kontaktkarten“ verwendet den bestehenden Nextcloud-Dateizugang. Das ausgewählte Profilbild
 bleibt zunächst lokal und wird für die Karte als quadratisches PNG mit höchstens 512 × 512
 Pixeln ohne Kamerametadaten neu kodiert. Vor dem Upload muss die Person bestätigen, dass jede
-Person mit dem Link die Kopie abrufen kann. Die App legt bei Bedarf `/.Campus App` und darin
-`Freigegebene Bilder` mit `MKCOL` an. Nextcloud zeigt den Punktordner entsprechend der
-Datei-Einstellung für versteckte Dateien an. Für jede Freigabe lädt die App eine eigene
+Person mit dem Link die Kopie abrufen kann. Die App legt bei Bedarf `/ZZ-Campus App` und darin
+`Freigegebene Bilder` mit `MKCOL` an; „ZZ“ sortiert den Ordner der App hinter die eigenen Ordner. Für jede Freigabe lädt die App eine eigene
 `contact-card-<zufällige 128-Bit-ID>.png` per WebDAV mit `If-None-Match: *` hoch.
 
 Die OCS-Share-API erhält `shareType=3`, `permissions=1` und `expireDate=YYYY-MM-DD`
@@ -142,9 +129,9 @@ verfügbar. Der Link und das Bild gelangen weder an Campus API, Strapi, Telemetr
 App-Protokolle.
 
 Die App hält vor dem Upload einen verschlüsselten Eintrag mit zugehöriger Nutzer-ID,
-eindeutigem Dateinamen und Ordnerzuordnung fest. Freigaben aus
-`/Campus Koethen Kontaktbilder` bleiben am bisherigen Pfad und werden dort widerrufen oder
-bereinigt. Wenn der Upload einen ETag liefert, wird er gespeichert. Bei
+eindeutigem Dateinamen und Ordnerzuordnung fest. Freigaben aus den früheren Ordnern
+`/Campus Koethen Kontaktbilder` und `/.Campus App/Freigegebene Bilder` bleiben am bisherigen Pfad
+und werden dort widerrufen oder bereinigt. Wenn der Upload einen ETag liefert, wird er gespeichert. Bei
 erfolgreicher Freigabe kommen Ablaufdatum und OCS-Freigabe-ID hinzu. Fehlgeschlagene oder unterbrochene Vorgänge bleiben zur Bereinigung vorgemerkt. Die App
 entfernt beim nächsten Start fällige Kopien, wenn das zugehörige Konto verbunden ist. Ein
 fehlender Zugang oder eine nicht erreichbare Cloud lässt den Eintrag für spätere Starts bestehen.

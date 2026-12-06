@@ -54,9 +54,23 @@ void main() {
         'publication/contact-card-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.png',
         jsonEncode({'owner': 'demo', 'expiry': '2027-01-03'}),
       );
+      await box.writeChecked(
+        'publication-v2/contact-card-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.png',
+        jsonEncode({'owner': 'demo', 'expiry': '2027-01-03'}),
+      );
       final store = ContactCardStore(box);
-      final oldPublication = (await store.readImages()).single;
-      expect(oldPublication.folder, ContactImageFolder.legacy);
+      final oldPublications = await store.readImages();
+      expect(
+        {
+          for (final r in oldPublications)
+            r.filename.substring(13, 14): r.folder,
+        },
+        {
+          'a': ContactImageFolder.legacy,
+          // The hidden folder of the previous version stays its copies' home.
+          'b': ContactImageFolder.hidden,
+        },
+      );
       expect((await store.readProfile()).card.fields, {
         ContactField.name: 'Demo',
       });

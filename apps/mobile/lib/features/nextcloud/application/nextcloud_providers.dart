@@ -5,7 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/documents/app_document.dart';
 import '../data/nextcloud_dav_gateway.dart';
-import '../data/nextcloud_public_link_sharer.dart';
 import '../data/nextcloud_upload_picker.dart';
 import '../data/secure_nextcloud_credential_store.dart';
 import '../data/secure_nextcloud_favourite_store.dart';
@@ -45,11 +44,6 @@ final nextcloudContactImagesProvider = Provider<NextcloudContactImages>(
 final Provider<NextcloudUploadPicker> nextcloudUploadPickerProvider =
     Provider<NextcloudUploadPicker>(
       (Ref ref) => const SystemNextcloudUploadPicker(),
-    );
-
-final Provider<NextcloudPublicLinkSharer> nextcloudPublicLinkSharerProvider =
-    Provider<NextcloudPublicLinkSharer>(
-      (Ref ref) => const SystemNextcloudPublicLinkSharer(),
     );
 
 class NextcloudSessionGeneration extends Notifier<int> {
@@ -131,15 +125,6 @@ class NextcloudFileService {
     final (int generation, NextcloudCredential credential) = await _session();
     await _ref.read(nextcloudGatewayProvider).deleteEntry(credential, entry);
     _ensureCurrent(generation);
-  }
-
-  Future<Uri> createPublicShare(NextcloudEntry entry) async {
-    final (int generation, NextcloudCredential credential) = await _session();
-    final Uri result = await _ref
-        .read(nextcloudGatewayProvider)
-        .createPublicShare(credential, entry);
-    _ensureCurrent(generation);
-    return result;
   }
 
   Future<(int, NextcloudCredential)> _session() async {

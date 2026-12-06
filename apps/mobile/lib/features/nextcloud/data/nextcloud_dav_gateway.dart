@@ -697,65 +697,6 @@ class NextcloudDavGateway implements NextcloudGateway, NextcloudContactImages {
   }
 
   @override
-  Future<Uri> createPublicShare(
-    NextcloudCredential credential,
-    NextcloudEntry entry,
-  ) async {
-    _validateCredential(credential);
-    try {
-      if (_profile.normalizedSegments(entry.path).isEmpty) {
-        throw const NextcloudFailure(NextcloudFailureKind.invalidResponse);
-      }
-      final Response<Object?> response = await _dio.postUri<Object?>(
-        _profile.sharesUri,
-        data: <String, String>{
-          'path': entry.path,
-          'shareType': '3',
-          'permissions': '1',
-        },
-        options: Options(
-          contentType: Headers.formUrlEncodedContentType,
-          responseType: ResponseType.json,
-          followRedirects: false,
-          headers: _authorizedHeaders(
-            credential.loginName,
-            credential.appPassword,
-          ),
-        ),
-      );
-      if (response.statusCode == HttpStatus.unauthorized ||
-          response.statusCode == HttpStatus.forbidden) {
-        throw const NextcloudFailure(NextcloudFailureKind.permissionDenied);
-      }
-      if (response.statusCode != HttpStatus.ok) {
-        throw const NextcloudFailure(NextcloudFailureKind.shareFailed);
-      }
-      final Map<String, Object?> ocs = _objectMap(
-        _objectMap(response.data)['ocs'],
-      );
-      final Object? statusCode = _objectMap(ocs['meta'])['statuscode'];
-      if (statusCode != 100 && statusCode != 200) {
-        throw const NextcloudFailure(NextcloudFailureKind.shareFailed);
-      }
-      final Uri link = _strictUri(
-        _boundedString(_objectMap(ocs['data'])['url'], max: 2048),
-      );
-      if (!_profile.allowsPublicShareUri(link)) {
-        throw const NextcloudFailure(NextcloudFailureKind.invalidResponse);
-      }
-      return link;
-    } on NextcloudFailure {
-      rethrow;
-    } on DioException catch (error) {
-      throw _mapDio(error, mutation: NextcloudFailureKind.shareFailed);
-    } on ArgumentError {
-      throw const NextcloudFailure(NextcloudFailureKind.invalidResponse);
-    } catch (_) {
-      throw const NextcloudFailure(NextcloudFailureKind.invalidResponse);
-    }
-  }
-
-  @override
   Future<String?> uploadContactImage(
     NextcloudCredential account,
     String filename,

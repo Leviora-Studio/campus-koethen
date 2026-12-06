@@ -6,11 +6,19 @@ import 'dart:typed_data';
 import 'nextcloud_account.dart';
 import 'nextcloud_profile.dart';
 
-const contactImageParent = '/.Campus App';
+/// The app's own folder in the account's files; "ZZ" keeps it at the end
+/// of the alphabetical list, out of the way of the person's own folders.
+const contactImageParent = '/ZZ-Campus App';
 const contactImageDirectory = '$contactImageParent/Freigegebene Bilder';
 
+/// Where a shared copy lives. Copies stay where they were made: revoking
+/// and deleting them uses the folder recorded with them.
 enum ContactImageFolder {
+  /// The first versions' folder.
   legacy('/Campus Koethen Kontaktbilder'),
+
+  /// The hidden folder of the version before "ZZ-Campus App".
+  hidden('/.Campus App/Freigegebene Bilder'),
   shared(contactImageDirectory);
 
   const ContactImageFolder(this.path);

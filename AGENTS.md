@@ -81,15 +81,16 @@ Diese Datei ist für automatisierte und menschliche Beiträge gleichermaßen ver
      WebDAV-Aufrufe unter `/remote.php/dav/files/{eigene Nutzer-ID}`. Schreibzugriffe sind eng
      begrenzt auf bewusst ausgelöste Uploads über den Dateipicker ohne stilles Überschreiben
      und bestätigtes Löschen;
-     ein Ordner-DELETE muss ausdrücklich auf die rekursive Wirkung hinweisen. Nach separater
-     Bestätigung darf die OCS-Share-API einen nur lesbaren öffentlichen Link (`shareType=3`,
-     `permissions=1`) erzeugen. Der Link bleibt flüchtig, wird nie geloggt oder persistiert und
-     darf nur an das OS-Share-Sheet übergeben werden. Keine Umbenennungen, Verschiebungen,
+     ein Ordner-DELETE muss ausdrücklich auf die rekursive Wirkung hinweisen. Der Dateiexplorer
+     erzeugt ausdrücklich **keine** Freigaben, insbesondere keine öffentlichen Links. Keine
+     Umbenennungen, Verschiebungen,
      Hintergrundmutationen oder frei konfigurierbaren Nextcloud-Server. Für **„Kontaktkarten“**
      darf der Dateizugang nach separater Bestätigung eine verkleinerte Kopie ohne Kamerametadaten
-     im eigenen Unterordner `/.Campus App/Freigegebene Bilder` anlegen und einen öffentlichen
-     Nur-Lese-Link mit bestätigtem Ablaufdatum drei Kalendertage später erzeugen. Für ältere
-     Kopien gilt der aufgezeichnete Pfad `/Campus Koethen Kontaktbilder` bei Widerruf und Löschung. Ausschließlich dieser Link
+     im eigenen Unterordner `/ZZ-Campus App/Freigegebene Bilder` anlegen und einen öffentlichen
+     Nur-Lese-Link mit bestätigtem Ablaufdatum drei Kalendertage später erzeugen (die einzige
+     OCS-Share-Nutzung). Für ältere Kopien gilt der aufgezeichnete Pfad
+     `/Campus Koethen Kontaktbilder` beziehungsweise `/.Campus App/Freigegebene Bilder` bei
+     Widerruf und Löschung. Ausschließlich dieser Link
      darf in den QR-Code. Empfänger dürfen das Bild nach einem bewussten Tipp anonym über die
      erlaubten öffentlichen Pfade derselben Origin laden und Link und Bild geschützt mit der
      Kontaktkarte speichern. Die App speichert die nötigen Angaben für Widerruf und Löschung

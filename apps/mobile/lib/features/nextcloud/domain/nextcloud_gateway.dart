@@ -73,9 +73,4 @@ abstract interface class NextcloudGateway {
     NextcloudCredential credential,
     NextcloudEntry entry,
   );
-
-  Future<Uri> createPublicShare(
-    NextcloudCredential credential,
-    NextcloudEntry entry,
-  );
 }

@@ -357,10 +357,4 @@ class _Gateway implements NextcloudGateway {
     if (!deleteEntered.isCompleted) deleteEntered.complete();
     if (blockDelete) await releaseDelete.future;
   }
-
-  @override
-  Future<Uri> createPublicShare(
-    NextcloudCredential credential,
-    NextcloudEntry entry,
-  ) async => Uri.parse('https://cloud.hs-anhalt.de/s/test');
 }
