@@ -37,6 +37,7 @@ import "package:campus_koethen/core/theme/app_icons.dart";
 
 import '../../support/fake_mail.dart';
 import '../../support/pump_app.dart';
+import '../../support/layout_audit.dart';
 
 const MailCredentials _creds = MailCredentials(
   emailAddress: 'stud@hs-anhalt.de',
@@ -219,6 +220,7 @@ void main() {
 
       expect(find.text('Verbindung prüfen und anmelden'), findsOneWidget);
       expect(find.text('E-Mail-Adresse'), findsOneWidget);
+      expectFieldsSpaced(tester);
     });
 
     testWidgets('offers automatic attachment downloads during mail setup', (

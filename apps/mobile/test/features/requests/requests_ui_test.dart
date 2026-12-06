@@ -35,6 +35,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/fake_gremio.dart';
 import '../../support/pump_app.dart';
+import '../../support/layout_audit.dart';
 
 final DateTime _now = DateTime(2026, 8, 6, 12);
 
@@ -155,6 +156,7 @@ void main() {
           'Anlage B',
         ],
       );
+      expectFieldsSpaced(tester);
     });
 
     testWidgets('shows none of the invented placeholder fields', (
@@ -309,6 +311,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Bis zu 10.000 Zeichen.'), findsOneWidget);
+      expectFieldsSpaced(tester);
     });
 
     testWidgets('caps the name at 200 and the text at 10000', (

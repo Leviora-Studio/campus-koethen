@@ -203,7 +203,7 @@ class _GradeSetupScreenState extends ConsumerState<GradeSetupScreen> {
                         ? null
                         : l10n.gradeSetupUsernameRequired,
                   ),
-                  const SizedBox(height: AppSpacing.md),
+                  const SizedBox(height: AppSpacing.fieldGap),
                   TextFormField(
                     controller: _passwordController,
                     focusNode: _passwordFocus,

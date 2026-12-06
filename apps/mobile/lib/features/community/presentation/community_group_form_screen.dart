@@ -210,7 +210,7 @@ class _CommunityGroupFormScreenState
             ),
             onChanged: (_) => setState(() {}),
           ),
-          const SizedBox(height: AppSpacing.md),
+          const SizedBox(height: AppSpacing.fieldGap),
           TextField(
             controller: _description,
             enabled: !_busy,

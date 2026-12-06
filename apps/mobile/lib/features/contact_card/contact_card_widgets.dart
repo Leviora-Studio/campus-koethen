@@ -72,9 +72,17 @@ class ContactBody extends StatelessWidget {
       context.metrics.screenPadding,
       AppSpacing.xxl,
     );
+    // Form fields get the form gap to whatever is next to them; the rest
+    // of a card body stays compact.
+    bool field(Widget w) => w is TextFormField || w is TextField;
     final items = [
       for (final (index, child) in children.indexed) ...[
-        if (index > 0) const SizedBox(height: AppSpacing.sm),
+        if (index > 0)
+          SizedBox(
+            height: field(child) || field(children[index - 1])
+                ? AppSpacing.fieldGap
+                : AppSpacing.sm,
+          ),
         child,
       ],
     ];

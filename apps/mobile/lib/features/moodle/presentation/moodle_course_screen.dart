@@ -951,6 +951,7 @@ class _ForumReplyDialogState extends ConsumerState<_ForumReplyDialog> {
                 maxLength: 255,
                 decoration: InputDecoration(labelText: l10n.moodleForumSubject),
               ),
+              const SizedBox(height: AppSpacing.fieldGap),
               TextField(
                 controller: message,
                 enabled: !sending,
@@ -958,8 +959,14 @@ class _ForumReplyDialogState extends ConsumerState<_ForumReplyDialog> {
                 maxLength: 50000,
                 decoration: InputDecoration(labelText: l10n.moodleForumMessage),
               ),
-              if (uncertain) Text(l10n.moodleForumSendUncertain),
-              if (sending) const CircularProgressIndicator(),
+              if (uncertain) ...<Widget>[
+                const SizedBox(height: AppSpacing.md),
+                Text(l10n.moodleForumSendUncertain),
+              ],
+              if (sending) ...<Widget>[
+                const SizedBox(height: AppSpacing.md),
+                const CircularProgressIndicator(),
+              ],
             ],
           ),
         ),

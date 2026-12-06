@@ -23,6 +23,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/fake_grades.dart';
 import '../../support/pump_app.dart';
+import '../../support/layout_audit.dart';
 
 class _MemoryIdentityStore implements UniversityIdentityStore {
   UniversityIdentity? value;
@@ -148,6 +149,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Anmelden und Noten laden'), findsOneWidget);
     expect(find.text('Benutzername'), findsOneWidget);
+    expectFieldsSpaced(tester);
   });
 
   testWidgets(

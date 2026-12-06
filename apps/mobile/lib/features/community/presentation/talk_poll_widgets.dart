@@ -120,10 +120,10 @@ class _TalkPollFormScreenState extends ConsumerState<TalkPollFormScreen> {
             ),
             onChanged: (_) => setState(() {}),
           ),
-          const SizedBox(height: AppSpacing.sm),
+          const SizedBox(height: AppSpacing.fieldGap),
           for (int i = 0; i < _options.length; i++)
             Padding(
-              padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+              padding: const EdgeInsets.only(bottom: AppSpacing.fieldGap),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[

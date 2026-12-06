@@ -16,6 +16,14 @@ abstract final class AppSpacing {
 
   /// Horizontal margin from the screen edge to the content column.
   static const double gutter = 24;
+
+  /// Between two form fields stacked in a form, from the bottom of one
+  /// (its helper or counter included) to the top of the next. One value
+  /// everywhere, so no form looks squeezed next to another.
+  static const double fieldGap = lg;
+
+  /// Between two form fields side by side in one row.
+  static const double fieldGapInline = md;
 }
 
 /// Typed corner radii.

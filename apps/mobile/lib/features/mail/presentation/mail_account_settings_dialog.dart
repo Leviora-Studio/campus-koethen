@@ -88,7 +88,7 @@ class _MailAccountSettingsState
                 enabled: !_saving,
                 decoration: InputDecoration(labelText: l10n.mailSetupNameLabel),
               ),
-              const SizedBox(height: AppSpacing.lg),
+              const SizedBox(height: AppSpacing.fieldGap),
               TextField(
                 controller: _password,
                 enabled: !_saving,

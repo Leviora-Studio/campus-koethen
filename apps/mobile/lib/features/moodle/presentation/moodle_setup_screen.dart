@@ -165,7 +165,7 @@ class _MoodleSetupScreenState extends ConsumerState<MoodleSetupScreen> {
                         ? l10n.moodleUsernameRequired
                         : null,
                   ),
-                  const SizedBox(height: AppSpacing.md),
+                  const SizedBox(height: AppSpacing.fieldGap),
                   TextFormField(
                     controller: _passwordController,
                     enabled: !_busy,

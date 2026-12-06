@@ -303,7 +303,7 @@ class _UniversityAccountSetupSheetState
                             : l10n.universityAccountInvalidIdentity;
                       },
                     ),
-                    const SizedBox(height: AppSpacing.md),
+                    const SizedBox(height: AppSpacing.fieldGap),
                     TextFormField(
                       controller: _password,
                       enabled: !_busy,

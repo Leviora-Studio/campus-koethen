@@ -33,6 +33,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/fake_moodle.dart';
 import '../../support/pump_app.dart';
+import '../../support/layout_audit.dart';
 
 class _MemoryIdentityStore implements UniversityIdentityStore {
   UniversityIdentity? value;
@@ -178,6 +179,7 @@ void main() {
     // The connect gate is shown, not the overview.
     expect(find.text('Mit Moodle verbinden'), findsOneWidget);
     expect(find.text('Meine Kurse'), findsNothing);
+    expectFieldsSpaced(tester);
   });
 
   testWidgets('announces and locks the Moodle connection state', (

@@ -206,7 +206,7 @@ class _MailSetupScreenState extends ConsumerState<MailSetupScreen> {
                       prefixIcon: const Icon(AppIcons.badge_outlined),
                     ),
                   ),
-                  const SizedBox(height: AppSpacing.md),
+                  const SizedBox(height: AppSpacing.fieldGap),
                   TextFormField(
                     controller: _emailController,
                     focusNode: _emailFocus,
@@ -229,7 +229,7 @@ class _MailSetupScreenState extends ConsumerState<MailSetupScreen> {
                         ? null
                         : l10n.mailSetupInvalidEmail,
                   ),
-                  const SizedBox(height: AppSpacing.md),
+                  const SizedBox(height: AppSpacing.fieldGap),
                   TextFormField(
                     controller: _passwordController,
                     focusNode: _passwordFocus,

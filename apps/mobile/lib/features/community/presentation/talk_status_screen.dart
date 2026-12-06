@@ -368,7 +368,7 @@ class _MessageFields extends StatelessWidget {
                     onChanged: (_) => onEdited(),
                   ),
                 ),
-                const SizedBox(width: AppSpacing.sm),
+                const SizedBox(width: AppSpacing.fieldGapInline),
               ],
               Expanded(
                 child: TextField(
@@ -385,7 +385,7 @@ class _MessageFields extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: AppSpacing.sm),
+          const SizedBox(height: AppSpacing.fieldGap),
           DropdownButtonFormField<TalkStatusClear>(
             // A suggestion sets its own time; the key takes it over.
             key: ValueKey<TalkStatusClear>(clear),

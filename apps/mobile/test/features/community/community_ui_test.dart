@@ -61,6 +61,7 @@ import '../../support/fake_http_adapter.dart';
 import '../../support/fake_nextcloud.dart';
 import '../../support/fake_talk.dart';
 import '../../support/pump_app.dart';
+import '../../support/layout_audit.dart';
 
 // Synthetic demo groups only, modelled on the Talk documentation examples.
 
@@ -1695,6 +1696,8 @@ void main() {
       await tester.tap(find.text('Antwort hinzufügen'));
       await tester.pump();
       await tester.enterText(find.widgetWithText(TextField, 'Antwort 3'), 'Mi');
+      await tester.ensureVisible(find.text('Mehrere Antworten erlauben'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Mehrere Antworten erlauben'));
       await tester.pump();
       await tester.ensureVisible(find.byType(FilledButton));
@@ -1721,6 +1724,7 @@ void main() {
       );
       await tester.enterText(find.widgetWithText(TextField, 'Antwort 1'), 'Ja');
       await tester.ensureVisible(find.byType(FilledButton));
+      expectFieldsSpaced(tester);
       await tester.tap(find.byType(FilledButton));
       await tester.pump();
 
@@ -2378,6 +2382,7 @@ void main() {
       );
       expect(find.text('Regeln für Community-Gruppen'), findsOneWidget);
       expect(tester.widget<FilledButton>(createButton()).onPressed, isNull);
+      expectFieldsSpaced(tester);
 
       await tester.tap(
         find.text('Ich habe die Regeln gelesen und halte mich daran.'),

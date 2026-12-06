@@ -16,6 +16,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../support/layout_audit.dart';
+
 void main() {
   testWidgets('the overview shows each filled-in field of the own card', (
     tester,
@@ -63,6 +65,7 @@ void main() {
     await tester.tap(find.text('Edit card'));
     await tester.pumpAndSettle();
     expect(find.byType(TextFormField), findsNWidgets(5));
+    expectFieldsSpaced(tester);
   });
   testWidgets('saved cards are visible together and open directly', (
     tester,

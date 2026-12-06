@@ -127,7 +127,7 @@ class _EventOverviewScreenState extends ConsumerState<EventOverviewScreen>
                   if (value != null) selectedMonth = value;
                 },
               ),
-              const SizedBox(height: AppSpacing.md),
+              const SizedBox(height: AppSpacing.fieldGap),
               DropdownButtonFormField<int>(
                 initialValue: selectedYear,
                 isExpanded: true,

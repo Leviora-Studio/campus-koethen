@@ -14,6 +14,7 @@ import 'package:flutter_test/flutter_test.dart';
 import '../../support/fake_nextcloud.dart';
 import '../../support/fake_talk.dart';
 import '../../support/pump_app.dart';
+import '../../support/layout_audit.dart';
 
 // Demo data only.
 
@@ -65,6 +66,7 @@ void main() {
     expect(find.text('Andere sehen dich als offline'), findsOneWidget);
     // Busy needs Nextcloud 30.
     expect(find.text('Beschäftigt'), findsNothing);
+    expectFieldsSpaced(tester);
 
     await tapVisible(tester, find.text('Nicht stören'));
     expect(api.calls, contains('setPresence:dnd'));

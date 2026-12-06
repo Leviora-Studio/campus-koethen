@@ -112,7 +112,7 @@ class _OnboardingUniversityAccessStepState
             ),
             onChanged: widget.onEmailChanged,
           ),
-          const SizedBox(height: AppSpacing.md),
+          const SizedBox(height: AppSpacing.fieldGap),
           TextField(
             key: const ValueKey<String>('onboarding-university-username'),
             controller: _username,
@@ -127,7 +127,7 @@ class _OnboardingUniversityAccessStepState
             ),
             onChanged: widget.onUsernameChanged,
           ),
-          const SizedBox(height: AppSpacing.md),
+          const SizedBox(height: AppSpacing.fieldGap),
           TextField(
             key: const ValueKey<String>('onboarding-university-password'),
             controller: _password,
