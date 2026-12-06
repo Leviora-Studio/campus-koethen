@@ -10,6 +10,7 @@ import 'package:campus_koethen/features/mail/domain/mail_message.dart'
         MailAttachmentLimitException,
         MailAttachmentLimits,
         OutgoingAttachment,
+        OutgoingInlineImage,
         OutgoingMessage;
 import 'package:enough_mail/enough_mail.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -160,6 +161,78 @@ void main() {
         expect(secondBytes, bytes);
       },
     );
+  });
+
+  group('buildOutgoingMime with a formatted reply', () {
+    final Uint8List banner = Uint8List.fromList(<int>[0x89, 0x50, 0x4E, 0x47]);
+    OutgoingMessage reply({List<OutgoingAttachment> files = const []}) =>
+        OutgoingMessage(
+          to: const <String>['x@y.de'],
+          subject: 'Re: Hi',
+          text: 'Danke\n\nAm X schrieb Y:\n> Original',
+          html:
+              '<body><div>Danke</div><blockquote type="cite">'
+              '<img src="cid:banner@demo"><p>Original</p></blockquote></body>',
+          inlineImages: <OutgoingInlineImage>[
+            OutgoingInlineImage(
+              contentId: 'banner@demo',
+              mediaType: 'image/png',
+              bytes: banner,
+            ),
+          ],
+          attachments: files,
+        );
+
+    MimeMessage sentAndReceived(OutgoingMessage message) =>
+        MimeMessage.parseFromText(
+          buildOutgoingMime(_creds, message).renderMessage(),
+        );
+
+    MimePart? partWithId(MimeMessage mime, String id) => mime.allPartsFlat
+        .where((MimePart p) => p.getHeaderValue('content-id') == '<$id>')
+        .firstOrNull;
+
+    test('offers the reply as text and as HTML with its picture', () {
+      final MimeMessage mime = sentAndReceived(reply());
+
+      expect(mime.mediaType.sub, MediaSubtype.multipartAlternative);
+      expect(mime.decodeTextPlainPart(), contains('> Original'));
+      expect(mime.decodeTextHtmlPart(), contains('<blockquote type="cite">'));
+      final MimePart? picture = partWithId(mime, 'banner@demo');
+      expect(picture?.decodeContentBinary(), banner);
+      expect(picture?.mediaType.text, 'image/png');
+      expect(
+        picture?.getHeaderContentDisposition()?.disposition,
+        ContentDisposition.inline,
+      );
+      expect(
+        mime.findContentInfo(),
+        isEmpty,
+        reason: 'a picture in the text is not an attachment',
+      );
+    });
+
+    test('keeps files attached next to the formatted reply', () {
+      final Uint8List file = Uint8List.fromList(<int>[1, 2, 3]);
+      final MimeMessage mime = sentAndReceived(
+        reply(
+          files: <OutgoingAttachment>[
+            OutgoingAttachment(
+              filename: 'plan.pdf',
+              mediaType: 'application/pdf',
+              bytes: file,
+            ),
+          ],
+        ),
+      );
+
+      expect(mime.mediaType.sub, MediaSubtype.multipartMixed);
+      final ContentInfo info = mime.findContentInfo().single;
+      expect(info.fileName, 'plan.pdf');
+      expect(mime.getPart(info.fetchId)?.decodeContentBinary(), file);
+      expect(mime.decodeTextHtmlPart(), contains('<p>Original</p>'));
+      expect(partWithId(mime, 'banner@demo')?.decodeContentBinary(), banner);
+    });
   });
 
   test('refuses a message outside the attachment budget', () {

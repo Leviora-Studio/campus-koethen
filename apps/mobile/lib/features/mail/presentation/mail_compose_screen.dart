@@ -22,7 +22,9 @@ import '../domain/mail_gateway.dart';
 import '../domain/mail_message.dart';
 import 'compose_draft.dart';
 import 'mail_error_messages.dart';
+import 'mail_html_body.dart';
 import 'recipient_field.dart';
+import 'reply_quote.dart';
 import '../../../core/widgets/screen_scaffold.dart';
 
 /// A file picked for this draft: the port's handle plus its size, resolved
@@ -60,6 +62,9 @@ class _MailComposeScreenState extends ConsumerState<MailComposeScreen> {
   late final TextEditingController _bodyController;
   final FocusNode _toFocus = FocusNode();
   final FocusNode _ccFocus = FocusNode();
+
+  /// The message being answered; null for a new message.
+  ReplyQuote? get _quote => widget.draft?.quote;
 
   /// Ephemeral compose-only state — like the text controllers, this never
   /// leaves the screen except mapped into an [OutgoingMessage] at send time.
@@ -238,11 +243,15 @@ class _MailComposeScreenState extends ConsumerState<MailComposeScreen> {
       return;
     }
 
+    final ReplyQuote? quote = _quote;
+    final String reply = _bodyController.text;
     final OutgoingMessage message = OutgoingMessage(
       to: _parseRecipients(_toController.text),
       cc: _parseRecipients(_ccController.text),
       subject: _subjectController.text,
-      text: _bodyController.text,
+      text: quote?.plainText(reply) ?? reply,
+      html: quote?.html(reply),
+      inlineImages: quote?.inlineImages ?? const <OutgoingInlineImage>[],
       attachments: attachments,
     );
 
@@ -359,7 +368,7 @@ class _MailComposeScreenState extends ConsumerState<MailComposeScreen> {
       canPop: !sending && !_hasContent,
       onPopInvokedWithResult: _onPopInvoked,
       child: ScreenScaffold(
-        title: l10n.mailComposeTitle,
+        title: _quote == null ? l10n.mailComposeTitle : l10n.mailReply,
         compactTitle: true,
         singleLineTitle: true,
         actions: <Widget>[
@@ -501,12 +510,14 @@ class _MailComposeScreenState extends ConsumerState<MailComposeScreen> {
                     context.metrics.screenPadding,
                     AppSpacing.sm,
                     context.metrics.screenPadding,
-                    AppSpacing.xxl,
+                    _quote == null ? AppSpacing.xxl : AppSpacing.lg,
                   ),
                   child: TextFormField(
                     controller: _bodyController,
                     enabled: !sending,
-                    minLines: 12,
+                    // A reply leaves room for the answer and still shows the
+                    // start of the message it answers without scrolling.
+                    minLines: _quote == null ? 12 : 6,
                     maxLines: null,
                     keyboardType: TextInputType.multiline,
                     textCapitalization: TextCapitalization.sentences,
@@ -517,10 +528,60 @@ class _MailComposeScreenState extends ConsumerState<MailComposeScreen> {
                     ).copyWith(contentPadding: EdgeInsets.zero),
                   ),
                 ),
+                if (_quote case final ReplyQuote quote) _QuotedOriginal(quote),
               ],
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// The message a reply answers, below the text field: the attribution line,
+/// then the original set off by a rule and drawn as in the message view —
+/// formatting and pictures included. It is not editable; on sending it is
+/// quoted below the answer ([ReplyQuote]).
+class _QuotedOriginal extends StatelessWidget {
+  const _QuotedOriginal(this.quote);
+
+  final ReplyQuote quote;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppColors colors = context.colors;
+    final MailMessageDetail original = quote.original;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        context.metrics.screenPadding,
+        0,
+        context.metrics.screenPadding,
+        AppSpacing.xxl,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Text(
+            quote.attribution,
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(color: colors.textSecondary),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              border: BorderDirectional(
+                start: BorderSide(color: colors.rule, width: AppSizes.rule),
+              ),
+            ),
+            child: Padding(
+              padding: const EdgeInsetsDirectional.only(start: AppSpacing.md),
+              child: original.html != null
+                  ? MailHtmlBody(detail: original)
+                  : MailPlainTextBody(text: original.body),
+            ),
+          ),
+        ],
       ),
     );
   }

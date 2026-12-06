@@ -211,6 +211,8 @@ class OutgoingMessage {
     required this.to,
     required this.subject,
     required this.text,
+    this.html,
+    this.inlineImages = const <OutgoingInlineImage>[],
     this.cc = const <String>[],
     this.attachments = const <OutgoingAttachment>[],
   });
@@ -218,6 +220,31 @@ class OutgoingMessage {
   final List<String> to;
   final List<String> cc;
   final String subject;
+
+  /// The plain text — the whole message, or the fallback beside [html].
   final String text;
+
+  /// A formatted version of the same message, set for a reply that quotes a
+  /// formatted original. Null for a plain-text message.
+  final String? html;
+
+  /// The pictures [html] shows through `cid:` references.
+  final List<OutgoingInlineImage> inlineImages;
   final List<OutgoingAttachment> attachments;
+}
+
+/// A picture shown inside an outgoing message's HTML (`cid:[contentId]`),
+/// sent as an inline part rather than as an attachment.
+@immutable
+class OutgoingInlineImage {
+  const OutgoingInlineImage({
+    required this.contentId,
+    required this.mediaType,
+    required this.bytes,
+  });
+
+  /// Without angle brackets, exactly as the HTML references it.
+  final String contentId;
+  final String mediaType;
+  final Uint8List bytes;
 }

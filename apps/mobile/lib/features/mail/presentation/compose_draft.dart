@@ -4,6 +4,7 @@
 import 'package:meta/meta.dart';
 
 import '../domain/mail_message.dart';
+import 'reply_quote.dart';
 
 /// Pre-filled content handed to the compose screen — for a blank message, a
 /// reply or a reply-all. Pure data plus the pure logic that derives replies, so
@@ -15,12 +16,19 @@ class ComposeDraft {
     this.cc = const <String>[],
     this.subject = '',
     this.body = '',
+    this.quote,
   });
 
   final List<String> to;
   final List<String> cc;
   final String subject;
+
+  /// What the writer starts with — empty for a reply, whose answer is theirs.
   final String body;
+
+  /// The message a reply answers. Shown below the text and quoted on sending,
+  /// never put into the editable text itself.
+  final ReplyQuote? quote;
 
   /// A reply to [message]: the original sender — or, when the message names
   /// one, its `Reply-To` address.
@@ -31,7 +39,7 @@ class ComposeDraft {
     return ComposeDraft(
       to: _replyTargets(message),
       subject: replySubject(message.subject),
-      body: quotedBody(message.body, attribution),
+      quote: ReplyQuote(attribution: attribution, original: message),
     );
   }
 
@@ -60,12 +68,16 @@ class ComposeDraft {
       to: targets,
       cc: _dedupe(_clean(others)),
       subject: replySubject(message.subject),
-      body: quotedBody(message.body, attribution),
+      quote: ReplyQuote(attribution: attribution, original: message),
     );
   }
 
   bool get isEmpty =>
-      to.isEmpty && cc.isEmpty && subject.isEmpty && body.isEmpty;
+      to.isEmpty &&
+      cc.isEmpty &&
+      subject.isEmpty &&
+      body.isEmpty &&
+      quote == null;
 
   /// `Reply-To` wins over `From` (RFC 5322 §3.6.2): mailing lists, offices
   /// and no-reply senders use it to route answers.
@@ -104,7 +116,8 @@ String replySubject(String subject) {
 }
 
 /// Builds a quoted body: two blank lines, the attribution line, then every
-/// original line prefixed with `> `.
+/// original line prefixed with `> ` — the plain-text form of a reply's quote
+/// (see [ReplyQuote.plainText]).
 String quotedBody(String body, String attribution) {
   final String quoted = body
       .split('\n')

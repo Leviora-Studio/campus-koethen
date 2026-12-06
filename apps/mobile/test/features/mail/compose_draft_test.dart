@@ -60,8 +60,22 @@ void main() {
       expect(draft.to, <String>['alice@hs-anhalt.de']);
       expect(draft.cc, isEmpty);
       expect(draft.subject, 'Re: Projekt');
-      expect(draft.body, contains('> Zeile eins'));
-      expect(draft.body, contains('> Zeile zwei'));
+      expect(
+        draft.quote?.plainText('Danke'),
+        'Danke\n\nAm 20. schrieb Alice:\n> Zeile eins\n> Zeile zwei',
+      );
+    });
+
+    test('leaves the text to the writer: the original is a quote, not text '
+        'to edit', () {
+      final ComposeDraft draft = ComposeDraft.reply(
+        _detail(),
+        attribution: 'Am 20. schrieb Alice:',
+      );
+      expect(draft.body, isEmpty);
+      expect(draft.quote?.attribution, 'Am 20. schrieb Alice:');
+      expect(draft.quote?.original.body, 'Zeile eins\nZeile zwei');
+      expect(draft.isEmpty, isFalse);
     });
   });
 

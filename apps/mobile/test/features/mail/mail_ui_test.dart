@@ -1597,6 +1597,52 @@ void main() {
       expect(gateway.sent.single.to, <String>['alice@hs-anhalt.de']);
       expect(gateway.sent.single.cc, <String>['bob@hs-anhalt.de']);
     });
+
+    testWidgets('shows the answered message below the text, as in the '
+        'message view, and quotes it only on sending', (
+      WidgetTester tester,
+    ) async {
+      final store = InMemoryMailCredentialStore()..write(_creds);
+      final gateway = FakeMailGateway();
+      await pumpScreen(
+        tester,
+        MailComposeScreen(
+          draft: ComposeDraft.reply(
+            MailMessageDetail(
+              id: '9',
+              subject: 'Demo-Rundmail',
+              from: const MailAddress(email: 'alice@hs-anhalt.de'),
+              to: const <MailAddress>[],
+              date: null,
+              body: 'Demo-Einladung\nZweite Zeile',
+              html: '<body><p>Demo-Einladung</p><p>Zweite Zeile</p></body>',
+            ),
+            attribution: 'Am Demo-Tag schrieb Alice:',
+          ),
+        ),
+        overrides: _mail(gateway, store),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Antworten'), findsWidgets);
+      expect(find.text('Am Demo-Tag schrieb Alice:'), findsOneWidget);
+      expect(find.textContaining('Demo-Einladung'), findsWidgets);
+      expect(find.textContaining('> '), findsNothing);
+      final TextFormField body = tester.widget<TextFormField>(
+        find.byType(TextFormField).last,
+      );
+      expect(body.controller?.text, isEmpty);
+
+      await tester.enterText(find.byType(TextFormField).last, 'Danke!');
+      await tester.tap(find.byIcon(AppIcons.send_outlined));
+      await tester.pumpAndSettle();
+
+      final OutgoingMessage sent = gateway.sent.single;
+      expect(sent.text, startsWith('Danke!\n\nAm Demo-Tag schrieb Alice:'));
+      expect(sent.text, contains('> Demo-Einladung'));
+      expect(sent.html, contains('<blockquote type="cite"'));
+      expect(sent.html, contains('<p>Demo-Einladung</p>'));
+    });
   });
 
   group('compose attachments', () {

@@ -116,6 +116,14 @@ Anhangs nutzt den ganzen Bildschirm.
   reinen Weiterleitung, wird nichts eingeklappt.
 - **Antworten** und — nur wenn es weitere Empfänger erreicht — **Allen antworten** liegen in einer
   festen Leiste am unteren Rand; Verschieben und Löschen in der Kopfzeile.
+- **Beim Antworten** bleibt das Textfeld für die eigene Antwort leer. Darunter steht nach
+  „Am … schrieb …:“ die beantwortete Nachricht, nicht bearbeitbar und so dargestellt wie in der
+  Nachrichtenansicht, Bilder eingeschlossen. Erst beim Senden wird sie zitiert: als HTML-Zitat
+  (`blockquote type="cite"`) mit den eingebetteten Bildern der Nachricht als Inline-Teile
+  (`multipart/related`) und daneben als Klartext-Alternative mit `>`-Zeilen. Skripte,
+  Formulare und eingebettete Frames der Nachricht werden nicht übernommen; ein Bild, dessen
+  Inhalt die Nachricht nicht mitgebracht hat, entfällt. Dateianhänge der beantworteten
+  Nachricht werden wie üblich nicht mitgesendet.
 
 ## Offline & Synchronisierung
 

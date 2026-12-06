@@ -39,10 +39,17 @@ MimeMessage buildOutgoingMime(
     ..cc = message.cc
         .map((String address) => MailAddress('', address))
         .toList(growable: false)
-    ..subject = message.subject
-    ..text = message.text
-    ..characterSet = CharacterSet.utf8
-    ..transferEncoding = TransferEncoding.quotedPrintable;
+    ..subject = message.subject;
+
+  final String? html = message.html;
+  if (html == null) {
+    builder
+      ..text = message.text
+      ..characterSet = CharacterSet.utf8
+      ..transferEncoding = TransferEncoding.quotedPrintable;
+  } else {
+    _addFormattedBody(builder, message, html);
+  }
 
   for (final model.OutgoingAttachment attachment in message.attachments) {
     builder.addBinary(
@@ -53,4 +60,46 @@ MimeMessage buildOutgoingMime(
   }
 
   return builder.buildMimeMessage();
+}
+
+/// The text and the HTML as alternatives of one another; the HTML together
+/// with its pictures (`multipart/related`) when it shows any. Without files
+/// the alternatives are the message itself, otherwise its first part, ahead
+/// of the files.
+void _addFormattedBody(
+  MessageBuilder builder,
+  model.OutgoingMessage message,
+  String html,
+) {
+  final PartBuilder alternatives;
+  if (message.attachments.isEmpty) {
+    builder.setContentType(MediaSubtype.multipartAlternative.mediaType);
+    alternatives = builder;
+  } else {
+    alternatives = builder.addMultipartAlternative();
+  }
+  alternatives.addTextPlain(
+    message.text,
+    transferEncoding: TransferEncoding.quotedPrintable,
+  );
+  if (message.inlineImages.isEmpty) {
+    alternatives.addTextHtml(
+      html,
+      transferEncoding: TransferEncoding.quotedPrintable,
+    );
+    return;
+  }
+  final PartBuilder related = alternatives.addPart(
+    mediaSubtype: MediaSubtype.multipartRelated,
+  );
+  related.addTextHtml(html, transferEncoding: TransferEncoding.quotedPrintable);
+  for (final model.OutgoingInlineImage image in message.inlineImages) {
+    related
+        .addBinary(
+          image.bytes,
+          MediaType.fromText(image.mediaType),
+          disposition: ContentDispositionHeader.from(ContentDisposition.inline),
+        )
+        .setHeader('Content-ID', '<${image.contentId}>');
+  }
 }
