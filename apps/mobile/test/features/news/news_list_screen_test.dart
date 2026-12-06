@@ -274,6 +274,9 @@ void main() {
     await _pumpFeed(tester, adapter: workingApi());
 
     expect(find.widgetWithText(OutlinedButton, 'Events'), findsOneWidget);
+    // Calendar and canteen sit beside it, each opening its own page.
+    expect(find.widgetWithText(OutlinedButton, 'Kalender'), findsOneWidget);
+    expect(find.widgetWithText(OutlinedButton, 'Mensa'), findsOneWidget);
   });
 
   testWidgets('a throwing cache still yields a working screen', (
