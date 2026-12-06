@@ -25,6 +25,7 @@ import '../domain/talk_message.dart';
 import '../domain/talk_poll.dart';
 import '../domain/talk_room.dart';
 import '../domain/talk_tags.dart';
+import '../domain/talk_user_status.dart';
 import 'talk_parsers.dart';
 
 /// Sent with every request so the app password shows up recognisably under
@@ -75,13 +76,26 @@ const List<String> _allowedPathPrefixes = <String>[
   '/remote.php/dav/files/',
 ];
 
+/// Nextcloud `user_status`: the own status and the ready-made messages,
+/// exactly — never the list of everyone's statuses or another person's.
+const String _userStatus = '/ocs/v2.php/apps/user_status/api/v1';
+const Set<String> _allowedExactPaths = <String>{
+  '$_userStatus/user_status',
+  '$_userStatus/user_status/status',
+  '$_userStatus/user_status/message',
+  '$_userStatus/user_status/message/custom',
+  '$_userStatus/user_status/message/predefined',
+  '$_userStatus/predefined_statuses',
+};
+
 /// Whether [uri] is on the exact Talk origin and an allowed path.
 bool talkAllows(Uri uri) {
   if (!const NextcloudProfile().allows(uri) || uri.fragment.isNotEmpty) {
     return false;
   }
   if (uri.pathSegments.any((String s) => s == '..' || s == '.')) return false;
-  return _allowedPathPrefixes.any(uri.path.startsWith);
+  return _allowedExactPaths.contains(uri.path) ||
+      _allowedPathPrefixes.any(uri.path.startsWith);
 }
 
 /// The one component that talks to Nextcloud Talk.
@@ -258,7 +272,11 @@ class TalkHttpClient implements TalkApi {
     final r = await _ocs(
       credential,
       'GET',
-      _uri('$_v4/room', <String, Object?>{'noStatusUpdate': 1}),
+      _uri('$_v4/room', <String, Object?>{
+        'noStatusUpdate': 1,
+        // The other person's status in direct chats (user_status app).
+        'includeStatus': true,
+      }),
     );
     return parseRooms(r.data, selfUserId: credential.userId);
   }
@@ -1199,6 +1217,100 @@ class TalkHttpClient implements TalkApi {
     if (r.status == 204) return const <TalkNotification>[];
     return parseNotifications(r.data);
   }
+
+  @override
+  Future<TalkUserStatus> ownStatus(NextcloudCredential credential) async {
+    final r = await _ocs(
+      credential,
+      'GET',
+      _uri('$_userStatus/user_status'),
+      emptyStatuses: const <int>{404},
+    );
+    if (r.status == 404) return TalkUserStatus.none;
+    return parseUserStatus(r.data);
+  }
+
+  @override
+  Future<TalkUserStatus> setPresence(
+    NextcloudCredential credential,
+    TalkPresence presence,
+  ) async {
+    if (!presence.isChoosable) {
+      throw const TalkFailure(TalkFailureKind.invalidResponse);
+    }
+    final r = await _ocs(
+      credential,
+      'PUT',
+      _uri('$_userStatus/user_status/status'),
+      body: <String, Object?>{'statusType': presence.value},
+    );
+    return parseUserStatus(r.data);
+  }
+
+  @override
+  Future<TalkUserStatus> setStatusMessage(
+    NextcloudCredential credential, {
+    required String message,
+    String icon = '',
+    DateTime? clearAt,
+  }) async {
+    final String text = message.trim();
+    if (!isValidStatusMessage(text)) {
+      throw const TalkFailure(TalkFailureKind.descriptionTooLong);
+    }
+    if (!isValidStatusIcon(icon)) {
+      throw const TalkFailure(TalkFailureKind.invalidResponse);
+    }
+    final r = await _ocs(
+      credential,
+      'PUT',
+      _uri('$_userStatus/user_status/message/custom'),
+      body: <String, Object?>{
+        'statusIcon': icon.isEmpty ? null : icon,
+        'message': text,
+        'clearAt': _seconds(clearAt),
+      },
+    );
+    return parseUserStatus(r.data);
+  }
+
+  @override
+  Future<TalkUserStatus> setPredefinedStatus(
+    NextcloudCredential credential,
+    String id, {
+    DateTime? clearAt,
+  }) async {
+    if (!isValidPredefinedStatusId(id)) {
+      throw const TalkFailure(TalkFailureKind.invalidResponse);
+    }
+    final r = await _ocs(
+      credential,
+      'PUT',
+      _uri('$_userStatus/user_status/message/predefined'),
+      body: <String, Object?>{'messageId': id, 'clearAt': _seconds(clearAt)},
+    );
+    return parseUserStatus(r.data);
+  }
+
+  @override
+  Future<void> clearStatusMessage(NextcloudCredential credential) async {
+    await _ocs(credential, 'DELETE', _uri('$_userStatus/user_status/message'));
+  }
+
+  @override
+  Future<List<TalkPredefinedStatus>> predefinedStatuses(
+    NextcloudCredential credential,
+  ) async {
+    final r = await _ocs(
+      credential,
+      'GET',
+      _uri('$_userStatus/predefined_statuses'),
+    );
+    return parsePredefinedStatuses(r.data);
+  }
+
+  static int? _seconds(DateTime? at) =>
+      at == null ? null : at.toUtc().millisecondsSinceEpoch ~/ 1000;
 }
 
 String _referenceId() {

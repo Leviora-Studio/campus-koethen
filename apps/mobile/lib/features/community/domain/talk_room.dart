@@ -3,6 +3,8 @@
 
 import 'package:meta/meta.dart';
 
+import 'talk_user_status.dart';
+
 /// Conversation types of the Talk API (constants: `roomType`).
 enum TalkRoomType {
   oneToOne(1),
@@ -82,6 +84,7 @@ class TalkRoom {
     this.canPost = true,
     this.canReact = true,
     this.tagIds = const <String>[],
+    this.peerStatus,
   });
 
   final String token;
@@ -120,6 +123,11 @@ class TalkRoom {
 
   /// The account's own conversation tags on this chat (sections, § 7.2).
   final List<String> tagIds;
+
+  /// The status of the other person in a direct chat, when Nextcloud's
+  /// `user_status` app is on; `null` in groups. Kept in memory only: the
+  /// Talk cache does not store it.
+  final TalkUserStatus? peerStatus;
 
   bool get isModerator => _moderatorTypes.contains(participantType);
 
@@ -161,6 +169,7 @@ class TalkRoom {
     canPost: canPost,
     canReact: canReact,
     tagIds: tagIds ?? this.tagIds,
+    peerStatus: peerStatus,
   );
 
   @override
@@ -189,7 +198,8 @@ class TalkRoom {
       other.avatarVersion == avatarVersion &&
       other.canPost == canPost &&
       other.canReact == canReact &&
-      _sameList(other.tagIds, tagIds);
+      _sameList(other.tagIds, tagIds) &&
+      other.peerStatus == peerStatus;
 
   @override
   int get hashCode => Object.hashAll(<Object?>[
@@ -217,6 +227,7 @@ class TalkRoom {
     canPost,
     canReact,
     Object.hashAll(tagIds),
+    peerStatus,
   ]);
 
   @override

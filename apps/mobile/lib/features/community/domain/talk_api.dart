@@ -10,6 +10,7 @@ import 'talk_message.dart';
 import 'talk_poll.dart';
 import 'talk_room.dart';
 import 'talk_tags.dart';
+import 'talk_user_status.dart';
 
 /// A file chosen with the system picker for sending into a chat.
 class TalkUploadFile {
@@ -287,5 +288,37 @@ abstract interface class TalkApi {
     NextcloudCredential credential,
     String token,
     int id,
+  );
+
+  /// The account's own status (capability `user_status`);
+  /// [TalkUserStatus.none] when none was ever set.
+  Future<TalkUserStatus> ownStatus(NextcloudCredential credential);
+
+  /// Sets online, away, busy, do not disturb or invisible.
+  Future<TalkUserStatus> setPresence(
+    NextcloudCredential credential,
+    TalkPresence presence,
+  );
+
+  /// A message of one's own, with an optional emoji.
+  Future<TalkUserStatus> setStatusMessage(
+    NextcloudCredential credential, {
+    required String message,
+    String icon = '',
+    DateTime? clearAt,
+  });
+
+  /// One of Nextcloud's ready-made messages.
+  Future<TalkUserStatus> setPredefinedStatus(
+    NextcloudCredential credential,
+    String id, {
+    DateTime? clearAt,
+  });
+
+  Future<void> clearStatusMessage(NextcloudCredential credential);
+
+  /// The ready-made messages in the account's language.
+  Future<List<TalkPredefinedStatus>> predefinedStatuses(
+    NextcloudCredential credential,
   );
 }

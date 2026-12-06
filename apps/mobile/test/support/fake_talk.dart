@@ -16,6 +16,7 @@ import 'package:campus_koethen/features/community/domain/talk_message.dart';
 import 'package:campus_koethen/features/community/domain/talk_poll.dart';
 import 'package:campus_koethen/features/community/domain/talk_room.dart';
 import 'package:campus_koethen/features/community/domain/talk_tags.dart';
+import 'package:campus_koethen/features/community/domain/talk_user_status.dart';
 import 'package:campus_koethen/features/nextcloud/domain/nextcloud_account.dart';
 import 'package:flutter/painting.dart';
 
@@ -57,6 +58,7 @@ TalkRoom demoRoom(
   int participantType = 3,
   int unread = 0,
   bool canDelete = false,
+  TalkUserStatus? peerStatus,
 }) => TalkRoom(
   token: token,
   type: type,
@@ -67,6 +69,7 @@ TalkRoom demoRoom(
   attendeeId: 1,
   unreadMessages: unread,
   canDeleteConversation: canDelete,
+  peerStatus: peerStatus,
 );
 
 class InMemoryTalkLocalStore implements TalkLocalStore {
@@ -740,4 +743,82 @@ class FakeTalkApi implements TalkApi {
   @override
   Future<List<TalkNotification>> notifications(NextcloudCredential c) =>
       _do('notifications', () => pending);
+
+  // ---- user_status ----
+
+  TalkUserStatus status = TalkUserStatus.none;
+  List<TalkPredefinedStatus> predefined = demoPredefinedStatuses;
+
+  @override
+  Future<TalkUserStatus> ownStatus(NextcloudCredential c) =>
+      _do('ownStatus', () => status);
+  @override
+  Future<TalkUserStatus> setPresence(NextcloudCredential c, TalkPresence p) =>
+      _do(
+        'setPresence:${p.value}',
+        () => status = TalkUserStatus(
+          presence: p,
+          icon: status.icon,
+          message: status.message,
+          clearAt: status.clearAt,
+          predefinedId: status.predefinedId,
+        ),
+      );
+  @override
+  Future<TalkUserStatus> setStatusMessage(
+    NextcloudCredential c, {
+    required String message,
+    String icon = '',
+    DateTime? clearAt,
+  }) => _do(
+    'setStatusMessage:$icon$message',
+    () => status = TalkUserStatus(
+      presence: status.presence,
+      icon: icon.isEmpty ? null : icon,
+      message: message,
+      clearAt: clearAt,
+    ),
+  );
+  @override
+  Future<TalkUserStatus> setPredefinedStatus(
+    NextcloudCredential c,
+    String id, {
+    DateTime? clearAt,
+  }) => _do('setPredefinedStatus:$id', () {
+    final TalkPredefinedStatus p = predefined.firstWhere(
+      (TalkPredefinedStatus x) => x.id == id,
+    );
+    return status = TalkUserStatus(
+      presence: status.presence,
+      icon: p.icon,
+      message: p.message,
+      clearAt: clearAt,
+      predefinedId: id,
+    );
+  });
+  @override
+  Future<void> clearStatusMessage(NextcloudCredential c) =>
+      _do('clearStatusMessage', () {
+        status = TalkUserStatus(presence: status.presence);
+      });
+  @override
+  Future<List<TalkPredefinedStatus>> predefinedStatuses(
+    NextcloudCredential c,
+  ) => _do('predefinedStatuses', () => predefined);
 }
+
+/// Demo ready-made messages, marked as demo.
+const List<TalkPredefinedStatus> demoPredefinedStatuses =
+    <TalkPredefinedStatus>[
+      TalkPredefinedStatus(
+        id: 'meeting',
+        icon: '📅',
+        message: 'Demo: In einer Besprechung',
+        clear: TalkStatusClear.oneHour,
+      ),
+      TalkPredefinedStatus(
+        id: 'vacationing',
+        icon: '🌴',
+        message: 'Demo: Im Urlaub',
+      ),
+    ];

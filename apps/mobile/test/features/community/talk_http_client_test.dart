@@ -6,6 +6,8 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:campus_koethen/features/community/data/talk_http_client.dart';
+import 'package:campus_koethen/features/community/data/talk_parsers.dart'
+    show parseCapabilities;
 import 'package:campus_koethen/features/community/domain/talk_api.dart';
 import 'package:campus_koethen/features/community/domain/talk_capabilities.dart';
 import 'package:campus_koethen/features/community/domain/talk_failure.dart';
@@ -13,6 +15,7 @@ import 'package:campus_koethen/features/community/domain/talk_message.dart';
 import 'package:campus_koethen/features/community/domain/talk_poll.dart';
 import 'package:campus_koethen/features/community/domain/talk_room.dart';
 import 'package:campus_koethen/features/community/domain/talk_tags.dart';
+import 'package:campus_koethen/features/community/domain/talk_user_status.dart';
 import 'package:campus_koethen/features/nextcloud/domain/nextcloud_account.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -1435,5 +1438,347 @@ void main() {
         throwsA(isA<TalkFailure>()),
       );
     });
+  });
+
+  group('user status', () {
+    const String base =
+        'https://cloud.hs-anhalt.de/ocs/v2.php/apps/user_status/api/v1';
+
+    Map<String, Object?> body(RequestOptions r) =>
+        jsonDecode(r.data as String) as Map<String, Object?>;
+
+    Map<String, Object?> statusJson({
+      String status = 'online',
+      String? message = 'Demo: Lerngruppe',
+      String? icon = '📚',
+      int? clearAt = 1765000800,
+      String? messageId,
+    }) => <String, Object?>{
+      'userId': 'demo-student',
+      'message': message,
+      'messageId': messageId,
+      'messageIsPredefined': messageId != null,
+      'icon': icon,
+      'clearAt': clearAt,
+      'status': status,
+      'statusIsUserDefined': true,
+    };
+
+    test('only the own status and the ready-made messages are allowed', () {
+      for (final String ok in <String>[
+        '$base/user_status',
+        '$base/user_status/status',
+        '$base/user_status/message',
+        '$base/user_status/message/custom',
+        '$base/user_status/message/predefined',
+        '$base/predefined_statuses',
+      ]) {
+        expect(talkAllows(Uri.parse(ok)), isTrue, reason: ok);
+      }
+      for (final String bad in <String>[
+        // Everyone's statuses, someone else's status, heartbeats.
+        '$base/statuses',
+        '$base/statuses/someone',
+        '$base/heartbeat',
+        '$base/user_statuses',
+        '$base/user_status/../statuses',
+        '$base/user_status/revert/abc',
+      ]) {
+        expect(talkAllows(Uri.parse(bad)), isFalse, reason: bad);
+      }
+    });
+
+    test('the capability is read with emoji and busy support', () {
+      final TalkCapabilities caps = parseCapabilities(<String, Object?>{
+        'capabilities': <String, Object?>{
+          'spreed': <String, Object?>{
+            'features': <String>['chat-v2'],
+          },
+          'user_status': <String, Object?>{
+            'enabled': true,
+            'restore': true,
+            'supports_emoji': true,
+            'supports_busy': true,
+          },
+        },
+      });
+      expect(caps.hasUserStatus, isTrue);
+      expect(caps.userStatusEmoji, isTrue);
+      expect(caps.userStatusBusy, isTrue);
+
+      final TalkCapabilities off = parseCapabilities(<String, Object?>{
+        'capabilities': <String, Object?>{
+          'spreed': <String, Object?>{
+            'features': <String>['chat-v2'],
+          },
+          'user_status': <String, Object?>{'enabled': false},
+        },
+      });
+      expect(off.hasUserStatus, isFalse);
+      expect(
+        parseCapabilities(<String, Object?>{
+          'capabilities': <String, Object?>{
+            'spreed': <String, Object?>{
+              'features': <String>['chat-v2'],
+            },
+          },
+        }).hasUserStatus,
+        isFalse,
+      );
+    });
+
+    test('the own status is read; none set yet is a 404', () async {
+      int calls = 0;
+      final (TalkHttpClient client, _Adapter adapter) = _client((_) {
+        calls++;
+        return calls == 1
+            ? _Reply(_ocs(statusJson(status: 'dnd')))
+            : _Reply(_ocs(null, statuscode: 404), status: 404);
+      });
+      final TalkUserStatus status = await client.ownStatus(_credential);
+      expect(
+        status,
+        TalkUserStatus(
+          presence: TalkPresence.dnd,
+          icon: '📚',
+          message: 'Demo: Lerngruppe',
+          clearAt: DateTime.fromMillisecondsSinceEpoch(
+            1765000800 * 1000,
+            isUtc: true,
+          ),
+        ),
+      );
+      expect(adapter.requests.single.method, 'GET');
+      expect(
+        adapter.requests.single.uri.path,
+        '/ocs/v2.php/apps/user_status/api/v1/user_status',
+      );
+      expect(await client.ownStatus(_credential), TalkUserStatus.none);
+    });
+
+    test('an unknown state or a malformed status is refused', () async {
+      final (TalkHttpClient client, _) = _client(
+        (_) => _Reply(_ocs(statusJson(status: 'hacking'))),
+      );
+      await expectLater(
+        client.ownStatus(_credential),
+        throwsA(const TalkFailure(TalkFailureKind.invalidResponse)),
+      );
+    });
+
+    test('the state is a PUT of statusType', () async {
+      final (TalkHttpClient client, _Adapter adapter) = _client(
+        (_) => _Reply(_ocs(statusJson(status: 'away'))),
+      );
+      final TalkUserStatus s = await client.setPresence(
+        _credential,
+        TalkPresence.away,
+      );
+      final RequestOptions r = adapter.requests.single;
+      expect(r.method, 'PUT');
+      expect(
+        r.uri.path,
+        '/ocs/v2.php/apps/user_status/api/v1/user_status/status',
+      );
+      expect(body(r), <String, Object?>{'statusType': 'away'});
+      expect(s.presence, TalkPresence.away);
+    });
+
+    test('offline cannot be chosen', () async {
+      final (TalkHttpClient client, _Adapter adapter) = _client(
+        (_) => _Reply(_ocs(statusJson())),
+      );
+      await expectLater(
+        client.setPresence(_credential, TalkPresence.offline),
+        throwsA(const TalkFailure(TalkFailureKind.invalidResponse)),
+      );
+      expect(adapter.requests, isEmpty);
+    });
+
+    test('an own message is a PUT of emoji, text and clear time', () async {
+      final (TalkHttpClient client, _Adapter adapter) = _client(
+        (_) => _Reply(_ocs(statusJson())),
+      );
+      await client.setStatusMessage(
+        _credential,
+        message: '  Demo: Lerngruppe ',
+        icon: '📚',
+        clearAt: DateTime.fromMillisecondsSinceEpoch(
+          1765000800 * 1000,
+          isUtc: true,
+        ),
+      );
+      await client.setStatusMessage(_credential, message: 'Demo: Ohne Ende');
+      final List<RequestOptions> r = adapter.requests;
+      expect(
+        r.first.uri.path,
+        '/ocs/v2.php/apps/user_status/api/v1/user_status/message/custom',
+      );
+      expect(r.first.method, 'PUT');
+      expect(body(r.first), <String, Object?>{
+        'statusIcon': '📚',
+        'message': 'Demo: Lerngruppe',
+        'clearAt': 1765000800,
+      });
+      expect(body(r.last), <String, Object?>{
+        'statusIcon': null,
+        'message': 'Demo: Ohne Ende',
+        'clearAt': null,
+      });
+    });
+
+    test(
+      'a too long message or a letter as emoji is refused locally',
+      () async {
+        final (TalkHttpClient client, _Adapter adapter) = _client(
+          (_) => _Reply(_ocs(statusJson())),
+        );
+        await expectLater(
+          client.setStatusMessage(_credential, message: 'x' * 81),
+          throwsA(const TalkFailure(TalkFailureKind.descriptionTooLong)),
+        );
+        await expectLater(
+          client.setStatusMessage(_credential, message: 'Hi', icon: 'A'),
+          throwsA(const TalkFailure(TalkFailureKind.invalidResponse)),
+        );
+        expect(adapter.requests, isEmpty);
+      },
+    );
+
+    test('a ready-made message is a PUT of its id and clear time', () async {
+      final (TalkHttpClient client, _Adapter adapter) = _client(
+        (_) => _Reply(_ocs(statusJson(messageId: 'meeting'))),
+      );
+      final TalkUserStatus s = await client.setPredefinedStatus(
+        _credential,
+        'meeting',
+        clearAt: DateTime.fromMillisecondsSinceEpoch(
+          1765000800 * 1000,
+          isUtc: true,
+        ),
+      );
+      final RequestOptions r = adapter.requests.single;
+      expect(
+        r.uri.path,
+        '/ocs/v2.php/apps/user_status/api/v1/user_status/message/predefined',
+      );
+      expect(body(r), <String, Object?>{
+        'messageId': 'meeting',
+        'clearAt': 1765000800,
+      });
+      expect(s.predefinedId, 'meeting');
+    });
+
+    test('clearing the message is a DELETE', () async {
+      final (TalkHttpClient client, _Adapter adapter) = _client(
+        (_) => _Reply(_ocs(<Object?>[])),
+      );
+      await client.clearStatusMessage(_credential);
+      final RequestOptions r = adapter.requests.single;
+      expect(r.method, 'DELETE');
+      expect(
+        r.uri.path,
+        '/ocs/v2.php/apps/user_status/api/v1/user_status/message',
+      );
+    });
+
+    test(
+      'ready-made messages: hidden and malformed ones are dropped',
+      () async {
+        final (TalkHttpClient client, _) = _client(
+          (_) => _Reply(
+            _ocs(<Object?>[
+              <String, Object?>{
+                'id': 'meeting',
+                'icon': '📅',
+                'message': 'In einer Besprechung',
+                'clearAt': <String, Object?>{'type': 'period', 'time': 3600},
+                'visible': true,
+              },
+              <String, Object?>{
+                'id': 'remote-work',
+                'icon': '🏡',
+                'message': 'Im Homeoffice',
+                'clearAt': <String, Object?>{'type': 'end-of', 'time': 'day'},
+              },
+              <String, Object?>{
+                'id': 'vacationing',
+                'icon': '🌴',
+                'message': 'Im Urlaub',
+                'clearAt': null,
+              },
+              <String, Object?>{
+                'id': 'call',
+                'icon': '💬',
+                'message': 'In einem Anruf',
+                'clearAt': null,
+                'visible': false,
+              },
+              <String, Object?>{'id': 'broken'},
+            ]),
+          ),
+        );
+        expect(
+          await client.predefinedStatuses(_credential),
+          const <TalkPredefinedStatus>[
+            TalkPredefinedStatus(
+              id: 'meeting',
+              icon: '📅',
+              message: 'In einer Besprechung',
+              clear: TalkStatusClear.oneHour,
+            ),
+            TalkPredefinedStatus(
+              id: 'remote-work',
+              icon: '🏡',
+              message: 'Im Homeoffice',
+              clear: TalkStatusClear.today,
+            ),
+            TalkPredefinedStatus(
+              id: 'vacationing',
+              icon: '🌴',
+              message: 'Im Urlaub',
+            ),
+          ],
+        );
+      },
+    );
+
+    test(
+      'rooms ask for the status of the other person in direct chats',
+      () async {
+        final (TalkHttpClient client, _Adapter adapter) = _client(
+          (_) => _Reply(
+            _ocs(<Object?>[
+              <String, Object?>{
+                ..._roomJson('abcd2345', 'Demo Person', type: 1),
+                'status': 'dnd',
+                'statusIcon': '🎧',
+                'statusMessage': 'Demo: Konzentriert',
+                'statusClearAt': null,
+              },
+              <String, Object?>{
+                ..._roomJson('efgh6789', 'Demo Gruppe'),
+                'status': 'online',
+              },
+            ]),
+          ),
+        );
+        final List<TalkRoom> rooms = await client.rooms(_credential);
+        expect(
+          adapter.requests.single.uri.queryParameters['includeStatus'],
+          'true',
+        );
+        expect(
+          rooms.first.peerStatus,
+          const TalkUserStatus(
+            presence: TalkPresence.dnd,
+            icon: '🎧',
+            message: 'Demo: Konzentriert',
+          ),
+        );
+        // Groups have no one status.
+        expect(rooms.last.peerStatus, isNull);
+      },
+    );
   });
 }

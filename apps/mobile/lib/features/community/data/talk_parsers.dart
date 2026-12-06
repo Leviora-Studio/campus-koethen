@@ -8,6 +8,7 @@ import '../domain/talk_message.dart';
 import '../domain/talk_poll.dart';
 import '../domain/talk_room.dart';
 import '../domain/talk_tags.dart';
+import '../domain/talk_user_status.dart';
 
 /// Typed parsers for every Talk/Nextcloud answer the app reads.
 ///
@@ -63,6 +64,7 @@ TalkCapabilities parseCapabilities(Object? data) {
   final Map<String, Object?>? spreed = _mapOrNull(capabilities['spreed']);
   final bool notifications = capabilities['notifications'] is Map;
   if (spreed == null) {
+    // Without Talk the status is of no use in the app either.
     return TalkCapabilities(
       features: const <String>{},
       notificationsAvailable: notifications,
@@ -85,6 +87,8 @@ TalkCapabilities parseCapabilities(Object? data) {
   final int? descriptionLength = _int(conversations['description-length']);
   final int? maxLength = _int(chat['max-length']);
   final String folder = _string(attachments['folder'], max: 512) ?? '/Talk';
+  final ({bool hasUserStatus, bool userStatusEmoji, bool userStatusBusy})
+  status = _userStatusCapability(capabilities);
   return TalkCapabilities(
     features: Set<String>.unmodifiable(features),
     descriptionLength: descriptionLength != null && descriptionLength > 0
@@ -95,7 +99,114 @@ TalkCapabilities parseCapabilities(Object? data) {
     attachmentsAllowed: _bool(attachments['allowed'], fallback: true),
     attachmentsFolder: _validFolder(folder) ? folder : '/Talk',
     notificationsAvailable: notifications,
+    hasUserStatus: status.hasUserStatus,
+    userStatusEmoji: status.userStatusEmoji,
+    userStatusBusy: status.userStatusBusy,
   );
+}
+
+/// The `user_status` capability, off when it is missing or malformed.
+({bool hasUserStatus, bool userStatusEmoji, bool userStatusBusy})
+_userStatusCapability(Map<String, Object?> capabilities) {
+  final Map<String, Object?>? raw = _mapOrNull(capabilities['user_status']);
+  final bool on = raw != null && _bool(raw['enabled']);
+  return (
+    hasUserStatus: on,
+    userStatusEmoji: on && _bool(raw['supports_emoji']),
+    userStatusBusy: on && _bool(raw['supports_busy']),
+  );
+}
+
+/// The own status as Nextcloud answers it; an unknown state is refused.
+TalkUserStatus parseUserStatus(Object? data) {
+  final Map<String, Object?> raw = _map(data);
+  final TalkPresence presence =
+      TalkPresence.fromValue(raw['status']) ?? (throw _invalid);
+  return TalkUserStatus(
+    presence: presence,
+    icon: _statusIcon(raw['icon']),
+    message: _statusMessage(raw['message']),
+    clearAt: _statusClearAt(raw['clearAt']),
+    predefinedId: _bool(raw['messageIsPredefined'])
+        ? _predefinedId(raw['messageId'])
+        : null,
+  );
+}
+
+/// The other person's status on a direct chat of the room list; `null` for
+/// groups, for a missing or an unknown state.
+TalkUserStatus? _peerStatus(Map<String, Object?> room, TalkRoomType type) {
+  if (type != TalkRoomType.oneToOne) return null;
+  final TalkPresence? presence = TalkPresence.fromValue(room['status']);
+  if (presence == null) return null;
+  return TalkUserStatus(
+    presence: presence,
+    icon: _statusIcon(room['statusIcon']),
+    message: _statusMessage(room['statusMessage']),
+    clearAt: _statusClearAt(room['statusClearAt']),
+  );
+}
+
+String? _statusIcon(Object? raw) {
+  final String? icon = _string(raw, max: kMaxStatusIconLength);
+  return icon == null || icon.isEmpty || !isValidStatusIcon(icon) ? null : icon;
+}
+
+String? _statusMessage(Object? raw) {
+  final String? text = _string(raw, max: 4 * kMaxStatusMessageLength)?.trim();
+  if (text == null || text.isEmpty) return null;
+  return text.replaceAll(RegExp(r'[\x00-\x1f\x7f]'), ' ');
+}
+
+DateTime? _statusClearAt(Object? raw) {
+  final int? seconds = _int(raw);
+  return seconds == null || seconds <= 0
+      ? null
+      : DateTime.fromMillisecondsSinceEpoch(seconds * 1000, isUtc: true);
+}
+
+String? _predefinedId(Object? raw) {
+  final String? id = _string(raw, max: 64);
+  return id != null && isValidPredefinedStatusId(id) ? id : null;
+}
+
+/// Ids of ready-made messages: short, lower-case words with dashes.
+bool isValidPredefinedStatusId(String id) =>
+    RegExp(r'^[a-z0-9][a-z0-9_-]{0,63}$').hasMatch(id);
+
+/// The ready-made messages to offer; hidden and malformed ones are dropped.
+List<TalkPredefinedStatus> parsePredefinedStatuses(Object? data) {
+  if (data is! List) throw _invalid;
+  return List<TalkPredefinedStatus>.unmodifiable(<TalkPredefinedStatus>[
+    for (final Object? entry in data.take(100)) ?_tryPredefined(entry),
+  ]);
+}
+
+TalkPredefinedStatus? _tryPredefined(Object? entry) {
+  final Map<String, Object?>? raw = _mapOrNull(entry);
+  if (raw == null || raw['visible'] == false) return null;
+  final String? id = _predefinedId(raw['id']);
+  final String? icon = _statusIcon(raw['icon']);
+  final String? message = _statusMessage(raw['message']);
+  if (id == null || icon == null || message == null) return null;
+  return TalkPredefinedStatus(
+    id: id,
+    icon: icon,
+    message: message,
+    clear: _clearAfter(_mapOrNull(raw['clearAt'])),
+  );
+}
+
+TalkStatusClear _clearAfter(Map<String, Object?>? raw) {
+  if (raw == null) return TalkStatusClear.never;
+  return switch ((raw['type'], raw['time'])) {
+    ('period', 1800) => TalkStatusClear.thirtyMinutes,
+    ('period', 3600) => TalkStatusClear.oneHour,
+    ('period', 14400) => TalkStatusClear.fourHours,
+    ('end-of', 'day') => TalkStatusClear.today,
+    ('end-of', 'week') => TalkStatusClear.thisWeek,
+    _ => TalkStatusClear.never,
+  };
 }
 
 bool _validFolder(String folder) {
@@ -171,6 +282,7 @@ TalkRoom? _tryRoom(Object? raw, {required String selfUserId}) {
         (permissions == null || permissions == 0 || permissions & 128 != 0),
     canReact: permissions == null || permissions == 0 || permissions & 256 != 0,
     tagIds: parseTagIds(room['tagIds']),
+    peerStatus: _peerStatus(room, type),
   );
 }
 

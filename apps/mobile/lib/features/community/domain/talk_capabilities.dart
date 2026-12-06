@@ -17,6 +17,9 @@ class TalkCapabilities {
     this.attachmentsAllowed = true,
     this.attachmentsFolder = '/Talk',
     this.notificationsAvailable = false,
+    this.hasUserStatus = false,
+    this.userStatusEmoji = false,
+    this.userStatusBusy = false,
   });
 
   /// No Talk at all on the instance.
@@ -29,6 +32,16 @@ class TalkCapabilities {
   final bool attachmentsAllowed;
   final String attachmentsFolder;
   final bool notificationsAvailable;
+
+  /// Nextcloud's `user_status` app is on: the own status can be set and the
+  /// status of others is shown.
+  final bool hasUserStatus;
+
+  /// Status messages may carry an emoji (`supports_emoji`).
+  final bool userStatusEmoji;
+
+  /// "Busy" is a state of its own (`supports_busy`, Nextcloud 30+).
+  final bool userStatusBusy;
 
   bool has(String feature) => features.contains(feature);
 
@@ -67,7 +80,10 @@ class TalkCapabilities {
       other.canCreate == canCreate &&
       other.attachmentsAllowed == attachmentsAllowed &&
       other.attachmentsFolder == attachmentsFolder &&
-      other.notificationsAvailable == notificationsAvailable;
+      other.notificationsAvailable == notificationsAvailable &&
+      other.hasUserStatus == hasUserStatus &&
+      other.userStatusEmoji == userStatusEmoji &&
+      other.userStatusBusy == userStatusBusy;
 
   @override
   int get hashCode => Object.hash(
@@ -78,5 +94,8 @@ class TalkCapabilities {
     attachmentsAllowed,
     attachmentsFolder,
     notificationsAvailable,
+    hasUserStatus,
+    userStatusEmoji,
+    userStatusBusy,
   );
 }
