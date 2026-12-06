@@ -3,6 +3,7 @@
 
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -1013,14 +1014,7 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen> {
                     TalkChatInfoScreen(token: widget.token),
               ),
             ),
-      actions: <Widget>[
-        if (room != null && room.type.isGroupLike)
-          IconButton(
-            tooltip: l10n.communityReport,
-            icon: const Icon(AppIcons.report_outlined),
-            onPressed: () => showCommunityReportDialog(context, room),
-          ),
-      ],
+      // Reporting a group lives in its overview, behind the title.
     );
 
     final Widget? bottom = !loaded
