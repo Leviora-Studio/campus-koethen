@@ -434,14 +434,17 @@ class _DayNavigator extends ConsumerWidget {
           // The stepper is unbounded: a reader who walked a fortnight forward
           // had exactly as many taps back. The calendar has had a "today"
           // action all along; this screen had none.
-          if (_isAwayFromToday(date))
-            IconButton(
-              tooltip: l10n.canteenTodayAction,
-              onPressed: () => ref
-                  .read(selectedMenuDayProvider.notifier)
-                  .select(DateTime.now()),
-              icon: const Icon(AppIcons.today_outlined),
-            ),
+          // Always in its place, so the date does not jump sideways
+          // between today and every other day; on today it rests.
+          IconButton(
+            tooltip: l10n.canteenTodayAction,
+            onPressed: _isAwayFromToday(date)
+                ? () => ref
+                      .read(selectedMenuDayProvider.notifier)
+                      .select(DateTime.now())
+                : null,
+            icon: const Icon(AppIcons.today_outlined),
+          ),
           IconButton(
             tooltip: l10n.canteenPreviousDay,
             onPressed: () =>
@@ -455,14 +458,18 @@ class _DayNavigator extends ConsumerWidget {
                 AppDateFormats.weekdayDate(date, locale),
               ),
               excludeSemantics: true,
+              // One line on a phone; the year is said only when it is not
+              // this one, and always to a screen reader.
               child: Text(
-                AppDateFormats.weekdayDate(date, locale),
+                date.year == DateTime.now().year
+                    ? AppDateFormats.weekdayDayMonth(date, locale)
+                    : AppDateFormats.weekdayDate(date, locale),
                 textAlign: TextAlign.center,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: Theme.of(
                   context,
-                ).textTheme.headlineSmall?.copyWith(color: colors.textPrimary),
+                ).textTheme.titleLarge?.copyWith(color: colors.textPrimary),
               ),
             ),
           ),

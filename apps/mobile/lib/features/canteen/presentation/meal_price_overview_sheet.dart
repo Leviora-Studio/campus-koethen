@@ -7,6 +7,7 @@ import "package:campus_koethen/core/theme/app_icons.dart";
 import '../../../core/locale/formatters.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimensions.dart';
+import '../../../core/theme/app_metrics.dart';
 import '../../../core/widgets/sheet_body.dart';
 import '../../../l10n/l10n.dart';
 import '../data/canteen_models.dart';
@@ -73,10 +74,10 @@ class _MealPriceOverviewSheet extends StatelessWidget {
     };
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.lg,
+      padding: EdgeInsets.fromLTRB(
+        context.metrics.screenPadding,
         0,
-        AppSpacing.lg,
+        context.metrics.screenPadding,
         AppSpacing.xl,
       ),
       child: SheetBody(

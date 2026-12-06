@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import '../../../core/locale/formatters.dart';
 import '../../../core/theme/app_dimensions.dart';
 import '../../../core/theme/app_icons.dart';
+import '../../../core/theme/app_metrics.dart';
 import '../../../l10n/l10n.dart';
 import '../data/canteen_card_reader.dart';
 
@@ -96,10 +97,10 @@ class _CanteenCardSheetState extends State<_CanteenCardSheet> {
     final balance = _balance;
     return SafeArea(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.lg,
+        padding: EdgeInsets.fromLTRB(
+          context.metrics.screenPadding,
           0,
-          AppSpacing.lg,
+          context.metrics.screenPadding,
           AppSpacing.lg,
         ),
         child: Column(

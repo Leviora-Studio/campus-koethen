@@ -171,54 +171,66 @@ class MealCard extends StatelessWidget {
               ],
             ),
 
-            if (meal.subtitle != null) ...<Widget>[
-              const SizedBox(height: AppSpacing.xxs),
-              Text(
-                meal.subtitle!,
-                style: text.bodyMedium?.copyWith(color: colors.textSecondary),
-              ),
-            ],
+            // What the dish comes with, and the star beside it like the
+            // trailing action of a list row, rather than on a line of its own.
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: <Widget>[
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      if (meal.subtitle != null) ...<Widget>[
+                        const SizedBox(height: AppSpacing.xxs),
+                        Text(
+                          meal.subtitle!,
+                          style: text.bodyMedium?.copyWith(
+                            color: colors.textSecondary,
+                          ),
+                        ),
+                      ],
 
-            if (meal.extras.isNotEmpty) ...<Widget>[
-              const SizedBox(height: AppSpacing.md),
-              _LabelledWrap(
-                label: l10n.canteenExtrasLabel,
-                values: meal.extras,
-              ),
-            ],
-            if (meal.nonIngredientMarkers.isNotEmpty) ...<Widget>[
-              const SizedBox(height: AppSpacing.md),
-              _LabelledWrap(
-                label: l10n.canteenMarkersLabel,
-                values: meal.nonIngredientMarkers
-                    .map((MealMarker marker) => marker.label)
-                    .toList(growable: false),
-              ),
-            ],
-
-            if (onToggleFavourite != null)
-              Align(
-                alignment: AlignmentDirectional.centerEnd,
-                // No compact density: in Material 3 it shrinks the button AND
-                // its padded tap target by 8 dp, to 40 dp — under the
-                // project's own 48 dp floor, on the main action of the card —
-                // and a minimum-size constraint cannot undo that (G-06). The
-                // constraints keep the button itself at 48 dp, also where the
-                // platform does not pad tap targets.
-                child: IconButton(
-                  constraints: const BoxConstraints(
-                    minWidth: AppSizes.minTouchTarget,
-                    minHeight: AppSizes.minTouchTarget,
-                  ),
-                  tooltip: isFavourite
-                      ? l10n.canteenFavouriteRemove
-                      : l10n.canteenFavouriteAdd,
-                  onPressed: onToggleFavourite,
-                  icon: Icon(
-                    isFavourite ? AppIcons.star : AppIcons.star_border,
+                      if (meal.extras.isNotEmpty) ...<Widget>[
+                        const SizedBox(height: AppSpacing.md),
+                        _LabelledWrap(
+                          label: l10n.canteenExtrasLabel,
+                          values: meal.extras,
+                        ),
+                      ],
+                      if (meal.nonIngredientMarkers.isNotEmpty) ...<Widget>[
+                        const SizedBox(height: AppSpacing.md),
+                        _LabelledWrap(
+                          label: l10n.canteenMarkersLabel,
+                          values: meal.nonIngredientMarkers
+                              .map((MealMarker marker) => marker.label)
+                              .toList(growable: false),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
-              ),
+                if (onToggleFavourite != null)
+                  // No compact density: in Material 3 it shrinks the button
+                  // AND its padded tap target by 8 dp, to 40 dp — under the
+                  // project's own 48 dp floor, on the main action of the
+                  // card — and a minimum-size constraint cannot undo that
+                  // (G-06). The constraints keep the button itself at 48 dp,
+                  // also where the platform does not pad tap targets.
+                  IconButton(
+                    constraints: const BoxConstraints(
+                      minWidth: AppSizes.minTouchTarget,
+                      minHeight: AppSizes.minTouchTarget,
+                    ),
+                    tooltip: isFavourite
+                        ? l10n.canteenFavouriteRemove
+                        : l10n.canteenFavouriteAdd,
+                    onPressed: onToggleFavourite,
+                    icon: Icon(
+                      isFavourite ? AppIcons.star : AppIcons.star_border,
+                    ),
+                  ),
+              ],
+            ),
           ],
         ),
       ),

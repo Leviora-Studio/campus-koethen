@@ -9,6 +9,7 @@ import '../../../core/network/loaded.dart';
 import '../../../core/prefs/settings_controller.dart';
 import '../../../core/site/campus_site.dart';
 import '../../../core/theme/app_dimensions.dart';
+import '../../../core/theme/app_metrics.dart';
 import '../../../core/widgets/state_views.dart';
 import '../../../l10n/l10n.dart';
 import '../application/canteen_providers.dart';
@@ -104,10 +105,10 @@ class CanteenPickerList extends ConsumerWidget {
       children: <Widget>[
         if (showTitle)
           Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.lg,
+            padding: EdgeInsets.fromLTRB(
+              context.metrics.screenPadding,
               0,
-              AppSpacing.lg,
+              context.metrics.screenPadding,
               AppSpacing.sm,
             ),
             child: Semantics(
@@ -136,7 +137,7 @@ class CanteenPickerList extends ConsumerWidget {
                     canteen.site != null &&
                     _startsGroup(ordered, canteen))
                   _SiteHeading(label: canteen.site!.label(l10n)),
-                RadioListTile<String>.adaptive(
+                RadioListTile<String>(
                   value: canteen.slug,
                   title: Text(canteen.displayName),
                   subtitle: canteen.campusLabel == null
@@ -166,10 +167,10 @@ class _SiteHeading extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.lg,
+      padding: EdgeInsets.fromLTRB(
+        context.metrics.screenPadding,
         AppSpacing.md,
-        AppSpacing.lg,
+        context.metrics.screenPadding,
         AppSpacing.xs,
       ),
       child: Semantics(
