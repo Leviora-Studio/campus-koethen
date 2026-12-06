@@ -155,9 +155,8 @@ class _NavigationSettingsScreenState
   /// A temporarily unavailable module (greyed out in More) is not offered
   /// either: as a tab it would open its screen directly and bypass the lock.
   ///
-  /// Non-pinnable modules never appear here: settings and the about page are
-  /// not places to spend time in, and offering them would only produce a bar
-  /// slot nobody wants.
+  /// The about page is never offered: it belongs to the legal block at the
+  /// end of More.
   List<Widget> _availableIn(
     ModuleCategory category,
     List<AppModule> chosen,

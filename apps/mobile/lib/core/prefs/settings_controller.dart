@@ -264,6 +264,8 @@ class SettingsController extends Notifier<AppSettings> {
       reducedMotion: store.getInt(PreferenceKeys.reducedMotion) == 1,
       navigation: NavigationConfig.fromStorage(
         store.getStringList(PreferenceKeys.navigationTabs),
+        // Onboarded but no stored bar: installed before Start existed.
+        existingInstall: store.getInt(PreferenceKeys.onboardingCompleted) == 1,
       ),
       preferredCanteenSlug: store.getString(PreferenceKeys.preferredCanteen),
       campusSite: CampusSite.fromStorage(
@@ -481,8 +483,18 @@ class SettingsController extends Notifier<AppSettings> {
   }
 
   /// Marks the onboarding as answered — completed or deliberately skipped.
+  ///
+  /// Completing it also stores the bar when none is stored yet, so the next
+  /// start does not take the install for one from before Start.
   Future<void> setOnboardingCompleted(bool completed) async {
     state = state.copyWith(onboardingCompleted: completed);
+    if (completed &&
+        _store.getStringList(PreferenceKeys.navigationTabs) == null) {
+      await _store.setStringList(
+        PreferenceKeys.navigationTabs,
+        state.navigation.toStorage(),
+      );
+    }
     await _store.setInt(PreferenceKeys.onboardingCompleted, completed ? 1 : 0);
   }
 
@@ -527,6 +539,8 @@ class SettingsController extends Notifier<AppSettings> {
       PreferenceKeys.chatsMessageDensity,
       PreferenceKeys.chatsColour,
       PreferenceKeys.chatsWallpaper,
+      PreferenceKeys.startBlocks,
+      PreferenceKeys.startShortcuts,
     ]) {
       // Each key on its own: a throw used to abandon the loop, leaving a half
       // reset behind a snack bar that said it was done — and the untouched
@@ -536,6 +550,16 @@ class SettingsController extends Notifier<AppSettings> {
       } catch (_) {
         complete = false;
       }
+    }
+    // The current default bar, stored: an empty key would read as an install
+    // from before Start and bring the old bar back.
+    try {
+      await _store.setStringList(
+        PreferenceKeys.navigationTabs,
+        NavigationConfig.defaults.toStorage(),
+      );
+    } catch (_) {
+      complete = false;
     }
     // Rebuilt from the store rather than assumed: after a partial failure the
     // published state has to match what is actually persisted.

@@ -216,8 +216,19 @@ lib/
 ```
 
 Navigation: **vier frei wählbare Module plus ein festes „Mehr"**, jedes mit eigenem
-Navigationsstack. Voreingestellt sind **News · Kalender · Mensa · E-Mail · Mehr**; die ersten vier
-sind in den Einstellungen austauschbar und per Drag-and-drop sortierbar.
+Navigationsstack. Bei einer Neuinstallation voreingestellt sind **Start · News · Chats · E-Mail ·
+Mehr**; die ersten vier sind in den Einstellungen austauschbar und per Drag-and-drop sortierbar.
+Installationen aus der Zeit vor „Start", die nie eine eigene Leiste gespeichert haben, behalten
+**News · Kalender · Mensa · E-Mail**; „Start" steht für sie unter „Mehr". Die App öffnet immer auf
+dem ersten Tab der Leiste.
+
+**Start** (`lib/features/start/`) ist eine Übersicht aus vier Bausteinen, die sich ein- und
+ausblenden und umsortieren lassen: Shortcuts in bis zu acht frei gewählte Bereiche, „Heute" (was
+heute im Kalender noch ansteht), „Mensa heute" (die heutigen Gerichte der gewählten Mensa nach den
+eigenen Filtern) und „Ungelesen & Aufgaben" (ungelesene E-Mails im lokalen Posteingangs-Cache,
+Chats mit Neuem, offene Aufgaben). Start liest ausschließlich, was die Bereiche selbst schon
+halten — dieselben Provider wie deren eigene Bildschirme; es lädt und speichert nichts eigenes außer
+der Anordnung (zwei kurze Listen in den Einstellungen).
 
 Woraus diese Navigation besteht, entscheidet **ein** typisierter Modulkatalog
 (`lib/app/app_modules.dart`): Storage-ID, Route, voller und kurzer Titel, Icons, Kategorie,
@@ -228,7 +239,8 @@ jemand eine davon vergisst.
 
 Die Mehr-Ansicht wird daraus abgeleitet: Was angeheftet ist, erscheint dort **nicht** zusätzlich;
 alles andere steht unter seiner kanonischen Kategorie (**Studium**, **Campus**, **App**).
-Einstellungen und „Über die App" sind nicht anheftbar und stehen immer unter **App**. Gespeichert
+Jeder Bereich ist anheftbar, auch Kontaktkarten und Einstellungen. Nur „Über die App" nicht: Es
+gehört zum Block „Rechtliches" am Ende von „Mehr" neben Impressum und Datenschutz. Gespeichert
 werden ausschließlich die vier stabilen Modul-IDs in ihrer Reihenfolge; unbekannte IDs, Duplikate
 oder eine falsche Anzahl werden beim Lesen repariert, sodass keine Konfiguration ein Modul
 unerreichbar machen kann.

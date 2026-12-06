@@ -24,6 +24,7 @@ import 'package:campus_koethen/core/theme/app_theme.dart';
 import 'package:campus_koethen/core/theme/appearance_preferences.dart';
 import 'package:campus_koethen/features/more/presentation/more_screen.dart';
 import 'package:campus_koethen/features/news/presentation/news_list_screen.dart';
+import 'package:campus_koethen/features/start/presentation/start_screen.dart';
 import 'package:campus_koethen/features/notifications/application/notification_providers.dart';
 import 'package:campus_koethen/features/notifications/data/device_time_zone.dart';
 import 'package:campus_koethen/features/settings/presentation/settings_screen.dart';
@@ -132,33 +133,46 @@ void main() {
       ),
       // Four modules the user may change, then a fixed More. The four here are
       // the product defaults until the user picks otherwise.
-      <String>['News', 'Kalender', 'Mensa', 'E-Mail', 'Mehr'],
+      <String>['Start', 'News', 'Chats', 'E-Mail', 'Mehr'],
     );
     expect(bar.destinations.last.icon, AppIcons.grid_on_outlined);
     expect(bar.destinations.last.selectedIcon, AppIcons.grid_on_outlined);
   });
 
-  testWidgets('navigates to the calendar', (WidgetTester tester) async {
+  testWidgets('navigates to the news feed', (WidgetTester tester) async {
     await pumpApp(tester);
 
     await tester.tap(
       find.descendant(
         of: find.byType(TaktNavigationBar),
-        matching: find.text('Kalender'),
+        matching: find.text('News'),
       ),
     );
     await tester.pumpAndSettle();
 
-    // The calendar's explicit view toggle (month vs list) is shown.
-    expect(find.text('Liste'), findsOneWidget);
+    expect(find.byType(NewsListScreen), findsOneWidget);
   });
 
-  testWidgets('starts on the news feed', (WidgetTester tester) async {
+  testWidgets('starts on the Start overview', (WidgetTester tester) async {
     await pumpApp(tester);
 
+    expect(find.byType(StartScreen), findsOneWidget);
+    expect(find.byType(NewsListScreen), findsNothing);
+  });
+
+  testWidgets('an install from before Start opens on its first tab', (
+    WidgetTester tester,
+  ) async {
+    await pumpApp(
+      tester,
+      useCampusApp: true,
+      store: InMemoryKeyValueStore(<String, Object>{
+        PreferenceKeys.onboardingCompleted: 1,
+      }),
+    );
+
     expect(find.byType(NewsListScreen), findsOneWidget);
-    // The calendar view toggle is not shown until the Kalender tab is opened.
-    expect(find.text('Liste'), findsNothing);
+    expect(find.byType(StartScreen), findsNothing);
   });
 
   testWidgets('keeps five destinations usable on a narrow device', (
@@ -172,9 +186,9 @@ void main() {
 
     expect(tester.takeException(), isNull);
     for (final String label in <String>[
+      'Start',
       'News',
-      'Kalender',
-      'Mensa',
+      'Chats',
       'E-Mail',
       'Mehr',
     ]) {
@@ -203,20 +217,28 @@ void main() {
     await tester.tap(
       find.descendant(
         of: find.byType(TaktNavigationBar),
-        matching: find.text('Kalender'),
+        matching: find.text('News'),
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Liste'), findsOneWidget);
+    expect(find.byType(NewsListScreen), findsOneWidget);
   });
 
   testWidgets('renders the English navigation', (WidgetTester tester) async {
     await pumpApp(tester, locale: AppLocales.english);
 
-    await tester.tap(find.text('Calendar'));
+    expect(
+      find.descendant(
+        of: find.byType(TaktNavigationBar),
+        matching: find.text('Home'),
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('More'));
     await tester.pumpAndSettle();
 
-    expect(find.text('List'), findsOneWidget);
+    expect(find.byType(MoreScreen), findsOneWidget);
+    expect(find.text('Calendar'), findsWidgets);
   });
 
   testWidgets('switches language without invalid inherited dependencies', (
@@ -554,7 +576,7 @@ void main() {
     ) async {
       await pumpApp(tester, userTestData: true);
       // A page inside a tab, as the Nextcloud files or a Moodle course are.
-      final BuildContext tab = tester.element(find.byType(NewsListScreen));
+      final BuildContext tab = tester.element(find.byType(StartScreen));
       expect(
         Navigator.of(tab),
         isNot(same(Navigator.of(tab, rootNavigator: true))),

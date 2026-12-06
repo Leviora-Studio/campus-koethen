@@ -3,7 +3,10 @@
 
 /// All route paths and names of the app in one place.
 abstract final class AppRoutes {
-  /// The news feed — the app's entry point and the first default tab.
+  /// The configurable overview — the first default tab of a new install.
+  static const String start = '/start';
+
+  /// The news feed.
   ///
   /// The feed itself has no detail route: it carries the full article and
   /// expands it in place. A channel, unlike an article, does get a page of
@@ -39,8 +42,9 @@ abstract final class AppRoutes {
   static const String contactAreaName = 'contact-area';
   static const String contactAreaPath = ':slug';
 
-  /// "Mehr" is the fixed fifth destination. Settings and the about page live
-  /// underneath it and can never be pinned to the bar.
+  /// "Mehr" is the fixed fifth destination. The contact card and settings
+  /// keep their paths under it, also when pinned; the about page can never
+  /// be pinned.
   static const String more = '/more';
   static const String contactCardPath = 'contact-card';
   static const String contactCard = '$more/$contactCardPath';

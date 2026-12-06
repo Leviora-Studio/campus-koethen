@@ -48,13 +48,16 @@ class MoreScreen extends ConsumerWidget {
       body: ListView(
         padding: const EdgeInsets.only(bottom: AppSpacing.xxl),
         children: <Widget>[
-          for (final MoreCategoryEntry entry in entries) ...<Widget>[
-            SectionHeader(label: entry.category.label(l10n)),
-            for (final AppModule module in entry.modules)
-              // About opens from the legal block below, as in the settings.
-              if (module != AppModule.about)
+          for (final MoreCategoryEntry entry in entries)
+            // About opens from the legal block below, as in the settings; a
+            // heading left with nothing else under it is dropped.
+            if (entry.modules.where((AppModule m) => m != AppModule.about)
+                case final Iterable<AppModule> modules
+                when modules.isNotEmpty) ...<Widget>[
+              SectionHeader(label: entry.category.label(l10n)),
+              for (final AppModule module in modules)
                 _ModuleRow(module: module, l10n: l10n),
-          ],
+            ],
           const LegalSection(),
         ],
       ),

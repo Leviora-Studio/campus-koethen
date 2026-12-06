@@ -172,7 +172,7 @@ void main() {
         // A module that may not be pinned, and a duplicate — none of this may
         // reach storage.
         await controller.setNavigationTabs(<AppModule>[
-          AppModule.settings,
+          AppModule.about,
           AppModule.news,
           AppModule.news,
           AppModule.about,
@@ -182,7 +182,6 @@ void main() {
           PreferenceKeys.navigationTabs,
         );
         expect(stored, hasLength(4));
-        expect(stored, isNot(contains(AppModule.settings.storageValue)));
         expect(stored, isNot(contains(AppModule.about.storageValue)));
         expect(stored!.toSet().length, 4);
       },
@@ -198,6 +197,56 @@ void main() {
       await controller.setDefaultBuilding(null);
 
       expect(store.getString(PreferenceKeys.defaultBuilding), isNull);
+    });
+  });
+
+  group('the navigation bar after the update that brought Start', () {
+    test(
+      'an existing install without a stored bar keeps its old one',
+      () async {
+        final InMemoryKeyValueStore store = InMemoryKeyValueStore();
+        await store.setInt(PreferenceKeys.onboardingCompleted, 1);
+
+        final AppSettings settings = _container(store).read(settingsProvider);
+
+        expect(settings.navigation, NavigationConfig.legacyDefaults);
+      },
+    );
+
+    test('finishing the first onboarding keeps the new default bar', () async {
+      final InMemoryKeyValueStore store = InMemoryKeyValueStore();
+      await _container(
+        store,
+      ).read(settingsProvider.notifier).setOnboardingCompleted(true);
+
+      final AppSettings reloaded = _container(store).read(settingsProvider);
+
+      expect(reloaded.navigation, NavigationConfig.defaults);
+    });
+
+    test('a reset returns the bar to the current defaults', () async {
+      final InMemoryKeyValueStore store = InMemoryKeyValueStore();
+      await store.setInt(PreferenceKeys.onboardingCompleted, 1);
+      final ProviderContainer container = _container(store);
+      await container.read(settingsProvider.notifier).setNavigationTabs(
+        <AppModule>[
+          AppModule.todos,
+          AppModule.grades,
+          AppModule.moodle,
+          AppModule.library,
+        ],
+      );
+
+      await container.read(settingsProvider.notifier).resetLocalPreferences();
+
+      expect(
+        container.read(settingsProvider).navigation,
+        NavigationConfig.defaults,
+      );
+      expect(
+        _container(store).read(settingsProvider).navigation,
+        NavigationConfig.defaults,
+      );
     });
   });
 

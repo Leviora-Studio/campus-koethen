@@ -299,4 +299,10 @@ abstract final class PreferenceKeys {
   /// The wallpaper of all chats: `none`, `preset:<id>` or `custom:<id>`
   /// (a random file id, never a chat).
   static const String chatsWallpaper = 'chats.wallpaper.v1';
+
+  /// The blocks of the Start page, in order (`shortcuts`, `today`, …).
+  static const String startBlocks = 'start.blocks.v1';
+
+  /// The areas the shortcuts on the Start page open, as module ids.
+  static const String startShortcuts = 'start.shortcuts.v1';
 }

@@ -68,6 +68,16 @@ damit die App das Hochschulpasswort nie erhält und nur ein widerrufbares App-Pa
 
 ### 3.1 Enthalten
 
+**Start**
+
+- Eine konfigurierbare Übersicht „Start" ist bei Neuinstallationen der erste Tab
+  (Standardleiste **Start · News · Chats · E-Mail · Mehr**). Ihre vier Bausteine — Shortcuts in
+  bis zu acht Bereiche, „Heute", „Mensa heute", „Ungelesen & Aufgaben" — lassen sich aus- und
+  einblenden und umsortieren. Sie liest nur, was die Bereiche selbst schon halten.
+- Jeder Bereich lässt sich in die Navigationsleiste legen, auch Kontaktkarten und Einstellungen;
+  „Über die App" steht im Block „Rechtliches" am Ende von „Mehr". Bestehende Installationen
+  behalten ihre Leiste, „Start" erscheint für sie unter „Mehr".
+
 **Öffentliche Inhalte über die Campus API**
 
 - News als endlos nachladender Inline-Feed mit dynamischer Kanal-Auswahl — die Artikel klappen
@@ -359,13 +369,13 @@ Gemeinsame, nicht verhandelbare Regeln für E-Mail, Noten, Moodle, Nextcloud und
 
 Dienstspezifisch:
 
-| Dienst    | Anmeldung                            | Sync                                                                                         | Umfang                                                                                                                           |
-| --------- | ------------------------------------ | -------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| E-Mail    | Adresse + Passwort, sonst nichts     | App-Start, Anmeldung, alle 10 Minuten, manuell                                               | lesen, suchen (IMAP SEARCH), Ordner wechseln, Anhänge, antworten, senden                                                         |
-| Noten     | Benutzername + Passwort              | lazy beim Öffnen, höchstens 1× pro rollenden 24 h, manuell                                   | Notenspiegel mit Detailansicht                                                                                                   |
-| Moodle    | Benutzername + Passwort → Token      | lazy beim Öffnen, höchstens 1× pro rollenden 24 h, manuell                                   | Kurse, Materialien, Aufgaben, Ankündigungen, Deadlines — **nur lesend**                                                          |
-| Nextcloud | Login Flow v2 → App-Passwort         | nur beim Öffnen/Navigation und nach bewusster Aktion, manuell                                | Ordner/Download; Upload ohne Überschreiben; bestätigtes Löschen; bestätigte öffentliche Read-only-Links; kein persistenter Cache |
-| Talk      | eigener Login Flow v2 → App-Passwort | Chatliste minütlich bei offener App, Long Polling im Chat, optional lokaler Hintergrundabruf | Verzeichnis, Beitritt, Chat, Gruppen erstellen, Tags bearbeiten (Moderation), verschlüsselter Cache                              |
+| Dienst    | Anmeldung                            | Sync                                                                                         | Umfang                                                                                                                                                     |
+| --------- | ------------------------------------ | -------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| E-Mail    | Adresse + Passwort, sonst nichts     | App-Start, Anmeldung, alle 10 Minuten, manuell                                               | lesen, suchen (IMAP SEARCH), Ordner wechseln, Anhänge, antworten, weiterleiten, senden                                                                     |
+| Noten     | Benutzername + Passwort              | lazy beim Öffnen, höchstens 1× pro rollenden 24 h, manuell                                   | Notenspiegel mit Detailansicht                                                                                                                             |
+| Moodle    | Benutzername + Passwort → Token      | lazy beim Öffnen, höchstens 1× pro rollenden 24 h, manuell                                   | Kurse, Materialien, Aufgaben, Ankündigungen, Deadlines — **nur lesend**                                                                                    |
+| Nextcloud | Login Flow v2 → App-Passwort         | nur beim Öffnen/Navigation und nach bewusster Aktion, manuell                                | Ordner/Download; Upload ohne Überschreiben; bestätigtes Löschen; keine Freigaben (öffentliche Links nur für Kontaktkarten-Bilder); kein persistenter Cache |
+| Talk      | eigener Login Flow v2 → App-Passwort | Chatliste minütlich bei offener App, Long Polling im Chat, optional lokaler Hintergrundabruf | Verzeichnis, Beitritt, Chat, Gruppen erstellen, Tags bearbeiten (Moderation), verschlüsselter Cache                                                        |
 
 Optional prüft ein nativer, gerätelokaler Job direkt per IMAP auf neue E-Mails.
 Der neutrale Hinweis öffnet den Posteingang. IMAP IDLE bleibt die Live-Verbindung im Vordergrund.

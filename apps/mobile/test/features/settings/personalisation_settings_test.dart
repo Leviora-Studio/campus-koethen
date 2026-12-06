@@ -255,8 +255,10 @@ void main() {
       // A larger surface instead of scrolling: scrollUntilVisible needs a
       // finder that matches exactly one widget, and every free slot offers an
       // add button.
+      // The first free slot is the one just removed (Start); the next one is
+      // another module.
       await tester.tap(
-        find.widgetWithIcon(IconButton, AppIcons.add_circle_outline).first,
+        find.widgetWithIcon(IconButton, AppIcons.add_circle_outline).at(1),
         warnIfMissed: false,
       );
       await tester.pumpAndSettle();
@@ -265,7 +267,8 @@ void main() {
         PreferenceKeys.navigationTabs,
       );
       expect(stored, hasLength(4));
-      expect(stored, isNot(contains(AppModule.news.storageValue)));
+      expect(stored, isNot(contains(AppModule.start.storageValue)));
+      expect(stored, contains(AppModule.calendar.storageValue));
       expect(stored!.toSet(), hasLength(4));
     });
 
@@ -314,13 +317,13 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final Finder newsRow = find.ancestor(
-        of: find.text('News'),
+      final Finder startRow = find.ancestor(
+        of: find.text('Start'),
         matching: find.byType(ListTile),
       );
       await tester.tap(
         find.descendant(
-          of: newsRow,
+          of: startRow,
           matching: find.byIcon(AppIcons.add_circle_outline),
         ),
       );
