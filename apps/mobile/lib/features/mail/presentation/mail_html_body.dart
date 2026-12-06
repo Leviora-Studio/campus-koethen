@@ -340,8 +340,19 @@ class _MailHtmlRenderer {
 
   double get baseSize => baseStyle.fontSize ?? 16;
 
-  List<Widget> render(List<dom.Node> nodes) =>
-      _Flow(this).build(nodes, _Ctx(style: baseStyle));
+  List<Widget> render(List<dom.Node> nodes) {
+    final List<Widget> blocks = _Flow(
+      this,
+    ).build(nodes, _Ctx(style: baseStyle));
+    // The message header already ends in a rule. A forward with an empty
+    // preface opens with the client's own separator, which would draw a
+    // second line under it with a blank band between the two.
+    while (blocks.isNotEmpty &&
+        (blocks.first is Divider || blocks.first is _Gap)) {
+      blocks.removeAt(0);
+    }
+    return blocks;
+  }
 
   /// A sender's colour only where it stays readable on the app's
   /// background — black text in dark mode would otherwise vanish.

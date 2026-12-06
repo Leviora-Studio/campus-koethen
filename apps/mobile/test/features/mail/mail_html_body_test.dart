@@ -103,6 +103,23 @@ void main() {
     expect(find.text('Verlauf ausblenden'), findsOneWidget);
   });
 
+  testWidgets(
+    'a rule that opens the body adds no second line under the header',
+    (tester) async {
+      // A forward with an empty preface starts with the client's separator;
+      // the message header above already draws a rule there.
+      await _pumpHtml(tester, '''
+      <div><br></div><hr>
+      <div><b>Von:</b> Demo</div>
+      <hr>
+      <div>Demo Original</div>
+    ''');
+
+      expect(_text('Demo Original'), findsOneWidget);
+      expect(find.byType(Divider), findsOneWidget);
+    },
+  );
+
   testWidgets('counts unloaded remote pictures and skips tracking pixels', (
     tester,
   ) async {

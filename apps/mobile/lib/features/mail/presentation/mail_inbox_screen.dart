@@ -160,11 +160,14 @@ class MailInboxScreen extends ConsumerWidget {
       controls: email == null
           ? null
           : Padding(
+              // The gap under the line is part of the pinned strip, so rows
+              // scrolling up are cut off a step below the address instead of
+              // running into it.
               padding: EdgeInsets.fromLTRB(
                 context.metrics.screenPadding,
                 AppSpacing.sm,
                 context.metrics.screenPadding,
-                0,
+                AppSpacing.sm,
               ),
               child: Text(
                 l10n.mailSignedInAs(email),
@@ -290,7 +293,11 @@ class MailInboxScreen extends ConsumerWidget {
                       showRecipients: folder.role == MailFolderRole.sent,
                     ),
                     if (divided)
-                      Divider(height: AppSizes.hairline, indent: dividerIndent),
+                      Divider(
+                        height: AppSizes.hairline,
+                        indent: dividerIndent,
+                        endIndent: context.metrics.screenPadding,
+                      ),
                   ],
                 );
               },
@@ -402,7 +409,7 @@ class _InboxStatusHeader extends StatelessWidget {
     return Padding(
       padding: EdgeInsets.fromLTRB(
         context.metrics.screenPadding,
-        AppSpacing.sm,
+        0,
         context.metrics.screenPadding,
         AppSpacing.sm,
       ),

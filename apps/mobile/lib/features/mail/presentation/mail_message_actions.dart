@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_dimensions.dart';
+import '../../../core/theme/app_metrics.dart';
 import '../../../l10n/l10n.dart';
 import '../application/mail_folders.dart';
 import '../application/mail_inbox_controller.dart';
@@ -110,7 +111,9 @@ class _FolderChoice extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+              padding: EdgeInsets.symmetric(
+                horizontal: context.metrics.screenPadding,
+              ),
               child: Semantics(
                 header: true,
                 child: Text(
@@ -126,8 +129,8 @@ class _FolderChoice extends ConsumerWidget {
                   child: Center(child: CircularProgressIndicator()),
                 ),
                 error: (Object error, _) => Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.lg,
+                  padding: EdgeInsets.symmetric(
+                    horizontal: context.metrics.screenPadding,
                     vertical: AppSpacing.md,
                   ),
                   child: Column(
@@ -150,8 +153,8 @@ class _FolderChoice extends ConsumerWidget {
                       .toList(growable: false);
                   if (targets.isEmpty) {
                     return Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.lg,
+                      padding: EdgeInsets.symmetric(
+                        horizontal: context.metrics.screenPadding,
                         vertical: AppSpacing.md,
                       ),
                       child: Text(l10n.mailMoveNoFolders),

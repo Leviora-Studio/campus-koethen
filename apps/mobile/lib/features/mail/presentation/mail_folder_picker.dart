@@ -75,8 +75,8 @@ class _MailFolderPickerSheetState
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             Padding(
-              padding: const EdgeInsetsDirectional.fromSTEB(
-                AppSpacing.lg,
+              padding: EdgeInsetsDirectional.fromSTEB(
+                context.metrics.screenPadding,
                 0,
                 AppSpacing.sm,
                 AppSpacing.xs,
@@ -114,10 +114,10 @@ class _MailFolderPickerSheetState
             ),
             if (arranging != null)
               Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.lg,
+                padding: EdgeInsets.fromLTRB(
+                  context.metrics.screenPadding,
                   0,
-                  AppSpacing.lg,
+                  context.metrics.screenPadding,
                   AppSpacing.sm,
                 ),
                 child: Text(
@@ -196,10 +196,10 @@ class _MailFolderPickerSheetState
             ),
             if (arranging != null && hasOwnOrder)
               Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.lg,
+                padding: EdgeInsets.fromLTRB(
+                  context.metrics.screenPadding,
                   AppSpacing.xs,
-                  AppSpacing.lg,
+                  context.metrics.screenPadding,
                   AppSpacing.sm,
                 ),
                 child: Align(
