@@ -62,6 +62,7 @@ void main() {
       });
       final legacy = (await store.readContacts()).single;
       expect(legacy.card.fields, isEmpty);
+      expect(legacy.savedAt, isNull);
       await store.deleteContact(legacy.id);
       expect(await store.readContacts(), isEmpty);
     },
@@ -135,4 +136,28 @@ void main() {
       expect(await reopened.readPicture(contactId), isNull);
     },
   );
+
+  test('a saved card keeps the time it was first saved', () async {
+    final directory = await Directory.systemTemp.createTemp(
+      'contact-card-time-test-',
+    );
+    addTearDown(() async {
+      await Hive.close();
+      await directory.delete(recursive: true);
+    });
+    Hive.init(directory.path);
+    FlutterSecureStorage.setMockInitialValues({});
+    final store = _store();
+    const id = 'demo-saved-at';
+    final card = ContactCard({ContactField.name: 'Demo · Zeitpunkt'});
+    final first = DateTime.utc(2026, 12, 1, 9, 30);
+
+    await store.saveContact(id, card, null, now: first);
+    await store.saveContact(id, card, null, now: DateTime.utc(2026, 12, 5));
+    await store.setCategory(id, 'Demo · Gruppe');
+
+    expect((await store.readContacts()).single.savedAt, first);
+    await Hive.close();
+    expect((await _store().readContacts()).single.savedAt, first);
+  });
 }

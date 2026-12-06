@@ -151,6 +151,72 @@ void main() {
     expect(find.text('No matching cards'), findsOneWidget);
   });
 
+  testWidgets('saved cards come newest first and can be sorted by name', (
+    tester,
+  ) async {
+    final store = _SavedCardStore([
+      SavedContact(
+        id: 'demo-1',
+        card: ContactCard({ContactField.name: 'Demo · Anna'}),
+        savedAt: DateTime.utc(2026, 12, 1),
+      ),
+      SavedContact(
+        id: 'demo-2',
+        card: ContactCard({ContactField.name: 'Demo · Zora'}),
+        savedAt: DateTime.utc(2026, 12, 3),
+      ),
+      SavedContact(
+        id: 'demo-3',
+        card: ContactCard({ContactField.name: 'Demo · Mia'}),
+        savedAt: DateTime.utc(2026, 12, 2),
+      ),
+    ]);
+    await _openOverview(tester, store);
+    await tester.ensureVisible(find.text('Saved cards'));
+    await tester.tap(find.text('Saved cards'));
+    await tester.pumpAndSettle();
+
+    List<String> order() {
+      final names = ['Demo · Anna', 'Demo · Mia', 'Demo · Zora'];
+      return names..sort(
+        (a, b) => tester
+            .getTopLeft(find.text(a))
+            .dy
+            .compareTo(tester.getTopLeft(find.text(b)).dy),
+      );
+    }
+
+    expect(order(), ['Demo · Zora', 'Demo · Mia', 'Demo · Anna']);
+
+    await tester.tap(find.byTooltip('Sort cards'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<CheckedPopupMenuItem<ContactSort>>(
+            find.widgetWithText(
+              CheckedPopupMenuItem<ContactSort>,
+              'Newest first',
+            ),
+          )
+          .checked,
+      isTrue,
+    );
+    await tester.tap(find.text('Name (A–Z)'));
+    await tester.pumpAndSettle();
+    expect(order(), ['Demo · Anna', 'Demo · Mia', 'Demo · Zora']);
+
+    await tester.tap(find.byTooltip('Sort cards'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Oldest first'));
+    await tester.pumpAndSettle();
+    expect(order(), ['Demo · Anna', 'Demo · Mia', 'Demo · Zora']);
+    await tester.tap(find.byTooltip('Sort cards'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Name (Z–A)'));
+    await tester.pumpAndSettle();
+    expect(order(), ['Demo · Zora', 'Demo · Mia', 'Demo · Anna']);
+  });
+
   testWidgets('assign a local category and filter the saved cards', (
     tester,
   ) async {
@@ -361,6 +427,7 @@ class _SavedCardStore extends ContactCardStore {
       id: id,
       card: existing.card,
       category: label.isEmpty ? null : label,
+      savedAt: existing.savedAt,
     );
   }
 

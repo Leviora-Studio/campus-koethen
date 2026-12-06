@@ -6,6 +6,9 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/cache/encrypted_box.dart';
+import '../../core/prefs/key_value_store.dart';
+import '../../core/prefs/preference_keys.dart';
+import '../../core/prefs/settings_controller.dart';
 import '../community/application/community_controllers.dart';
 import '../community/application/community_providers.dart';
 import '../community/application/talk_account_controller.dart';
@@ -24,6 +27,30 @@ final contactCardStoreProvider = Provider<ContactCardStore>(
     ),
   ),
 );
+
+/// The order of the saved cards, kept as a small scalar setting.
+class ContactSortController extends Notifier<ContactSort> {
+  KeyValueStore get _store => ref.read(keyValueStoreProvider);
+
+  @override
+  ContactSort build() {
+    ref.watch(keyValueStoreProvider);
+    ref.watch(preferencesResetGenerationProvider);
+    return ContactSort.fromStorage(
+      _store.getString(PreferenceKeys.contactsSort),
+    );
+  }
+
+  Future<void> choose(ContactSort sort) async {
+    state = sort;
+    await _store.setString(PreferenceKeys.contactsSort, sort.storageValue);
+  }
+}
+
+final contactSortProvider =
+    NotifierProvider<ContactSortController, ContactSort>(
+      ContactSortController.new,
+    );
 
 final contactProfileProvider = FutureProvider.autoDispose<ContactProfile>(
   (ref) => ref.watch(contactCardStoreProvider).readProfile(),

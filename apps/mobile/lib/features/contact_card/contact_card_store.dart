@@ -17,11 +17,20 @@ bool isContactCategory(String label) =>
     !RegExp(r'[\x00-\x1f\x7f-\x9f\u2028-\u202e\u2066-\u2069]').hasMatch(label);
 
 class SavedContact {
-  const SavedContact({required this.id, required this.card, this.category});
+  const SavedContact({
+    required this.id,
+    required this.card,
+    this.category,
+    this.savedAt,
+  });
 
   final String id;
   final ContactCard card;
   final String? category;
+
+  /// When the card was first saved; `null` for cards saved before the app
+  /// kept this.
+  final DateTime? savedAt;
 
   bool matches(String query) {
     final terms = _searchText(query).trim().split(RegExp(r'\s+'));
@@ -38,6 +47,59 @@ List<String> contactCategories(Iterable<SavedContact> contacts) {
     }
   }
   return (labels.keys.toList()..sort()).map((key) => labels[key]!).toList();
+}
+
+/// The orders the saved cards can be shown in.
+enum ContactSort {
+  newest('newest'),
+  oldest('oldest'),
+  nameAscending('name'),
+  nameDescending('name-desc');
+
+  const ContactSort(this.storageValue);
+
+  final String storageValue;
+
+  static ContactSort fromStorage(String? value) {
+    for (final sort in values) {
+      if (sort.storageValue == value) return sort;
+    }
+    return newest;
+  }
+}
+
+/// [contacts] in the order of [sort], as a new list. Names compare without
+/// regard to case or umlauts; cards without a saved time follow the dated
+/// ones, by name.
+List<SavedContact> sortContacts(
+  Iterable<SavedContact> contacts,
+  ContactSort sort, {
+  required String Function(SavedContact contact) label,
+}) {
+  final keys = {for (final c in contacts) c.id: _searchText(label(c))};
+  int byName(SavedContact a, SavedContact b) {
+    final order = keys[a.id]!.compareTo(keys[b.id]!);
+    return order != 0 ? order : a.id.compareTo(b.id);
+  }
+
+  int byTime(SavedContact a, SavedContact b, {required bool newest}) {
+    final (at, bt) = (a.savedAt, b.savedAt);
+    if (at == null || bt == null) {
+      if (at != bt) return at == null ? 1 : -1;
+      return byName(a, b);
+    }
+    final order = newest ? bt.compareTo(at) : at.compareTo(bt);
+    return order != 0 ? order : byName(a, b);
+  }
+
+  return contacts.toList()..sort(
+    (a, b) => switch (sort) {
+      ContactSort.newest => byTime(a, b, newest: true),
+      ContactSort.oldest => byTime(a, b, newest: false),
+      ContactSort.nameAscending => byName(a, b),
+      ContactSort.nameDescending => byName(b, a),
+    },
+  );
 }
 
 String _searchText(String text) => text
@@ -87,6 +149,7 @@ class ContactCardStore implements ContactImageJournal {
       final data = await _read(key);
       if (data?['payload'] case final String payload) {
         final category = data?['category'];
+        final savedAt = data?['savedAt'];
         result.add(
           SavedContact(
             id: key.substring(_contactPrefix.length),
@@ -96,6 +159,9 @@ class ContactCardStore implements ContactImageJournal {
                     category.isNotEmpty &&
                     isContactCategory(category)
                 ? category
+                : null,
+            savedAt: savedAt is int && savedAt > 0
+                ? DateTime.fromMillisecondsSinceEpoch(savedAt, isUtc: true)
                 : null,
           ),
         );
@@ -107,17 +173,26 @@ class ContactCardStore implements ContactImageJournal {
   Future<Uint8List?> readPicture(String id) async =>
       _picture(await _read('$_contactPrefix$id'));
 
-  Future<void> saveContact(String id, ContactCard card, Uint8List? picture) =>
-      _writeContact(() async {
-        final key = '$_contactPrefix$id';
-        final current = await _read(key);
-        await _write(key, {
-          'payload': card.encode(),
-          if (picture != null) 'picture': base64Encode(picture),
-          if (current?['category'] case final String category)
-            'category': category,
-        });
-      });
+  /// Saves [card] under [id]. The time of the first save is kept, so saving
+  /// a card again does not move it in the "newest first" order.
+  Future<void> saveContact(
+    String id,
+    ContactCard card,
+    Uint8List? picture, {
+    DateTime? now,
+  }) => _writeContact(() async {
+    final key = '$_contactPrefix$id';
+    final current = await _read(key);
+    final savedAt = current?['savedAt'];
+    await _write(key, {
+      'payload': card.encode(),
+      if (picture != null) 'picture': base64Encode(picture),
+      if (current?['category'] case final String category) 'category': category,
+      'savedAt': savedAt is int && savedAt > 0
+          ? savedAt
+          : (now ?? DateTime.now()).toUtc().millisecondsSinceEpoch,
+    });
+  });
 
   Future<void> setCategory(String id, String label) => _writeContact(() async {
     final category = label.trim();

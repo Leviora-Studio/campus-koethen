@@ -251,8 +251,9 @@ class _ContactStore extends ContactCardStore {
   Future<void> saveContact(
     String id,
     ContactCard card,
-    Uint8List? picture,
-  ) async {
+    Uint8List? picture, {
+    DateTime? now,
+  }) async {
     saved = card;
     this.picture = picture;
   }

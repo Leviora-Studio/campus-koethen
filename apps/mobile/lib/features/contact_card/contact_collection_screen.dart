@@ -81,9 +81,12 @@ class _ContactCollectionScreenState
   List<Widget> _collection(BuildContext context, List<SavedContact> cards) {
     final l10n = context.l10n;
     final categories = contactCategories(cards);
-    final matches = cards
-        .where((card) => card.matches(_query) && _inCategory(card))
-        .toList();
+    final sort = ref.watch(contactSortProvider);
+    final matches = sortContacts(
+      cards.where((card) => card.matches(_query) && _inCategory(card)),
+      sort,
+      label: (card) => contactCardLabel(l10n, card.card),
+    );
     final selectedCategory = switch (_filter) {
       _CategoryFilter.uncategorized => l10n.contactUncategorized,
       final String key =>
@@ -116,6 +119,12 @@ class _ContactCollectionScreenState
                       ),
               ),
             ),
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          _SortMenu(
+            selection: sort,
+            onSelected: (choice) =>
+                ref.read(contactSortProvider.notifier).choose(choice),
           ),
           if (categories.isNotEmpty) ...[
             const SizedBox(width: AppSpacing.sm),
@@ -186,6 +195,44 @@ class _ContactCollectionScreenState
         label: Text(l10n.contactScan),
       ),
     ];
+  }
+}
+
+class _SortMenu extends StatelessWidget {
+  const _SortMenu({required this.selection, required this.onSelected});
+
+  final ContactSort selection;
+  final ValueChanged<ContactSort> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final colors = Theme.of(context).colorScheme;
+    return PopupMenuButton<ContactSort>(
+      initialValue: selection,
+      tooltip: l10n.contactSortCards,
+      onSelected: onSelected,
+      itemBuilder: (_) => [
+        for (final sort in ContactSort.values)
+          CheckedPopupMenuItem(
+            value: sort,
+            checked: selection == sort,
+            child: Text(switch (sort) {
+              ContactSort.newest => l10n.contactSortNewest,
+              ContactSort.oldest => l10n.contactSortOldest,
+              ContactSort.nameAscending => l10n.contactSortNameAscending,
+              ContactSort.nameDescending => l10n.contactSortNameDescending,
+            }),
+          ),
+      ],
+      icon: const Icon(AppIcons.sort_ascending),
+      style: IconButton.styleFrom(
+        minimumSize: const Size.square(AppSizes.minTouchTarget),
+        foregroundColor: colors.onSurface,
+        backgroundColor: colors.surface,
+        side: BorderSide(color: colors.outlineVariant),
+      ),
+    );
   }
 }
 

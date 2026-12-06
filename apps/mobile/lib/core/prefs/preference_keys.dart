@@ -274,6 +274,10 @@ abstract final class PreferenceKeys {
   /// `0` when favourites are no longer kept on top. Absent means on.
   static const String chatsFavoritesFirst = 'chats.favoritesFirst.v1';
 
+  /// Order of the saved contact cards: `newest`, `oldest`, `name` or
+  /// `name-desc`.
+  static const String contactsSort = 'contacts.sort.v1';
+
   /// Retired: `1` while archived chats were shown in the list. They now have
   /// a screen of their own; the key is only kept so a reset still clears a
   /// value an older version stored.

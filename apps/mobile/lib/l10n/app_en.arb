@@ -2730,6 +2730,11 @@
   "contactSearchCards": "Search cards",
   "contactClearSearch": "Clear search",
   "contactFilterCategories": "Filter by category",
+  "contactSortCards": "Sort cards",
+  "contactSortNewest": "Newest first",
+  "contactSortOldest": "Oldest first",
+  "contactSortNameAscending": "Name (A–Z)",
+  "contactSortNameDescending": "Name (Z–A)",
   "contactAllCategories": "All categories",
   "contactUncategorized": "Uncategorized",
   "contactNoMatchingCards": "No matching cards",
@@ -2796,7 +2801,7 @@
   "contactRemovePending": "Cleanup pending",
   "contactRemoveFailed": "The share or picture copy could not be completely removed. Try again or restart the app later with the corresponding Nextcloud account.",
   "privacyContactCardTitle": "Contact cards",
-  "privacyContactCardBody": "Your own cards, contacts you choose to save and saved picture copies are encrypted on your device. The camera reads QR codes on the device. The QR code contains the selected contact details directly. For the profile picture, it contains only the share link. Recipients can read and pass them on. An optionally shared Talk user ID is unverified contact information. The recipient sends it directly to the university’s Nextcloud only by choosing to open the chat. A selected profile picture initially stays on the device. After confirmation, the app uploads a reduced copy without camera metadata to your own Nextcloud Files account and creates a public read-only link with a server-side expiry date three calendar days later. Anyone with the link can download the picture until expiry or revocation. The app fetches it directly from cloud.hs-anhalt.de only when tapped. A saved picture copy stays available offline until the card is deleted. The app keeps the minimum information for revocation and cleanup encrypted and tied to the account, and attempts to remove expired or failed share copies when the app starts. The file may remain in the Nextcloud trash. Campus API, Strapi, telemetry and app logs receive no contact details, pictures or share links. Categories for saved cards stay encrypted on your device. Tapping the email address prefills it in a local draft in the mail client. Webex links only open when you tap them.",
+  "privacyContactCardBody": "Your own cards, contacts you choose to save and saved picture copies are encrypted on your device. The camera reads QR codes on the device. The QR code contains the selected contact details directly. For the profile picture, it contains only the share link. Recipients can read and pass them on. An optionally shared Talk user ID is unverified contact information. The recipient sends it directly to the university’s Nextcloud only by choosing to open the chat. A selected profile picture initially stays on the device. After confirmation, the app uploads a reduced copy without camera metadata to your own Nextcloud Files account and creates a public read-only link with a server-side expiry date three calendar days later. Anyone with the link can download the picture until expiry or revocation. The app fetches it directly from cloud.hs-anhalt.de only when tapped. A saved picture copy stays available offline until the card is deleted. The app keeps the minimum information for revocation and cleanup encrypted and tied to the account, and attempts to remove expired or failed share copies when the app starts. The file may remain in the Nextcloud trash. Campus API, Strapi, telemetry and app logs receive no contact details, pictures or share links. Categories and save times for saved cards stay encrypted on your device. Tapping the email address prefills it in a local draft in the mail client. Webex links only open when you tap them.",
   "@contactImageExpiry": {
     "placeholders": {
       "date": {
