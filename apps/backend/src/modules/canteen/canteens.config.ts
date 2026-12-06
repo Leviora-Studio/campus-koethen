@@ -9,9 +9,10 @@
  * comes from a German-only source and is never translated.
  */
 
-/** The campus sites of Hochschule Anhalt this app covers. */
-export const CAMPUS_SITES = ['koethen', 'bernburg', 'dessau'] as const;
-export type CampusSite = (typeof CAMPUS_SITES)[number];
+import type { CampusSite } from '../../common/site/campus-site';
+
+/** Shared with contacts and sports; re-exported for the canteen modules. */
+export { CAMPUS_SITES, type CampusSite } from '../../common/site/campus-site';
 
 export interface CanteenDefinition {
   slug: string;

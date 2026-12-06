@@ -15,6 +15,7 @@ import {
 import { ROOM_REFERENCE_FIELDS, mapRoomReferences } from '../rooms/rooms.service';
 import { Locale } from '../../common/locale/locale';
 import { asString } from '../../common/util/coerce';
+import { CampusSite, isCampusSite } from '../../common/site/campus-site';
 
 /**
  * Read model for /v1/contact-areas*.
@@ -85,14 +86,9 @@ function mapPerson(raw: unknown, locale: Locale): ContactPersonDto | null {
   };
 }
 
-const CAMPUS_SITES = ['koethen', 'bernburg', 'dessau'] as const;
-type CampusSite = (typeof CAMPUS_SITES)[number];
-
 /** The site of an area; a missing or unknown value means Köthen, where every area began. */
 function siteOf(value: unknown): CampusSite {
-  return typeof value === 'string' && (CAMPUS_SITES as readonly string[]).includes(value)
-    ? (value as CampusSite)
-    : 'koethen';
+  return isCampusSite(value) ? value : 'koethen';
 }
 
 function mapAreaBase(raw: Raw): Omit<ContactAreaListItemDto, 'personCount'> {
