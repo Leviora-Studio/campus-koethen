@@ -2,6 +2,7 @@
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -10,21 +11,30 @@ import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../app/app_routes.dart';
+import '../../core/theme/app_dimensions.dart';
 import '../../core/widgets/screen_scaffold.dart';
 import '../../l10n/l10n.dart';
 import '../community/data/group_picture.dart';
+import '../mail/presentation/compose_draft.dart';
 import '../nextcloud/domain/nextcloud_contact_image.dart';
 import 'contact_card.dart';
 import 'contact_card_providers.dart';
+import 'contact_card_store.dart';
 import 'contact_card_widgets.dart';
 import 'contact_chat.dart';
 import 'contact_image_service.dart';
 
 class ContactPreviewScreen extends ConsumerStatefulWidget {
-  const ContactPreviewScreen({super.key, required this.card, this.savedId});
+  const ContactPreviewScreen({
+    super.key,
+    required this.card,
+    this.savedId,
+    this.category,
+  });
 
   final ContactCard card;
   final String? savedId;
+  final String? category;
 
   @override
   ConsumerState<ContactPreviewScreen> createState() =>
@@ -33,6 +43,7 @@ class ContactPreviewScreen extends ConsumerStatefulWidget {
 
 class _ContactPreviewScreenState extends ConsumerState<ContactPreviewScreen> {
   String? _savedId;
+  String? _category;
   Uint8List? _picture;
   bool _savedPicture = false;
   bool _busy = false;
@@ -43,6 +54,7 @@ class _ContactPreviewScreenState extends ConsumerState<ContactPreviewScreen> {
   void initState() {
     super.initState();
     _savedId = widget.savedId;
+    _category = widget.category;
     if (_savedId case final id?) {
       _busy = true;
       unawaited(_restorePicture(id));
@@ -108,6 +120,30 @@ class _ContactPreviewScreenState extends ConsumerState<ContactPreviewScreen> {
     if (mounted) setState(() => _picture = picture);
   }, context.l10n.contactImageUnavailable);
 
+  Future<void> _editCategory(String id) async {
+    final contacts = ref.read(savedContactsProvider).asData?.value ?? [];
+    final label = await showDialog<String>(
+      context: context,
+      builder: (context) => _CategoryDialog(
+        initial: _category,
+        suggestions: contactCategories(contacts),
+      ),
+    );
+    if (!mounted || label == null) return;
+    await _run(() async {
+      await ref.read(contactCardStoreProvider).setCategory(id, label);
+      if (!mounted) return;
+      ref.invalidate(savedContactsProvider);
+      setState(() => _category = label.isEmpty ? null : label);
+    }, context.l10n.contactStorageFailed);
+  }
+
+  void _writeEmail(String email) {
+    unawaited(
+      context.push(AppRoutes.mailCompose, extra: ComposeDraft(to: [email])),
+    );
+  }
+
   Future<void> _openLink(String url) => _run(() async {
     if (!await launchUrl(
       Uri.parse(url),
@@ -158,51 +194,244 @@ class _ContactPreviewScreenState extends ConsumerState<ContactPreviewScreen> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final card = widget.card;
+    final email = card.fields[ContactField.email];
+    // The compose field splits commas and semicolons into recipients.
+    // Previously saved cards can still display these characters as text.
+    final writeEmail = email != null && !RegExp(r'[,;]').hasMatch(email)
+        ? () => _writeEmail(email)
+        : null;
+    final webex = card.fields[ContactField.webex];
+    final talk = card.talkId;
+    final openWebex = webex == null || _busy ? null : () => _openLink(webex);
+    final actions = <_ContactAction>[
+      if (writeEmail != null)
+        (
+          label: l10n.contactWriteEmail,
+          icon: Icons.mail_outline,
+          onPressed: writeEmail,
+        ),
+      if (talk != null)
+        (
+          label: l10n.contactChat,
+          icon: Icons.forum_outlined,
+          onPressed: _busy ? null : () => _chat(talk),
+        ),
+      if (webex != null)
+        (
+          label: l10n.contactOpenWebex,
+          icon: Icons.videocam_outlined,
+          onPressed: openWebex,
+        ),
+    ];
     return ScreenScaffold(
       title: _savedId == null ? l10n.contactPreview : l10n.contactUnnamed,
-      body: ContactBody(
+      body: Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: contactContentWidth),
+          child: ContactBody(
+            children: [
+              ContactCardPanel(
+                card: card,
+                picture: _picture,
+                onEmail: writeEmail,
+                onWebex: openWebex,
+              ),
+              if (actions.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+                  child: _ContactActions(actions),
+                ),
+              if (card.imageLink case final url? when _picture == null)
+                OutlinedButton.icon(
+                  onPressed: _busy ? null : () => _loadImage(url),
+                  icon: const Icon(Icons.image_outlined),
+                  label: Text(l10n.contactLoadImage),
+                ),
+              if (_message case final message?) ContactStatus(message),
+              if (_offerTalkLogin)
+                FilledButton.tonal(
+                  onPressed: _busy
+                      ? null
+                      : () => context.push(AppRoutes.community),
+                  child: Text(l10n.contactConnectTalk),
+                ),
+              if (_busy) const LinearProgressIndicator(),
+              if (_savedId == null || (_picture != null && !_savedPicture))
+                FilledButton(
+                  onPressed: _busy ? null : _save,
+                  child: Text(
+                    _savedId == null
+                        ? l10n.contactSaveProfile
+                        : l10n.contactSaveImage,
+                  ),
+                ),
+              if (_savedId case final id?)
+                Wrap(
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.xs,
+                  children: [
+                    TextButton.icon(
+                      onPressed: _busy ? null : () => _editCategory(id),
+                      icon: const Icon(Icons.label_outline),
+                      label: Text(_category ?? l10n.contactAssignCategory),
+                    ),
+                    TextButton(
+                      onPressed: _busy ? null : () => _delete(id),
+                      child: Text(l10n.contactDelete),
+                    ),
+                  ],
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+typedef _ContactAction = ({
+  String label,
+  IconData icon,
+  VoidCallback? onPressed,
+});
+
+class _ContactActions extends StatelessWidget {
+  const _ContactActions(this.actions);
+
+  final List<_ContactAction> actions;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final labelStyle = Theme.of(context).textTheme.labelLarge!;
+      final direction = Directionality.of(context);
+      final scaler = MediaQuery.textScalerOf(context);
+      const horizontalPadding = AppSpacing.md;
+      const verticalPadding = AppSpacing.xs;
+      const iconSize = AppSizes.iconSmall;
+      final labelWidth = math.max(
+        1.0,
+        constraints.maxWidth - 2 * horizontalPadding - iconSize - AppSpacing.sm,
+      );
+      // Let the largest translated or scaled label set the height of every
+      // button, so long text can wrap without creating uneven touch targets.
+      var height = AppSizes.minTouchTarget;
+      for (final action in actions) {
+        final painter = TextPainter(
+          text: TextSpan(text: action.label, style: labelStyle),
+          textDirection: direction,
+          textScaler: scaler,
+        )..layout(maxWidth: labelWidth);
+        height = math.max(
+          height,
+          (painter.height + 2 * verticalPadding).ceilToDouble(),
+        );
+        painter.dispose();
+      }
+
+      final style = OutlinedButton.styleFrom(
+        minimumSize: Size(0, height),
+        padding: const EdgeInsets.symmetric(
+          horizontal: horizontalPadding,
+          vertical: verticalPadding,
+        ),
+        iconSize: iconSize,
+        textStyle: labelStyle,
+        alignment: AlignmentDirectional.centerStart,
+      );
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ContactCardPanel(card: card, picture: _picture),
-          if (card.imageLink case final url? when _picture == null)
-            OutlinedButton(
-              onPressed: _busy ? null : () => _loadImage(url),
-              child: Text(l10n.contactLoadImage),
-            ),
-          if (card.fields[ContactField.webex] case final url?)
-            OutlinedButton(
-              onPressed: _busy ? null : () => _openLink(url),
-              child: Text(l10n.contactOpenWebex),
-            ),
-          if (card.talkId case final id?) ...[
-            Text(l10n.contactChatUnverified),
-            OutlinedButton(
-              onPressed: _busy ? null : () => _chat(id),
-              child: Text(l10n.contactChat),
+          for (final (index, action) in actions.indexed) ...[
+            if (index > 0) const SizedBox(height: AppSpacing.md),
+            OutlinedButton.icon(
+              style: style,
+              onPressed: action.onPressed,
+              icon: Icon(action.icon),
+              label: Text(action.label),
             ),
           ],
-          if (_message case final message?) ContactStatus(message),
-          if (_offerTalkLogin)
-            FilledButton.tonal(
-              onPressed: _busy ? null : () => context.push(AppRoutes.community),
-              child: Text(l10n.contactConnectTalk),
-            ),
-          if (_busy) const LinearProgressIndicator(),
-          if (_savedId == null || (_picture != null && !_savedPicture))
-            FilledButton(
-              onPressed: _busy ? null : _save,
-              child: Text(
-                _savedId == null
-                    ? l10n.contactSaveProfile
-                    : l10n.contactSaveImage,
-              ),
-            ),
-          if (_savedId case final id?)
-            OutlinedButton(
-              onPressed: _busy ? null : () => _delete(id),
-              child: Text(l10n.contactDelete),
-            ),
         ],
+      );
+    },
+  );
+}
+
+class _CategoryDialog extends StatefulWidget {
+  const _CategoryDialog({required this.initial, required this.suggestions});
+
+  final String? initial;
+  final List<String> suggestions;
+
+  @override
+  State<_CategoryDialog> createState() => _CategoryDialogState();
+}
+
+class _CategoryDialogState extends State<_CategoryDialog> {
+  final _form = GlobalKey<FormState>();
+  late final _label = TextEditingController(text: widget.initial);
+
+  @override
+  void dispose() {
+    _label.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    if (_form.currentState!.validate()) {
+      Navigator.pop(context, _label.text.trim());
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return AlertDialog(
+      scrollable: true,
+      title: Text(l10n.contactCategory),
+      content: Form(
+        key: _form,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TextFormField(
+              controller: _label,
+              maxLength: maxContactCategoryLength,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: InputDecoration(labelText: l10n.contactCategoryLabel),
+              onFieldSubmitted: (_) => _save(),
+              validator: (label) => isContactCategory(label?.trim() ?? '')
+                  ? null
+                  : l10n.contactInvalidValue,
+            ),
+            if (widget.suggestions.isNotEmpty)
+              Wrap(
+                spacing: AppSpacing.sm,
+                children: [
+                  for (final category in widget.suggestions)
+                    TextButton(
+                      onPressed: () => _label.text = category,
+                      child: Text(category),
+                    ),
+                ],
+              ),
+          ],
+        ),
       ),
+      actions: [
+        if (widget.initial != null)
+          TextButton(
+            onPressed: () => Navigator.pop(context, ''),
+            child: Text(l10n.contactClearCategory),
+          ),
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
+        ),
+        FilledButton(onPressed: _save, child: Text(l10n.contactSaveCategory)),
+      ],
     );
   }
 }

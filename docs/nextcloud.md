@@ -116,8 +116,9 @@ dass eine verspätete Poll-Antwort das App-Passwort danach erneut schreibt.
 Die Funktion „Kontaktkarten“ verwendet den bestehenden Nextcloud-Dateizugang. Das ausgewählte Profilbild
 bleibt zunächst lokal und wird für die Karte als quadratisches PNG mit höchstens 512 × 512
 Pixeln ohne Kamerametadaten neu kodiert. Vor dem Upload muss die Person bestätigen, dass jede
-Person mit dem Link die Kopie abrufen kann. Die App legt bei Bedarf den eigenen Ordner
-`/Campus Koethen Kontaktbilder` mit `MKCOL` an und lädt für jede Freigabe eine eigene
+Person mit dem Link die Kopie abrufen kann. Die App legt bei Bedarf `/.Campus App` und darin
+`Freigegebene Bilder` mit `MKCOL` an. Nextcloud zeigt den Punktordner entsprechend der
+Datei-Einstellung für versteckte Dateien an. Für jede Freigabe lädt die App eine eigene
 `contact-card-<zufällige 128-Bit-ID>.png` per WebDAV mit `If-None-Match: *` hoch.
 
 Die OCS-Share-API erhält `shareType=3`, `permissions=1` und `expireDate=YYYY-MM-DD`
@@ -140,8 +141,10 @@ Die übrigen Felder und eine bereits gespeicherte Bildkopie sind auch nach Ablau
 verfügbar. Der Link und das Bild gelangen weder an Campus API, Strapi, Telemetrie noch an
 App-Protokolle.
 
-Die App hält vor dem Upload einen verschlüsselten Eintrag mit zugehöriger Nutzer-ID und
-eindeutigem Dateinamen fest. Wenn der Upload einen ETag liefert, wird er gespeichert. Bei
+Die App hält vor dem Upload einen verschlüsselten Eintrag mit zugehöriger Nutzer-ID,
+eindeutigem Dateinamen und Ordnerzuordnung fest. Freigaben aus
+`/Campus Koethen Kontaktbilder` bleiben am bisherigen Pfad und werden dort widerrufen oder
+bereinigt. Wenn der Upload einen ETag liefert, wird er gespeichert. Bei
 erfolgreicher Freigabe kommen Ablaufdatum und OCS-Freigabe-ID hinzu. Fehlgeschlagene oder unterbrochene Vorgänge bleiben zur Bereinigung vorgemerkt. Die App
 entfernt beim nächsten Start fällige Kopien, wenn das zugehörige Konto verbunden ist. Ein
 fehlender Zugang oder eine nicht erreichbare Cloud lässt den Eintrag für spätere Starts bestehen.

@@ -15,7 +15,7 @@ import 'contact_card_providers.dart';
 import 'contact_card_store.dart';
 import 'contact_card_widgets.dart';
 import 'contact_collection_screen.dart';
-import 'contact_image_service.dart';
+import 'contact_image_publications_screen.dart';
 import 'contact_preview_screen.dart';
 import 'contact_scan_screen.dart';
 import 'contact_share_screen.dart';
@@ -28,9 +28,6 @@ class ContactCardScreen extends ConsumerStatefulWidget {
 }
 
 class _ContactCardScreenState extends ConsumerState<ContactCardScreen> {
-  bool _removing = false;
-  String? _failedRemoval;
-
   Future<void> _scan() async {
     final card = await pushContactPage<ContactCard>(
       context,
@@ -40,41 +37,11 @@ class _ContactCardScreenState extends ConsumerState<ContactCardScreen> {
     await pushContactPage<void>(context, ContactPreviewScreen(card: card));
   }
 
-  Future<void> _remove(ContactImageRecord record) async {
-    if (_removing) return;
-    final l10n = context.l10n;
-    if (!await confirmContactAction(
-          context,
-          title: l10n.contactEndShare,
-          message: l10n.contactEndShareBody,
-          action: l10n.contactEndShare,
-        ) ||
-        !mounted) {
-      return;
-    }
-    setState(() {
-      _removing = true;
-      _failedRemoval = null;
-    });
-    try {
-      await ref.read(contactImageServiceProvider).remove(record);
-    } catch (_) {
-      if (mounted) setState(() => _failedRemoval = l10n.contactRemoveFailed);
-    } finally {
-      if (mounted) {
-        ref.invalidate(contactImagePublicationsProvider);
-        setState(() => _removing = false);
-      }
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final profile = ref.watch(contactProfileProvider);
     final contacts = ref.watch(savedContactsProvider);
-    final publications = ref.watch(contactImagePublicationsProvider);
-    final heading = Theme.of(context).textTheme.titleLarge;
     return ScreenScaffold(
       title: l10n.contactCardTitle,
       body: Align(
@@ -87,7 +54,7 @@ class _ContactCardScreenState extends ConsumerState<ContactCardScreen> {
                 ContactCardPanel(
                   card: data.card,
                   picture: data.picture,
-                  label: l10n.contactOwnCard,
+                  own: true,
                 ),
                 _OwnCardActions(
                   onEdit: () => pushContactPage<void>(
@@ -100,56 +67,39 @@ class _ContactCardScreenState extends ConsumerState<ContactCardScreen> {
                   ),
                 ),
               ],
-              if (profile.isLoading || _removing)
-                const LinearProgressIndicator(),
+              if (profile.isLoading) const LinearProgressIndicator(),
               OutlinedButton.icon(
                 onPressed: _scan,
                 icon: const Icon(Icons.qr_code_scanner),
                 label: Text(l10n.contactScan),
               ),
               const SizedBox(height: AppSpacing.xs),
-              _CollectionEntry(
-                count: contacts.asData?.value.length,
+              _ContactDestination(
+                title: l10n.contactSaved,
+                subtitle: switch (contacts.asData?.value.length) {
+                  final count? => l10n.contactSavedCount(count),
+                  null => null,
+                },
+                icon: Icons.style_outlined,
                 onOpen: () => pushContactPage<void>(
                   context,
                   ContactCollectionScreen(onScan: _scan),
                 ),
               ),
-              if (profile.hasError || publications.hasError) ...[
+              _ContactDestination(
+                title: l10n.contactViewPublications,
+                icon: Icons.image_outlined,
+                onOpen: () => pushContactPage<void>(
+                  context,
+                  const ContactImagePublicationsScreen(),
+                ),
+              ),
+              if (profile.hasError) ...[
                 ContactStatus(l10n.contactStorageFailed),
                 OutlinedButton(
-                  onPressed: () {
-                    ref.invalidate(contactProfileProvider);
-                    ref.invalidate(contactImagePublicationsProvider);
-                  },
+                  onPressed: () => ref.invalidate(contactProfileProvider),
                   child: Text(l10n.actionRetry),
                 ),
-              ],
-              if (_failedRemoval case final failure?) ContactStatus(failure),
-              if (publications.asData?.value case final entries?
-                  when entries.isNotEmpty) ...[
-                Text(l10n.contactPublications, style: heading),
-                for (final record in entries)
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(
-                      record.expiry == null ||
-                              record.expiry!.isDue(DateTime.now())
-                          ? l10n.contactRemovePending
-                          : l10n.contactImageExpiry(
-                              MaterialLocalizations.of(
-                                context,
-                              ).formatMediumDate(record.expiry!.date),
-                            ),
-                    ),
-                    subtitle: Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: TextButton(
-                        onPressed: _removing ? null : () => _remove(record),
-                        child: Text(l10n.contactEndShare),
-                      ),
-                    ),
-                  ),
               ],
             ],
           ),
@@ -203,37 +153,49 @@ class _OwnCardActions extends StatelessWidget {
   }
 }
 
-class _CollectionEntry extends StatelessWidget {
-  const _CollectionEntry({required this.count, required this.onOpen});
+class _ContactDestination extends StatelessWidget {
+  const _ContactDestination({
+    required this.title,
+    required this.icon,
+    required this.onOpen,
+    this.subtitle,
+  });
 
-  final int? count;
+  final String title;
+  final IconData icon;
   final VoidCallback onOpen;
+  final String? subtitle;
 
   @override
   Widget build(BuildContext context) {
-    final l10n = context.l10n;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     return Material(
-      color: colors.primaryContainer,
-      borderRadius: BorderRadius.circular(AppRadius.card),
+      color: colors.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        side: BorderSide(color: colors.outlineVariant),
+      ),
       clipBehavior: Clip.antiAlias,
       child: ListTile(
         onTap: onOpen,
-        leading: const Icon(Icons.style_outlined),
-        title: Text(
-          l10n.contactSaved,
-          style: theme.textTheme.titleMedium?.copyWith(
-            color: colors.onPrimaryContainer,
+        leading: DecoratedBox(
+          decoration: BoxDecoration(
+            color: colors.primaryContainer,
+            borderRadius: BorderRadius.circular(AppRadius.badge),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.sm),
+            child: Icon(icon, color: colors.onPrimaryContainer),
           ),
         ),
-        subtitle: switch (count) {
-          final value? => Text(l10n.contactSavedCount(value)),
+        title: Text(title, style: theme.textTheme.titleMedium),
+        subtitle: switch (subtitle) {
+          final value? => Text(value),
           null => null,
         },
         trailing: const Icon(Icons.chevron_right),
-        iconColor: colors.onPrimaryContainer,
-        textColor: colors.onPrimaryContainer,
+        iconColor: colors.primary,
         minVerticalPadding: AppSpacing.md,
       ),
     );

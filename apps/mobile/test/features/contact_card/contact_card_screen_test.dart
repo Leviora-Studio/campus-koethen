@@ -9,6 +9,8 @@ import 'package:campus_koethen/features/contact_card/contact_card.dart';
 import 'package:campus_koethen/features/contact_card/contact_card_providers.dart';
 import 'package:campus_koethen/features/contact_card/contact_card_screen.dart';
 import 'package:campus_koethen/features/contact_card/contact_card_store.dart';
+import 'package:campus_koethen/features/contact_card/contact_image_service.dart';
+import 'package:campus_koethen/features/nextcloud/domain/nextcloud_contact_image.dart';
 import 'package:campus_koethen/l10n/l10n.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -41,6 +43,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Contact cards'), findsOneWidget);
+    expect(find.text('My contact card'), findsNothing);
     final panel = find.byType(Card);
     expect(panel, findsOneWidget);
     for (final value in [
@@ -61,18 +64,18 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(TextFormField), findsNWidgets(5));
   });
-  testWidgets('browse saved cards separately and open or delete a card', (
+  testWidgets('saved cards are visible together and open directly', (
     tester,
   ) async {
     final store = _SavedCardStore([
-      (
+      SavedContact(
         id: 'demo-1',
         card: ContactCard({
           ContactField.name: 'Demo · First',
           ContactField.study: 'Demo · Design',
         }),
       ),
-      (
+      SavedContact(
         id: 'demo-2',
         card: ContactCard({
           ContactField.name: 'Demo · Second',
@@ -89,18 +92,17 @@ void main() {
     await tester.ensureVisible(find.text('Saved cards'));
     await tester.tap(find.text('Saved cards'));
     await tester.pumpAndSettle();
-    expect(find.text('Card 1 of 2'), findsOneWidget);
+    expect(find.byType(PageView), findsNothing);
+    expect(find.text('Demo · First').hitTestable(), findsOneWidget);
+    expect(find.text('Demo · Second').hitTestable(), findsOneWidget);
     expect(store.pictureReads, contains('demo-1'));
-
-    await tester.drag(find.byType(PageView), const Offset(-550, 0));
-    await tester.pumpAndSettle();
-    expect(find.text('Card 2 of 2'), findsOneWidget);
-    await tester.tap(find.byTooltip('Previous card'));
-    await tester.pumpAndSettle();
-    expect(find.text('Card 1 of 2'), findsOneWidget);
-    await tester.tap(find.byTooltip('Next card'));
-    await tester.pumpAndSettle();
-    expect(find.text('Card 2 of 2'), findsOneWidget);
+    final firstRow = find.widgetWithText(ListTile, 'Demo · First');
+    final height = tester.getSize(firstRow).height;
+    expect(height, inInclusiveRange(48, 112));
+    expect(
+      tester.getTopLeft(firstRow).dy,
+      lessThan(tester.getTopLeft(find.text('Demo · Second')).dy),
+    );
 
     await tester.tap(find.text('Demo · Second'));
     await tester.pumpAndSettle();
@@ -111,11 +113,130 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Delete contact card'));
     await tester.pumpAndSettle();
 
-    expect(find.byTooltip('Next card'), findsNothing);
+    expect(find.text('1 card'), findsOneWidget);
     expect(find.text('Demo · First'), findsOneWidget);
     expect(find.text('Demo · Second'), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('saved cards can be found by a case-insensitive search', (
+    tester,
+  ) async {
+    final store = _SavedCardStore([
+      SavedContact(
+        id: 'demo-1',
+        card: ContactCard({ContactField.name: 'Demo · First'}),
+      ),
+      SavedContact(
+        id: 'demo-2',
+        card: ContactCard({
+          ContactField.name: 'Demo · Second',
+          ContactField.study: 'Demo · Design',
+        }),
+      ),
+    ]);
+    await _openOverview(tester, store);
+    await tester.ensureVisible(find.text('Saved cards'));
+    await tester.tap(find.text('Saved cards'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Search cards'),
+      '  dEsIgN ',
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Demo · Second'), findsOneWidget);
+    expect(find.text('Demo · First'), findsNothing);
+    await tester.enterText(find.byType(TextField), 'unknown');
+    await tester.pumpAndSettle();
+    expect(find.text('No matching cards'), findsOneWidget);
+  });
+
+  testWidgets('assign a local category and filter the saved cards', (
+    tester,
+  ) async {
+    final store = _SavedCardStore([
+      SavedContact(
+        id: 'demo-1',
+        card: ContactCard({ContactField.name: 'Demo · First'}),
+      ),
+      SavedContact(
+        id: 'demo-2',
+        card: ContactCard({ContactField.name: 'Demo · Second'}),
+      ),
+    ]);
+    await _openOverview(tester, store);
+    await tester.ensureVisible(find.text('Saved cards'));
+    await tester.tap(find.text('Saved cards'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Demo · First'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Assign category'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField), 'Demo · Project');
+    await tester.tap(find.text('Save category'));
+    await tester.pumpAndSettle();
+    expect((await store.readContacts()).first.category, 'Demo · Project');
+
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Filter by category'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.widgetWithText(CheckedPopupMenuItem<Object>, 'Demo · Project'),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Demo · First'), findsOneWidget);
+    expect(find.text('Demo · Second'), findsNothing);
+    expect(find.byType(PageView), findsNothing);
+    await tester.enterText(find.byType(TextField), 'Second');
+    await tester.pumpAndSettle();
+    expect(find.text('No matching cards'), findsOneWidget);
+    await tester.tap(find.byTooltip('Clear search'));
+    await tester.pumpAndSettle();
+    expect(find.text('Demo · First'), findsOneWidget);
+  });
+
+  testWidgets(
+    'picture shares have a separate compact, confirmed management view',
+    (tester) async {
+      final futureDate = DateTime.now().year + 1;
+      await _openOverview(
+        tester,
+        _SavedCardStore([]),
+        publications: [
+          ContactImageRecord(
+            owner: 'demo',
+            filename: 'contact-card-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.png',
+            expiry: ContactImageExpiry.parse('$futureDate-03-01'),
+          ),
+          const ContactImageRecord(
+            owner: 'demo',
+            filename: 'contact-card-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.png',
+          ),
+        ],
+      );
+      expect(find.text('Cleanup pending'), findsNothing);
+      expect(find.textContaining('Picture link expires'), findsNothing);
+      await tester.ensureVisible(find.text('View picture shares'));
+      await tester.tap(find.text('View picture shares'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Picture shares'), findsOneWidget);
+      expect(find.text('Cleanup pending'), findsOneWidget);
+      expect(find.textContaining('Picture link expires'), findsOneWidget);
+      final firstRow = find.widgetWithText(ListTile, 'Cleanup pending');
+      expect(tester.getSize(firstRow).height, lessThanOrEqualTo(64));
+      final endShare = find.byTooltip('End picture share');
+      expect(endShare, findsNWidgets(2));
+      await tester.tap(endShare.first);
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(find.text('Cleanup pending'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('an empty wallet is reachable and offers scanning', (
     tester,
@@ -140,14 +261,17 @@ void main() {
     await _openOverview(
       tester,
       _SavedCardStore([
-        (
+        SavedContact(
           id: 'demo',
           card: ContactCard({
             ContactField.name: 'Demo · ${'Kontakt' * 8}',
             ContactField.study: 'Demo · ${'Studiengang ' * 8}'.trim(),
           }),
         ),
-        (id: 'demo-2', card: ContactCard({ContactField.name: 'Demo · Second'})),
+        SavedContact(
+          id: 'demo-2',
+          card: ContactCard({ContactField.name: 'Demo · Second'}),
+        ),
       ]),
       textScale: 2,
       themeMode: ThemeMode.dark,
@@ -158,14 +282,16 @@ void main() {
     expect(savedCards, findsOneWidget);
     await tester.tap(savedCards);
     await tester.pumpAndSettle();
+    final secondCard = find.widgetWithText(ListTile, 'Demo · Second');
     await tester.scrollUntilVisible(
-      find.text('Card 1 of 2'),
+      secondCard,
       120,
       scrollable: find.byType(Scrollable).first,
     );
-    final targetSize = tester.getSize(find.byTooltip('Next card'));
-    expect(targetSize.width, greaterThanOrEqualTo(48));
-    expect(targetSize.height, greaterThanOrEqualTo(48));
+    expect(tester.getSize(secondCard).height, greaterThanOrEqualTo(48));
+    await tester.tap(secondCard);
+    await tester.pumpAndSettle();
+    expect(find.text('Demo · Second'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }
@@ -175,6 +301,7 @@ Future<void> _openOverview(
   _SavedCardStore store, {
   double textScale = 1,
   ThemeMode themeMode = ThemeMode.light,
+  List<ContactImageRecord> publications = const [],
 }) async {
   await tester.pumpWidget(
     ProviderScope(
@@ -186,7 +313,9 @@ Future<void> _openOverview(
           ),
         ),
         contactCardStoreProvider.overrideWithValue(store),
-        contactImagePublicationsProvider.overrideWith((ref) async => []),
+        contactImagePublicationsProvider.overrideWith(
+          (ref) async => publications,
+        ),
       ],
       child: MaterialApp(
         theme: AppTheme.light(),
@@ -222,6 +351,17 @@ class _SavedCardStore extends ContactCardStore {
   Future<Uint8List?> readPicture(String id) async {
     pictureReads.add(id);
     return null;
+  }
+
+  @override
+  Future<void> setCategory(String id, String label) async {
+    final index = cards.indexWhere((card) => card.id == id);
+    final existing = cards[index];
+    cards[index] = SavedContact(
+      id: id,
+      card: existing.card,
+      category: label.isEmpty ? null : label,
+    );
   }
 
   @override

@@ -766,15 +766,17 @@ class NextcloudDavGateway implements NextcloudGateway, NextcloudContactImages {
     if (!isBoundedContactPng(bytes)) {
       throw const NextcloudFailure(NextcloudFailureKind.invalidResponse);
     }
-    final folder = await _contactDavRequest(
-      account,
-      'MKCOL',
-      contactImageDirectory,
-      failure: NextcloudFailureKind.uploadFailed,
-    );
-    if (folder.statusCode != HttpStatus.created &&
-        folder.statusCode != HttpStatus.methodNotAllowed) {
-      throw const NextcloudFailure(NextcloudFailureKind.uploadFailed);
+    for (final directory in const [contactImageParent, contactImageDirectory]) {
+      final folder = await _contactDavRequest(
+        account,
+        'MKCOL',
+        directory,
+        failure: NextcloudFailureKind.uploadFailed,
+      );
+      if (folder.statusCode != HttpStatus.created &&
+          folder.statusCode != HttpStatus.methodNotAllowed) {
+        throw const NextcloudFailure(NextcloudFailureKind.uploadFailed);
+      }
     }
     final headers = await _putFile(
       account,
@@ -877,8 +879,9 @@ class NextcloudDavGateway implements NextcloudGateway, NextcloudContactImages {
     NextcloudCredential account,
     String filename, {
     String? expectedEtag,
+    ContactImageFolder folder = ContactImageFolder.shared,
   }) async {
-    final path = _contactImagePath(filename);
+    final path = _contactImagePath(filename, folder: folder);
     const failure = NextcloudFailureKind.deleteFailed;
     final head = await _contactDavRequest(
       account,
@@ -911,11 +914,14 @@ class NextcloudDavGateway implements NextcloudGateway, NextcloudContactImages {
     }
   }
 
-  String _contactImagePath(String filename) {
+  String _contactImagePath(
+    String filename, {
+    ContactImageFolder folder = ContactImageFolder.shared,
+  }) {
     if (!isContactImageName(filename)) {
       throw const NextcloudFailure(NextcloudFailureKind.invalidFileName);
     }
-    return '$contactImageDirectory/$filename';
+    return '${folder.path}/$filename';
   }
 
   Future<Response<Object?>> _contactDavRequest(

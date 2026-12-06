@@ -794,7 +794,7 @@ void main() {
   );
 
   test(
-    'contact upload creates its dedicated folder and never overwrites',
+    'contact upload creates both dedicated folders and never overwrites',
     () async {
       final png = base64Decode(
         'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a+YQAAAAASUVORK5CYII=',
@@ -805,17 +805,44 @@ void main() {
         expect(request.headers['authorization'], startsWith('Basic '));
         expect(request.followRedirects, isFalse);
         methods.add(request.method);
-        if (request.method == 'MKCOL') {
-          expect(request.uri.pathSegments.last, 'Campus Koethen Kontaktbilder');
+        final path = request.uri.pathSegments.skip(4).toList();
+        if (methods.length == 1) {
+          expect(path, ['.Campus App']);
           return const _Response('', 405);
         }
+        if (methods.length == 2) {
+          expect(path, ['.Campus App', 'Freigegebene Bilder']);
+          return const _Response('', 201);
+        }
         expect(request.headers['If-None-Match'], '*');
-        expect(request.uri.pathSegments.last, filename);
+        expect(path, ['.Campus App', 'Freigegebene Bilder', filename]);
         return const _Response('', 201);
       });
       await _gateway(adapter).uploadContactImage(_credential, filename, png);
-      expect(methods, ['MKCOL', 'PUT']);
+      expect(methods, ['MKCOL', 'MKCOL', 'PUT']);
       expect(adapter.requestBytes, png);
+    },
+  );
+
+  test(
+    'contact cleanup keeps the legacy folder pinned for old copies',
+    () async {
+      const filename = 'contact-card-00000000000000000000000000000000.png';
+      final gateway = _gateway(
+        _Adapter((request) {
+          expect(request.method, 'HEAD');
+          expect(request.uri.pathSegments.skip(4), [
+            'Campus Koethen Kontaktbilder',
+            filename,
+          ]);
+          return const _Response('', 404);
+        }),
+      );
+      await gateway.deleteContactImage(
+        _credential,
+        filename,
+        folder: ContactImageFolder.legacy,
+      );
     },
   );
 
@@ -832,7 +859,8 @@ void main() {
             'dav',
             'files',
             'student-id',
-            'Campus Koethen Kontaktbilder',
+            '.Campus App',
+            'Freigegebene Bilder',
             'contact-card-00000000000000000000000000000000.png',
           ]);
           return const _Response('', 404);

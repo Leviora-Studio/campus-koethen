@@ -94,12 +94,16 @@ class ContactCardPanel extends StatelessWidget {
     super.key,
     required this.card,
     this.picture,
-    this.label,
+    this.own = false,
+    this.onEmail,
+    this.onWebex,
   });
 
   final ContactCard card;
   final Uint8List? picture;
-  final String? label;
+  final bool own;
+  final VoidCallback? onEmail;
+  final VoidCallback? onWebex;
 
   @override
   Widget build(BuildContext context) {
@@ -123,23 +127,23 @@ class ContactCardPanel extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ColoredBox(
-            color: colors.primary,
-            child: ContactCardFace(card: card, picture: picture, label: label),
-          ),
+          _ContactIdentity(card: card, picture: picture, own: own),
           if (details.isNotEmpty)
             Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.xl,
-                vertical: AppSpacing.lg,
-              ),
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
               child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   for (final (index, detail) in details.indexed) ...[
-                    if (index > 0) const SizedBox(height: AppSpacing.lg),
+                    if (index > 0) const Divider(height: AppSizes.hairline),
                     _ContactCardDetail(
                       field: detail.field,
                       value: detail.value,
+                      onTap: switch (detail.field) {
+                        ContactField.email => onEmail,
+                        ContactField.webex => onWebex,
+                        _ => null,
+                      },
                     ),
                   ],
                 ],
@@ -151,162 +155,168 @@ class ContactCardPanel extends StatelessWidget {
   }
 }
 
-/// The front of a card fits in the collection and expands in the detail view.
-class ContactCardFace extends StatelessWidget {
-  const ContactCardFace({
-    super.key,
+class _ContactIdentity extends StatelessWidget {
+  const _ContactIdentity({
     required this.card,
-    this.picture,
-    this.label,
-    this.compact = false,
+    required this.picture,
+    required this.own,
   });
 
   final ContactCard card;
   final Uint8List? picture;
-  final String? label;
-  final bool compact;
-
-  static const _portraitSize = 56.0;
-
-  static double compactHeight(BuildContext context) =>
-      AppSpacing.xl * 2 +
-      _portraitSize +
-      AppSpacing.lg +
-      AppSpacing.xs +
-      MediaQuery.textScalerOf(context).scale(112);
+  final bool own;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final study = card.fields[ContactField.study];
+    final name = card.fields[ContactField.name];
     final title =
-        card.fields[ContactField.name] ??
-        (compact
-            ? contactCardLabel(context.l10n, card)
-            : label ?? context.l10n.contactUnnamed);
-    final titleStyle = theme.textTheme.headlineSmall?.copyWith(
-      color: colors.onPrimary,
-      fontWeight: FontWeight.w800,
-    );
-    final captionStyle = theme.textTheme.bodyMedium?.copyWith(
-      color: colors.onPrimary,
-    );
-    return CustomPaint(
-      painter: _ContactCardArtwork(
-        colors.onSurface.withValues(
-          alpha: MediaQuery.highContrastOf(context) ? 0 : .18,
-        ),
-        Directionality.of(context),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.xl),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
+        name ??
+        study ??
+        (own ? context.l10n.contactSetUpOwnCard : context.l10n.contactUnnamed);
+    final ink = own ? colors.surface : colors.onPrimaryContainer;
+    final titleStyle =
+        (own ? theme.textTheme.headlineMedium : theme.textTheme.titleLarge)
+            ?.copyWith(color: ink, fontWeight: FontWeight.w800);
+    return ColoredBox(
+      color: own ? colors.onSurface : colors.primaryContainer,
+      child: Stack(
+        children: [
+          if (own)
+            PositionedDirectional(
+              top: 0,
+              bottom: 0,
+              end: 0,
+              width: AppSpacing.xxxl * 2,
+              child: CustomPaint(
+                painter: _OwnCardArtwork(
+                  accent: colors.primary,
+                  highlight: colors.primaryContainer,
+                  direction: Directionality.of(context),
+                ),
+              ),
+            ),
+          Padding(
+            padding: EdgeInsets.all(own ? AppSpacing.xl : AppSpacing.lg),
+            child: Row(
               children: [
-                _ContactPortrait(picture: picture, size: _portraitSize),
-                if (label != null && label != title) ...[
-                  const SizedBox(width: AppSpacing.md),
-                  Expanded(
-                    child: Text(
-                      label!,
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        color: colors.onPrimary,
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Semantics(
+                        header: true,
+                        child: SelectableText(title, style: titleStyle),
                       ),
-                    ),
+                      if (study != null && study != title) ...[
+                        const SizedBox(height: AppSpacing.xs),
+                        SelectableText(
+                          study,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: ink,
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
-                ] else
-                  const Spacer(),
-                if (compact) Icon(Icons.chevron_right, color: colors.onPrimary),
+                ),
+                const SizedBox(width: AppSpacing.lg),
+                ContactPortrait(
+                  picture: picture,
+                  name: name,
+                  size: own ? AppSpacing.xxl * 2 : AppSpacing.xxxl,
+                ),
               ],
             ),
-            const SizedBox(height: AppSpacing.lg),
-            Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (compact)
-                  Text(
-                    title,
-                    style: titleStyle,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  )
-                else
-                  Semantics(
-                    header: true,
-                    child: SelectableText(title, style: titleStyle),
-                  ),
-                if (study != null && study != title) ...[
-                  const SizedBox(height: AppSpacing.xs),
-                  if (compact)
-                    Text(
-                      study,
-                      style: captionStyle,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    )
-                  else
-                    SelectableText(study, style: captionStyle),
-                ],
-              ],
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
 }
 
-class _ContactCardArtwork extends CustomPainter {
-  const _ContactCardArtwork(this.color, this.direction);
+class _OwnCardArtwork extends CustomPainter {
+  const _OwnCardArtwork({
+    required this.accent,
+    required this.highlight,
+    required this.direction,
+  });
 
-  final Color color;
+  final Color accent;
+  final Color highlight;
   final TextDirection direction;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final center = Offset(
-      direction == TextDirection.ltr ? size.width : 0,
-      -AppSpacing.xxl,
-    );
-    final line = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = AppSizes.rule;
-    for (final radius in [
-      AppSpacing.xxxl,
-      AppSpacing.xxxl * 1.5,
-      AppSpacing.xxxl * 2,
-      AppSpacing.xxxl * 2.5,
-    ]) {
-      canvas.drawCircle(center, radius, line);
+    canvas.save();
+    if (direction == TextDirection.rtl) {
+      canvas.translate(size.width, 0);
+      canvas.scale(-1, 1);
     }
+    final solid = Path()
+      ..moveTo(size.width * .75, 0)
+      ..lineTo(size.width, 0)
+      ..lineTo(size.width, size.height)
+      ..lineTo(size.width * .24, size.height)
+      ..close();
+    canvas.drawPath(solid, Paint()..color = accent);
+    final stripe = Path()
+      ..moveTo(size.width * .90, 0)
+      ..lineTo(size.width * .96, 0)
+      ..lineTo(size.width * .45, size.height)
+      ..lineTo(size.width * .39, size.height)
+      ..close();
+    canvas.drawPath(stripe, Paint()..color = highlight.withValues(alpha: .35));
+    canvas.restore();
   }
 
   @override
-  bool shouldRepaint(_ContactCardArtwork oldDelegate) =>
-      oldDelegate.color != color || oldDelegate.direction != direction;
+  bool shouldRepaint(_OwnCardArtwork oldDelegate) =>
+      oldDelegate.accent != accent ||
+      oldDelegate.highlight != highlight ||
+      oldDelegate.direction != direction;
 }
 
-class _ContactPortrait extends StatelessWidget {
-  const _ContactPortrait({required this.picture, required this.size});
+class ContactPortrait extends StatelessWidget {
+  const ContactPortrait({
+    super.key,
+    required this.picture,
+    this.name,
+    this.size = AppSizes.listAvatar,
+  });
 
   final Uint8List? picture;
+  final String? name;
   final double size;
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final fallback = Icon(Icons.person_outline, color: colors.primary);
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final initial = name?.characters.firstOrNull;
+    final fallback = ExcludeSemantics(
+      child: initial == null
+          ? Icon(Icons.person_outline, color: colors.primary)
+          : Center(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  initial.toUpperCase(),
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    color: colors.primary,
+                  ),
+                ),
+              ),
+            ),
+    );
     return DecoratedBox(
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: colors.onPrimary,
+        color: colors.surface,
+        border: Border.all(color: colors.outlineVariant),
       ),
       child: Padding(
         padding: const EdgeInsets.all(AppSpacing.xxs),
@@ -330,42 +340,61 @@ class _ContactPortrait extends StatelessWidget {
 }
 
 class _ContactCardDetail extends StatelessWidget {
-  const _ContactCardDetail({required this.field, required this.value});
+  const _ContactCardDetail({
+    required this.field,
+    required this.value,
+    this.onTap,
+  });
 
   final ContactField field;
   final String value;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(
-          switch (field) {
-            ContactField.email => Icons.mail_outline,
-            ContactField.phone => Icons.phone_outlined,
-            ContactField.webex => Icons.videocam_outlined,
-            _ => Icons.person_outline,
-          },
-          color: theme.colorScheme.onSurfaceVariant,
-          size: AppSizes.iconSmall,
-        ),
-        const SizedBox(width: AppSpacing.md),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                contactFieldLabel(context.l10n, field),
-                style: theme.textTheme.labelLarge,
-              ),
-              SelectableText(value),
-            ],
+    final l10n = context.l10n;
+    final content = Padding(
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            contactFieldLabel(l10n, field),
+            style: theme.textTheme.labelMedium,
           ),
-        ),
-      ],
+          if (onTap == null)
+            SelectableText(value)
+          else
+            Text(
+              value,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.primary,
+                decoration: TextDecoration.underline,
+              ),
+            ),
+        ],
+      ),
     );
+    return onTap == null
+        ? content
+        : Semantics(
+            button: true,
+            onTapHint: field == ContactField.webex
+                ? l10n.contactOpenWebex
+                : l10n.contactWriteEmail,
+            child: InkWell(
+              onTap: onTap,
+              borderRadius: BorderRadius.circular(AppRadius.badge),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  minHeight: AppSizes.minTouchTarget,
+                ),
+                child: content,
+              ),
+            ),
+          );
   }
 }
 
