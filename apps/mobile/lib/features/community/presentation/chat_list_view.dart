@@ -2,8 +2,10 @@
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -422,7 +424,12 @@ class _SectionHeading extends ConsumerWidget {
     final AppColors colors = context.colors;
     final String name = sectionName(l10n, section);
     final int count = section.rooms.length;
-    return Semantics(
+    final double height = ChatSpacing.of(
+      ref.watch(
+        chatAppearanceProvider.select((ChatAppearance a) => a.listDensity),
+      ),
+    ).sectionHeading;
+    final Widget heading = Semantics(
       container: true,
       button: true,
       expanded: !collapsed,
@@ -437,16 +444,15 @@ class _SectionHeading extends ConsumerWidget {
         ),
         onLongPress: () => showSectionMenu(context, section),
         child: ExcludeSemantics(
+          // A floor, not a fixed height: enlarged text still fits.
           child: ConstrainedBox(
-            constraints: const BoxConstraints(
-              minHeight: AppSizes.minTouchTarget,
-            ),
+            constraints: BoxConstraints(minHeight: height),
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(
+              padding: const EdgeInsetsDirectional.fromSTEB(
                 AppSpacing.gutter,
-                AppSpacing.md,
+                AppSpacing.xxs,
                 AppSpacing.gutter - AppSpacing.xs,
-                AppSpacing.xs,
+                AppSpacing.xxs,
               ),
               // The name may take most of the line but never the rule's
               // share: a loose Flexible next to the Expanded rule would cap
@@ -474,6 +480,7 @@ class _SectionHeading extends ConsumerWidget {
                     duration: const Duration(milliseconds: 180),
                     child: Icon(
                       AppIcons.keyboard_arrow_down,
+                      size: AppSizes.iconSmall,
                       color: colors.textSecondary,
                     ),
                   ),
@@ -484,6 +491,57 @@ class _SectionHeading extends ConsumerWidget {
         ),
       ),
     );
+    return _UpwardTapSlop(
+      slop: math.max(0, AppSizes.minTouchTarget - height),
+      child: heading,
+    );
+  }
+}
+
+/// Lets taps up to [slop] above [child] reach it, so a heading drawn
+/// shorter than [AppSizes.minTouchTarget] is still a full-sized target.
+/// Only upwards: in a list the later item is hit-tested first, so the
+/// heading wins over the bottom padding of the row before it, while the
+/// row after it keeps its own top.
+class _UpwardTapSlop extends SingleChildRenderObjectWidget {
+  const _UpwardTapSlop({required this.slop, required super.child});
+
+  final double slop;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderUpwardTapSlop(slop);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderUpwardTapSlop renderObject,
+  ) => renderObject.slop = slop;
+}
+
+class _RenderUpwardTapSlop extends RenderProxyBox {
+  _RenderUpwardTapSlop(this.slop);
+
+  double slop;
+
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) {
+    if (position.dx < 0 ||
+        position.dx > size.width ||
+        position.dy < -slop ||
+        position.dy > size.height) {
+      return false;
+    }
+    // Moved into the box, so the ink and gesture below accept it.
+    final Offset inside = Offset(
+      position.dx,
+      position.dy.clamp(0, size.height),
+    );
+    if (hitTestChildren(result, position: inside)) {
+      result.add(BoxHitTestEntry(this, position));
+      return true;
+    }
+    return false;
   }
 }
 

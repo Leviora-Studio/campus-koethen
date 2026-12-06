@@ -17,6 +17,7 @@ class ChatSpacing {
     required this.bubblePadding,
     required this.rowVertical,
     required this.avatar,
+    required this.sectionHeading,
   });
 
   static const ChatSpacing _comfortable = ChatSpacing._(
@@ -28,6 +29,7 @@ class ChatSpacing {
     ),
     rowVertical: AppSpacing.md + AppSpacing.xxs,
     avatar: AppSizes.listAvatar + AppSpacing.sm,
+    sectionHeading: AppSpacing.xxl + AppSpacing.md,
   );
 
   static const ChatSpacing _standard = ChatSpacing._(
@@ -39,6 +41,7 @@ class ChatSpacing {
     ),
     rowVertical: AppSpacing.sm + AppSpacing.xxs,
     avatar: AppSizes.listAvatar,
+    sectionHeading: AppSpacing.xxl + AppSpacing.xs,
   );
 
   static const ChatSpacing _compact = ChatSpacing._(
@@ -50,6 +53,7 @@ class ChatSpacing {
     ),
     rowVertical: AppSpacing.sm,
     avatar: AppSizes.listAvatar - AppSpacing.sm,
+    sectionHeading: AppSpacing.xxl,
   );
 
   static ChatSpacing of(ChatDensity density) => switch (density) {
@@ -72,4 +76,9 @@ class ChatSpacing {
 
   /// The picture in a row of the chat list.
   final double avatar;
+
+  /// How tall a section heading of the chat list is drawn. Below
+  /// [AppSizes.minTouchTarget]: its tap reaches up into the row above, so
+  /// the target stays a full finger tall while the list stays tight.
+  final double sectionHeading;
 }
