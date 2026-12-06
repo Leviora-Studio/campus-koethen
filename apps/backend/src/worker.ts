@@ -5,6 +5,7 @@ import { ENV } from './config/app-config.module';
 import { Env } from './config/env.schema';
 import { CanteenSyncService } from './modules/canteen/canteen-sync.service';
 import { PublicCalendarSyncService } from './modules/public-calendar/public-calendar-sync.service';
+import { SportsSyncService } from './modules/sports/sports-sync.service';
 import { TimetableSyncService } from './modules/timetable/timetable-sync.service';
 import { createWorkerCronJob } from './worker-cron';
 
@@ -50,6 +51,7 @@ async function bootstrap(): Promise<void> {
   const canteen = app.get(CanteenSyncService);
   const timetable = app.get(TimetableSyncService);
   const calendars = app.get(PublicCalendarSyncService);
+  const sports = app.get(SportsSyncService);
 
   await canteen.seedCanteens();
 
@@ -67,10 +69,12 @@ async function bootstrap(): Promise<void> {
   });
   const catalogJob = job(env.PUBLIC_CALENDAR_CATALOG_SYNC_CRON, () => calendars.syncCatalog());
   const eventsJob = job(env.PUBLIC_CALENDAR_EVENT_SYNC_CRON, () => calendars.syncEvents());
+  const sportsJob = job(env.SPORTS_SYNC_CRON, () => sports.sync());
 
   const jobs = [canteenJob];
   if (env.WEBUNTIS_ENABLED) jobs.push(groupJob, entryJob);
   if (env.PUBLIC_CALENDAR_ENABLED) jobs.push(catalogJob, eventsJob);
+  if (env.SPORTS_ENABLED) jobs.push(sportsJob);
 
   for (const scheduled of jobs) scheduled.start();
 
@@ -83,6 +87,7 @@ async function bootstrap(): Promise<void> {
     await catalogJob.trigger();
     await eventsJob.trigger();
   }
+  if (env.SPORTS_ENABLED && env.SPORTS_SYNC_ON_BOOT) await sportsJob.trigger();
 
   function shutdown(): void {
     for (const scheduled of jobs) scheduled.stop();

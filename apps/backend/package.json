@@ -26,6 +26,7 @@
     "seed:user-test-data": "ts-node -r tsconfig-paths/register src/cli/seed-user-test-data.ts",
     "sync:canteens": "ts-node -r tsconfig-paths/register src/cli/sync-canteens.ts",
     "sync:timetable": "ts-node -r tsconfig-paths/register src/cli/sync-timetable.ts",
+    "sync:sports": "ts-node -r tsconfig-paths/register src/cli/sync-sports.ts",
     "openapi:generate": "ts-node -r tsconfig-paths/register src/cli/generate-openapi.ts"
   },
   "dependencies": {

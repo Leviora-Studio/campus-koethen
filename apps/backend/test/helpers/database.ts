@@ -92,7 +92,8 @@ export async function resetDatabase(prisma: PrismaClient): Promise<void> {
     'TRUNCATE TABLE ' +
       'timetable_entry_groups, timetable_entries, timetable_groups, timetable_contexts, ' +
       'timetable_sync_runs, meal_prices, meals, sync_runs, ingredient_definitions, canteens, ' +
-      'public_calendar_events, public_calendar_sync_runs, public_calendars ' +
+      'public_calendar_events, public_calendar_sync_runs, public_calendars, ' +
+      'sports_offers, sports_cards, sports_sync_runs ' +
       'RESTART IDENTITY CASCADE',
   );
 }

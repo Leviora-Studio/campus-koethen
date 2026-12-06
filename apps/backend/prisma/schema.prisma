@@ -505,3 +505,83 @@ model PostPollVote {
   @@id([postSlug, pollKey, installation])
   @@map("post_poll_votes")
 }
+
+// --- Hochschulsport (anny.co) -----------------------------------------------
+//
+// The public course list of the university sports programme, read from anny's
+// public Customer API by the worker (docs/sports.md). Only the fields the API
+// serves are stored: no descriptions, images, e-mail addresses or coordinates.
+// Rows are never deleted by a sync; an entry missing from a COMPLETE, successful
+// run is only marked inactive.
+
+/// One entry of the course list: a course, a one-off action or an info entry.
+model SportsOffer {
+  id               String   @id @default(uuid())
+  /// anny resource id. Upsert key; never exposed through the API.
+  sourceResourceId String   @unique
+  /// anny slug. Only ever delivered inside the finished `bookingUrl`.
+  sourceSlug       String
+  /// German source text, never machine-translated.
+  name             String
+  /// "course" | "action" | "info"
+  kind             String
+  /// "koethen" | "bernburg" | "dessau"; null means "across sites".
+  site             String?
+  /// "flex" | "gym" | "special" | "none"; null for actions and info entries.
+  card             String?
+  /// "all" | "staff"
+  audience         String   @default("all")
+  /// SPECIAL fees. Money as Decimal — never Float.
+  priceStudents    Decimal? @db.Decimal(8, 2)
+  priceStaff       Decimal? @db.Decimal(8, 2)
+  active           Boolean  @default(true)
+  lastSeenAt       DateTime
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([active, name])
+  @@map("sports_offers")
+}
+
+/// A card product (GYM-CARD, FLEX-CARD, SPECIAL-CARD) with its prices.
+model SportsCard {
+  id               String   @id @default(uuid())
+  /// "gym" | "flex" | "special"
+  type             String
+  sourceResourceId String   @unique
+  sourceSlug       String
+  name             String
+  priceStudents    Decimal? @db.Decimal(8, 2)
+  priceStaff       Decimal? @db.Decimal(8, 2)
+  active           Boolean  @default(true)
+  lastSeenAt       DateTime
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([active, type])
+  @@map("sports_cards")
+}
+
+/// One synchronisation run. The only diagnostics there are (no logs).
+model SportsSyncRun {
+  id         String    @id @default(uuid())
+  startedAt  DateTime  @default(now())
+  finishedAt DateTime?
+
+  /// "running" | "success" | "failed" | "empty" | "partial"
+  status String
+
+  /// Entries in the complete listing (0 when the listing never completed).
+  recordsReceived    Int @default(0)
+  recordsUpserted    Int @default(0)
+  recordsDeactivated Int @default(0)
+
+  /// Classification only, e.g. "http_503" or "malformed". Never upstream text.
+  errorCode String?
+
+  @@index([status, startedAt])
+  @@index([status, finishedAt])
+  @@map("sports_sync_runs")
+}
