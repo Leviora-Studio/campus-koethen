@@ -18,14 +18,29 @@ import 'talk_status_widgets.dart';
 /// The own status, one tap away beside the chat search: a round mark in
 /// the state's shape and colour. A tap opens [showQuickStatusSheet].
 /// Nothing while the instance has no status app or it is still loading.
-class OwnStatusButton extends ConsumerWidget {
+class OwnStatusButton extends ConsumerStatefulWidget {
   const OwnStatusButton({this.gap = 0, super.key});
 
   /// Space before the button, left out with it.
   final double gap;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<OwnStatusButton> createState() => _OwnStatusButtonState();
+}
+
+class _OwnStatusButtonState extends ConsumerState<OwnStatusButton> {
+  @override
+  void initState() {
+    super.initState();
+    // The status may have changed elsewhere since it was read.
+    Future<void>.microtask(() {
+      if (mounted) ref.read(talkOwnStatusProvider.notifier).refresh();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final double gap = widget.gap;
     final TalkCapabilities? caps = ref.watch(talkCapabilitiesProvider).value;
     if (!(caps?.hasUserStatus ?? false)) return const SizedBox.shrink();
     final TalkUserStatus? status = ref.watch(talkOwnStatusProvider).value;
