@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/locale/formatters.dart';
 import '../../../core/theme/app_dimensions.dart';
+import '../../../core/theme/app_metrics.dart';
 import '../../../core/widgets/sheet_body.dart';
 import '../../../l10n/l10n.dart';
 import '../domain/grade.dart';
@@ -65,10 +66,10 @@ class _GradeDetailSheet extends StatelessWidget {
 
     return SafeArea(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.lg,
+        padding: EdgeInsets.fromLTRB(
+          context.metrics.screenPadding,
           0,
-          AppSpacing.lg,
+          context.metrics.screenPadding,
           AppSpacing.lg,
         ),
         // A HISinOne entry can carry a dozen extra portal columns, and at a

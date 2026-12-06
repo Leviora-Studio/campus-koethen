@@ -1438,8 +1438,10 @@
   "@gradesCancel": {},
   "gradeNoGrade": "Keine Note",
   "@gradeNoGrade": {},
-  "gradePassedUngraded": "Bestanden (unbenotet)",
-  "@gradePassedUngraded": {},
+  "gradePassedUngraded": "Unbenotet",
+  "@gradePassedUngraded": {
+    "description": "Grade column of a passed entry without a grade. That it was passed is in the status line beside it."
+  },
   "gradeStatusPassed": "Bestanden",
   "@gradeStatusPassed": {},
   "gradeStatusFailed": "Nicht bestanden",
@@ -1633,6 +1635,19 @@
     "placeholders": {
       "date": {
         "type": "String"
+      }
+    }
+  },
+  "moodleSectionGeneral": "Allgemeines",
+  "@moodleSectionGeneral": {
+    "description": "Title of a course's untitled first section, the one Moodle shows above all others."
+  },
+  "moodleSectionNumbered": "Abschnitt {number}",
+  "@moodleSectionNumbered": {
+    "description": "Title of an untitled course section, by its place in the course.",
+    "placeholders": {
+      "number": {
+        "type": "int"
       }
     }
   },

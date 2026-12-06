@@ -50,6 +50,7 @@ void main() {
     final List<MoodleSection> sections = <MoodleSection>[
       const MoodleSection(
         name: 'Allgemeines',
+        number: 0,
         summary: 'Intro',
         summaryHtml: '<p><strong>Intro</strong></p>',
         modules: <MoodleModule>[

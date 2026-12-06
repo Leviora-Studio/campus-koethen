@@ -101,6 +101,7 @@ List<MoodleSection> decodeSections(String raw) {
 
 Map<String, dynamic> _sectionToJson(MoodleSection s) => <String, dynamic>{
   'name': s.name,
+  'number': s.number,
   'summary': s.summary,
   'summaryHtml': s.summaryHtml,
   'visible': s.visible,
@@ -109,6 +110,7 @@ Map<String, dynamic> _sectionToJson(MoodleSection s) => <String, dynamic>{
 
 MoodleSection _sectionFromJson(Map<String, dynamic> m) => MoodleSection(
   name: m['name'] as String,
+  number: m['number'] as int?,
   summary: (m['summary'] as String?) ?? '',
   summaryHtml: m['summaryHtml'] as String?,
   visible: (m['visible'] as bool?) ?? true,

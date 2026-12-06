@@ -9,6 +9,8 @@ import "package:campus_koethen/core/theme/app_icons.dart";
 import '../../../core/locale/formatters.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimensions.dart';
+import '../../../core/theme/app_metrics.dart';
+import '../../../core/widgets/list_row_divider.dart';
 import '../../../core/widgets/state_views.dart';
 import '../../../core/widgets/status_banner.dart';
 import '../../../l10n/l10n.dart';
@@ -150,10 +152,10 @@ class _MoodleOverviewScreenState extends ConsumerState<MoodleOverviewScreen> {
         children: <Widget>[
           if (_searching)
             Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.lg,
+              padding: EdgeInsets.fromLTRB(
+                context.metrics.screenPadding,
                 AppSpacing.sm,
-                AppSpacing.lg,
+                context.metrics.screenPadding,
                 0,
               ),
               child: TextField(
@@ -243,10 +245,10 @@ class _MoodleOverviewScreenState extends ConsumerState<MoodleOverviewScreen> {
           if (view.error != null)
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.lg,
+                padding: EdgeInsets.fromLTRB(
+                  context.metrics.screenPadding,
                   0,
-                  AppSpacing.lg,
+                  context.metrics.screenPadding,
                   AppSpacing.sm,
                 ),
                 child: StatusBanner(
@@ -274,7 +276,7 @@ class _MoodleOverviewScreenState extends ConsumerState<MoodleOverviewScreen> {
               // are now instantiated only as they approach the viewport.
               itemCount: visible.length * 2,
               itemBuilder: (BuildContext context, int index) => index.isOdd
-                  ? const Divider(height: 1)
+                  ? const ListRowDivider()
                   : _CourseTile(course: visible[index ~/ 2]),
             ),
         ],
@@ -316,10 +318,10 @@ class _Header extends StatelessWidget {
             AppDateFormats.dateTime(view.lastSuccessfulSync!, locale),
           );
     return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.lg,
+      padding: EdgeInsets.fromLTRB(
+        context.metrics.screenPadding,
         AppSpacing.md,
-        AppSpacing.lg,
+        context.metrics.screenPadding,
         AppSpacing.sm,
       ),
       child: Semantics(

@@ -118,6 +118,11 @@ class _MoodleCourseScreenState extends ConsumerState<MoodleCourseScreen> {
         controls: TabBar(
           isScrollable: true,
           tabAlignment: TabAlignment.start,
+          // Each tab pads its label by 16 dp; this puts the first label on
+          // the screen's 24 dp measure, under the rule's start.
+          padding: EdgeInsetsDirectional.only(
+            start: context.metrics.screenPadding - AppSpacing.lg,
+          ),
           tabs: <Widget>[
             Tab(text: l10n.moodleTabContents),
             Tab(text: l10n.moodleTabAssignments),
@@ -142,10 +147,10 @@ class _MoodleCourseScreenState extends ConsumerState<MoodleCourseScreen> {
               // deadlines — where a stale reading actually costs something.
               if (d.fetchedAt != null)
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.lg,
+                  padding: EdgeInsets.fromLTRB(
+                    context.metrics.screenPadding,
                     AppSpacing.sm,
-                    AppSpacing.lg,
+                    context.metrics.screenPadding,
                     0,
                   ),
                   child: Align(
@@ -163,10 +168,10 @@ class _MoodleCourseScreenState extends ConsumerState<MoodleCourseScreen> {
               // weeks old looks exactly like content from a minute ago.
               if (_refreshState.error != null)
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.lg,
+                  padding: EdgeInsets.fromLTRB(
+                    context.metrics.screenPadding,
                     AppSpacing.sm,
-                    AppSpacing.lg,
+                    context.metrics.screenPadding,
                     0,
                   ),
                   child: StatusBanner(
@@ -287,17 +292,19 @@ class _SectionPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     return ExpansionTile(
       initiallyExpanded: true,
-      title: Text(
-        section.name.isEmpty ? '—' : section.name,
-        style: Theme.of(context).textTheme.titleMedium,
-      ),
+      title: Text(switch ((section.name, section.number)) {
+        ('', 0) => context.l10n.moodleSectionGeneral,
+        ('', final int number) => context.l10n.moodleSectionNumbered(number),
+        ('', null) => '—',
+        (final String name, _) => name,
+      }, style: Theme.of(context).textTheme.titleMedium),
       children: <Widget>[
         if (section.summary.isNotEmpty)
           Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.lg,
+            padding: EdgeInsets.fromLTRB(
+              context.metrics.screenPadding,
               0,
-              AppSpacing.lg,
+              context.metrics.screenPadding,
               AppSpacing.sm,
             ),
             child: Align(
@@ -764,7 +771,9 @@ class _MoodleForumPostsScreen extends ConsumerWidget {
                 return SliverToBoxAdapter(child: Text(l10n.moodleForumEmpty));
               }
               return SliverPadding(
-                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+                padding: EdgeInsets.symmetric(
+                  horizontal: context.metrics.screenPadding,
+                ),
                 sliver: SliverList.builder(
                   itemCount: thread.length + (snapshot.isOffline ? 1 : 0),
                   itemBuilder: (context, index) {
@@ -1133,7 +1142,9 @@ class _ModuleTile extends ConsumerWidget {
           if (module.description.isNotEmpty ||
               module.type == MoodleModuleType.folder)
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+              padding: EdgeInsets.symmetric(
+                horizontal: context.metrics.screenPadding,
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
@@ -1527,8 +1538,8 @@ class _AssignmentTile extends ConsumerWidget {
           );
 
     return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.lg,
+      padding: EdgeInsets.symmetric(
+        horizontal: context.metrics.screenPadding,
         vertical: AppSpacing.sm,
       ),
       child: Column(
@@ -1707,8 +1718,8 @@ class _AnnouncementTile extends ConsumerWidget {
     final String? author = announcement.authorName?.trim();
 
     return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.lg,
+      padding: EdgeInsets.symmetric(
+        horizontal: context.metrics.screenPadding,
         vertical: AppSpacing.sm,
       ),
       child: Column(

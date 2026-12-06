@@ -198,13 +198,19 @@ class MoodleModule {
 class MoodleSection {
   const MoodleSection({
     required this.name,
+    this.number,
     this.summary = '',
     this.summaryHtml,
     this.visible = true,
     this.modules = const <MoodleModule>[],
   });
 
+  /// Empty when the section has no name of its own.
   final String name;
+
+  /// The section's place in the course, `0` being the general section on
+  /// top. `null` in sections cached before it was kept.
+  final int? number;
   final String summary;
   final String? summaryHtml;
   final bool visible;
@@ -214,14 +220,21 @@ class MoodleSection {
   bool operator ==(Object other) =>
       other is MoodleSection &&
       other.name == name &&
+      other.number == number &&
       other.summary == summary &&
       other.summaryHtml == summaryHtml &&
       other.visible == visible &&
       _listEquals(other.modules, modules);
 
   @override
-  int get hashCode =>
-      Object.hash(name, summary, summaryHtml, visible, Object.hashAll(modules));
+  int get hashCode => Object.hash(
+    name,
+    number,
+    summary,
+    summaryHtml,
+    visible,
+    Object.hashAll(modules),
+  );
 }
 
 bool _listEquals<T>(List<T> a, List<T> b) {

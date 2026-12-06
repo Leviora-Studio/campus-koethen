@@ -10,6 +10,8 @@ import '../../../core/documents/document_viewer_screen.dart';
 import '../../../core/links/safe_link_launcher.dart';
 import '../../../core/locale/formatters.dart';
 import '../../../core/theme/app_dimensions.dart';
+import '../../../core/theme/app_metrics.dart';
+import '../../../core/widgets/list_row_divider.dart';
 import '../../../core/widgets/state_views.dart';
 import '../../../core/widgets/status_banner.dart';
 import '../../../l10n/l10n.dart';
@@ -318,10 +320,10 @@ class _GradesOverviewScreenState extends ConsumerState<GradesOverviewScreen> {
         if (projection.hasAverage) _AverageTile(average: projection.average!),
         if (view.error != null)
           Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.lg,
+            padding: EdgeInsets.fromLTRB(
+              context.metrics.screenPadding,
               0,
-              AppSpacing.lg,
+              context.metrics.screenPadding,
               AppSpacing.sm,
             ),
             child: StatusBanner(
@@ -361,10 +363,10 @@ class _GradesOverviewScreenState extends ConsumerState<GradesOverviewScreen> {
         itemBuilder: (BuildContext context, int index) => switch (rows[index]) {
           _StaticRow(:final Widget child) => child,
           _ModuleHeadingRow(:final String title) => Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.lg,
+            padding: EdgeInsets.fromLTRB(
+              context.metrics.screenPadding,
               AppSpacing.md,
-              AppSpacing.lg,
+              context.metrics.screenPadding,
               AppSpacing.xs,
             ),
             child: Text(title, style: Theme.of(context).textTheme.titleSmall),
@@ -376,7 +378,7 @@ class _GradesOverviewScreenState extends ConsumerState<GradesOverviewScreen> {
                 entry: entry,
                 onTap: () => showGradeDetailSheet(context, entry),
               ),
-              const Divider(height: 1),
+              const ListRowDivider(),
             ],
           ),
         },
@@ -461,10 +463,10 @@ class _Header extends StatelessWidget {
             AppDateFormats.dateTime(view.lastSuccessfulSync!, locale),
           );
     return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.lg,
+      padding: EdgeInsets.fromLTRB(
+        context.metrics.screenPadding,
         AppSpacing.md,
-        AppSpacing.lg,
+        context.metrics.screenPadding,
         AppSpacing.sm,
       ),
       child: Column(
@@ -500,10 +502,10 @@ class _ExamReportsSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppLocalizations l10n = context.l10n;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.lg,
+      padding: EdgeInsets.fromLTRB(
+        context.metrics.screenPadding,
         0,
-        AppSpacing.lg,
+        context.metrics.screenPadding,
         AppSpacing.md,
       ),
       child: Column(

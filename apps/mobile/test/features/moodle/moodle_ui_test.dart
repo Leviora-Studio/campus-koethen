@@ -600,6 +600,45 @@ void _courseContentTests() {
     expect(find.text('Aktualisieren'), findsOneWidget);
   });
 
+  testWidgets('an unnamed section is titled by its place in the course', (
+    tester,
+  ) async {
+    final cache = InMemoryMoodleCacheStore()
+      ..courses = <MoodleCourse>[
+        const MoodleCourse(id: 1, fullName: 'Beispielkurs'),
+      ];
+    const MoodleModule page = MoodleModule(
+      id: 42,
+      instanceId: 23,
+      name: 'Beispielseite',
+      type: MoodleModuleType.page,
+      rawType: 'page',
+    );
+    cache.sections[1] = const <MoodleSection>[
+      MoodleSection(name: '', number: 0, modules: <MoodleModule>[page]),
+      MoodleSection(name: '', number: 3, modules: <MoodleModule>[page]),
+    ];
+    await pumpScreen(
+      tester,
+      const MoodleCourseScreen(courseId: 1),
+      overrides: _overrides(
+        api: FakeMoodleApiClient(),
+        tokens: InMemoryMoodleTokenStore()
+          ..token = const MoodleToken(
+            value: 'tok',
+            userId: 7,
+            username: 'demo',
+          ),
+        cache: cache,
+        clock: MutableClock(DateTime.utc(2026, 7, 26)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Allgemeines'), findsOneWidget);
+    expect(find.text('Abschnitt 3'), findsOneWidget);
+    expect(find.text('—'), findsNothing);
+  });
+
   testWidgets('page service failure keeps the browser fallback and retry', (
     tester,
   ) async {

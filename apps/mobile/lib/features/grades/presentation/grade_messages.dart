@@ -30,8 +30,9 @@ String gradeFailureMessage(AppLocalizations l10n, Object? error) {
   return l10n.gradeErrorGeneric;
 }
 
-/// The grade shown to the user: a locale-formatted number, "passed (ungraded)"
-/// or "no grade".
+/// The grade shown to the user: a locale-formatted number, "ungraded" or
+/// "no grade". That an ungraded entry was passed is its status, shown beside
+/// it.
 ///
 /// The number is the portal's own value, unchanged: every decimal it carries
 /// is kept (2,37 never becomes 2,4), with at least one so whole grades still

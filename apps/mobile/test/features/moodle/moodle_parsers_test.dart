@@ -425,6 +425,77 @@ void main() {
     });
   });
 
+  group('Moodle names arrive HTML-escaped', () {
+    // Moodle's web services escape names for HTML (`&` → `&amp;`). Shown
+    // as they come, a course reads "Informatik &amp; Sprachen".
+    test('course, section, module, assignment and deadline names', () {
+      final MoodleCourse course = parseCourses(
+        decode(
+          '{"courses":[{"id":1,"fullname":"Demo &amp; Beispiel",'
+          '"shortname":"D&amp;B"}]}',
+        ),
+      ).single;
+      expect(course.fullName, 'Demo & Beispiel');
+      expect(course.shortName, 'D&B');
+
+      final MoodleSection section = parseSections(
+        decode(
+          '[{"name":"Teil 1 &amp; 2","modules":'
+          '[{"id":1,"name":"Blatt &quot;A&quot;","modname":"resource"}]}]',
+        ),
+      ).single;
+      expect(section.name, 'Teil 1 & 2');
+      expect(section.modules.single.name, 'Blatt "A"');
+
+      final MoodleAssignment assignment = parseAssignments(
+        decode(
+          '{"courses":[{"id":1,"assignments":[{"id":2,"cmid":3,"course":1,'
+          '"name":"Abgabe &lt;1&gt;","intro":""}]}]}',
+        ),
+      ).single;
+      expect(assignment.name, 'Abgabe <1>');
+
+      final MoodleDeadline deadline = parseDeadlines(
+        decode(
+          '{"events":[{"id":4,"name":"Demo &amp; Test ist f\u00e4llig",'
+          '"timesort":1704672000,"timestart":1704672000,"modulename":"assign",'
+          '"eventtype":"due","course":{"id":1,"fullname":"Demo &amp; Beispiel"}}]}',
+        ),
+      ).single;
+      expect(deadline.title, 'Demo & Test ist fällig');
+      expect(deadline.courseName, 'Demo & Beispiel');
+    });
+
+    test('a section named only by its number counts as unnamed', () {
+      final List<MoodleSection> sections = parseSections(
+        decode(
+          '[{"section":0,"name":"0","modules":[]},'
+          '{"section":2,"name":"Teil 2","modules":[]},'
+          '{"section":3,"name":"3","modules":[]}]',
+        ),
+      );
+      expect(sections.map((MoodleSection s) => s.name), <String>[
+        '',
+        'Teil 2',
+        '',
+      ]);
+      expect(sections.map((MoodleSection s) => s.number), <int?>[0, 2, 3]);
+    });
+
+    test('announcement subject and author', () {
+      final MoodleAnnouncement a = parseDiscussions(
+        decode(
+          '{"discussions":[{"id":1,"discussion":1,"subject":"Q&amp;A",'
+          '"message":"","userfullname":"Demo &amp; Co",'
+          '"created":1704067200,"timemodified":1704067200}]}',
+        ),
+        courseId: 1,
+      ).single;
+      expect(a.subject, 'Q&A');
+      expect(a.authorName, 'Demo & Co');
+    });
+  });
+
   group('parseCourses', () {
     const String fixture = '''
 {"courses":[

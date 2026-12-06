@@ -72,6 +72,22 @@ String? _plainOrNull(Object? v) {
   return htmlToSafeText(raw);
 }
 
+/// A name Moodle sends escaped for HTML (`Informatik &amp; Sprachen`),
+/// read as the text it stands for. Missing stays [fallback], like
+/// [_asString].
+String _label(Object? v, {String fallback = ''}) {
+  if (v == null) return fallback;
+  return htmlToSafeText(_asString(v));
+}
+
+/// Like [_label] but keeps a missing or empty name as `null`.
+String? _labelOrNull(Object? v) {
+  final String? raw = _asStringOrNull(v);
+  if (raw == null) return null;
+  final String text = htmlToSafeText(raw);
+  return text.isEmpty ? null : text;
+}
+
 Never _invalid() =>
     throw const MoodleFailure(MoodleFailureKind.invalidResponse);
 
@@ -328,8 +344,8 @@ MoodleSiteInfo parseSiteInfo(Object? json) {
   return MoodleSiteInfo(
     userId: userId,
     username: _asStringOrNull(map['username']),
-    fullName: _asStringOrNull(map['fullname']),
-    siteName: _asStringOrNull(map['sitename']),
+    fullName: _labelOrNull(map['fullname']),
+    siteName: _labelOrNull(map['sitename']),
   );
 }
 
@@ -351,13 +367,13 @@ List<MoodleCourse> parseCourses(Object? json) {
     out.add(
       MoodleCourse(
         id: id,
-        fullName: _asString(
+        fullName: _label(
           m['fullname'],
           // Empty rather than a hardcoded German "Kurs 12" — the
           // presentation layer localises the fallback.
-          fallback: _asString(m['displayname'], fallback: ''),
+          fallback: _label(m['displayname']),
         ),
-        shortName: _asString(m['shortname']),
+        shortName: _label(m['shortname']),
         summary: _plain(m['summary']),
         startDate: _dateFromUnix(m['startdate']),
         endDate: _dateFromUnix(m['enddate']),
@@ -422,9 +438,14 @@ List<MoodleSection> parseSections(Object? json) {
   for (final Object? raw in list) {
     if (raw is! Map) continue;
     final Map<String, Object?> m = raw.cast<String, Object?>();
+    final int? number = _asIntOrNull(m['section']);
+    final String name = _label(m['name']);
     out.add(
       MoodleSection(
-        name: _asString(m['name'], fallback: ''),
+        // Moodle names an untitled section by its bare number ("0"); the
+        // screen gives it a readable title instead.
+        name: number != null && name.trim() == '$number' ? '' : name,
+        number: number,
         summary: _plain(m['summary']),
         summaryHtml: m['summary'] is String ? m['summary'] as String : null,
         visible: m['visible'] == null ? true : _asBool(m['visible']),
@@ -452,7 +473,7 @@ List<MoodleModule> _parseModules(Object? json) {
     out.add(
       MoodleModule(
         id: id,
-        name: _asString(m['name'], fallback: ''),
+        name: _label(m['name']),
         type: MoodleModuleType.fromRaw(rawType),
         rawType: rawType,
         description: _plain(m['description']),
@@ -568,7 +589,7 @@ List<MoodleAssignment> parseAssignments(Object? json) {
         MoodleAssignment(
           id: id,
           courseId: _asIntOrNull(a['course']) ?? courseId,
-          name: _asString(a['name'], fallback: ''),
+          name: _label(a['name']),
           cmid: _asIntOrNull(a['cmid']),
           intro: _plain(a['intro']),
           introHtml: a['intro'] is String && (a['intro'] as String).isNotEmpty
@@ -700,12 +721,12 @@ List<MoodleAnnouncement> parseDiscussions(
       MoodleAnnouncement(
         id: id,
         courseId: courseId,
-        subject: _asString(m['subject'], fallback: _asString(m['name'])),
+        subject: _label(m['subject'], fallback: _label(m['name'])),
         message: _plain(m['message']),
         // Recovered from the original markup before it is flattened: the
         // reduction to plain text is what dropped every URL.
         links: htmlLinkTargets(_asStringOrNull(m['message'])),
-        authorName: _asStringOrNull(m['userfullname']),
+        authorName: _labelOrNull(m['userfullname']),
         createdAt:
             _dateFromUnix(m['created']) ?? _dateFromUnix(m['timemodified']),
       ),
@@ -742,12 +763,12 @@ List<MoodleDeadline> parseDeadlines(Object? json) {
     final Object? course = m['course'];
     if (course is Map) {
       courseId = _asIntOrNull(course['id']);
-      courseName = _asStringOrNull(course['fullname']);
+      courseName = _labelOrNull(course['fullname']);
     }
     out.add(
       MoodleDeadline(
         id: id,
-        title: _asString(m['name'], fallback: ''),
+        title: _label(m['name']),
         dueAt: dueAt,
         courseId: courseId,
         courseName: courseName,
