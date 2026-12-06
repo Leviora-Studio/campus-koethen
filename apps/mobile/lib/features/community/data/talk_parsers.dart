@@ -265,6 +265,38 @@ class ParsedChat {
   final List<TalkMessage> updates;
 }
 
+/// `GET /reaction/{token}/{messageId}`: emoji to the people who reacted.
+/// `null` when the answer is no map; entries that are not a reactor with an
+/// actor id, and emojis without anyone, are dropped.
+Map<String, List<TalkReactor>>? parseReactionDetails(
+  Object? data, {
+  required String selfUserId,
+}) {
+  if (data is List && data.isEmpty) return const <String, List<TalkReactor>>{};
+  if (data is! Map<String, Object?>) return null;
+  final Map<String, List<TalkReactor>> result = <String, List<TalkReactor>>{};
+  for (final MapEntry<String, Object?> entry in data.entries) {
+    final Object? list = entry.value;
+    if (entry.key.isEmpty || entry.key.length > 32 || list is! List) continue;
+    final List<TalkReactor> reactors = <TalkReactor>[
+      for (final Object? raw in list)
+        if (raw is Map<String, Object?> &&
+            raw['actorId'] is String &&
+            (raw['actorId']! as String).isNotEmpty)
+          TalkReactor(
+            actorId: raw['actorId']! as String,
+            displayName: raw['actorDisplayName'] is String
+                ? raw['actorDisplayName']! as String
+                : '',
+            isGuest: raw['actorType'] == 'guests',
+            isSelf: raw['actorType'] == 'users' && raw['actorId'] == selfUserId,
+          ),
+    ];
+    if (reactors.isNotEmpty) result[entry.key] = List.unmodifiable(reactors);
+  }
+  return Map<String, List<TalkReactor>>.unmodifiable(result);
+}
+
 ParsedChat parseChat(Object? data, {required String selfUserId}) {
   if (data is! List) throw _invalid;
   final List<TalkMessage> messages = <TalkMessage>[];

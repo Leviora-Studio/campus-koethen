@@ -119,6 +119,9 @@ class FakeTalkApi implements TalkApi {
   List<TalkNotification> pending = <TalkNotification>[];
   List<TalkUserSuggestion> users = <TalkUserSuggestion>[];
   List<TalkParticipant> people = <TalkParticipant>[];
+  int? lastCommonRead;
+  final Map<int, DateTime> reminders = <int, DateTime>{};
+  Map<String, List<TalkReactor>> reactors = <String, List<TalkReactor>>{};
   Object? error;
 
   /// Calls whose name starts with this fail with [error] or a network error;
@@ -430,7 +433,10 @@ class FakeTalkApi implements TalkApi {
       await (canceled ?? Completer<void>().future);
       return TalkChatPage.empty;
     }
-    return _do('messages:$token', () => TalkChatPage(messages: chat));
+    return _do(
+      'messages:$token',
+      () => TalkChatPage(messages: chat, lastCommonRead: lastCommonRead),
+    );
   }
 
   @override
@@ -440,7 +446,8 @@ class FakeTalkApi implements TalkApi {
     String message, {
     int? replyTo,
     required String referenceId,
-  }) => _do('send:$token', () {
+    bool silent = false,
+  }) => _do(silent ? 'send:$token:silent' : 'send:$token', () {
     final TalkMessage m = TalkMessage(
       id: _nextId++,
       actorId: c.userId,
@@ -567,6 +574,25 @@ class FakeTalkApi implements TalkApi {
     String r, {
     required bool add,
   }) => _do('react:$t:$id:$r:$add', () {});
+  @override
+  Future<DateTime?> reminder(NextcloudCredential c, String t, int id) =>
+      _do('reminder:$t:$id', () => reminders[id]);
+  @override
+  Future<void> setReminder(
+    NextcloudCredential c,
+    String t,
+    int id,
+    DateTime at,
+  ) => _do('setReminder:$t:$id', () => reminders[id] = at);
+  @override
+  Future<void> deleteReminder(NextcloudCredential c, String t, int id) =>
+      _do('deleteReminder:$t:$id', () => reminders.remove(id));
+  @override
+  Future<Map<String, List<TalkReactor>>> reactionDetails(
+    NextcloudCredential c,
+    String t,
+    int id,
+  ) => _do('reactions:$t:$id', () => reactors);
   @override
   Future<void> shareFile(
     NextcloudCredential c,

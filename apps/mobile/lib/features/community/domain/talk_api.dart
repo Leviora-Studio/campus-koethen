@@ -168,13 +168,44 @@ abstract interface class TalkApi {
     Future<void>? canceled,
   });
 
+  /// [silent] sends without notifying anyone (capability `silent-send`).
   Future<TalkMessage> send(
     NextcloudCredential credential,
     String token,
     String message, {
     int? replyTo,
     required String referenceId,
+    bool silent = false,
   });
+
+  /// The account's reminder for a message, `null` when there is none
+  /// (capability `remind-me-later`).
+  Future<DateTime?> reminder(
+    NextcloudCredential credential,
+    String token,
+    int messageId,
+  );
+
+  /// Talk notifies the account about the message at [at].
+  Future<void> setReminder(
+    NextcloudCredential credential,
+    String token,
+    int messageId,
+    DateTime at,
+  );
+
+  Future<void> deleteReminder(
+    NextcloudCredential credential,
+    String token,
+    int messageId,
+  );
+
+  /// Who reacted with which emoji, in Talk's order.
+  Future<Map<String, List<TalkReactor>>> reactionDetails(
+    NextcloudCredential credential,
+    String token,
+    int messageId,
+  );
 
   Future<TalkMessage> edit(
     NextcloudCredential credential,

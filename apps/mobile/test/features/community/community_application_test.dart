@@ -15,6 +15,7 @@ import 'package:campus_koethen/features/community/domain/community_tags.dart';
 import 'package:campus_koethen/features/community/domain/talk_capabilities.dart';
 import 'package:campus_koethen/features/community/domain/talk_failure.dart';
 import 'package:campus_koethen/features/community/domain/talk_message.dart';
+import 'package:campus_koethen/features/community/domain/talk_poll.dart';
 import 'package:campus_koethen/features/community/domain/talk_room.dart';
 import 'package:campus_koethen/features/community/domain/talk_tags.dart';
 import 'package:dio/dio.dart';
@@ -904,6 +905,125 @@ void main() {
           .single;
       expect(edited.text, 'Neu');
       expect(edited.edited, isTrue);
+      sub.close();
+    });
+
+    test('sends silently only where Talk knows it', () async {
+      api.chat = <TalkMessage>[m(1)];
+      final ProviderContainer c = container();
+      final ProviderSubscription<AsyncValue<TalkChatState>> sub = c.listen(
+        talkChatControllerProvider('demo0001'),
+        (_, _) {},
+      );
+      await c.read(talkChatControllerProvider('demo0001').future);
+      final TalkChatController chat = c.read(
+        talkChatControllerProvider('demo0001').notifier,
+      );
+      await expectLater(
+        chat.send('Leise', silent: true),
+        throwsA(isA<TalkFailure>()),
+      );
+      api.caps = TalkCapabilities(
+        features: <String>{...demoTalkCapabilities.features, 'silent-send'},
+      );
+      c.invalidate(talkCapabilitiesProvider);
+      await chat.send('Leise', silent: true);
+      expect(api.calls, contains('send:demo0001:silent'));
+      sub.close();
+    });
+
+    test('remembers how far everyone has read', () async {
+      api
+        ..chat = <TalkMessage>[m(1), m(2)]
+        ..lastCommonRead = 1;
+      final ProviderContainer c = container();
+      final TalkChatState state = await c.read(
+        talkChatControllerProvider('demo0001').future,
+      );
+      expect(state.lastCommonRead, 1);
+    });
+
+    test('reminders and reaction details go to Talk', () async {
+      api
+        ..chat = <TalkMessage>[m(1)]
+        ..caps = TalkCapabilities(
+          features: <String>{
+            ...demoTalkCapabilities.features,
+            'remind-me-later',
+          },
+        );
+      final ProviderContainer c = container();
+      final ProviderSubscription<AsyncValue<TalkChatState>> sub = c.listen(
+        talkChatControllerProvider('demo0001'),
+        (_, _) {},
+      );
+      await c.read(talkChatControllerProvider('demo0001').future);
+      final TalkChatController chat = c.read(
+        talkChatControllerProvider('demo0001').notifier,
+      );
+      final DateTime at = DateTime.utc(2026, 12, 7, 7);
+      await chat.setReminder(1, at);
+      expect(await chat.reminder(1), at);
+      await chat.deleteReminder(1);
+      expect(await chat.reminder(1), isNull);
+      api.reactors = <String, List<TalkReactor>>{
+        '👍': <TalkReactor>[
+          const TalkReactor(actorId: 'demo', displayName: 'Demo'),
+        ],
+      };
+      expect((await chat.reactionDetails(1)).keys, <String>['👍']);
+      expect(
+        api.calls,
+        containsAll(<String>[
+          'setReminder:demo0001:1',
+          'reminder:demo0001:1',
+          'deleteReminder:demo0001:1',
+          'reactions:demo0001:1',
+        ]),
+      );
+      sub.close();
+    });
+
+    test('a reminder needs the capability', () async {
+      api.chat = <TalkMessage>[m(1)];
+      final ProviderContainer c = container();
+      await c.read(talkChatControllerProvider('demo0001').future);
+      await expectLater(
+        c
+            .read(talkChatControllerProvider('demo0001').notifier)
+            .setReminder(1, DateTime.utc(2026, 12, 7)),
+        throwsA(isA<TalkFailure>()),
+      );
+      expect(api.calls, isNot(contains(startsWith('setReminder'))));
+    });
+
+    test('reacting to a poll keeps the poll', () async {
+      api.chat = <TalkMessage>[
+        TalkMessage(
+          id: 1,
+          actorId: 'demo',
+          authorName: 'Demo',
+          timestamp: DateTime.utc(2026, 12, 1),
+          text: 'Demo-Umfrage',
+          poll: const TalkPollRef(id: 3, question: 'Demo-Umfrage'),
+        ),
+      ];
+      final ProviderContainer c = container();
+      final ProviderSubscription<AsyncValue<TalkChatState>> sub = c.listen(
+        talkChatControllerProvider('demo0001'),
+        (_, _) {},
+      );
+      await c.read(talkChatControllerProvider('demo0001').future);
+      await c
+          .read(talkChatControllerProvider('demo0001').notifier)
+          .react(1, '🎉', add: true);
+      final TalkMessage after = c
+          .read(talkChatControllerProvider('demo0001'))
+          .value!
+          .messages
+          .single;
+      expect(after.poll?.id, 3);
+      expect(after.reactions, <String, int>{'🎉': 1});
       sub.close();
     });
   });

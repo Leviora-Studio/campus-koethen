@@ -1269,4 +1269,158 @@ void main() {
       expect(rooms.last.tagIds, isEmpty);
     });
   });
+
+  group('messenger extras', () {
+    Map<String, Object?> body(RequestOptions r) =>
+        jsonDecode(r.data as String) as Map<String, Object?>;
+
+    Map<String, Object?> sentJson() => <String, Object?>{
+      'id': 21,
+      'actorType': 'users',
+      'actorId': 'demo-student',
+      'actorDisplayName': 'Demo Student',
+      'timestamp': 1764936000,
+      'message': 'Leise',
+      'messageType': 'comment',
+      'systemMessage': '',
+    };
+
+    test('a silent send asks Talk not to notify', () async {
+      final (TalkHttpClient client, _Adapter adapter) = _client(
+        (_) => _Reply(_ocs(sentJson(), statuscode: 201), status: 201),
+      );
+      await client.send(
+        _credential,
+        'abcd2345',
+        'Leise',
+        referenceId: 'ref',
+        silent: true,
+      );
+      expect(body(adapter.requests.single), <String, Object?>{
+        'message': 'Leise',
+        'referenceId': 'ref',
+        'silent': true,
+      });
+    });
+
+    test('the chat page carries how far everyone has read', () async {
+      final (TalkHttpClient client, _) = _client(
+        (_) => _Reply(
+          _ocs(<Object?>[]),
+          headers: <String, List<String>>{
+            'x-chat-last-common-read': <String>['42'],
+          },
+        ),
+      );
+      final TalkChatPage page = await client.messages(_credential, 'abcd2345');
+      expect(page.lastCommonRead, 42);
+    });
+
+    test('a reminder is set, read and removed on the message', () async {
+      final (TalkHttpClient client, _Adapter adapter) = _client((
+        RequestOptions r,
+      ) {
+        if (r.method == 'GET') {
+          return _Reply(
+            _ocs(<String, Object?>{
+              'userId': 'demo-student',
+              'token': 'abcd2345',
+              'messageId': 7,
+              'timestamp': 1765000800,
+            }),
+          );
+        }
+        return _Reply(_ocs(<String, Object?>{}), status: 201);
+      });
+      final DateTime at = DateTime.fromMillisecondsSinceEpoch(
+        1765000800 * 1000,
+        isUtc: true,
+      );
+      await client.setReminder(_credential, 'abcd2345', 7, at);
+      final DateTime? read = await client.reminder(_credential, 'abcd2345', 7);
+      await client.deleteReminder(_credential, 'abcd2345', 7);
+
+      final List<RequestOptions> r = adapter.requests;
+      expect(r.map((RequestOptions x) => x.method), <String>[
+        'POST',
+        'GET',
+        'DELETE',
+      ]);
+      for (final RequestOptions x in r) {
+        expect(
+          x.uri.path,
+          '/ocs/v2.php/apps/spreed/api/v1/chat/abcd2345/7/reminder',
+        );
+      }
+      expect(body(r.first), <String, Object?>{'timestamp': 1765000800});
+      expect(read, at);
+    });
+
+    test('no reminder is a 404, read as none', () async {
+      final (TalkHttpClient client, _) = _client(
+        (_) => _Reply(_ocs(null, statuscode: 404), status: 404),
+      );
+      expect(await client.reminder(_credential, 'abcd2345', 7), isNull);
+    });
+
+    test('who reacted, by emoji; malformed entries are dropped', () async {
+      final (TalkHttpClient client, _Adapter adapter) = _client(
+        (_) => _Reply(
+          _ocs(<String, Object?>{
+            '👍': <Object?>[
+              <String, Object?>{
+                'actorType': 'users',
+                'actorId': 'demo-student',
+                'actorDisplayName': 'Demo Student',
+                'timestamp': 1764936000,
+              },
+              <String, Object?>{
+                'actorType': 'users',
+                'actorId': 'demo-other',
+                'actorDisplayName': 'Demo Person',
+                'timestamp': 1764936100,
+              },
+              'kaputt',
+            ],
+            '🎉': <Object?>[
+              <String, Object?>{
+                'actorType': 'guests',
+                'actorId': 'abc',
+                'actorDisplayName': '',
+                'timestamp': 1764936200,
+              },
+            ],
+            '': <Object?>[],
+          }),
+        ),
+      );
+      final Map<String, List<TalkReactor>> who = await client.reactionDetails(
+        _credential,
+        'abcd2345',
+        7,
+      );
+      expect(
+        adapter.requests.single.uri.path,
+        '/ocs/v2.php/apps/spreed/api/v1/reaction/abcd2345/7',
+      );
+      expect(who.keys, <String>['👍', '🎉']);
+      expect(who['👍']!.map((TalkReactor r) => r.displayName), <String>[
+        'Demo Student',
+        'Demo Person',
+      ]);
+      expect(who['👍']!.first.isSelf, isTrue);
+      expect(who['👍']!.last.isSelf, isFalse);
+      expect(who['🎉']!.single.isGuest, isTrue);
+    });
+
+    test('reaction details that are no map are refused', () async {
+      final (TalkHttpClient client, _) = _client(
+        (_) => _Reply(_ocs(<Object?>['x'])),
+      );
+      await expectLater(
+        client.reactionDetails(_credential, 'abcd2345', 7),
+        throwsA(isA<TalkFailure>()),
+      );
+    });
+  });
 }

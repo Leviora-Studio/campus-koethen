@@ -44,6 +44,11 @@ class TalkCapabilities {
   bool get canDeleteMessages => has('delete-messages');
   bool get canReply => has('chat-replies');
   bool get canSetReadMarker => has('chat-read-marker');
+  bool get canSendSilently => has('silent-send');
+  bool get canRemind => has('remind-me-later');
+
+  /// Talk tells how far everyone has read (`X-Chat-Last-Common-Read`).
+  bool get hasReadStatus => has('chat-read-status');
   bool get canFavorite => has('favorites');
   bool get canArchive => has('archived-conversations-v2');
 

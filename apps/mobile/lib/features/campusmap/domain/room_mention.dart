@@ -40,6 +40,14 @@ final RegExp _qualifiedMention = RegExp(
   r'(?<![\p{L}\p{N}])(\p{L}{1,2})[\s.\-]?(\p{N}{1,4})(?![\p{L}\p{N}])',
   unicode: true,
 );
+
+/// A timetable room code written in prose: `K023-216`, `K001-322-1`. The
+/// building number makes it as certain as a qualified mention.
+final RegExp _webUntisMention = RegExp(
+  r'(?<![\p{L}\p{N}])K\d{3}-[\p{N}.\-]*\p{N}(?![\p{L}\p{N}])',
+  unicode: true,
+  caseSensitive: false,
+);
 final RegExp _campusBuildingNumber = RegExp(r'^\d{1,3}$');
 final RegExp _webUntisRoomNumber = RegExp(
   r'^K(\d{3})-(.+)$',
@@ -228,6 +236,32 @@ class RoomResolver {
     return List<Room>.unmodifiable(found);
   }
 
+  /// Every certain room mention in a chat message, with where it stands, so
+  /// the text can link it in place. Counts what [findInText] counts plus the
+  /// timetable's room codes, which name their building; a room named twice is
+  /// returned twice.
+  List<RoomTextMention> mentionsInText(String text) {
+    if (text.trim().isEmpty) return const <RoomTextMention>[];
+    final List<RoomTextMention> found = <RoomTextMention>[];
+    for (final RegExpMatch match in _webUntisMention.allMatches(text)) {
+      final Room? room = resolveDesignation(match.group(0)!);
+      if (room != null) {
+        found.add(RoomTextMention(match.start, match.end, room));
+      }
+    }
+    for (final RegExpMatch match in _qualifiedMention.allMatches(text)) {
+      final bool inside = found.any(
+        (RoomTextMention m) => match.start < m.end && m.start < match.end,
+      );
+      final Room? room = _byNumber[normalizeRoomQuery(match.group(0)!)];
+      if (!inside && room != null) {
+        found.add(RoomTextMention(match.start, match.end, room));
+      }
+    }
+    found.sort((RoomTextMention a, RoomTextMention b) => a.start - b.start);
+    return List<RoomTextMention>.unmodifiable(found);
+  }
+
   /// What either source is allowed to resolve to.
   List<Room> resolve(String? text, RoomMentionSource source) {
     if (text == null || text.trim().isEmpty) return const <Room>[];
@@ -236,4 +270,14 @@ class RoomResolver {
       RoomMentionSource.freeText => findInText(text),
     };
   }
+}
+
+/// A room named in a text, from [start] to [end] (exclusive).
+@immutable
+class RoomTextMention {
+  const RoomTextMention(this.start, this.end, this.room);
+
+  final int start;
+  final int end;
+  final Room room;
 }

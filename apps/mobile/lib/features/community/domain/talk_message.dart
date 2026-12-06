@@ -221,6 +221,7 @@ class TalkChatPage {
     required this.messages,
     this.updates = const <TalkMessage>[],
     this.lastGiven,
+    this.lastCommonRead,
   });
 
   static const TalkChatPage empty = TalkChatPage(messages: <TalkMessage>[]);
@@ -232,6 +233,37 @@ class TalkChatPage {
 
   /// `X-Chat-Last-Given`: the offset of the next page.
   final int? lastGiven;
+
+  /// `X-Chat-Last-Common-Read`: the newest message everyone with a public
+  /// read status has read (capability `chat-read-status`).
+  final int? lastCommonRead;
+}
+
+/// Someone who reacted to a message (`GET /reaction/{token}/{messageId}`).
+@immutable
+class TalkReactor {
+  const TalkReactor({
+    required this.actorId,
+    required this.displayName,
+    this.isSelf = false,
+    this.isGuest = false,
+  });
+
+  final String actorId;
+  final String displayName;
+  final bool isSelf;
+  final bool isGuest;
+
+  @override
+  bool operator ==(Object other) =>
+      other is TalkReactor &&
+      other.actorId == actorId &&
+      other.displayName == displayName &&
+      other.isSelf == isSelf &&
+      other.isGuest == isGuest;
+
+  @override
+  int get hashCode => Object.hash(actorId, displayName, isSelf, isGuest);
 }
 
 /// Someone that can be mentioned or added to a group.

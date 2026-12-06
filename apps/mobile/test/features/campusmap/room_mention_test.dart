@@ -190,6 +190,48 @@ void main() {
     });
   });
 
+  group('mentions with their place in a chat message', () {
+    final RoomResolver campus = RoomResolver.fromRooms(<Room>[
+      room('216', building: 'ratke', buildingNumber: '23'),
+      room('B.202'),
+    ]);
+
+    List<String> spans(String text) => <String>[
+      for (final RoomTextMention m in campus.mentionsInText(text))
+        '${text.substring(m.start, m.end)}=${m.room.roomNumber}',
+    ];
+
+    test('finds the timetable code and qualified numbers where they stand', () {
+      expect(spans('Treffen in K023-216. Danach B.202!'), <String>[
+        'K023-216=216',
+        'B.202=B.202',
+      ]);
+    });
+
+    test('a bare number stays text, also after "Raum"', () {
+      expect(spans('Komm in Raum 216'), isEmpty);
+      expect(spans('Seite 216'), isEmpty);
+    });
+
+    test('an unknown or ambiguous code stays text', () {
+      expect(spans('K073-216 und K023-999'), isEmpty);
+    });
+
+    test('a catalogue of bare numbers still links timetable codes', () {
+      final RoomResolver bare = RoomResolver.fromRooms(<Room>[
+        room('216', building: 'ratke', buildingNumber: '23'),
+      ]);
+      expect(
+        bare.mentionsInText('In K023-216').single.room.buildingKey,
+        'ratke',
+      );
+    });
+
+    test('a room named twice is linked twice, in order', () {
+      expect(spans('B.202 oder B 202'), <String>['B.202=B.202', 'B 202=B.202']);
+    });
+  });
+
   group('prose from a public calendar', () {
     test('resolves a fully qualified mention', () {
       final List<Room> found = resolver.findInText(

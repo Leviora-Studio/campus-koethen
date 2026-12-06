@@ -734,6 +734,9 @@ class TalkHttpClient implements TalkApi {
       messages: parsed.messages,
       updates: parsed.updates,
       lastGiven: int.tryParse(r.headers.value('x-chat-last-given') ?? ''),
+      lastCommonRead: int.tryParse(
+        r.headers.value('x-chat-last-common-read') ?? '',
+      ),
     );
   }
 
@@ -744,6 +747,7 @@ class TalkHttpClient implements TalkApi {
     String message, {
     int? replyTo,
     required String referenceId,
+    bool silent = false,
   }) async {
     final r = await _ocs(
       credential,
@@ -753,6 +757,7 @@ class TalkHttpClient implements TalkApi {
         'message': message,
         'referenceId': referenceId,
         'replyTo': ?replyTo,
+        if (silent) 'silent': true,
       },
       statusFailures: const <int, TalkFailureKind>{
         403: TalkFailureKind.readOnly,
@@ -970,6 +975,73 @@ class TalkHttpClient implements TalkApi {
       _uri('$_v1/reaction/${_room(token)}/$messageId'),
       body: <String, Object?>{'reaction': reaction},
     );
+  }
+
+  Uri _reminderUri(String token, int messageId) =>
+      _uri('$_v1/chat/${_room(token)}/$messageId/reminder');
+
+  @override
+  Future<DateTime?> reminder(
+    NextcloudCredential credential,
+    String token,
+    int messageId,
+  ) async {
+    final r = await _ocs(
+      credential,
+      'GET',
+      _reminderUri(token, messageId),
+      emptyStatuses: const <int>{404},
+    );
+    if (r.status == 404) return null;
+    final Object? data = r.data;
+    final Object? seconds = data is Map<String, Object?>
+        ? data['timestamp']
+        : null;
+    if (seconds is! int || seconds <= 0) {
+      throw const TalkFailure(TalkFailureKind.invalidResponse);
+    }
+    return DateTime.fromMillisecondsSinceEpoch(seconds * 1000, isUtc: true);
+  }
+
+  @override
+  Future<void> setReminder(
+    NextcloudCredential credential,
+    String token,
+    int messageId,
+    DateTime at,
+  ) async {
+    await _ocs(
+      credential,
+      'POST',
+      _reminderUri(token, messageId),
+      body: <String, Object?>{
+        'timestamp': at.toUtc().millisecondsSinceEpoch ~/ 1000,
+      },
+    );
+  }
+
+  @override
+  Future<void> deleteReminder(
+    NextcloudCredential credential,
+    String token,
+    int messageId,
+  ) async {
+    await _ocs(credential, 'DELETE', _reminderUri(token, messageId));
+  }
+
+  @override
+  Future<Map<String, List<TalkReactor>>> reactionDetails(
+    NextcloudCredential credential,
+    String token,
+    int messageId,
+  ) async {
+    final r = await _ocs(
+      credential,
+      'GET',
+      _uri('$_v1/reaction/${_room(token)}/$messageId'),
+    );
+    return parseReactionDetails(r.data, selfUserId: credential.userId) ??
+        (throw const TalkFailure(TalkFailureKind.invalidResponse));
   }
 
   @override

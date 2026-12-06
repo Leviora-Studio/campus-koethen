@@ -100,6 +100,7 @@ class TalkChatState {
     required this.messages,
     this.fromCache = false,
     this.canLoadOlder = true,
+    this.lastCommonRead,
   });
 
   /// Ascending by id.
@@ -109,14 +110,19 @@ class TalkChatState {
   final bool fromCache;
   final bool canLoadOlder;
 
+  /// The newest message everyone has read, where Talk tells it.
+  final int? lastCommonRead;
+
   TalkChatState copyWith({
     List<TalkMessage>? messages,
     bool? fromCache,
     bool? canLoadOlder,
+    int? lastCommonRead,
   }) => TalkChatState(
     messages: messages ?? this.messages,
     fromCache: fromCache ?? this.fromCache,
     canLoadOlder: canLoadOlder ?? this.canLoadOlder,
+    lastCommonRead: lastCommonRead ?? this.lastCommonRead,
   );
 }
 
@@ -171,17 +177,30 @@ class TalkChatController extends AsyncNotifier<TalkChatState> {
     return TalkChatState(
       messages: messages,
       canLoadOlder: page.messages.length >= 100,
+      lastCommonRead: page.lastCommonRead,
     );
   }
 
   Future<void> _publish(
     List<TalkMessage> messages, {
     bool? canLoadOlder,
+    int? lastCommonRead,
   }) async {
     final TalkChatState? current = state.value;
     if (current == null || !_active) return;
+    // How far everyone has read only moves forward.
+    final int? read =
+        lastCommonRead != null &&
+            (current.lastCommonRead == null ||
+                lastCommonRead > current.lastCommonRead!)
+        ? lastCommonRead
+        : null;
     state = AsyncData<TalkChatState>(
-      current.copyWith(messages: messages, canLoadOlder: canLoadOlder),
+      current.copyWith(
+        messages: messages,
+        canLoadOlder: canLoadOlder,
+        lastCommonRead: read,
+      ),
     );
     await ref.read(talkLocalStoreProvider).writeMessages(token, messages);
   }
@@ -194,7 +213,7 @@ class TalkChatController extends AsyncNotifier<TalkChatState> {
     if (newest != null && (_lastKnown == null || newest > _lastKnown!)) {
       _lastKnown = newest;
     }
-    await _publish(merged);
+    await _publish(merged, lastCommonRead: page.lastCommonRead);
   }
 
   Future<void> _markRead() async {
@@ -229,7 +248,9 @@ class TalkChatController extends AsyncNotifier<TalkChatState> {
         );
         if (!_active) return;
         failures = 0;
-        if (page.messages.isNotEmpty || page.updates.isNotEmpty) {
+        if (page.messages.isNotEmpty ||
+            page.updates.isNotEmpty ||
+            page.lastCommonRead != null) {
           await _apply(page);
           if (page.lastGiven != null &&
               (_lastKnown == null || page.lastGiven! > _lastKnown!)) {
@@ -280,7 +301,8 @@ class TalkChatController extends AsyncNotifier<TalkChatState> {
     await _publish(merged, canLoadOlder: page.messages.length >= 100);
   }
 
-  Future<void> send(String text, {int? replyTo}) async {
+  /// [silent] sends without notifications, where Talk offers it.
+  Future<void> send(String text, {int? replyTo, bool silent = false}) async {
     final String trimmed = text.trim();
     if (trimmed.isEmpty) return;
     final TalkCapabilities caps = await ref.read(
@@ -289,6 +311,9 @@ class TalkChatController extends AsyncNotifier<TalkChatState> {
     if (trimmed.length > caps.chatMaxLength) {
       throw const TalkFailure(TalkFailureKind.tooLarge);
     }
+    if (silent && !caps.canSendSilently) {
+      throw const TalkFailure(TalkFailureKind.featureUnavailable);
+    }
     final TalkMessage sent = await _talk.run(
       (api, c) => api.send(
         c,
@@ -296,6 +321,7 @@ class TalkChatController extends AsyncNotifier<TalkChatState> {
         trimmed,
         replyTo: replyTo,
         referenceId: newTalkReferenceId(),
+        silent: silent,
       ),
     );
     await _apply(TalkChatPage(messages: <TalkMessage>[sent]));
@@ -337,6 +363,36 @@ class TalkChatController extends AsyncNotifier<TalkChatState> {
         m.id == messageId ? _reacted(m, reaction, add: add) : m,
     ]);
   }
+
+  Future<void> _needsReminders() async {
+    final TalkCapabilities caps = await ref.read(
+      talkCapabilitiesProvider.future,
+    );
+    if (!caps.canRemind) {
+      throw const TalkFailure(TalkFailureKind.featureUnavailable);
+    }
+  }
+
+  /// The reminder set for [messageId], or `null`.
+  Future<DateTime?> reminder(int messageId) async {
+    await _needsReminders();
+    return _talk.run((api, c) => api.reminder(c, token, messageId));
+  }
+
+  /// Talk notifies this account about the message at [at] — through the
+  /// Nextcloud notifications every Talk client shows.
+  Future<void> setReminder(int messageId, DateTime at) async {
+    await _needsReminders();
+    await _talk.run((api, c) => api.setReminder(c, token, messageId, at));
+  }
+
+  Future<void> deleteReminder(int messageId) async {
+    await _needsReminders();
+    await _talk.run((api, c) => api.deleteReminder(c, token, messageId));
+  }
+
+  Future<Map<String, List<TalkReactor>>> reactionDetails(int messageId) =>
+      _talk.run((api, c) => api.reactionDetails(c, token, messageId));
 
   Future<List<TalkUserSuggestion>> mentionSuggestions(String search) =>
       _talk.run((api, c) => api.mentionSuggestions(c, token, search));
@@ -417,6 +473,7 @@ class TalkChatController extends AsyncNotifier<TalkChatState> {
     edited: m.edited,
     parent: m.parent,
     file: dropFile ? null : m.file,
+    poll: dropFile ? null : m.poll,
     reactions: reactions ?? m.reactions,
     ownReactions: ownReactions ?? m.ownReactions,
     mentionsSelf: m.mentionsSelf,
