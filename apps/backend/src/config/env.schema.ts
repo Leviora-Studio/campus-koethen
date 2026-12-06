@@ -239,12 +239,7 @@ export const envSchema = z.object({
    */
   SPORTS_REQUEST_SPACING_MS: z.coerce.number().int().min(0).max(60_000).default(500),
   /** Largest single response we buffer, enforced while reading. */
-  SPORTS_MAX_RESPONSE_BYTES: z.coerce
-    .number()
-    .int()
-    .min(64_000)
-    .max(64_000_000)
-    .default(2_000_000),
+  SPORTS_MAX_RESPONSE_BYTES: z.coerce.number().int().min(64_000).max(64_000_000).default(2_000_000),
   SPORTS_STALE_AFTER_MINUTES: z.coerce.number().int().min(5).max(43_200).default(1440),
   /**
    * A neutral identifier of our own. anny refused the default Python agent
