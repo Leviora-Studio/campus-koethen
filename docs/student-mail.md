@@ -94,6 +94,10 @@ Anhangs nutzt den ganzen Bildschirm.
   gecacht wird und IMAP-UIDs je Ordner verschieden sind. Ohne gecachten Inhalt darf der Betreff
   zwei Zeilen nutzen. Ungelesen ist dreifach markiert: Akzentbalken am Rand,
   fette Schrift und Zeit in Akzentfarbe — nie nur über Farbe.
+- **Kompaktheit der Liste** (Einstellungen → E-Mail → „Vorschau in der Mail-Liste“):
+  **Kompakt** zeigt nur Absender und einzeiligen Betreff mit engeren Abständen, **Standard** die
+  bis zu zweizeilige Vorschau, **Großzügig** bis zu vier Zeilen und mehr Luft. Gespeichert wird
+  nur der Wert (`mail.listDensity.v1`) als skalare Einstellung.
 - **Nachrichtenkopf:** Betreff als Überschrift, Absender mit Initialen und Adresse, eine kompakte
   Empfängerzeile („An mich, … +2“); ein Tipp darauf zeigt Von, An, Cc, Antwort an und das
   vollständige Datum.

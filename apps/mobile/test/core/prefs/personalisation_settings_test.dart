@@ -5,6 +5,7 @@ import 'package:campus_koethen/app/app_modules.dart';
 import 'package:campus_koethen/app/navigation_config.dart';
 import 'package:campus_koethen/core/locale/locale_mode.dart';
 import 'package:campus_koethen/core/prefs/key_value_store.dart';
+import 'package:campus_koethen/core/prefs/mail_list_density.dart';
 import 'package:campus_koethen/core/prefs/preference_keys.dart';
 import 'package:campus_koethen/core/prefs/settings_controller.dart';
 import 'package:campus_koethen/core/theme/appearance_preferences.dart';
@@ -344,6 +345,42 @@ void main() {
       );
     },
   );
+
+  group('mail list density', () {
+    test('starts on standard and keeps a choice across starts', () async {
+      final InMemoryKeyValueStore store = InMemoryKeyValueStore();
+      final ProviderContainer first = _container(store);
+      expect(
+        first.read(settingsProvider).mailListDensity,
+        MailListDensity.standard,
+      );
+
+      await first
+          .read(settingsProvider.notifier)
+          .setMailListDensity(MailListDensity.compact);
+
+      expect(
+        _container(store).read(settingsProvider).mailListDensity,
+        MailListDensity.compact,
+      );
+    });
+
+    test('an unknown stored value falls back to standard', () async {
+      final InMemoryKeyValueStore store = InMemoryKeyValueStore();
+      await store.setString(PreferenceKeys.mailListDensity, 'tiny');
+
+      expect(
+        _container(store).read(settingsProvider).mailListDensity,
+        MailListDensity.standard,
+      );
+    });
+
+    test('shows more of each mail the more generous it is', () {
+      expect(MailListDensity.compact.previewLines, 0);
+      expect(MailListDensity.standard.previewLines, 2);
+      expect(MailListDensity.comfortable.previewLines, 4);
+    });
+  });
 }
 
 /// A store whose removals fail without throwing, like a `false` commit.

@@ -68,6 +68,10 @@ abstract final class PreferenceKeys {
   /// use, absent/`0` otherwise. Stored as an int flag.
   static const String mailDownloadAttachments = 'mail.downloadAttachments.v1';
 
+  /// How much of each mail the message list shows: `compact`, `standard` or
+  /// `comfortable`; absent means `standard`.
+  static const String mailListDensity = 'mail.listDensity.v1';
+
   /// Current schema version of the channel subscription store.
   static const int channelStoreCurrentVersion = 1;
 

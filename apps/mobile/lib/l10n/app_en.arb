@@ -480,6 +480,8 @@
   "settingsSectionAppearance": "Appearance",
   "settingsSectionContent": "Content",
   "settingsSectionMail": "Student email",
+  "settingsMailListDensity": "Preview in the mail list",
+  "settingsMailListDensitySubtitle": "How much of each mail the list shows: compact shows sender and subject only, comfortable more of the text.",
   "settingsMailDownloadAttachments": "Download attachments",
   "settingsMailDownloadAttachmentsSubtitle": "Download attachments while the app is open so they are available offline. Uses more storage and data.",
   "settingsMailCache": "Offline mail cache",

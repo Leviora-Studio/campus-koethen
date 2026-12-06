@@ -25,6 +25,7 @@ import '../../canteen/presentation/canteen_picker_sheet.dart';
 import '../../campusmap/presentation/default_building_picker.dart';
 import 'campus_site_picker.dart';
 import '../../news/application/channel_subscriptions.dart';
+import '../../mail/presentation/mail_list_density_choice.dart';
 import '../../mail/application/mail_providers.dart';
 import '../../mail/domain/mail_cache_store.dart';
 import '../../timetable/application/timetable_providers.dart';
@@ -146,6 +147,7 @@ class SettingsScreen extends ConsumerWidget {
                 .read(settingsProvider.notifier)
                 .setMailDownloadAttachments(value),
           ),
+          const MailListDensityChoice(),
           const ExchangeCalendarSwitch(),
           const _MailCacheTile(),
           SectionHeader(label: l10n.settingsSectionAccounts),

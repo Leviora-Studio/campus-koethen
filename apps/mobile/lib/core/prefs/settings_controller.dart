@@ -10,6 +10,7 @@ import '../locale/locale_mode.dart';
 import '../site/campus_site.dart';
 import '../theme/appearance_preferences.dart';
 import 'key_value_store.dart';
+import 'mail_list_density.dart';
 import 'preference_keys.dart';
 
 class TimetableModuleSubscription {
@@ -75,6 +76,7 @@ class AppSettings {
     this.onboardingCompleted = false,
     this.mailDownloadAttachments = false,
     this.mailExchangeCalendarEnabled = false,
+    this.mailListDensity = MailListDensity.standard,
   });
 
   final LocaleMode localeMode;
@@ -122,6 +124,9 @@ class AppSettings {
   /// are available offline. Off by default to keep the cache small.
   final bool mailDownloadAttachments;
 
+  /// How much of each mail the message list shows.
+  final MailListDensity mailListDensity;
+
   /// Whether personal Exchange appointments may be read and merged locally.
   /// This remains false until the reader explicitly opts in.
   final bool mailExchangeCalendarEnabled;
@@ -147,6 +152,7 @@ class AppSettings {
     bool? onboardingCompleted,
     bool? mailDownloadAttachments,
     bool? mailExchangeCalendarEnabled,
+    MailListDensity? mailListDensity,
   }) {
     return AppSettings(
       localeMode: localeMode ?? this.localeMode,
@@ -176,6 +182,7 @@ class AppSettings {
           mailDownloadAttachments ?? this.mailDownloadAttachments,
       mailExchangeCalendarEnabled:
           mailExchangeCalendarEnabled ?? this.mailExchangeCalendarEnabled,
+      mailListDensity: mailListDensity ?? this.mailListDensity,
     );
   }
 }
@@ -276,6 +283,9 @@ class SettingsController extends Notifier<AppSettings> {
           store.getInt(PreferenceKeys.mailDownloadAttachments) == 1,
       mailExchangeCalendarEnabled:
           store.getInt(PreferenceKeys.mailExchangeCalendarEnabled) == 1,
+      mailListDensity: MailListDensity.fromStorage(
+        store.getString(PreferenceKeys.mailListDensity),
+      ),
     );
   }
 
@@ -506,6 +516,7 @@ class SettingsController extends Notifier<AppSettings> {
       PreferenceKeys.dismissedTimetablePeriod,
       PreferenceKeys.defaultBuilding,
       PreferenceKeys.mailDownloadAttachments,
+      PreferenceKeys.mailListDensity,
       PreferenceKeys.mailExchangeCalendarEnabled,
       PreferenceKeys.calendarHomeWidgetEnabled,
       PreferenceKeys.calendarHomeWidgetShowDetails,
@@ -540,6 +551,14 @@ class SettingsController extends Notifier<AppSettings> {
     await _store.setInt(
       PreferenceKeys.mailDownloadAttachments,
       enabled ? 1 : 0,
+    );
+  }
+
+  Future<void> setMailListDensity(MailListDensity density) async {
+    state = state.copyWith(mailListDensity: density);
+    await _store.setString(
+      PreferenceKeys.mailListDensity,
+      density.storageValue,
     );
   }
 
