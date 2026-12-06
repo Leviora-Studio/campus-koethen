@@ -131,7 +131,7 @@ class _SportsList extends ConsumerWidget {
         Text(l10n.sportsIntro, style: text.bodyMedium),
         if (listing.cards.isNotEmpty) ...<Widget>[
           const SizedBox(height: AppSpacing.lg),
-          SectionHeader(label: l10n.sportsCardsSection),
+          _Section(label: l10n.sportsCardsSection),
           for (final SportsCardProduct card in listing.cards)
             _CardProductTile(card: card),
         ],
@@ -139,12 +139,12 @@ class _SportsList extends ConsumerWidget {
         _SiteChips(selected: filter),
         if (listing.actions.isNotEmpty) ...<Widget>[
           const SizedBox(height: AppSpacing.lg),
-          SectionHeader(label: l10n.sportsActionsSection),
+          _Section(label: l10n.sportsActionsSection),
           for (final SportsOffer action in listing.actions)
             _OfferTile(offer: action, showSite: true),
         ],
         const SizedBox(height: AppSpacing.lg),
-        SectionHeader(label: l10n.sportsCoursesSection),
+        _Section(label: l10n.sportsCoursesSection),
         if (noCourses)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
@@ -172,6 +172,25 @@ class _SportsList extends ConsumerWidget {
       ],
     );
   }
+}
+
+/// A [SectionHeader] flush with the cards below it.
+///
+/// The list already insets everything by the screen padding; the header's own
+/// horizontal inset would indent the heading a second time.
+class _Section extends StatelessWidget {
+  const _Section({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => SectionHeader(
+    label: label,
+    padding: EdgeInsets.only(
+      top: context.metrics.sectionGap,
+      bottom: AppSpacing.sm,
+    ),
+  );
 }
 
 /// "All / Köthen / Bernburg / Dessau", preselected on "All".

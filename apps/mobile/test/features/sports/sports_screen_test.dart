@@ -126,6 +126,21 @@ void main() {
     );
   });
 
+  testWidgets('the section headings line up with the cards', (
+    WidgetTester tester,
+  ) async {
+    await _pump(tester);
+
+    final double cardLeft = tester.getTopLeft(find.byType(Card).first).dx;
+    for (final String heading in <String>['KARTEN', 'AKTIONEN', 'KURSE']) {
+      expect(
+        tester.getTopLeft(find.text(heading)).dx,
+        cardLeft,
+        reason: heading,
+      );
+    }
+  });
+
   testWidgets('labels every course with text, never with colour alone', (
     WidgetTester tester,
   ) async {
