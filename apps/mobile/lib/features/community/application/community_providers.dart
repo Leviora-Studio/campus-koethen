@@ -10,10 +10,12 @@ import '../../nextcloud/domain/nextcloud_account.dart';
 import '../../nextcloud/domain/nextcloud_failure.dart';
 import '../../nextcloud/domain/nextcloud_gateway.dart';
 import '../data/encrypted_talk_cache.dart';
+import '../data/encrypted_talk_photo_cache.dart';
 import '../data/talk_http_client.dart';
 import '../domain/talk_api.dart';
 import '../domain/talk_failure.dart';
 import '../domain/talk_local_store.dart';
+import '../domain/talk_photo_store.dart';
 
 /// Talk keeps its own app password, apart from the file explorer's
 /// (`docs/community-groups.md` § 6). Logging out of one never revokes the
@@ -39,6 +41,14 @@ final Provider<TalkApi> talkApiProvider = Provider<TalkApi>(
 
 final Provider<TalkLocalStore> talkLocalStoreProvider =
     Provider<TalkLocalStore>((Ref ref) => EncryptedTalkCache());
+
+/// A fresh store per Talk session: the one wiped at logout stays closed, so
+/// a download that finishes late cannot write into the next session.
+final Provider<TalkPhotoStore> talkPhotoStoreProvider =
+    Provider<TalkPhotoStore>((Ref ref) {
+      ref.watch(talkSessionGenerationProvider);
+      return EncryptedTalkPhotoCache();
+    });
 
 /// Advanced on every login and logout. Work started under an older
 /// generation must not publish its result.

@@ -30,6 +30,7 @@ void main() {
   late InMemoryNextcloudCredentialStore filesStore;
   late FakeNextcloudGateway gateway;
   late InMemoryTalkLocalStore local;
+  late InMemoryTalkPhotoStore photos;
   late _Launcher launcher;
 
   setUp(() {
@@ -37,6 +38,7 @@ void main() {
     filesStore = InMemoryNextcloudCredentialStore();
     gateway = FakeNextcloudGateway()..loginCredential = demoTalkCredential;
     local = InMemoryTalkLocalStore();
+    photos = InMemoryTalkPhotoStore();
     launcher = _Launcher(true);
   });
 
@@ -46,6 +48,7 @@ void main() {
         talkCredentialStoreProvider.overrideWithValue(talkStore),
         talkLoginGatewayProvider.overrideWithValue(gateway),
         talkLocalStoreProvider.overrideWithValue(local),
+        talkPhotoStoreProvider.overrideWithValue(photos),
         nextcloudCredentialStoreProvider.overrideWithValue(filesStore),
         nextcloudLoginLauncherProvider.overrideWithValue(launcher),
       ],
@@ -137,8 +140,27 @@ void main() {
     await c.read(talkAccountControllerProvider.notifier).disconnect();
     expect(gateway.revokeCalls, 1);
     expect(local.wipes, 1);
+    expect(photos.wipes, 1);
     expect(talkStore.value, isNull);
     expect(c.read(talkAccountControllerProvider).value, isNull);
+  });
+
+  test('a photo wipe that cannot confirm is reported', () async {
+    talkStore.value = demoTalkCredential;
+    photos.failWipe = true;
+    final ProviderContainer c = container();
+    await c.read(talkAccountControllerProvider.future);
+    await expectLater(
+      c.read(talkAccountControllerProvider.notifier).disconnect(),
+      throwsA(
+        isA<TalkFailure>().having(
+          (TalkFailure f) => f.kind,
+          'kind',
+          TalkFailureKind.cacheUnavailable,
+        ),
+      ),
+    );
+    expect(talkStore.value, isNull);
   });
 
   test('logout wipes locally even when the server is unreachable', () async {

@@ -13,6 +13,7 @@ import 'package:campus_koethen/features/community/domain/talk_capabilities.dart'
 import 'package:campus_koethen/features/community/domain/talk_failure.dart';
 import 'package:campus_koethen/features/community/domain/talk_local_store.dart';
 import 'package:campus_koethen/features/community/domain/talk_message.dart';
+import 'package:campus_koethen/features/community/domain/talk_photo_store.dart';
 import 'package:campus_koethen/features/community/domain/talk_poll.dart';
 import 'package:campus_koethen/features/community/domain/talk_room.dart';
 import 'package:campus_koethen/features/community/domain/talk_tags.dart';
@@ -125,6 +126,27 @@ class InMemoryTalkLocalStore implements TalkLocalStore {
     notified = null;
     looks = null;
     return true;
+  }
+}
+
+/// Kept chat photos in memory, by path.
+class InMemoryTalkPhotoStore implements TalkPhotoStore {
+  final Map<String, Uint8List> photos = <String, Uint8List>{};
+  int wipes = 0;
+
+  /// The wipe cannot confirm, as with an unavailable keystore.
+  bool failWipe = false;
+
+  @override
+  Future<Uint8List?> read(TalkSharedFile file) async => photos[file.path];
+  @override
+  Future<void> write(TalkSharedFile file, Uint8List bytes) async =>
+      photos[file.path] = bytes;
+  @override
+  Future<bool> wipe() async {
+    wipes++;
+    photos.clear();
+    return !failWipe;
   }
 }
 

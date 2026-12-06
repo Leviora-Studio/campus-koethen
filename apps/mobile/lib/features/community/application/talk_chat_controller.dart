@@ -14,6 +14,7 @@ import '../domain/talk_api.dart';
 import '../domain/talk_capabilities.dart';
 import '../domain/talk_failure.dart';
 import '../domain/talk_message.dart';
+import '../domain/talk_photo_store.dart';
 import '../domain/talk_poll.dart';
 import '../domain/talk_room.dart';
 import 'community_controllers.dart';
@@ -22,10 +23,10 @@ import 'community_providers.dart';
 /// Photos larger than this are shown as a file, not inline.
 const int kMaxInlinePhotoBytes = 15 * 1024 * 1024;
 
-/// Downloaded photos and audio of the chats, in memory only, for the
-/// whole Talk session: a chat opened again shows its pictures at once
-/// instead of fetching them anew. Nothing is written to disk. The least
-/// recently shown go first once [budgetBytes] is reached.
+/// Downloaded photos and audio of the chats, in memory, for the whole Talk
+/// session: a chat opened again shows its pictures in the first frame.
+/// Photos are also kept on the device, encrypted, by [TalkPhotoStore]. The
+/// least recently shown go first once [budgetBytes] is reached.
 class TalkMediaMemory {
   TalkMediaMemory({this.budgetBytes = 128 * 1024 * 1024});
 
@@ -64,8 +65,9 @@ final Provider<TalkMediaMemory> talkMediaMemoryProvider =
 
 /// A shared photo for the inline view, from [TalkMediaMemory] when it was
 /// shown before in this session — then synchronously, so the bubble has
-/// its picture in the first frame. `null`: too large or not loadable — the
-/// bubble shows the file button instead.
+/// its picture in the first frame — else from the encrypted
+/// [TalkPhotoStore], and only then from Talk. `null`: too large or not
+/// loadable — the bubble shows the file button instead.
 final talkSharedPhotoProvider = FutureProvider.autoDispose
     .family<AppDocument?, TalkSharedFile>((Ref ref, TalkSharedFile file) {
       final int? size = file.sizeBytes;
@@ -83,12 +85,24 @@ Future<AppDocument?> _downloadPhoto(
   TalkSharedFile file,
   TalkMediaMemory memory,
 ) async {
+  final TalkPhotoStore store = ref.read(talkPhotoStoreProvider);
+  final Uint8List? kept = await store.read(file);
+  if (kept != null && kept.isNotEmpty) {
+    final AppDocument doc = AppDocument(
+      filename: file.name,
+      mediaType: file.mediaType ?? 'application/octet-stream',
+      bytes: kept,
+    );
+    memory.put(file, doc, kept.length);
+    return doc;
+  }
   try {
     final AppDocument doc = await ref
         .read(talkServiceProvider)
         .run((api, credential) => api.downloadFile(credential, file));
     if (doc.bytes.isEmpty) return null;
     memory.put(file, doc, doc.bytes.length);
+    unawaited(store.write(file, doc.bytes));
     return doc;
   } catch (_) {
     return null;

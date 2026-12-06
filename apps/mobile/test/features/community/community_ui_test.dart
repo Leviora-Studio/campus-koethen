@@ -180,6 +180,7 @@ void main() {
   }) => <Override>[
     talkCredentialStoreProvider.overrideWithValue(credentials),
     talkLocalStoreProvider.overrideWithValue(store ?? InMemoryTalkLocalStore()),
+    talkPhotoStoreProvider.overrideWithValue(InMemoryTalkPhotoStore()),
     chatWallpaperFilesProvider.overrideWithValue(FakeChatWallpaperFiles()),
     talkApiProvider.overrideWithValue(api),
     groupPicturePickerProvider.overrideWithValue(picker),

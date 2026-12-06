@@ -481,9 +481,16 @@ Ort nicht entfernen, wird nichts gesendet und das Foto bleibt in der Eingabezeil
 bleiben erhalten.
 
 Fotos im Chat erscheinen als Bild in der Nachricht, ganz und im eigenen Seitenverhältnis; ein Tipp
-öffnet sie im Vollbild. Geladen wird über den WebDAV-Download, nur in den Arbeitsspeicher, und zwei
-Minuten nach dem Verlassen des Bildschirms freigegeben. Fotos über 15 MB, nicht lesbare Bilder und
-fehlgeschlagene Downloads zeigen den normalen Dateiknopf.
+öffnet sie im Vollbild. Geladen wird über den WebDAV-Download. Für die laufende Talk-Sitzung bleiben
+Fotos und Sprachnachrichten im Arbeitsspeicher (höchstens 128 MB, die zuletzt gezeigten zuerst), damit
+ein wieder geöffneter Chat sie sofort zeigt. Fotos bis 12 MB werden zusätzlich auf dem Gerät gehalten,
+damit sie auch nach einem Neustart ohne erneuten Download erscheinen: in einer eigenen verschlüsselten
+`hive_ce`-Box (`campus_talk_photos_v1`, Schlüssel im Keychain/Keystore unter `talk.photos.key.v1`),
+höchstens 150 MB, die am längsten nicht gezeigten fallen zuerst heraus. Die Einträge liegen unter
+neutralen Platznamen; welcher Pfad zu welchem Platz gehört, steht nur im verschlüsselten Index, weil
+Hive die Schlüssel selbst nicht verschlüsselt. Das Abmelden von Talk löscht Box und Schlüssel und
+prüft beides. Fotos über 15 MB, nicht lesbare Bilder und fehlgeschlagene Downloads zeigen den
+normalen Dateiknopf.
 
 Sprachnachrichten: Das Mikrofon startet eine Aufnahme (AAC in `.m4a`, mono; iOS
 `AVAudioRecorder`, Android `MediaRecorder`). Solange sie läuft, ersetzt eine Leiste das Eingabefeld:

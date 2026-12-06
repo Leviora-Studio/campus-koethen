@@ -151,6 +151,13 @@ class TalkAccountController extends AsyncNotifier<NextcloudAccount?> {
       failure = const TalkFailure(TalkFailureKind.cacheUnavailable);
     }
     try {
+      if (!await ref.read(talkPhotoStoreProvider).wipe()) {
+        failure ??= const TalkFailure(TalkFailureKind.cacheUnavailable);
+      }
+    } catch (_) {
+      failure ??= const TalkFailure(TalkFailureKind.cacheUnavailable);
+    }
+    try {
       await ref.read(talkCredentialStoreProvider).clear();
     } catch (_) {
       failure ??= const TalkFailure(TalkFailureKind.secureStorageUnavailable);

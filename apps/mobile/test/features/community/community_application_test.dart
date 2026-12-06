@@ -73,6 +73,7 @@ void main() {
       overrides: [
         talkCredentialStoreProvider.overrideWithValue(credentials),
         talkLocalStoreProvider.overrideWithValue(local),
+        talkPhotoStoreProvider.overrideWithValue(InMemoryTalkPhotoStore()),
         talkApiProvider.overrideWithValue(api),
         apiClientProvider.overrideWithValue(fakeApiClient(_campusApi())),
         contentCacheProvider.overrideWithValue(MemoryContentCache()),
@@ -93,6 +94,7 @@ void main() {
         overrides: [
           talkCredentialStoreProvider.overrideWithValue(credentials),
           talkLocalStoreProvider.overrideWithValue(local),
+          talkPhotoStoreProvider.overrideWithValue(InMemoryTalkPhotoStore()),
           talkApiProvider.overrideWithValue(api),
           apiClientProvider.overrideWithValue(fakeApiClient(campus)),
           contentCacheProvider.overrideWithValue(MemoryContentCache()),
