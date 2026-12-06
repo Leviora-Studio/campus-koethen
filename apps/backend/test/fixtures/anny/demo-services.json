@@ -1,0 +1,52 @@
+{
+  "demo-unbekannte-leistung-koethen": {
+    "data": [
+      {
+        "type": "services",
+        "id": "demo-s1",
+        "attributes": { "name": "DEMO Unbekannt", "price": 5 }
+      }
+    ]
+  },
+  "demo-gemischt-bernburg": {
+    "data": [
+      {
+        "type": "services",
+        "id": "demo-s2",
+        "attributes": { "name": "Anmeldung mit FLEX-CARD", "price": 0 }
+      },
+      {
+        "type": "services",
+        "id": "demo-s3",
+        "attributes": { "name": "Anmeldung mit GYM-CARD", "price": 0 }
+      }
+    ]
+  },
+  "demo-nur-mitarbeitende-gebuehr-dessau": {
+    "data": [
+      {
+        "type": "services",
+        "id": "demo-s4",
+        "attributes": { "name": "SPECIAL-CARD B Mitarbeitende", "price": 20 }
+      }
+    ]
+  },
+  "demo-ohne-standort": {
+    "data": [
+      {
+        "type": "services",
+        "id": "demo-s5",
+        "attributes": { "name": "Anmeldung mit FLEX-CARD", "price": 0 }
+      }
+    ]
+  },
+  "demo-flex-koethen": {
+    "data": [
+      {
+        "type": "services",
+        "id": "demo-s6",
+        "attributes": { "name": "Anmeldung mit FLEX-CARD", "price": 0 }
+      }
+    ]
+  }
+}

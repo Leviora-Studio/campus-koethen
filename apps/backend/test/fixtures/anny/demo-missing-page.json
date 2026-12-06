@@ -1,0 +1,17 @@
+{
+  "meta": {
+    "demo": "DEMO: Seite 1 von 2. Seite 2 fehlt und wird im Test mit 404 beantwortet.",
+    "page": { "current-page": 1, "per-page": 50, "from": 1, "to": 1, "total": 51, "last-page": 2 }
+  },
+  "data": [
+    {
+      "type": "resources",
+      "id": "demo-6",
+      "attributes": {
+        "slug": "demo-flex-koethen",
+        "name": "DEMO Kurs Köthen",
+        "bookings_enabled": true
+      }
+    }
+  ]
+}

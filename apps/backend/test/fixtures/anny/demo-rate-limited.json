@@ -1,0 +1,6 @@
+{
+  "demo": "DEMO: Antwort 429 mit Retry-After. Der Test baut daraus die HTTP-Antwort.",
+  "status": 429,
+  "headers": { "Retry-After": "1" },
+  "body": { "message": "Too Many Attempts." }
+}

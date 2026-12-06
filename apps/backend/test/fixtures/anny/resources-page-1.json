@@ -1,0 +1,464 @@
+{
+  "meta": {
+    "page": {
+      "current-page": 1,
+      "per-page": 50,
+      "from": 1,
+      "to": 50,
+      "total": 73,
+      "last-page": 2
+    }
+  },
+  "data": [
+    {
+      "type": "resources",
+      "id": "217735",
+      "attributes": {
+        "slug": "darm-vital-check-bernburg-2026",
+        "name": "Darm-Vital-Check in Bernburg 15.12.2026",
+        "bookings_enabled": true
+      }
+    },
+    {
+      "type": "resources",
+      "id": "217737",
+      "attributes": {
+        "slug": "darm-vital-check-dessau-2026",
+        "name": "Darm-Vital-Check in Dessau 16.12.2026",
+        "bookings_enabled": true
+      }
+    },
+    {
+      "type": "resources",
+      "id": "217733",
+      "attributes": {
+        "slug": "darm-vital-check-koethen-2026",
+        "name": "Darm-Vital-Check in Köthen 14.12.2026",
+        "bookings_enabled": true
+      }
+    },
+    {
+      "type": "resources",
+      "id": "101046",
+      "attributes": {
+        "slug": "badminton-bernburg",
+        "name": "Badminton Bernburg",
+        "bookings_enabled": true
+      }
+    },
+    {
+      "type": "resources",
+      "id": "24411",
+      "attributes": {
+        "slug": "badminton-dessau",
+        "name": "Badminton Dessau",
+        "bookings_enabled": true
+      }
+    },
+    {
+      "type": "resources",
+      "id": "17807",
+      "attributes": {
+        "slug": "badminton-kothen",
+        "name": "Badminton Köthen",
+        "bookings_enabled": true
+      }
+    },
+    {
+      "type": "resources",
+      "id": "103889",
+      "attributes": {
+        "slug": "basketball-bernburg",
+        "name": "Basketball Bernburg",
+        "bookings_enabled": true
+      }
+    },
+    {
+      "type": "resources",
+      "id": "173284",
+      "attributes": {
+        "slug": "basketball-dessau-specialcard",
+        "name": "Basketball Dessau",
+        "bookings_enabled": true
+      }
+    },
+    {
+      "type": "resources",
+      "id": "17749",
+      "attributes": {
+        "slug": "basketball-koethen",
+        "name": "Basketball Köthen",
+        "bookings_enabled": true
+      }
+    },
+    {
+      "type": "resources",
+      "id": "24358",
+      "attributes": {
+        "slug": "bewegter-ruecken",
+        "name": "Bewegter Rücken Köthen",
+        "bookings_enabled": true
+      }
+    },
+    {
+      "type": "resources",
+      "id": "202364",
+      "attributes": {
+        "slug": "bodyshape-stretching-bernburg",
+        "name": "Bodyshape & Stretch Bernburg",
+        "bookings_enabled": true
+      }
+    },
+    {
+      "type": "resources",
+      "id": "207632",
+      "attributes": {
+        "slug": "zumba-bernburg",
+        "name": "ZUMBA® Bernburg",
+        "bookings_enabled": true
+      }
+    },
+    {
+      "type": "resources",
+      "id": "187589",
+      "attributes": {
+        "slug": "bodyshape-koethen",
+        "name": "Bodyshape & Stretch Köthen",
+        "bookings_enabled": true
+      }
+    },
+    {
+      "type": "resources",
+      "id": "16086",
+      "attributes": {
+        "slug": "bogenschiessen",
+        "name": "Bogenschießen Köthen",
+        "bookings_enabled": true
+      }
+    },
+    {
+      "type": "resources",
+      "id": "203566",
+      "attributes": {
+        "slug": "schwimmlernkurs",
+        "name": "Learn to swim (for adults in English) Köthen",
+        "bookings_enabled": true
+      }
+    },
+    {
+      "type": "resources",
+      "id": "48315",
+      "attributes": {
+        "slug": "boxen-kothen",
+        "name": "Boxen Köthen",
+        "bookings_enabled": true
+      }
+    },
+    {
+      "type": "resources",
+      "id": "203113",
+      "attributes": {
+        "slug": "bewegtstudieren",
+        "name": "Campus Care - Projekt „Bewegt Studieren“",
+        "bookings_enabled": true
+      }
+    },
+    {
+      "type": "resources",
+      "id": "24403",
+      "attributes": {
+        "slug": "tanz-bernburg",
+        "name": "Campus Moves! - Tanz Bernburg",
+        "bookings_enabled": true
+      }
+    },
+    {
+      "type": "resources",
+      "id": "203589",
+      "attributes": {
+        "slug": "fitness-fur-mitarbeitende-dessau-kopie-ip4vr1xppb",
+        "name": "Fitness für Mitarbeitende Bernburg",
+        "bookings_enabled": true
+      }
+    },
+    {
+      "type": "resources",
+      "id": "187673",
+      "attributes": {
+        "slug": "fitness-fur-mitarbeitende-dessau",
+        "name": "Fitness für Mitarbeitende Dessau",
+        "bookings_enabled": true
+      }
+    },
+    {
+      "type": "resources",
+      "id": "202239",
+      "attributes": {
+        "slug": "flag-football-dessau",
+        "name": "Flag Football Dessau",
+        "bookings_enabled": true
+      }
+    },
+    {
+      "type": "resources",
+      "id": "152867",
+      "attributes": {
+        "slug": "flex-card",
+        "name": "FLEX-CARD - WiSe 26/27",
+        "bookings_enabled": true
+      }
+    },
+    {
+      "type": "resources",
+      "id": "24352",
+      "attributes": {
+        "slug": "floorball-unihockey-kothen",
+        "name": "Floorball/ Unihockey Köthen",
+        "bookings_enabled": true
+      }
+    },
+    {
+      "type": "resources",
+      "id": "24360",
+      "attributes": {
+        "slug": "frauenfitness",
+        "name": "Frauenfitness Köthen",
+        "bookings_enabled": true
+      }
+    },
+    {
+      "type": "resources",
+      "id": "24359",
+      "attributes": {
+        "slug": "funktionsgymnastik",
+        "name": "Funktionsgymnastik Köthen",
+        "bookings_enabled": true
+      }
+    },
+    {
+      "type": "resources",
+      "id": "24397",
+      "attributes": {
+        "slug": "fussball-bernburg",
+        "name": "Fußball Bernburg",
+        "bookings_enabled": true
+      }
+    },
+    {
+      "type": "resources",
+      "id": "24351",
+      "attributes": {
+        "slug": "fussball-kothen-0l6kang2oe",
+        "name": "Fußball Köthen",
+        "bookings_enabled": true
+      }
+    },
+    {
+      "type": "resources",
+      "id": "15298",
+      "attributes": {
+        "slug": "fitnessstudio-hs-anhalt-bernburg",
+        "name": "GYM Bernburg",
+        "bookings_enabled": true
+      }
+    },
+    {
+      "type": "resources",
+      "id": "15288",
+      "attributes": {
+        "slug": "fitnessstudio-hs-anhalt-dessau",
+        "name": "GYM Dessau",
+        "bookings_enabled": true
+      }
+    },
+    {
+      "type": "resources",
+      "id": "15299",
+      "attributes": {
+        "slug": "fitnessstudio-hs-anhalt-koethen",
+        "name": "GYM Köthen",
+        "bookings_enabled": true
+      }
+    },
+    {
+      "type": "resources",
+      "id": "152866",
+      "attributes": {
+        "slug": "hs-gym-card",
+        "name": "GYM-CARD - WiSe26/27",
+        "bookings_enabled": true
+      }
+    },
+    {
+      "type": "resources",
+      "id": "24550",
+      "attributes": {
+        "slug": "hip-hop-dessau",
+        "name": "Hip Hop Fusion Dessau",
+        "bookings_enabled": true
+      }
+    },
+    {
+      "type": "resources",
+      "id": "69747",
+      "attributes": {
+        "slug": "reiten-in-bernburg-vehesfhkxt",
+        "name": "Info - Reiten in Bernburg",
+        "bookings_enabled": false
+      }
+    },
+    {
+      "type": "resources",
+      "id": "187591",
+      "attributes": {
+        "slug": "jujitsu",
+        "name": "Ju-Jitsu Köthen",
+        "bookings_enabled": true
+      }
+    },
+    {
+      "type": "resources",
+      "id": "202245",
+      "attributes": {
+        "slug": "jumping-fitness-dessau",
+        "name": "Jumping Fitness Dessau",
+        "bookings_enabled": true
+      }
+    },
+    {
+      "type": "resources",
+      "id": "208958",
+      "attributes": {
+        "slug": "jumping-fitness-kothen",
+        "name": "Jumping Fitness Köthen",
+        "bookings_enabled": true
+      }
+    },
+    {
+      "type": "resources",
+      "id": "187674",
+      "attributes": {
+        "slug": "kanupolo-dessau",
+        "name": "Kanupolo Dessau",
+        "bookings_enabled": true
+      }
+    },
+    {
+      "type": "resources",
+      "id": "24696",
+      "attributes": {
+        "slug": "kegelbahn-bernburg",
+        "name": "Kegelbahn Bernburg",
+        "bookings_enabled": true
+      }
+    },
+    {
+      "type": "resources",
+      "id": "137404",
+      "attributes": {
+        "slug": "kickboxen-anfaenger-bernburg",
+        "name": "Kickboxen I Bernburg",
+        "bookings_enabled": true
+      }
+    },
+    {
+      "type": "resources",
+      "id": "204194",
+      "attributes": {
+        "slug": "kickboxen-ii-bernburg",
+        "name": "Kickboxen II Bernburg",
+        "bookings_enabled": true
+      }
+    },
+    {
+      "type": "resources",
+      "id": "49130",
+      "attributes": {
+        "slug": "kickboxen-kothen",
+        "name": "Kickboxen Köthen",
+        "bookings_enabled": true
+      }
+    },
+    {
+      "type": "resources",
+      "id": "37479",
+      "attributes": {
+        "slug": "klettern-dessau",
+        "name": "Klettern Dessau",
+        "bookings_enabled": true
+      }
+    },
+    {
+      "type": "resources",
+      "id": "24354",
+      "attributes": {
+        "slug": "klettern-014hlflbto",
+        "name": "Klettern Köthen",
+        "bookings_enabled": true
+      }
+    },
+    {
+      "type": "resources",
+      "id": "48310",
+      "attributes": {
+        "slug": "monday-motivation-koethen",
+        "name": "Monday Motivation Köthen",
+        "bookings_enabled": true
+      }
+    },
+    {
+      "type": "resources",
+      "id": "173116",
+      "attributes": {
+        "slug": "outdoorfitnesskothen",
+        "name": "Outdoor Fitness Calisthenics Köthen",
+        "bookings_enabled": true
+      }
+    },
+    {
+      "type": "resources",
+      "id": "49909",
+      "attributes": {
+        "slug": "calisthenics-bernburg",
+        "name": "Calisthenics Bernburg Dienstag",
+        "bookings_enabled": true
+      }
+    },
+    {
+      "type": "resources",
+      "id": "49910",
+      "attributes": {
+        "slug": "outdoor-fitness-donnerstag-bernburg",
+        "name": "Calisthenics Bernburg Donnerstag",
+        "bookings_enabled": true
+      }
+    },
+    {
+      "type": "resources",
+      "id": "156171",
+      "attributes": {
+        "slug": "badminton-dessau-sportpark-kopie-s98uwx5ech",
+        "name": "Padel Tennis Dessau SPORTPARK",
+        "bookings_enabled": true
+      }
+    },
+    {
+      "type": "resources",
+      "id": "24694",
+      "attributes": {
+        "slug": "pausenexpress-bernburg-lsvdyektux",
+        "name": "Pausenexpress Bernburg",
+        "bookings_enabled": true
+      }
+    },
+    {
+      "type": "resources",
+      "id": "136055",
+      "attributes": {
+        "slug": "pausenexpress-dessau-6fd8vlgymm",
+        "name": "Pausenexpress Dessau",
+        "bookings_enabled": true
+      }
+    }
+  ]
+}

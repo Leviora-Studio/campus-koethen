@@ -1,0 +1,927 @@
+{
+  "darm-vital-check-bernburg-2026": {
+    "data": [
+      {
+        "type": "services",
+        "id": "105295",
+        "attributes": {
+          "name": "20min Messung",
+          "price": 0
+        }
+      }
+    ]
+  },
+  "darm-vital-check-dessau-2026": {
+    "data": [
+      {
+        "type": "services",
+        "id": "105295",
+        "attributes": {
+          "name": "20min Messung",
+          "price": 0
+        }
+      }
+    ]
+  },
+  "darm-vital-check-koethen-2026": {
+    "data": [
+      {
+        "type": "services",
+        "id": "105295",
+        "attributes": {
+          "name": "20min Messung",
+          "price": 0
+        }
+      }
+    ]
+  },
+  "badminton-bernburg": {
+    "data": [
+      {
+        "type": "services",
+        "id": "2945",
+        "attributes": {
+          "name": "Anmeldung mit FLEX-CARD",
+          "price": 0
+        }
+      }
+    ]
+  },
+  "badminton-dessau": {
+    "data": [
+      {
+        "type": "services",
+        "id": "2945",
+        "attributes": {
+          "name": "Anmeldung mit FLEX-CARD",
+          "price": 0
+        }
+      }
+    ]
+  },
+  "badminton-kothen": {
+    "data": [
+      {
+        "type": "services",
+        "id": "2945",
+        "attributes": {
+          "name": "Anmeldung mit FLEX-CARD",
+          "price": 0
+        }
+      }
+    ]
+  },
+  "basketball-bernburg": {
+    "data": [
+      {
+        "type": "services",
+        "id": "2945",
+        "attributes": {
+          "name": "Anmeldung mit FLEX-CARD",
+          "price": 0
+        }
+      }
+    ]
+  },
+  "basketball-dessau-specialcard": {
+    "data": [
+      {
+        "type": "services",
+        "id": "2920",
+        "attributes": {
+          "name": "SPECIAL-CARD A Studierende",
+          "price": 10
+        }
+      },
+      {
+        "type": "services",
+        "id": "2940",
+        "attributes": {
+          "name": "SPECIAL-CARD B Mitarbeitende",
+          "price": 20
+        }
+      }
+    ]
+  },
+  "basketball-koethen": {
+    "data": [
+      {
+        "type": "services",
+        "id": "2945",
+        "attributes": {
+          "name": "Anmeldung mit FLEX-CARD",
+          "price": 0
+        }
+      }
+    ]
+  },
+  "bewegter-ruecken": {
+    "data": [
+      {
+        "type": "services",
+        "id": "86265",
+        "attributes": {
+          "name": "Anmeldung Gesundheitskurs",
+          "price": 0
+        }
+      }
+    ]
+  },
+  "bodyshape-stretching-bernburg": {
+    "data": [
+      {
+        "type": "services",
+        "id": "2945",
+        "attributes": {
+          "name": "Anmeldung mit FLEX-CARD",
+          "price": 0
+        }
+      }
+    ]
+  },
+  "zumba-bernburg": {
+    "data": [
+      {
+        "type": "services",
+        "id": "2945",
+        "attributes": {
+          "name": "Anmeldung mit FLEX-CARD",
+          "price": 0
+        }
+      }
+    ]
+  },
+  "bodyshape-koethen": {
+    "data": [
+      {
+        "type": "services",
+        "id": "2945",
+        "attributes": {
+          "name": "Anmeldung mit FLEX-CARD",
+          "price": 0
+        }
+      }
+    ]
+  },
+  "bogenschiessen": {
+    "data": [
+      {
+        "type": "services",
+        "id": "2920",
+        "attributes": {
+          "name": "SPECIAL-CARD A Studierende",
+          "price": 10
+        }
+      },
+      {
+        "type": "services",
+        "id": "2940",
+        "attributes": {
+          "name": "SPECIAL-CARD B Mitarbeitende",
+          "price": 20
+        }
+      }
+    ]
+  },
+  "schwimmlernkurs": {
+    "data": [
+      {
+        "type": "services",
+        "id": "99199",
+        "attributes": {
+          "name": "SPECIAL-CARD F Studierende",
+          "price": 50
+        }
+      }
+    ]
+  },
+  "boxen-kothen": {
+    "data": [
+      {
+        "type": "services",
+        "id": "2945",
+        "attributes": {
+          "name": "Anmeldung mit FLEX-CARD",
+          "price": 0
+        }
+      }
+    ]
+  },
+  "bewegtstudieren": {
+    "data": []
+  },
+  "tanz-bernburg": {
+    "data": [
+      {
+        "type": "services",
+        "id": "2920",
+        "attributes": {
+          "name": "SPECIAL-CARD A Studierende",
+          "price": 10
+        }
+      },
+      {
+        "type": "services",
+        "id": "2940",
+        "attributes": {
+          "name": "SPECIAL-CARD B Mitarbeitende",
+          "price": 20
+        }
+      }
+    ]
+  },
+  "fitness-fur-mitarbeitende-dessau-kopie-ip4vr1xppb": {
+    "data": [
+      {
+        "type": "services",
+        "id": "86265",
+        "attributes": {
+          "name": "Anmeldung Gesundheitskurs",
+          "price": 0
+        }
+      }
+    ]
+  },
+  "fitness-fur-mitarbeitende-dessau": {
+    "data": [
+      {
+        "type": "services",
+        "id": "86265",
+        "attributes": {
+          "name": "Anmeldung Gesundheitskurs",
+          "price": 0
+        }
+      }
+    ]
+  },
+  "flag-football-dessau": {
+    "data": [
+      {
+        "type": "services",
+        "id": "2945",
+        "attributes": {
+          "name": "Anmeldung mit FLEX-CARD",
+          "price": 0
+        }
+      }
+    ]
+  },
+  "flex-card": {
+    "data": [
+      {
+        "type": "services",
+        "id": "7187",
+        "attributes": {
+          "name": "FLEX-CARD - Studierende",
+          "price": 20
+        }
+      },
+      {
+        "type": "services",
+        "id": "7188",
+        "attributes": {
+          "name": "FLEX-CARD - Mitarbeitende",
+          "price": 40
+        }
+      }
+    ]
+  },
+  "floorball-unihockey-kothen": {
+    "data": [
+      {
+        "type": "services",
+        "id": "2945",
+        "attributes": {
+          "name": "Anmeldung mit FLEX-CARD",
+          "price": 0
+        }
+      }
+    ]
+  },
+  "frauenfitness": {
+    "data": [
+      {
+        "type": "services",
+        "id": "86265",
+        "attributes": {
+          "name": "Anmeldung Gesundheitskurs",
+          "price": 0
+        }
+      }
+    ]
+  },
+  "funktionsgymnastik": {
+    "data": [
+      {
+        "type": "services",
+        "id": "86265",
+        "attributes": {
+          "name": "Anmeldung Gesundheitskurs",
+          "price": 0
+        }
+      }
+    ]
+  },
+  "fussball-bernburg": {
+    "data": [
+      {
+        "type": "services",
+        "id": "2945",
+        "attributes": {
+          "name": "Anmeldung mit FLEX-CARD",
+          "price": 0
+        }
+      }
+    ]
+  },
+  "fussball-kothen-0l6kang2oe": {
+    "data": [
+      {
+        "type": "services",
+        "id": "2945",
+        "attributes": {
+          "name": "Anmeldung mit FLEX-CARD",
+          "price": 0
+        }
+      }
+    ]
+  },
+  "fitnessstudio-hs-anhalt-bernburg": {
+    "data": [
+      {
+        "type": "services",
+        "id": "40471",
+        "attributes": {
+          "name": "Anmeldung mit GYM-CARD",
+          "price": 0
+        }
+      }
+    ]
+  },
+  "fitnessstudio-hs-anhalt-dessau": {
+    "data": [
+      {
+        "type": "services",
+        "id": "40471",
+        "attributes": {
+          "name": "Anmeldung mit GYM-CARD",
+          "price": 0
+        }
+      }
+    ]
+  },
+  "fitnessstudio-hs-anhalt-koethen": {
+    "data": [
+      {
+        "type": "services",
+        "id": "40471",
+        "attributes": {
+          "name": "Anmeldung mit GYM-CARD",
+          "price": 0
+        }
+      }
+    ]
+  },
+  "hs-gym-card": {
+    "data": [
+      {
+        "type": "services",
+        "id": "7189",
+        "attributes": {
+          "name": "GYM-CARD - Studierende",
+          "price": 35
+        }
+      },
+      {
+        "type": "services",
+        "id": "7190",
+        "attributes": {
+          "name": "GYM-CARD - Mitarbeitende",
+          "price": 70
+        }
+      }
+    ]
+  },
+  "hip-hop-dessau": {
+    "data": [
+      {
+        "type": "services",
+        "id": "2945",
+        "attributes": {
+          "name": "Anmeldung mit FLEX-CARD",
+          "price": 0
+        }
+      }
+    ]
+  },
+  "reiten-in-bernburg-vehesfhkxt": {
+    "data": []
+  },
+  "jujitsu": {
+    "data": [
+      {
+        "type": "services",
+        "id": "2945",
+        "attributes": {
+          "name": "Anmeldung mit FLEX-CARD",
+          "price": 0
+        }
+      }
+    ]
+  },
+  "jumping-fitness-dessau": {
+    "data": [
+      {
+        "type": "services",
+        "id": "2945",
+        "attributes": {
+          "name": "Anmeldung mit FLEX-CARD",
+          "price": 0
+        }
+      }
+    ]
+  },
+  "jumping-fitness-kothen": {
+    "data": [
+      {
+        "type": "services",
+        "id": "2945",
+        "attributes": {
+          "name": "Anmeldung mit FLEX-CARD",
+          "price": 0
+        }
+      }
+    ]
+  },
+  "kanupolo-dessau": {
+    "data": []
+  },
+  "kegelbahn-bernburg": {
+    "data": [
+      {
+        "type": "services",
+        "id": "3147",
+        "attributes": {
+          "name": "Kegelbahn",
+          "price": 10
+        }
+      }
+    ]
+  },
+  "kickboxen-anfaenger-bernburg": {
+    "data": [
+      {
+        "type": "services",
+        "id": "2920",
+        "attributes": {
+          "name": "SPECIAL-CARD A Studierende",
+          "price": 10
+        }
+      },
+      {
+        "type": "services",
+        "id": "2940",
+        "attributes": {
+          "name": "SPECIAL-CARD B Mitarbeitende",
+          "price": 20
+        }
+      }
+    ]
+  },
+  "kickboxen-ii-bernburg": {
+    "data": [
+      {
+        "type": "services",
+        "id": "2920",
+        "attributes": {
+          "name": "SPECIAL-CARD A Studierende",
+          "price": 10
+        }
+      },
+      {
+        "type": "services",
+        "id": "2940",
+        "attributes": {
+          "name": "SPECIAL-CARD B Mitarbeitende",
+          "price": 20
+        }
+      }
+    ]
+  },
+  "kickboxen-kothen": {
+    "data": [
+      {
+        "type": "services",
+        "id": "2920",
+        "attributes": {
+          "name": "SPECIAL-CARD A Studierende",
+          "price": 10
+        }
+      },
+      {
+        "type": "services",
+        "id": "2940",
+        "attributes": {
+          "name": "SPECIAL-CARD B Mitarbeitende",
+          "price": 20
+        }
+      }
+    ]
+  },
+  "klettern-dessau": {
+    "data": [
+      {
+        "type": "services",
+        "id": "45765",
+        "attributes": {
+          "name": "Anmeldung",
+          "price": 0
+        }
+      }
+    ]
+  },
+  "klettern-014hlflbto": {
+    "data": [
+      {
+        "type": "services",
+        "id": "2920",
+        "attributes": {
+          "name": "SPECIAL-CARD A Studierende",
+          "price": 10
+        }
+      },
+      {
+        "type": "services",
+        "id": "2940",
+        "attributes": {
+          "name": "SPECIAL-CARD B Mitarbeitende",
+          "price": 20
+        }
+      }
+    ]
+  },
+  "monday-motivation-koethen": {
+    "data": [
+      {
+        "type": "services",
+        "id": "2945",
+        "attributes": {
+          "name": "Anmeldung mit FLEX-CARD",
+          "price": 0
+        }
+      }
+    ]
+  },
+  "outdoorfitnesskothen": {
+    "data": [
+      {
+        "type": "services",
+        "id": "2945",
+        "attributes": {
+          "name": "Anmeldung mit FLEX-CARD",
+          "price": 0
+        }
+      }
+    ]
+  },
+  "calisthenics-bernburg": {
+    "data": [
+      {
+        "type": "services",
+        "id": "2920",
+        "attributes": {
+          "name": "SPECIAL-CARD A Studierende",
+          "price": 10
+        }
+      },
+      {
+        "type": "services",
+        "id": "2940",
+        "attributes": {
+          "name": "SPECIAL-CARD B Mitarbeitende",
+          "price": 20
+        }
+      }
+    ]
+  },
+  "outdoor-fitness-donnerstag-bernburg": {
+    "data": [
+      {
+        "type": "services",
+        "id": "2920",
+        "attributes": {
+          "name": "SPECIAL-CARD A Studierende",
+          "price": 10
+        }
+      },
+      {
+        "type": "services",
+        "id": "2940",
+        "attributes": {
+          "name": "SPECIAL-CARD B Mitarbeitende",
+          "price": 20
+        }
+      }
+    ]
+  },
+  "badminton-dessau-sportpark-kopie-s98uwx5ech": {
+    "data": []
+  },
+  "pausenexpress-bernburg-lsvdyektux": {
+    "data": [
+      {
+        "type": "services",
+        "id": "40480",
+        "attributes": {
+          "name": "Mitarbeiterkurs",
+          "price": 0
+        }
+      }
+    ]
+  },
+  "pausenexpress-dessau-6fd8vlgymm": {
+    "data": [
+      {
+        "type": "services",
+        "id": "40480",
+        "attributes": {
+          "name": "Mitarbeiterkurs",
+          "price": 0
+        }
+      }
+    ]
+  },
+  "pausenexpresskoethen": {
+    "data": [
+      {
+        "type": "services",
+        "id": "40480",
+        "attributes": {
+          "name": "Mitarbeiterkurs",
+          "price": 0
+        }
+      }
+    ]
+  },
+  "schwimmen-bernburg": {
+    "data": [
+      {
+        "type": "services",
+        "id": "2945",
+        "attributes": {
+          "name": "Anmeldung mit FLEX-CARD",
+          "price": 0
+        }
+      }
+    ]
+  },
+  "schwimmen-dessau": {
+    "data": [
+      {
+        "type": "services",
+        "id": "2945",
+        "attributes": {
+          "name": "Anmeldung mit FLEX-CARD",
+          "price": 0
+        }
+      }
+    ]
+  },
+  "schwimmen-kothen": {
+    "data": [
+      {
+        "type": "services",
+        "id": "2944",
+        "attributes": {
+          "name": "SPECIAL-CARD E Studierende",
+          "price": 30
+        }
+      },
+      {
+        "type": "services",
+        "id": "2942",
+        "attributes": {
+          "name": "SPECIAL-CARD D Mitarbeitende",
+          "price": 40
+        }
+      }
+    ]
+  },
+  "special-card": {
+    "data": []
+  },
+  "spinbike-koethen": {
+    "data": [
+      {
+        "type": "services",
+        "id": "2945",
+        "attributes": {
+          "name": "Anmeldung mit FLEX-CARD",
+          "price": 0
+        }
+      }
+    ]
+  },
+  "spinning-bernburg": {
+    "data": [
+      {
+        "type": "services",
+        "id": "2945",
+        "attributes": {
+          "name": "Anmeldung mit FLEX-CARD",
+          "price": 0
+        }
+      }
+    ]
+  },
+  "squash-dessau-1kx4liumrn": {
+    "data": []
+  },
+  "standardtanz-bernburg": {
+    "data": [
+      {
+        "type": "services",
+        "id": "2941",
+        "attributes": {
+          "name": "SPECIAL-CARD C Studierende",
+          "price": 20
+        }
+      },
+      {
+        "type": "services",
+        "id": "2942",
+        "attributes": {
+          "name": "SPECIAL-CARD D Mitarbeitende",
+          "price": 40
+        }
+      }
+    ]
+  },
+  "taekwondokoethen": {
+    "data": [
+      {
+        "type": "services",
+        "id": "2945",
+        "attributes": {
+          "name": "Anmeldung mit FLEX-CARD",
+          "price": 0
+        }
+      }
+    ]
+  },
+  "padel-tennis-dessau-sportpark-kopie-dypjajixbp": {
+    "data": []
+  },
+  "tennis-koethen": {
+    "data": [
+      {
+        "type": "services",
+        "id": "2945",
+        "attributes": {
+          "name": "Anmeldung mit FLEX-CARD",
+          "price": 0
+        }
+      }
+    ]
+  },
+  "tischtennis-bernburg": {
+    "data": [
+      {
+        "type": "services",
+        "id": "2945",
+        "attributes": {
+          "name": "Anmeldung mit FLEX-CARD",
+          "price": 0
+        }
+      }
+    ]
+  },
+  "tischtennis-kothen-kopie-vm7xuxuloq": {
+    "data": [
+      {
+        "type": "services",
+        "id": "2945",
+        "attributes": {
+          "name": "Anmeldung mit FLEX-CARD",
+          "price": 0
+        }
+      }
+    ]
+  },
+  "volleyballbasics": {
+    "data": [
+      {
+        "type": "services",
+        "id": "2945",
+        "attributes": {
+          "name": "Anmeldung mit FLEX-CARD",
+          "price": 0
+        }
+      }
+    ]
+  },
+  "volleyball-dessau": {
+    "data": [
+      {
+        "type": "services",
+        "id": "2945",
+        "attributes": {
+          "name": "Anmeldung mit FLEX-CARD",
+          "price": 0
+        }
+      }
+    ]
+  },
+  "volleyball-fortgeschritten-bernburg": {
+    "data": [
+      {
+        "type": "services",
+        "id": "2920",
+        "attributes": {
+          "name": "SPECIAL-CARD A Studierende",
+          "price": 10
+        }
+      },
+      {
+        "type": "services",
+        "id": "2940",
+        "attributes": {
+          "name": "SPECIAL-CARD B Mitarbeitende",
+          "price": 20
+        }
+      }
+    ]
+  },
+  "volleyball-koethen": {
+    "data": [
+      {
+        "type": "services",
+        "id": "2945",
+        "attributes": {
+          "name": "Anmeldung mit FLEX-CARD",
+          "price": 0
+        }
+      }
+    ]
+  },
+  "volleyball-bernburg": {
+    "data": [
+      {
+        "type": "services",
+        "id": "2945",
+        "attributes": {
+          "name": "Anmeldung mit FLEX-CARD",
+          "price": 0
+        }
+      }
+    ]
+  },
+  "yoga-bernburg-bgf": {
+    "data": [
+      {
+        "type": "services",
+        "id": "40480",
+        "attributes": {
+          "name": "Mitarbeiterkurs",
+          "price": 0
+        }
+      }
+    ]
+  },
+  "yoga-koethen": {
+    "data": [
+      {
+        "type": "services",
+        "id": "2945",
+        "attributes": {
+          "name": "Anmeldung mit FLEX-CARD",
+          "price": 0
+        }
+      }
+    ]
+  },
+  "zirkeltraining-bernburg": {
+    "data": [
+      {
+        "type": "services",
+        "id": "2945",
+        "attributes": {
+          "name": "Anmeldung mit FLEX-CARD",
+          "price": 0
+        }
+      }
+    ]
+  },
+  "zumba": {
+    "data": [
+      {
+        "type": "services",
+        "id": "2945",
+        "attributes": {
+          "name": "Anmeldung mit FLEX-CARD",
+          "price": 0
+        }
+      }
+    ]
+  }
+}

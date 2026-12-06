@@ -1,0 +1,1 @@
+{"meta": {"demo": "DEMO: ungültiges JSON"}, "data": [

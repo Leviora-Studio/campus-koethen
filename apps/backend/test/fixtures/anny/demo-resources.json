@@ -1,0 +1,53 @@
+{
+  "meta": {
+    "demo": "DEMO: synthetische Grenzfälle, keine Daten von anny.",
+    "page": { "current-page": 1, "per-page": 50, "from": 1, "to": 5, "total": 5, "last-page": 1 }
+  },
+  "data": [
+    {
+      "type": "resources",
+      "id": "demo-1",
+      "attributes": {
+        "slug": "demo-unbekannte-leistung-koethen",
+        "name": "DEMO Unbekannte Leistung Köthen",
+        "bookings_enabled": true
+      }
+    },
+    {
+      "type": "resources",
+      "id": "demo-2",
+      "attributes": {
+        "slug": "demo-gemischt-bernburg",
+        "name": "DEMO Gemischte Leistungen Bernburg",
+        "bookings_enabled": true
+      }
+    },
+    {
+      "type": "resources",
+      "id": "demo-3",
+      "attributes": {
+        "slug": "demo-nur-mitarbeitende-gebuehr-dessau",
+        "name": "DEMO Nur eine Gebühr Dessau",
+        "bookings_enabled": true
+      }
+    },
+    {
+      "type": "resources",
+      "id": "demo-4",
+      "attributes": {
+        "slug": "demo-ohne-standort",
+        "name": "DEMO Ohne Standort",
+        "bookings_enabled": true
+      }
+    },
+    {
+      "type": "resources",
+      "id": "demo-5",
+      "attributes": {
+        "slug": "demo-flex-koethen",
+        "name": "DEMO Kurs Köthen",
+        "bookings_enabled": true
+      }
+    }
+  ]
+}

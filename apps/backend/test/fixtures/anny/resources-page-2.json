@@ -1,0 +1,221 @@
+{
+  "meta": {
+    "page": {
+      "current-page": 2,
+      "per-page": 50,
+      "from": 51,
+      "to": 73,
+      "total": 73,
+      "last-page": 2
+    }
+  },
+  "data": [
+    {
+      "type": "resources",
+      "id": "30854",
+      "attributes": {
+        "slug": "pausenexpresskoethen",
+        "name": "Pausenexpress Köthen",
+        "bookings_enabled": true
+      }
+    },
+    {
+      "type": "resources",
+      "id": "69925",
+      "attributes": {
+        "slug": "schwimmen-bernburg",
+        "name": "Schwimmen Bernburg",
+        "bookings_enabled": true
+      }
+    },
+    {
+      "type": "resources",
+      "id": "132587",
+      "attributes": {
+        "slug": "schwimmen-dessau",
+        "name": "Schwimmen Dessau",
+        "bookings_enabled": true
+      }
+    },
+    {
+      "type": "resources",
+      "id": "24356",
+      "attributes": {
+        "slug": "schwimmen-kothen",
+        "name": "Schwimmen Köthen",
+        "bookings_enabled": true
+      }
+    },
+    {
+      "type": "resources",
+      "id": "152868",
+      "attributes": {
+        "slug": "special-card",
+        "name": "SPECIAL-CARD - WiSe 26/27 - INFO",
+        "bookings_enabled": false
+      }
+    },
+    {
+      "type": "resources",
+      "id": "70538",
+      "attributes": {
+        "slug": "spinbike-koethen",
+        "name": "Spin Bike Köthen",
+        "bookings_enabled": true
+      }
+    },
+    {
+      "type": "resources",
+      "id": "20474",
+      "attributes": {
+        "slug": "spinning-bernburg",
+        "name": "Spin Bike Bernburg",
+        "bookings_enabled": true
+      }
+    },
+    {
+      "type": "resources",
+      "id": "154036",
+      "attributes": {
+        "slug": "squash-dessau-1kx4liumrn",
+        "name": "Squash Dessau SPORTPARK",
+        "bookings_enabled": true
+      }
+    },
+    {
+      "type": "resources",
+      "id": "132575",
+      "attributes": {
+        "slug": "standardtanz-bernburg",
+        "name": "Standardtanz Bernburg",
+        "bookings_enabled": true
+      }
+    },
+    {
+      "type": "resources",
+      "id": "187592",
+      "attributes": {
+        "slug": "taekwondokoethen",
+        "name": "Taekwondo Köthen",
+        "bookings_enabled": true
+      }
+    },
+    {
+      "type": "resources",
+      "id": "156173",
+      "attributes": {
+        "slug": "padel-tennis-dessau-sportpark-kopie-dypjajixbp",
+        "name": "Tennis Dessau SPORTPARK",
+        "bookings_enabled": true
+      }
+    },
+    {
+      "type": "resources",
+      "id": "187712",
+      "attributes": {
+        "slug": "tennis-koethen",
+        "name": "Tennis Köthen",
+        "bookings_enabled": true
+      }
+    },
+    {
+      "type": "resources",
+      "id": "52640",
+      "attributes": {
+        "slug": "tischtennis-bernburg",
+        "name": "Tischtennis Bernburg",
+        "bookings_enabled": true
+      }
+    },
+    {
+      "type": "resources",
+      "id": "17808",
+      "attributes": {
+        "slug": "tischtennis-kothen-kopie-vm7xuxuloq",
+        "name": "Tischtennis Köthen",
+        "bookings_enabled": true
+      }
+    },
+    {
+      "type": "resources",
+      "id": "36837",
+      "attributes": {
+        "slug": "volleyballbasics",
+        "name": "Volleyball BASIC Köthen",
+        "bookings_enabled": true
+      }
+    },
+    {
+      "type": "resources",
+      "id": "24409",
+      "attributes": {
+        "slug": "volleyball-dessau",
+        "name": "Volleyball Dessau",
+        "bookings_enabled": true
+      }
+    },
+    {
+      "type": "resources",
+      "id": "24389",
+      "attributes": {
+        "slug": "volleyball-fortgeschritten-bernburg",
+        "name": "Volleyball Fortgeschritten Bernburg",
+        "bookings_enabled": true
+      }
+    },
+    {
+      "type": "resources",
+      "id": "17809",
+      "attributes": {
+        "slug": "volleyball-koethen",
+        "name": "Volleyball Köthen",
+        "bookings_enabled": true
+      }
+    },
+    {
+      "type": "resources",
+      "id": "24388",
+      "attributes": {
+        "slug": "volleyball-bernburg",
+        "name": "Volleyball Bernburg",
+        "bookings_enabled": true
+      }
+    },
+    {
+      "type": "resources",
+      "id": "69919",
+      "attributes": {
+        "slug": "yoga-bernburg-bgf",
+        "name": "Yoga für Mitarbeitende Bernburg",
+        "bookings_enabled": true
+      }
+    },
+    {
+      "type": "resources",
+      "id": "24327",
+      "attributes": {
+        "slug": "yoga-koethen",
+        "name": "Yoga Köthen",
+        "bookings_enabled": true
+      }
+    },
+    {
+      "type": "resources",
+      "id": "30914",
+      "attributes": {
+        "slug": "zirkeltraining-bernburg",
+        "name": "Zirkeltraining Bernburg",
+        "bookings_enabled": true
+      }
+    },
+    {
+      "type": "resources",
+      "id": "30775",
+      "attributes": {
+        "slug": "zumba",
+        "name": "ZUMBA® Köthen",
+        "bookings_enabled": true
+      }
+    }
+  ]
+}

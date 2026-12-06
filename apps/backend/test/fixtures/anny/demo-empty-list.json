@@ -1,0 +1,14 @@
+{
+  "meta": {
+    "demo": "DEMO: leere Liste.",
+    "page": {
+      "current-page": 1,
+      "per-page": 50,
+      "from": null,
+      "to": null,
+      "total": 0,
+      "last-page": 1
+    }
+  },
+  "data": []
+}
