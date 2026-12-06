@@ -278,7 +278,7 @@ class _PresenceChoice extends StatelessWidget {
         children: <Widget>[
           for (final TalkPresence p in TalkPresence.values)
             if (p.isChoosable && (p != TalkPresence.busy || busy))
-              RadioListTile<TalkPresence>.adaptive(
+              RadioListTile<TalkPresence>(
                 value: p,
                 enabled: enabled,
                 contentPadding: EdgeInsets.symmetric(

@@ -250,10 +250,10 @@ class _PersonDetailsSheet extends StatelessWidget {
         person.email != null || person.phone != null || person.website != null;
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.lg,
+      padding: EdgeInsets.fromLTRB(
+        context.metrics.screenPadding,
         0,
-        AppSpacing.lg,
+        context.metrics.screenPadding,
         AppSpacing.xl,
       ),
       child: SheetBody(

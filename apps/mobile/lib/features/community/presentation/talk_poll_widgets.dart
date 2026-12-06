@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimensions.dart';
 import '../../../core/theme/app_icons.dart';
+import '../../../core/theme/app_metrics.dart';
 import '../../../core/widgets/screen_scaffold.dart';
 import '../../../core/widgets/state_views.dart';
 import '../../../l10n/l10n.dart';
@@ -103,7 +104,10 @@ class _TalkPollFormScreenState extends ConsumerState<TalkPollFormScreen> {
     return ScreenScaffold(
       title: l10n.communityPollCreateTitle,
       body: ListView(
-        padding: const EdgeInsets.all(AppSpacing.lg),
+        padding: EdgeInsets.symmetric(
+          horizontal: context.metrics.screenPadding,
+          vertical: AppSpacing.lg,
+        ),
         children: <Widget>[
           TextField(
             controller: _question,
@@ -167,13 +171,13 @@ class _TalkPollFormScreenState extends ConsumerState<TalkPollFormScreen> {
               ),
             ),
           const SizedBox(height: AppSpacing.sm),
-          SwitchListTile.adaptive(
+          SwitchListTile(
             contentPadding: EdgeInsets.zero,
             value: _multiple,
             onChanged: _busy ? null : (bool v) => setState(() => _multiple = v),
             title: Text(l10n.communityPollMultiple),
           ),
-          SwitchListTile.adaptive(
+          SwitchListTile(
             contentPadding: EdgeInsets.zero,
             value: _hidden,
             onChanged: _busy ? null : (bool v) => setState(() => _hidden = v),
@@ -450,13 +454,13 @@ class _PollSheetState extends ConsumerState<_PollSheet> {
     final List<Widget> options = <Widget>[
       for (int i = 0; i < poll.options.length; i++)
         poll.multipleChoice
-            ? CheckboxListTile.adaptive(
+            ? CheckboxListTile(
                 contentPadding: EdgeInsets.zero,
                 value: _choice.contains(i),
                 onChanged: _busy ? null : (_) => _toggle(poll, i),
                 title: Text(poll.options[i]),
               )
-            : RadioListTile<int>.adaptive(
+            : RadioListTile<int>(
                 contentPadding: EdgeInsets.zero,
                 value: i,
                 enabled: !_busy,

@@ -11,6 +11,7 @@ import '../../../app/app_routes.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimensions.dart';
 import '../../../core/theme/app_icons.dart';
+import '../../../core/theme/app_metrics.dart';
 import '../../../core/widgets/content_blocks_view.dart';
 import '../../../core/widgets/screen_scaffold.dart';
 import '../../../core/widgets/state_views.dart';
@@ -194,7 +195,10 @@ class _CommunityGroupFormScreenState
     final bool showTags = _editing || _inDirectory;
     final String locale = Localizations.localeOf(context).languageCode;
     return ListView(
-      padding: const EdgeInsets.all(AppSpacing.lg),
+      padding: EdgeInsets.symmetric(
+        horizontal: context.metrics.screenPadding,
+        vertical: AppSpacing.lg,
+      ),
       children: <Widget>[
         if (!_editing) ...<Widget>[
           TextField(
@@ -287,7 +291,9 @@ class _CommunityGroupFormScreenState
             ),
           if (_showErrors && !_hasLocation)
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+              padding: EdgeInsets.symmetric(
+                horizontal: context.metrics.screenPadding,
+              ),
               child: Row(
                 children: <Widget>[
                   Icon(

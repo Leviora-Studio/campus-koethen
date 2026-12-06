@@ -139,7 +139,11 @@ class ContactCardPanel extends StatelessWidget {
           _ContactIdentity(card: card, picture: picture, own: own),
           if (details.isNotEmpty)
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+              // The same inset as the name above, so the card reads as one
+              // column.
+              padding: EdgeInsets.symmetric(
+                horizontal: own ? AppSpacing.xl : AppSpacing.lg,
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [

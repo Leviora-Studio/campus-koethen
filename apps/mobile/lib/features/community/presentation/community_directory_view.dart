@@ -9,6 +9,7 @@ import '../../../app/app_routes.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimensions.dart';
 import '../../../core/theme/app_icons.dart';
+import '../../../core/theme/app_metrics.dart';
 import '../../../core/widgets/section_header.dart';
 import '../../../core/widgets/state_views.dart';
 import '../../../l10n/l10n.dart';
@@ -90,10 +91,10 @@ class _DirectoryList extends ConsumerWidget {
         padding: const EdgeInsets.only(bottom: AppSpacing.xxxl),
         children: <Widget>[
           Padding(
-            padding: const EdgeInsets.fromLTRB(
+            padding: EdgeInsets.fromLTRB(
+              context.metrics.screenPadding,
               AppSpacing.lg,
-              AppSpacing.lg,
-              AppSpacing.lg,
+              context.metrics.screenPadding,
               AppSpacing.sm,
             ),
             child: _SearchField(
@@ -102,7 +103,9 @@ class _DirectoryList extends ConsumerWidget {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+            padding: EdgeInsets.symmetric(
+              horizontal: context.metrics.screenPadding,
+            ),
             child: Wrap(
               spacing: AppSpacing.md,
               runSpacing: AppSpacing.sm,
@@ -159,7 +162,10 @@ class _DirectoryList extends ConsumerWidget {
               ),
             ),
           Padding(
-            padding: const EdgeInsets.all(AppSpacing.lg),
+            padding: EdgeInsets.symmetric(
+              horizontal: context.metrics.screenPadding,
+              vertical: AppSpacing.lg,
+            ),
             child: OutlinedButton.icon(
               onPressed: () => context.push(AppRoutes.communityCreate),
               icon: const Icon(AppIcons.add),
@@ -369,10 +375,10 @@ class _GroupSheetState extends ConsumerState<_GroupSheet> {
     );
     return SafeArea(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.lg,
+        padding: EdgeInsets.fromLTRB(
+          context.metrics.screenPadding,
           0,
-          AppSpacing.lg,
+          context.metrics.screenPadding,
           AppSpacing.lg,
         ),
         child: Column(

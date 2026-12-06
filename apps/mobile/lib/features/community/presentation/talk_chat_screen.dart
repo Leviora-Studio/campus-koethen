@@ -17,6 +17,7 @@ import '../../../core/media/memory_audio_player.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimensions.dart';
 import '../../../core/theme/app_icons.dart';
+import '../../../core/theme/app_metrics.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/appearance_preferences.dart';
 import '../../../core/widgets/screen_scaffold.dart';
@@ -843,10 +844,10 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen> {
             children: <Widget>[
               if (comment && canReact)
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.lg,
+                  padding: EdgeInsets.fromLTRB(
+                    context.metrics.screenPadding,
                     0,
-                    AppSpacing.lg,
+                    context.metrics.screenPadding,
                     AppSpacing.sm,
                   ),
                   child: ReactionRow(

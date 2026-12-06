@@ -11,6 +11,7 @@ import '../../../app/app_routes.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimensions.dart';
 import '../../../core/theme/app_icons.dart';
+import '../../../core/theme/app_metrics.dart';
 import '../../../core/widgets/screen_scaffold.dart';
 import '../../../core/widgets/state_views.dart';
 import '../../../l10n/l10n.dart';
@@ -186,7 +187,9 @@ class _InfoBody extends ConsumerWidget {
         ?folders.folder(id)?.name,
     ];
     return ListTileTheme.merge(
-      contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+      contentPadding: EdgeInsets.symmetric(
+        horizontal: context.metrics.screenPadding,
+      ),
       child: ListView(
         padding: const EdgeInsets.symmetric(vertical: AppSpacing.lg),
         children: <Widget>[
@@ -259,7 +262,9 @@ class _InfoBody extends ConsumerWidget {
           if (group) ...<Widget>[
             const SizedBox(height: AppSpacing.md),
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+              padding: EdgeInsets.symmetric(
+                horizontal: context.metrics.screenPadding,
+              ),
               child: Text(
                 description.isEmpty
                     ? l10n.communityInfoNoDescription
@@ -286,7 +291,7 @@ class _InfoBody extends ConsumerWidget {
           ],
           _Heading(l10n.communityInfoSettings),
           if (caps.canFavorite)
-            SwitchListTile.adaptive(
+            SwitchListTile(
               secondary: const Icon(AppIcons.star_border),
               title: Text(l10n.communityInfoFavorite),
               value: room.isFavorite,
@@ -311,7 +316,7 @@ class _InfoBody extends ConsumerWidget {
               },
             ),
           if (caps.canArchive)
-            SwitchListTile.adaptive(
+            SwitchListTile(
               secondary: const Icon(AppIcons.archive_outlined),
               title: Text(l10n.communityInfoArchived),
               value: room.isArchived,
@@ -461,10 +466,10 @@ class _Heading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(
-      AppSpacing.lg,
+    padding: EdgeInsets.fromLTRB(
+      context.metrics.screenPadding,
       AppSpacing.xl,
-      AppSpacing.lg,
+      context.metrics.screenPadding,
       AppSpacing.xs,
     ),
     child: Semantics(

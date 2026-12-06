@@ -80,10 +80,10 @@ class _ContactsListScreenState extends ConsumerState<ContactsListScreen> {
         children: <Widget>[
           if (_searching)
             Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.lg,
+              padding: EdgeInsets.fromLTRB(
+                context.metrics.screenPadding,
                 AppSpacing.sm,
-                AppSpacing.lg,
+                context.metrics.screenPadding,
                 0,
               ),
               child: TextField(
