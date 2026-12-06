@@ -512,6 +512,10 @@ class SettingsController extends Notifier<AppSettings> {
       PreferenceKeys.chatsSort,
       PreferenceKeys.chatsFavoritesFirst,
       PreferenceKeys.chatsShowArchived,
+      PreferenceKeys.chatsListDensity,
+      PreferenceKeys.chatsMessageDensity,
+      PreferenceKeys.chatsColour,
+      PreferenceKeys.chatsWallpaper,
     ]) {
       // Each key on its own: a throw used to abandon the loop, leaving a half
       // reset behind a snack bar that said it was done — and the untouched

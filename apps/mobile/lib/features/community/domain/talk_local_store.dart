@@ -1,6 +1,7 @@
 // Campus Köthen App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
+import 'chat_look.dart';
 import 'community_folders.dart';
 import 'talk_message.dart';
 import 'talk_room.dart';
@@ -30,6 +31,12 @@ abstract interface class TalkLocalStore {
   /// Notification ids already shown as a local notification, newest last.
   Future<List<int>?> readNotifiedIds();
   Future<void> writeNotifiedIds(List<int> ids);
+
+  /// Each chat's own wallpaper and colour, keyed by token. `null` when the
+  /// cache cannot be read (as opposed to empty), so nothing is cleaned up
+  /// on a guess.
+  Future<Map<String, ChatLookOverride>?> readChatLooks();
+  Future<void> writeChatLooks(Map<String, ChatLookOverride> looks);
 
   /// Deletes every local Talk datum, the key of the encrypted box included.
   Future<bool> wipe();

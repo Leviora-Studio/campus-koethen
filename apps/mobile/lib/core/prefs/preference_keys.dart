@@ -278,4 +278,17 @@ abstract final class PreferenceKeys {
   /// a screen of their own; the key is only kept so a reset still clears a
   /// value an older version stored.
   static const String chatsShowArchived = 'chats.showArchived.v1';
+
+  /// How tightly the chat list is set: `comfortable`, `standard`, `compact`.
+  static const String chatsListDensity = 'chats.listDensity.v1';
+
+  /// How tightly messages in a chat are set, same values.
+  static const String chatsMessageDensity = 'chats.messageDensity.v1';
+
+  /// The colour of all chats: `app` or an accent family.
+  static const String chatsColour = 'chats.colour.v1';
+
+  /// The wallpaper of all chats: `none`, `preset:<id>` or `custom:<id>`
+  /// (a random file id, never a chat).
+  static const String chatsWallpaper = 'chats.wallpaper.v1';
 }

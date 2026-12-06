@@ -5,6 +5,8 @@ import 'dart:io';
 
 import 'package:campus_koethen/core/cache/encrypted_box.dart';
 import 'package:campus_koethen/features/community/data/encrypted_talk_cache.dart';
+import 'package:campus_koethen/core/theme/appearance_preferences.dart';
+import 'package:campus_koethen/features/community/domain/chat_look.dart';
 import 'package:campus_koethen/features/community/domain/community_folders.dart';
 import 'package:campus_koethen/features/community/domain/talk_message.dart';
 import 'package:campus_koethen/features/community/domain/talk_poll.dart';
@@ -178,6 +180,24 @@ void main() {
     await store.writeMessages('../x', <TalkMessage>[message]);
     expect(await store.readMessages('../x'), isNull);
   });
+
+  test(
+    'keeps each chat\'s own look; empty before, gone after a wipe',
+    () async {
+      final EncryptedTalkCache store = cache();
+      expect(await store.readChatLooks(), isEmpty);
+      const Map<String, ChatLookOverride> looks = <String, ChatLookOverride>{
+        'demo1234': ChatLookOverride(
+          wallpaper: CustomWallpaper('0123456789abcdef0123456789abcdef'),
+          colour: ChatColour(AccentScheme.violet),
+        ),
+      };
+      await store.writeChatLooks(looks);
+      expect(await store.readChatLooks(), looks);
+      await store.wipe();
+      expect(await cache().readChatLooks(), isEmpty);
+    },
+  );
 
   test('wipe removes everything', () async {
     final EncryptedTalkCache store = cache();

@@ -4,6 +4,7 @@
 import 'dart:convert';
 
 import '../../../core/cache/encrypted_box.dart';
+import '../domain/chat_look.dart';
 import '../domain/community_flags.dart';
 import '../domain/community_folders.dart';
 import '../domain/talk_local_store.dart';
@@ -38,6 +39,7 @@ class EncryptedTalkCache implements TalkLocalStore {
   /// The sections of earlier versions; read once for the move to Talk.
   static const String _localSections = 'folders.v1';
   static const String _notified = 'notified.v1';
+  static const String _looks = 'looks.v1';
   static String _chat(String token) => 'chat.v1.$token';
 
   Future<Object?> _readJson(String key) async {
@@ -56,6 +58,22 @@ class EncryptedTalkCache implements TalkLocalStore {
       // A cache that cannot store is an unavailable optimisation.
     }
   }
+
+  @override
+  Future<Map<String, ChatLookOverride>?> readChatLooks() async {
+    try {
+      final String? raw = await _box.read(_looks);
+      return raw == null
+          ? <String, ChatLookOverride>{}
+          : decodeChatLooks(jsonDecode(raw));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<void> writeChatLooks(Map<String, ChatLookOverride> looks) =>
+      _writeJson(_looks, encodeChatLooks(looks));
 
   @override
   Future<List<TalkRoom>?> readRooms() async {

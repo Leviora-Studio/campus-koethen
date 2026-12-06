@@ -5,6 +5,8 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:campus_koethen/core/documents/app_document.dart';
+import 'package:campus_koethen/features/community/data/chat_wallpaper_files.dart';
+import 'package:campus_koethen/features/community/domain/chat_look.dart';
 import 'package:campus_koethen/features/community/domain/community_folders.dart';
 import 'package:campus_koethen/features/community/domain/talk_api.dart';
 import 'package:campus_koethen/features/community/domain/talk_capabilities.dart';
@@ -15,6 +17,7 @@ import 'package:campus_koethen/features/community/domain/talk_poll.dart';
 import 'package:campus_koethen/features/community/domain/talk_room.dart';
 import 'package:campus_koethen/features/community/domain/talk_tags.dart';
 import 'package:campus_koethen/features/nextcloud/domain/nextcloud_account.dart';
+import 'package:flutter/painting.dart';
 
 /// Synthetic demo credential. Never a real account.
 const NextcloudCredential demoTalkCredential = NextcloudCredential(
@@ -75,6 +78,17 @@ class InMemoryTalkLocalStore implements TalkLocalStore {
   final Map<String, List<TalkMessage>> messages = <String, List<TalkMessage>>{};
   List<int>? notified;
   int wipes = 0;
+  Map<String, ChatLookOverride>? looks;
+
+  /// The looks cannot be read, as with a broken cache.
+  bool failLooks = false;
+
+  @override
+  Future<Map<String, ChatLookOverride>?> readChatLooks() async =>
+      failLooks ? null : <String, ChatLookOverride>{...?looks};
+  @override
+  Future<void> writeChatLooks(Map<String, ChatLookOverride> value) async =>
+      looks = <String, ChatLookOverride>{...value};
 
   @override
   Future<List<TalkRoom>?> readRooms() async => rooms;
@@ -106,7 +120,112 @@ class InMemoryTalkLocalStore implements TalkLocalStore {
     localSections = null;
     messages.clear();
     notified = null;
+    looks = null;
     return true;
+  }
+}
+
+/// Own wallpapers in memory; [saved] holds what would be files.
+class FakeChatWallpaperFiles implements ChatWallpaperFiles {
+  final Map<String, Uint8List> saved = <String, Uint8List>{};
+  int _next = 0;
+
+  @override
+  Future<String> save(Uint8List bytes) async {
+    final String id = (_next++).toRadixString(16).padLeft(32, '0');
+    saved[id] = bytes;
+    return id;
+  }
+
+  @override
+  ImageProvider image(String id) => MemoryImage(saved[id] ?? _pixel);
+
+  @override
+  Future<void> keepOnly(Set<String> ids) async =>
+      saved.removeWhere((String id, _) => !ids.contains(id));
+
+  static final Uint8List _pixel = Uint8List.fromList(<int>[
+    137,
+    80,
+    78,
+    71,
+    13,
+    10,
+    26,
+    10,
+    0,
+    0,
+    0,
+    13,
+    73,
+    72,
+    68,
+    82,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1,
+    8,
+    6,
+    0,
+    0,
+    0,
+    31,
+    21,
+    196,
+    137,
+    0,
+    0,
+    0,
+    13,
+    73,
+    68,
+    65,
+    84,
+    120,
+    156,
+    99,
+    248,
+    255,
+    255,
+    63,
+    0,
+    5,
+    254,
+    2,
+    254,
+    167,
+    53,
+    129,
+    132,
+    0,
+    0,
+    0,
+    0,
+    73,
+    69,
+    78,
+    68,
+    174,
+    66,
+    96,
+    130,
+  ]);
+}
+
+/// A picture picker that returns [next] once; `null` is a cancel.
+class FakeChatWallpaperPicker implements ChatWallpaperPicker {
+  Uint8List? next;
+
+  @override
+  Future<Uint8List?> pick() async {
+    final Uint8List? bytes = next;
+    next = null;
+    return bytes;
   }
 }
 
