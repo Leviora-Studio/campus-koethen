@@ -731,10 +731,11 @@ void main() {
       expect(find.textContaining('Keine archivierten Chats.'), findsOneWidget);
     });
 
-    testWidgets('the menu offers the own status only with the status app', (
+    testWidgets('the own status shows only with the status app', (
       WidgetTester tester,
     ) async {
       await pumpWithRouter(tester);
+      expect(find.bySemanticsLabel(RegExp('Mein Status')), findsNothing);
       await tester.tap(find.byTooltip('Weitere Optionen'));
       await tester.pumpAndSettle();
       expect(find.text('Mein Status'), findsNothing);
@@ -742,7 +743,7 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
-    testWidgets('the menu shows the own status and leads to it', (
+    testWidgets('the own status sits beside the search, one tap away', (
       WidgetTester tester,
     ) async {
       api
@@ -757,12 +758,15 @@ void main() {
           message: 'Demo: Pause',
         );
       await pumpWithRouter(tester);
-      await tester.tap(find.byTooltip('Weitere Optionen'));
+      final Finder button = find.bySemanticsLabel(
+        'Mein Status: ☕ Demo: Pause · Abwesend',
+      );
+      expect(button, findsOneWidget);
+      await tester.tap(button);
       await tester.pumpAndSettle();
-      expect(find.text('☕ Demo: Pause · Abwesend'), findsOneWidget);
-      await tester.tap(find.text('Mein Status'));
+      await tester.tap(find.text('Online'));
       await tester.pumpAndSettle();
-      expect(find.bySemanticsLabel('Erreichbarkeit'), findsOneWidget);
+      expect(api.calls, contains('setPresence:online'));
     });
 
     testWidgets('a direct chat in the list carries the person\'s state', (

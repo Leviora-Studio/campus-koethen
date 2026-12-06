@@ -29,6 +29,7 @@ import 'chat_spacing.dart';
 import 'chat_time_label.dart';
 import 'community_messages.dart';
 import 'community_widgets.dart';
+import 'talk_status_quick.dart';
 import 'talk_status_widgets.dart';
 
 /// Search field and the tabs "Alle", "Personen" and "Gruppen". They stay
@@ -73,25 +74,33 @@ class _ChatListControlsState extends ConsumerState<ChatListControls> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          TextField(
-            controller: _query,
-            textInputAction: TextInputAction.search,
-            decoration: InputDecoration(
-              isDense: true,
-              hintText: l10n.chatsSearchHint,
-              prefixIcon: const Icon(AppIcons.search),
-              suffixIcon: _query.text.isEmpty
-                  ? null
-                  : IconButton(
-                      tooltip: l10n.communityClearSearch,
-                      icon: const Icon(AppIcons.clear),
-                      onPressed: () {
-                        _query.clear();
-                        _set('');
-                      },
-                    ),
-            ),
-            onChanged: _set,
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: TextField(
+                  controller: _query,
+                  textInputAction: TextInputAction.search,
+                  decoration: InputDecoration(
+                    isDense: true,
+                    hintText: l10n.chatsSearchHint,
+                    prefixIcon: const Icon(AppIcons.search),
+                    suffixIcon: _query.text.isEmpty
+                        ? null
+                        : IconButton(
+                            tooltip: l10n.communityClearSearch,
+                            icon: const Icon(AppIcons.clear),
+                            onPressed: () {
+                              _query.clear();
+                              _set('');
+                            },
+                          ),
+                  ),
+                  onChanged: _set,
+                ),
+              ),
+              // The own status, one tap away (instead of in the menu).
+              const OwnStatusButton(gap: AppSpacing.sm),
+            ],
           ),
           const SizedBox(height: AppSpacing.md),
           _KindSwitcher(

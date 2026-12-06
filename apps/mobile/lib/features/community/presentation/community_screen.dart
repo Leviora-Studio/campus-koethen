@@ -15,9 +15,7 @@ import '../../../l10n/l10n.dart';
 import '../../nextcloud/domain/nextcloud_account.dart';
 import '../application/community_controllers.dart';
 import '../application/talk_account_controller.dart';
-import '../application/talk_status_controller.dart';
 import '../domain/talk_capabilities.dart';
-import '../domain/talk_user_status.dart';
 import 'chat_appearance_screen.dart';
 import 'chat_filter_sheet.dart';
 import 'chat_list_view.dart';
@@ -25,8 +23,6 @@ import 'chat_tags_screen.dart';
 import 'chat_new_sheet.dart';
 import 'community_messages.dart';
 import 'community_notification_toggle.dart';
-import 'talk_status_screen.dart';
-import 'talk_status_widgets.dart';
 
 /// Entry "Chats" under More (`docs/community-groups.md` § 7): direct chats
 /// and groups in Nextcloud Talk.
@@ -170,14 +166,7 @@ class _Connected extends ConsumerWidget {
   }
 }
 
-enum _MenuAction {
-  status,
-  archive,
-  appearance,
-  notifications,
-  tags,
-  disconnect,
-}
+enum _MenuAction { archive, appearance, notifications, tags, disconnect }
 
 class _Menu extends ConsumerWidget {
   const _Menu({required this.account});
@@ -220,19 +209,10 @@ class _Menu extends ConsumerWidget {
     final TalkCapabilities? caps = ref.watch(talkCapabilitiesProvider).value;
     final bool canTag = caps?.canTagConversations ?? false;
     final bool canArchive = caps?.canArchive ?? false;
-    final bool hasStatus = caps?.hasUserStatus ?? false;
-    final TalkUserStatus? status = hasStatus
-        ? ref.watch(talkOwnStatusProvider).value
-        : null;
     return PopupMenuButton<_MenuAction>(
       tooltip: l10n.communityMenu,
       icon: const Icon(AppIcons.more_horiz),
       onSelected: (_MenuAction action) => switch (action) {
-        _MenuAction.status => Navigator.of(context).push<void>(
-          MaterialPageRoute<void>(
-            builder: (BuildContext _) => const TalkStatusScreen(),
-          ),
-        ),
         _MenuAction.archive => context.push(AppRoutes.communityArchive),
         _MenuAction.appearance => Navigator.of(context).push<void>(
           MaterialPageRoute<void>(
@@ -252,27 +232,6 @@ class _Menu extends ConsumerWidget {
           enabled: false,
           child: Text(l10n.communityConnectedAs(account.loginName)),
         ),
-        if (hasStatus)
-          PopupMenuItem<_MenuAction>(
-            value: _MenuAction.status,
-            child: ListTile(
-              leading: Icon(
-                presenceIcon(status?.presence ?? TalkPresence.offline),
-                color: presenceColour(
-                  context,
-                  status?.presence ?? TalkPresence.offline,
-                ),
-              ),
-              title: Text(l10n.chatStatus),
-              subtitle: status == null
-                  ? null
-                  : Text(
-                      statusSummary(l10n, status),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-            ),
-          ),
         if (canArchive)
           PopupMenuItem<_MenuAction>(
             value: _MenuAction.archive,

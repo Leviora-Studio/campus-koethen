@@ -4405,6 +4405,16 @@
   "chatWallpaperRoad": "Landstraße",
   "@chatWallpaperRoad": {},
   "chatStatus": "Mein Status",
+  "chatStatusOwn": "Mein Status: {status}",
+  "@chatStatusOwn": {
+    "placeholders": {
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "chatStatusEditMessage": "Eigene Statusnachricht …",
+  "@chatStatusEditMessage": {},
   "chatStatusAvailability": "Erreichbarkeit",
   "chatPresenceOnline": "Online",
   "chatPresenceAway": "Abwesend",

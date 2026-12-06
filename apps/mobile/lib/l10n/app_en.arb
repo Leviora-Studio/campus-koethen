@@ -3024,6 +3024,8 @@
   "chatWallpaperRoad": "Country road",
   "@chatWallpaperRoad": {},
   "chatStatus": "My status",
+  "chatStatusOwn": "My status: {status}",
+  "chatStatusEditMessage": "Own status message …",
   "chatStatusAvailability": "Availability",
   "chatPresenceOnline": "Online",
   "chatPresenceAway": "Away",
