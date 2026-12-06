@@ -932,6 +932,35 @@ void main() {
       sub.close();
     });
 
+    test(
+      'keeps where the unread messages began while marking them read',
+      () async {
+        api
+          ..own = <TalkRoom>[
+            demoRoom(
+              'demo0001',
+              'Demo',
+              unread: 2,
+            ).copyWith(lastReadMessage: 1),
+          ]
+          ..chat = <TalkMessage>[m(1), m(2), m(3)];
+        final ProviderContainer c = container();
+        final ProviderSubscription<AsyncValue<TalkChatState>> sub = c.listen(
+          talkChatControllerProvider('demo0001'),
+          (_, _) {},
+        );
+        await c.read(talkChatControllerProvider('demo0001').future);
+        await pumpEventQueue();
+        final TalkChatState state = c
+            .read(talkChatControllerProvider('demo0001'))
+            .value!;
+        expect(state.lastReadAtOpen, 1);
+        expect(state.unreadAtOpen, 2);
+        expect(api.calls, contains('read:demo0001:3'));
+        sub.close();
+      },
+    );
+
     test('remembers how far everyone has read', () async {
       api
         ..chat = <TalkMessage>[m(1), m(2)]

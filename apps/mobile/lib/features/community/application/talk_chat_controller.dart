@@ -15,6 +15,7 @@ import '../domain/talk_capabilities.dart';
 import '../domain/talk_failure.dart';
 import '../domain/talk_message.dart';
 import '../domain/talk_poll.dart';
+import '../domain/talk_room.dart';
 import 'community_controllers.dart';
 import 'community_providers.dart';
 
@@ -101,6 +102,8 @@ class TalkChatState {
     this.fromCache = false,
     this.canLoadOlder = true,
     this.lastCommonRead,
+    this.lastReadAtOpen,
+    this.unreadAtOpen = 0,
   });
 
   /// Ascending by id.
@@ -113,16 +116,25 @@ class TalkChatState {
   /// The newest message everyone has read, where Talk tells it.
   final int? lastCommonRead;
 
+  /// Where the unread messages began when the chat was opened, and how many
+  /// there were. Kept for the visit although opening marks them read.
+  final int? lastReadAtOpen;
+  final int unreadAtOpen;
+
   TalkChatState copyWith({
     List<TalkMessage>? messages,
     bool? fromCache,
     bool? canLoadOlder,
     int? lastCommonRead,
+    int? lastReadAtOpen,
+    int? unreadAtOpen,
   }) => TalkChatState(
     messages: messages ?? this.messages,
     fromCache: fromCache ?? this.fromCache,
     canLoadOlder: canLoadOlder ?? this.canLoadOlder,
     lastCommonRead: lastCommonRead ?? this.lastCommonRead,
+    lastReadAtOpen: lastReadAtOpen ?? this.lastReadAtOpen,
+    unreadAtOpen: unreadAtOpen ?? this.unreadAtOpen,
   );
 }
 
@@ -136,6 +148,7 @@ class TalkChatController extends AsyncNotifier<TalkChatState> {
   bool _active = false;
   Timer? _backoff;
   int? _lastKnown;
+  bool _openingNoted = false;
 
   TalkService get _talk => ref.read(talkServiceProvider);
 
@@ -216,10 +229,36 @@ class TalkChatController extends AsyncNotifier<TalkChatState> {
     await _publish(merged, lastCommonRead: page.lastCommonRead);
   }
 
+  /// Notes, once per visit, where the unread messages began — before the
+  /// read marker moves past them.
+  Future<void> _noteOpening() async {
+    if (_openingNoted) return;
+    _openingNoted = true;
+    final TalkRoom? room;
+    try {
+      room = (await ref.read(
+        talkRoomsControllerProvider.future,
+      )).rooms.where((TalkRoom r) => r.token == token).firstOrNull;
+    } catch (_) {
+      return;
+    }
+    if (room == null || room.unreadMessages <= 0 || !_active) return;
+    // Called from build: wait for the first state to be there.
+    final TalkChatState current = state.value ?? await future;
+    if (!_active) return;
+    state = AsyncData<TalkChatState>(
+      current.copyWith(
+        lastReadAtOpen: room.lastReadMessage,
+        unreadAtOpen: room.unreadMessages,
+      ),
+    );
+  }
+
   Future<void> _markRead() async {
     final int? newest = _lastKnown;
     if (newest == null) return;
     try {
+      await _noteOpening();
       final TalkCapabilities caps = await ref.read(
         talkCapabilitiesProvider.future,
       );

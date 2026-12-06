@@ -4,7 +4,9 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -19,11 +21,16 @@ import '../../../core/widgets/screen_scaffold.dart';
 import '../../../core/widgets/state_views.dart';
 import '../../../core/widgets/status_banner.dart';
 import '../../../l10n/l10n.dart';
+import '../../campusmap/application/campus_map_providers.dart';
+import '../../campusmap/domain/room_mention.dart';
+import '../../campusmap/presentation/room_link.dart';
 import '../application/community_controllers.dart';
 import '../application/talk_chat_controller.dart';
 import '../data/photo_location.dart';
 import '../data/talk_attachment_picker.dart';
 import '../data/voice_recorder.dart';
+import '../domain/chat_layout.dart';
+import '../domain/chat_timeline.dart';
 import '../domain/talk_api.dart';
 import '../domain/talk_capabilities.dart';
 import '../domain/talk_failure.dart';
@@ -31,12 +38,20 @@ import '../domain/talk_message.dart';
 import '../domain/talk_message_rules.dart';
 import '../domain/talk_poll.dart';
 import '../domain/talk_room.dart';
+import 'chat_reactions.dart';
 import 'community_messages.dart';
 import 'community_widgets.dart';
 import 'talk_chat_info_screen.dart';
 import 'talk_poll_widgets.dart';
 
-const List<String> _quickReactions = <String>['👍', '❤️', '😂', '😮', '🙏'];
+part 'chat_bubble.dart';
+part 'chat_composer.dart';
+
+/// Scrolled further than this from the newest message, a button leads back.
+const double _jumpThreshold = 600;
+
+/// With more unread messages than this, the chat opens at the first one.
+const int _unreadJumpMinimum = 6;
 
 /// § 7.3: one chat. The app offers no calls or video (§ 8).
 class TalkChatScreen extends ConsumerStatefulWidget {
@@ -67,6 +82,20 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen> {
   VoiceRecording? _recorded;
   String? _recordedName;
 
+  final ScrollController _scroll = ScrollController();
+
+  /// Finds a message's row for jumping to it.
+  final Map<int, GlobalKey> _keys = <int, GlobalKey>{};
+  int? _highlight;
+  bool _away = false;
+  int _newWhileAway = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _scroll.addListener(_onScroll);
+  }
+
   @override
   void dispose() {
     _mentionDebounce?.cancel();
@@ -77,6 +106,7 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen> {
     if (recorded != null) unawaited(_quietly(recorded.discard));
     _input.dispose();
     _focus.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -98,7 +128,7 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen> {
 
   /// Sends what the composer holds: the chosen attachments one by one, then
   /// the text. A failure keeps what is not yet sent for another try.
-  Future<void> _submit() async {
+  Future<void> _submit({bool silent = false}) async {
     final String text = _input.text;
     final TalkMessage? editing = _editing;
     final bool withFiles = editing == null && _attachments.isNotEmpty;
@@ -119,7 +149,7 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen> {
           setState(() => _attachments = _attachments.sublist(1));
         }
         if (text.trim().isNotEmpty) {
-          await _chat.send(text, replyTo: _replyTo?.id);
+          await _chat.send(text, replyTo: _replyTo?.id, silent: silent);
         }
       }
       _input.clear();
@@ -473,45 +503,323 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen> {
     });
   }
 
+  void _startReply(TalkMessage m) {
+    setState(() {
+      _replyTo = m;
+      _editing = null;
+    });
+    _focus.requestFocus();
+  }
+
+  /// A quick reaction toggles; the plus opens the whole emoji choice.
+  Future<void> _pick(TalkMessage m, String emoji) async {
+    String chosen = emoji;
+    if (emoji == kMoreReactions) {
+      final String? picked = await showChatEmojiPicker(
+        context,
+        inChat: _emojisInChat(),
+      );
+      if (picked == null || !mounted) return;
+      chosen = picked;
+    }
+    await _guard(
+      () => _chat.react(m.id, chosen, add: !m.ownReactions.contains(chosen)),
+    );
+  }
+
+  /// Emojis already used in this chat, the most used first.
+  List<String> _emojisInChat() {
+    final Map<String, int> used = <String, int>{};
+    for (final TalkMessage m
+        in ref.read(talkChatControllerProvider(widget.token)).value?.messages ??
+            const <TalkMessage>[]) {
+      for (final MapEntry<String, int> r in m.reactions.entries) {
+        used[r.key] = (used[r.key] ?? 0) + r.value;
+      }
+    }
+    final List<String> sorted = used.keys.toList()
+      ..sort((String a, String b) => used[b]!.compareTo(used[a]!));
+    return sorted.take(24).toList();
+  }
+
+  Future<void> _openReactionBar(TalkMessage m, Rect anchor) async {
+    final String? emoji = await showReactionBar(
+      context,
+      anchor: anchor,
+      own: m.ownReactions,
+    );
+    if (emoji != null && mounted) await _pick(m, emoji);
+  }
+
+  void _showReactors(TalkMessage m) =>
+      showReactorsSheet(context, () => _chat.reactionDetails(m.id));
+
+  /// Talk's "remind me later": its own suggestions, a chosen time, or
+  /// removing a reminder that is already set.
+  Future<void> _remind(TalkMessage m) async {
+    final AppLocalizations l10n = context.l10n;
+    final String locale = Localizations.localeOf(context).toLanguageTag();
+    String date(DateTime d) => DateFormat.MMMEd(locale).format(d.toLocal());
+    String time(DateTime d) => DateFormat.Hm(locale).format(d.toLocal());
+    DateTime? existing;
+    try {
+      existing = await _chat.reminder(m.id);
+    } catch (_) {
+      // Without it the choices still work; only "remove" is missing.
+    }
+    if (!mounted) return;
+    final List<ChatReminderOption> options = chatReminderOptions(
+      DateTime.now(),
+    );
+    final _ReminderChoice? choice = await showModalBottomSheet<_ReminderChoice>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (BuildContext sheet) {
+        final TextTheme text = Theme.of(sheet).textTheme;
+        void pop(_ReminderChoice c) => Navigator.of(sheet).pop(c);
+        return SafeArea(
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.gutter,
+                    0,
+                    AppSpacing.gutter,
+                    AppSpacing.sm,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(l10n.chatRemindTitle, style: text.titleMedium),
+                      const SizedBox(height: AppSpacing.xs),
+                      Text(
+                        l10n.chatRemindNote,
+                        style: text.bodySmall?.copyWith(
+                          color: context.colors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (existing case final DateTime at)
+                  ListTile(
+                    leading: const Icon(AppIcons.notifications_off_outlined),
+                    title: Text(l10n.chatRemindRemove),
+                    subtitle: Text(l10n.chatRemindExisting(date(at), time(at))),
+                    onTap: () => pop(const _ReminderChoice.remove()),
+                  ),
+                for (final ChatReminderOption o in options)
+                  ListTile(
+                    leading: const Icon(AppIcons.notifications_outlined),
+                    title: Text(switch (o.preset) {
+                      ChatReminderPreset.laterToday =>
+                        l10n.chatRemindLaterToday,
+                      ChatReminderPreset.tomorrow => l10n.chatRemindTomorrow,
+                      ChatReminderPreset.thisWeekend => l10n.chatRemindWeekend,
+                      ChatReminderPreset.nextWeek => l10n.chatRemindNextWeek,
+                    }),
+                    subtitle: Text(l10n.chatRemindAt(date(o.at), time(o.at))),
+                    onTap: () => pop(_ReminderChoice.at(o.at)),
+                  ),
+                ListTile(
+                  leading: const Icon(AppIcons.edit_calendar_outlined),
+                  title: Text(l10n.chatRemindCustom),
+                  onTap: () => pop(const _ReminderChoice.custom()),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+    if (choice == null || !mounted) return;
+    if (choice.remove) {
+      await _guard(() async {
+        await _chat.deleteReminder(m.id);
+        _snack(l10n.chatRemindRemoved);
+      });
+      return;
+    }
+    DateTime? at = choice.when;
+    if (choice.custom) at = await _pickReminderTime();
+    if (at == null || !mounted) return;
+    if (!at.isAfter(DateTime.now())) {
+      _snack(l10n.chatRemindPast);
+      return;
+    }
+    final DateTime chosen = at;
+    await _guard(() async {
+      await _chat.setReminder(m.id, chosen);
+      _snack(l10n.chatRemindSet(date(chosen), time(chosen)));
+    });
+  }
+
+  Future<DateTime?> _pickReminderTime() async {
+    final DateTime now = DateTime.now();
+    final DateTime? day = await showDatePicker(
+      context: context,
+      initialDate: now,
+      firstDate: DateTime(now.year, now.month, now.day),
+      lastDate: DateTime(now.year + 1, now.month, now.day),
+    );
+    if (day == null || !mounted) return null;
+    final TimeOfDay? clock = await showTimePicker(
+      context: context,
+      initialTime: const TimeOfDay(hour: 8, minute: 0),
+    );
+    if (clock == null) return null;
+    return DateTime(day.year, day.month, day.day, clock.hour, clock.minute);
+  }
+
+  /// Asks before sending without notifications: a long press is easy to
+  /// make by accident.
+  Future<void> _offerSilentSend() async {
+    final AppLocalizations l10n = context.l10n;
+    final bool? silent = await showModalBottomSheet<bool>(
+      context: context,
+      showDragHandle: true,
+      builder: (BuildContext sheet) => SafeArea(
+        child: ListTile(
+          leading: const Icon(AppIcons.notifications_off_outlined),
+          title: Text(l10n.chatSendSilently),
+          subtitle: Text(l10n.chatSendSilentlyHint),
+          onTap: () => Navigator.of(sheet).pop(true),
+        ),
+      ),
+    );
+    if (silent == true && mounted) await _submit(silent: true);
+  }
+
+  /// Scrolls until the message [id] is built, then centres it; with
+  /// [highlight] it is outlined for a moment.
+  Future<void> _jumpTo(int id, {bool highlight = true}) async {
+    final List<TalkMessage> loaded =
+        ref.read(talkChatControllerProvider(widget.token)).value?.messages ??
+        const <TalkMessage>[];
+    if (!loaded.any((TalkMessage m) => m.id == id)) {
+      _snack(context.l10n.chatParentNotLoaded);
+      return;
+    }
+    for (int i = 0; i < 40 && mounted; i++) {
+      final BuildContext? target = _keys[id]?.currentContext;
+      if (target != null && target.mounted) {
+        await Scrollable.ensureVisible(
+          target,
+          alignment: 0.5,
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeOut,
+        );
+        if (highlight && mounted) {
+          setState(() => _highlight = id);
+          Timer(const Duration(milliseconds: 1600), () {
+            if (mounted && _highlight == id) setState(() => _highlight = null);
+          });
+        }
+        return;
+      }
+      if (!_scroll.hasClients) return;
+      final ScrollPosition position = _scroll.position;
+      // The list runs from the newest at the bottom: older is further.
+      final double next = (position.pixels + position.viewportDimension * 0.8)
+          .clamp(position.minScrollExtent, position.maxScrollExtent);
+      if (next == position.pixels) return;
+      _scroll.jumpTo(next);
+      await WidgetsBinding.instance.endOfFrame;
+    }
+  }
+
+  void _toLatest() {
+    if (!_scroll.hasClients) return;
+    setState(() => _newWhileAway = 0);
+    _scroll.animateTo(
+      0,
+      duration: const Duration(milliseconds: 300),
+      curve: Curves.easeOut,
+    );
+  }
+
+  void _onScroll() {
+    final bool away = _scroll.hasClients && _scroll.offset > _jumpThreshold;
+    if (away != _away) {
+      setState(() {
+        _away = away;
+        if (!away) _newWhileAway = 0;
+      });
+    }
+  }
+
+  /// Counts what arrives from others while the user reads further up, and
+  /// on first load opens at the unread messages when there are many.
+  void _onChatChanged(
+    AsyncValue<TalkChatState>? before,
+    AsyncValue<TalkChatState> after,
+  ) {
+    final List<TalkMessage>? next = after.value?.messages;
+    if (next == null) return;
+    final List<TalkMessage>? prev = before?.value?.messages;
+    final int? lastRead = after.value?.lastReadAtOpen;
+    if (lastRead != null && before?.value?.lastReadAtOpen == null) {
+      if (after.value!.unreadAtOpen > _unreadJumpMinimum) {
+        final int? first = next
+            .where((TalkMessage m) => m.id > lastRead && !m.isOwn)
+            .map((TalkMessage m) => m.id)
+            .firstOrNull;
+        if (first != null) {
+          WidgetsBinding.instance.addPostFrameCallback(
+            (_) => _jumpTo(first, highlight: false),
+          );
+        }
+      }
+      return;
+    }
+    if (prev == null || !_away) return;
+    final int newest = newestMessageId(prev) ?? 0;
+    final int arrived = next
+        .where((TalkMessage m) => m.id > newest && !m.isOwn)
+        .length;
+    if (arrived > 0) setState(() => _newWhileAway += arrived);
+  }
+
   Future<void> _actions(
     TalkMessage m,
     TalkCapabilities caps,
     bool canPost,
     TalkRoomType roomType,
+    bool canReact,
   ) => showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
+    isScrollControlled: true,
+    useSafeArea: true,
     builder: (BuildContext sheet) {
       final AppLocalizations l10n = context.l10n;
       final bool comment = m.kind == TalkMessageKind.comment;
       final DateTime now = DateTime.now();
+      void close() => Navigator.of(sheet).pop();
       return SafeArea(
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              if (comment && caps.canReact)
+              if (comment && canReact)
                 Padding(
-                  padding: const EdgeInsets.all(AppSpacing.sm),
-                  child: Wrap(
-                    spacing: AppSpacing.xs,
-                    children: <Widget>[
-                      for (final String r in _quickReactions)
-                        IconButton(
-                          tooltip: l10n.communityReact,
-                          onPressed: () {
-                            Navigator.of(sheet).pop();
-                            _guard(
-                              () => _chat.react(
-                                m.id,
-                                r,
-                                add: !m.ownReactions.contains(r),
-                              ),
-                            );
-                          },
-                          icon: Text(r, style: const TextStyle(fontSize: 22)),
-                        ),
-                    ],
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.lg,
+                    0,
+                    AppSpacing.lg,
+                    AppSpacing.sm,
+                  ),
+                  child: ReactionRow(
+                    own: m.ownReactions,
+                    onPick: (String emoji) {
+                      close();
+                      _pick(m, emoji);
+                    },
                   ),
                 ),
               if (comment && canPost && m.isReplyable && caps.canReply)
@@ -519,12 +827,8 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen> {
                   leading: const Icon(AppIcons.reply),
                   title: Text(l10n.communityReply),
                   onTap: () {
-                    Navigator.of(sheet).pop();
-                    setState(() {
-                      _replyTo = m;
-                      _editing = null;
-                    });
-                    _focus.requestFocus();
+                    close();
+                    _startReply(m);
                   },
                 ),
               if (comment && m.text.isNotEmpty)
@@ -534,8 +838,26 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen> {
                     MaterialLocalizations.of(context).copyButtonLabel,
                   ),
                   onTap: () {
-                    Navigator.of(sheet).pop();
+                    close();
                     Clipboard.setData(ClipboardData(text: m.text));
+                  },
+                ),
+              if (comment && caps.canRemind)
+                ListTile(
+                  leading: const Icon(AppIcons.notifications_outlined),
+                  title: Text(l10n.chatRemind),
+                  onTap: () {
+                    close();
+                    _remind(m);
+                  },
+                ),
+              if (m.reactions.isNotEmpty)
+                ListTile(
+                  leading: const Icon(AppIcons.add_reaction_outlined),
+                  title: Text(l10n.chatReactorsShow),
+                  onTap: () {
+                    close();
+                    _showReactors(m);
                   },
                 ),
               if (canEditTalkMessage(
@@ -548,7 +870,7 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen> {
                   leading: const Icon(AppIcons.edit_outlined),
                   title: Text(l10n.communityEdit),
                   onTap: () {
-                    Navigator.of(sheet).pop();
+                    close();
                     setState(() {
                       _editing = m;
                       _replyTo = null;
@@ -562,7 +884,7 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen> {
                   leading: const Icon(AppIcons.delete_outline),
                   title: Text(l10n.communityDelete),
                   onTap: () async {
-                    Navigator.of(sheet).pop();
+                    close();
                     final bool? ok = await showDialog<bool>(
                       context: context,
                       builder: (BuildContext d) => AlertDialog(
@@ -593,6 +915,10 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen> {
   @override
   Widget build(BuildContext context) {
     final AppLocalizations l10n = context.l10n;
+    ref.listen<AsyncValue<TalkChatState>>(
+      talkChatControllerProvider(widget.token),
+      _onChatChanged,
+    );
     final AsyncValue<TalkChatState> chat = ref.watch(
       talkChatControllerProvider(widget.token),
     );
@@ -604,7 +930,11 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen> {
         .firstOrNull;
     final TalkCapabilities caps =
         ref.watch(talkCapabilitiesProvider).value ?? TalkCapabilities.none;
+    final RoomResolver rooms = ref.watch(roomResolverProvider);
     final bool canPost = room == null || (room.canPost && !room.readOnly);
+    final bool canReact = caps.canReact && (room?.canReact ?? true);
+    final bool group = room?.type.isGroupLike ?? false;
+    final TalkRoomType roomType = room?.type ?? TalkRoomType.group;
     // Talk has no polls in direct chats.
     final bool canPoll =
         caps.has('talk-polls') && room != null && room.type.isGroupLike;
@@ -642,453 +972,278 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen> {
             label: Text(l10n.actionRetry),
           ),
         ),
-        data: (TalkChatState state) => Column(
-          children: <Widget>[
-            if (state.fromCache)
-              Padding(
-                padding: const EdgeInsets.all(AppSpacing.md),
-                child: StatusBanner(
-                  title: l10n.communityChatOffline,
-                  tone: StatusTone.warning,
-                  icon: AppIcons.cloud_off_outlined,
-                  action: TextButton(
-                    onPressed: () => ref.invalidate(
-                      talkChatControllerProvider(widget.token),
+        data: (TalkChatState state) {
+          final List<ChatItem> items = layoutChat(
+            state.messages,
+            lastReadId: state.lastReadAtOpen,
+          );
+          final int? read =
+              caps.hasReadStatus && roomType != TalkRoomType.noteToSelf
+              ? state.lastCommonRead
+              : null;
+          final Map<GlobalKey, int> indexOf = <GlobalKey, int>{};
+          Widget itemAt(int index) {
+            final ChatItem item = items[items.length - 1 - index];
+            switch (item) {
+              case ChatDayItem(:final DateTime day):
+                return _DayChip(day: day);
+              case ChatUnreadItem():
+                return const _UnreadDivider();
+              case ChatMessageItem(:final TalkMessage message):
+                final TalkMessage m = message;
+                final GlobalKey key = _keys.putIfAbsent(m.id, GlobalKey.new);
+                indexOf[key] = index;
+                final bool replyable =
+                    canPost && m.isComment && m.isReplyable && caps.canReply;
+                return KeyedSubtree(
+                  key: key,
+                  child: _MessageTile(
+                    item: item,
+                    room: room,
+                    showSender: group,
+                    delivery: read == null || !m.isOwn || !m.isComment
+                        ? null
+                        : m.id <= read
+                        ? _Delivery.read
+                        : _Delivery.sent,
+                    highlighted: _highlight == m.id,
+                    rooms: rooms,
+                    canReact: canReact && m.isComment,
+                    onActions: (Rect _) =>
+                        _actions(m, caps, canPost, roomType, canReact),
+                    onReactionBar: (Rect anchor) => _openReactionBar(m, anchor),
+                    onReply: replyable ? () => _startReply(m) : null,
+                    onOpenFile: _open,
+                    onOpenPoll: (TalkPollRef poll) => showTalkPollSheet(
+                      context,
+                      token: widget.token,
+                      ref: poll,
+                      isModerator: room?.isModerator ?? false,
                     ),
-                    child: Text(l10n.actionRetry),
+                    onToggleReaction: (String r) => _guard(
+                      () => _chat.react(
+                        m.id,
+                        r,
+                        add: !m.ownReactions.contains(r),
+                      ),
+                    ),
+                    onShowReactors: () => _showReactors(m),
+                    onJumpToParent: _jumpTo,
+                  ),
+                );
+            }
+          }
+
+          final TalkMessage? replyTo = _replyTo;
+          final TalkMessage? editing = _editing;
+          return Column(
+            children: <Widget>[
+              if (state.fromCache)
+                Padding(
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  child: StatusBanner(
+                    title: l10n.communityChatOffline,
+                    tone: StatusTone.warning,
+                    icon: AppIcons.cloud_off_outlined,
+                    action: TextButton(
+                      onPressed: () => ref.invalidate(
+                        talkChatControllerProvider(widget.token),
+                      ),
+                      child: Text(l10n.actionRetry),
+                    ),
                   ),
                 ),
-              ),
-            Expanded(
-              child: state.messages.isEmpty
-                  ? Center(child: Text(l10n.communityChatEmpty))
-                  : ListView.builder(
-                      reverse: true,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.md,
-                        vertical: AppSpacing.sm,
+              Expanded(
+                child: state.messages.isEmpty
+                    ? Center(child: Text(l10n.communityChatEmpty))
+                    : Stack(
+                        children: <Widget>[
+                          ListView.builder(
+                            controller: _scroll,
+                            reverse: true,
+                            padding: const EdgeInsets.fromLTRB(
+                              AppSpacing.md,
+                              AppSpacing.sm,
+                              AppSpacing.md,
+                              AppSpacing.md,
+                            ),
+                            itemCount:
+                                items.length + (state.canLoadOlder ? 1 : 0),
+                            findChildIndexCallback: (Key key) =>
+                                key is GlobalKey ? indexOf[key] : null,
+                            itemBuilder: (BuildContext context, int index) {
+                              if (index == items.length) {
+                                return Center(
+                                  child: TextButton(
+                                    onPressed: () => _guard(_chat.loadOlder),
+                                    child: Text(l10n.communityLoadOlder),
+                                  ),
+                                );
+                              }
+                              return itemAt(index);
+                            },
+                          ),
+                          if (_away)
+                            PositionedDirectional(
+                              end: AppSpacing.md,
+                              bottom: AppSpacing.md,
+                              child: _JumpToLatest(
+                                count: _newWhileAway,
+                                onTap: _toLatest,
+                              ),
+                            ),
+                        ],
                       ),
-                      itemCount:
-                          state.messages.length + (state.canLoadOlder ? 1 : 0),
-                      itemBuilder: (BuildContext context, int index) {
-                        if (index == state.messages.length) {
-                          return Center(
-                            child: TextButton(
-                              onPressed: () => _guard(_chat.loadOlder),
-                              child: Text(l10n.communityLoadOlder),
-                            ),
-                          );
-                        }
-                        final TalkMessage m =
-                            state.messages[state.messages.length - 1 - index];
-                        return _MessageTile(
-                          message: m,
-                          room: room,
-                          onLongPress: () => _actions(
-                            m,
-                            caps,
-                            canPost,
-                            room?.type ?? TalkRoomType.group,
+              ),
+              if (_suggestions.isNotEmpty)
+                Semantics(
+                  container: true,
+                  label: l10n.communityMentionSuggestions,
+                  child: Material(
+                    elevation: 2,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        for (final TalkUserSuggestion s in _suggestions)
+                          ListTile(
+                            dense: true,
+                            minTileHeight: AppSizes.minTouchTarget,
+                            leading: const Icon(AppIcons.alternate_email),
+                            title: Text(s.label),
+                            onTap: () => _insertMention(s),
                           ),
-                          onOpenFile: _open,
-                          onOpenPoll: (TalkPollRef poll) => showTalkPollSheet(
-                            context,
-                            token: widget.token,
-                            ref: poll,
-                            isModerator: room?.isModerator ?? false,
-                          ),
-                          onToggleReaction: (String r) => _guard(
-                            () => _chat.react(
-                              m.id,
-                              r,
-                              add: !m.ownReactions.contains(r),
-                            ),
-                          ),
-                        );
-                      },
+                      ],
                     ),
-            ),
-            if (_suggestions.isNotEmpty)
-              Semantics(
-                container: true,
-                label: l10n.communityMentionSuggestions,
-                child: Material(
-                  elevation: 2,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
+                  ),
+                ),
+              if (canPost)
+                _Composer(
+                  controller: _input,
+                  focus: _focus,
+                  sending: _sending,
+                  canAttach:
+                      caps.canShareFiles &&
+                      editing == null &&
+                      _attachments.length < kMaxChatAttachments,
+                  attachments: editing == null
+                      ? _attachments
+                      : const <TalkAttachment>[],
+                  onRemoveAttachment: _removeAttachment,
+                  onToggleLocation: _toggleLocation,
+                  context_: editing != null
+                      ? _ComposerContext(
+                          icon: AppIcons.edit_outlined,
+                          title: l10n.communityEditing,
+                          text: editing.text,
+                          cancelLabel: l10n.communityCancelEdit,
+                        )
+                      : replyTo != null
+                      ? _ComposerContext(
+                          icon: AppIcons.reply,
+                          title: l10n.communityReplyingTo(
+                            replyTo.isOwn
+                                ? l10n.communityYou
+                                : replyTo.authorName,
+                          ),
+                          text: replyTo.file?.name ?? replyTo.text,
+                          cancelLabel: l10n.communityCancelReply,
+                        )
+                      : null,
+                  onCancelContext: () => setState(() {
+                    if (_editing != null) _input.clear();
+                    _editing = null;
+                    _replyTo = null;
+                  }),
+                  onChanged: _onTextChanged,
+                  onSend: _submit,
+                  onSendSilently: caps.canSendSilently
+                      ? _offerSilentSend
+                      : null,
+                  showPlus:
+                      editing == null &&
+                      (canPoll ||
+                          caps.canShareFiles &&
+                              _attachments.length < kMaxChatAttachments),
+                  onAttach: () => _attach(
+                    files:
+                        caps.canShareFiles &&
+                        _attachments.length < kMaxChatAttachments,
+                    poll: canPoll,
+                  ),
+                  onTakePhoto: _takePhoto,
+                  editing: editing != null,
+                  onRecord: _startRecording,
+                  voice: _recording || _recorded != null
+                      ? _VoiceDraft(
+                          recording: _recording,
+                          duration: _recordedFor,
+                          onDiscard: _sending ? null : _discardRecording,
+                          onSend: _sending ? null : _sendRecording,
+                        )
+                      : null,
+                )
+              else
+                Padding(
+                  padding: const EdgeInsets.all(AppSpacing.lg),
+                  child: Row(
                     children: <Widget>[
-                      for (final TalkUserSuggestion s in _suggestions)
-                        ListTile(
-                          dense: true,
-                          minTileHeight: AppSizes.minTouchTarget,
-                          leading: const Icon(AppIcons.alternate_email),
-                          title: Text(s.label),
-                          onTap: () => _insertMention(s),
-                        ),
+                      const Icon(AppIcons.lock_outline),
+                      const SizedBox(width: AppSpacing.sm),
+                      Expanded(child: Text(l10n.communityReadOnly)),
                     ],
                   ),
                 ),
-              ),
-            if (canPost)
-              _Composer(
-                controller: _input,
-                focus: _focus,
-                sending: _sending,
-                canAttach:
-                    caps.canShareFiles &&
-                    _editing == null &&
-                    _attachments.length < kMaxChatAttachments,
-                attachments: _editing == null
-                    ? _attachments
-                    : const <TalkAttachment>[],
-                onRemoveAttachment: _removeAttachment,
-                onToggleLocation: _toggleLocation,
-                contextLine: _editing != null
-                    ? l10n.communityEditing
-                    : _replyTo != null
-                    ? l10n.communityReplyingTo(_replyTo!.authorName)
-                    : null,
-                cancelLabel: _editing != null
-                    ? l10n.communityCancelEdit
-                    : l10n.communityCancelReply,
-                onCancelContext: () => setState(() {
-                  if (_editing != null) _input.clear();
-                  _editing = null;
-                  _replyTo = null;
-                }),
-                onChanged: _onTextChanged,
-                onSend: _submit,
-                showPlus:
-                    _editing == null &&
-                    (canPoll ||
-                        caps.canShareFiles &&
-                            _attachments.length < kMaxChatAttachments),
-                onAttach: () => _attach(
-                  files:
-                      caps.canShareFiles &&
-                      _attachments.length < kMaxChatAttachments,
-                  poll: canPoll,
-                ),
-                onTakePhoto: _takePhoto,
-                editing: _editing != null,
-                onRecord: _startRecording,
-                voice: _recording || _recorded != null
-                    ? _VoiceDraft(
-                        recording: _recording,
-                        duration: _recordedFor,
-                        onDiscard: _sending ? null : _discardRecording,
-                        onSend: _sending ? null : _sendRecording,
-                      )
-                    : null,
-              )
-            else
-              Padding(
-                padding: const EdgeInsets.all(AppSpacing.lg),
-                child: Row(
-                  children: <Widget>[
-                    const Icon(AppIcons.lock_outline),
-                    const SizedBox(width: AppSpacing.sm),
-                    Expanded(child: Text(l10n.communityReadOnly)),
-                  ],
-                ),
-              ),
-          ],
-        ),
+            ],
+          );
+        },
       ),
     );
   }
 }
 
-/// A shared file: opens in the in-app viewer.
-class _FileButton extends StatelessWidget {
-  const _FileButton({required this.file, required this.onOpen});
+/// A choice in the reminder sheet.
+class _ReminderChoice {
+  const _ReminderChoice.at(DateTime this.when) : remove = false, custom = false;
+  const _ReminderChoice.remove() : when = null, remove = true, custom = false;
+  const _ReminderChoice.custom() : when = null, remove = false, custom = true;
 
-  final TalkSharedFile file;
-  final ValueChanged<TalkSharedFile> onOpen;
-
-  @override
-  Widget build(BuildContext context) => OutlinedButton.icon(
-    onPressed: () => onOpen(file),
-    icon: const Icon(AppIcons.insert_drive_file_outlined),
-    label: Text(
-      file.name,
-      overflow: TextOverflow.ellipsis,
-      semanticsLabel: context.l10n.communityOpenFile(file.name),
-    ),
-  );
+  final DateTime? when;
+  final bool remove;
+  final bool custom;
 }
 
-/// A shared photo as a picture in the bubble; tap opens it full screen.
-/// While it loads a quiet plate holds the place; if it cannot be shown
-/// inline, [fallback] (the file button) takes over.
-class _ChatPhoto extends ConsumerWidget {
-  const _ChatPhoto({required this.file, required this.fallback});
+/// Back to the newest messages, with how many arrived meanwhile.
+class _JumpToLatest extends StatelessWidget {
+  const _JumpToLatest({required this.count, required this.onTap});
 
-  /// Tallest an inline photo is drawn. The whole picture is shown at its
-  /// own aspect ratio, never cropped; the full screen view zooms.
-  static const double _maxHeight = 320;
-
-  final TalkSharedFile file;
-  final Widget fallback;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final AsyncValue<AppDocument?> photo = ref.watch(
-      talkSharedPhotoProvider(file),
-    );
-    final BorderRadius radius = BorderRadius.circular(AppRadius.badge);
-    return switch (photo) {
-      AsyncData<AppDocument?>(value: final AppDocument doc) => Semantics(
-        container: true,
-        button: true,
-        label: context.l10n.communityOpenPhoto(file.name),
-        excludeSemantics: true,
-        child: InkWell(
-          borderRadius: radius,
-          onTap: () => openDocumentViewer(context, doc),
-          child: ClipRRect(
-            borderRadius: radius,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: _maxHeight),
-              child: Image.memory(
-                doc.bytes,
-                fit: BoxFit.contain,
-                cacheWidth: 800,
-                gaplessPlayback: true,
-                frameBuilder: (_, Widget image, int? frame, bool sync) =>
-                    sync || frame != null ? image : const _PhotoPlate(),
-                errorBuilder: (_, _, _) => fallback,
-              ),
-            ),
-          ),
-        ),
-      ),
-      AsyncLoading<AppDocument?>() => ClipRRect(
-        borderRadius: radius,
-        child: const _PhotoPlate(),
-      ),
-      _ => fallback,
-    };
-  }
-}
-
-/// Holds a photo's place while it downloads and decodes.
-class _PhotoPlate extends StatelessWidget {
-  const _PhotoPlate();
-
-  @override
-  Widget build(BuildContext context) => ColoredBox(
-    color: context.colors.outline,
-    child: const SizedBox(
-      width: double.infinity,
-      height: _ChatPhoto._maxHeight / 2,
-      child: Center(
-        child: SizedBox.square(
-          dimension: AppSizes.iconSmall,
-          child: CircularProgressIndicator(strokeWidth: 2),
-        ),
-      ),
-    ),
-  );
-}
-
-class _MessageTile extends StatelessWidget {
-  const _MessageTile({
-    required this.message,
-    required this.room,
-    required this.onOpenPoll,
-    required this.onLongPress,
-    required this.onOpenFile,
-    required this.onToggleReaction,
-  });
-
-  final TalkMessage message;
-  final VoidCallback onLongPress;
-  final ValueChanged<TalkSharedFile> onOpenFile;
-  final ValueChanged<String> onToggleReaction;
-  final ValueChanged<TalkPollRef> onOpenPoll;
-
-  /// The chat, for the sender's picture in a direct chat.
-  final TalkRoom? room;
-
-  /// A file message without own text: Talk renders it as the file name,
-  /// which the file itself already shows.
-  bool get _isFileOnly {
-    final TalkSharedFile? file = message.file;
-    return file != null && message.text.trim() == file.name;
-  }
+  final int count;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final AppLocalizations l10n = context.l10n;
     final AppColors colors = context.colors;
-    final TextTheme text = Theme.of(context).textTheme;
-    final String locale = Localizations.localeOf(context).toLanguageTag();
-    final String time = DateFormat.Hm(
-      locale,
-    ).format(message.timestamp.toLocal());
-    final String day = DateFormat.yMd(
-      locale,
-    ).format(message.timestamp.toLocal());
-
-    if (message.kind == TalkMessageKind.system) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
-        child: Text(
-          '${message.text} · $time',
-          textAlign: TextAlign.center,
-          style: text.bodySmall?.copyWith(color: colors.textSecondary),
-        ),
-      );
-    }
-    final bool deleted = message.kind == TalkMessageKind.deleted;
-    final String author = message.isOwn
-        ? l10n.communityYou
-        : message.authorName;
-    final String body = deleted ? l10n.communityMessageDeleted : message.text;
-    return Align(
-      alignment: message.isOwn ? Alignment.centerRight : Alignment.centerLeft,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxWidth: MediaQuery.sizeOf(context).width * 0.85,
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
-          child: Material(
-            color: message.isOwn
-                ? colors.primaryContainer
-                : colors.surfaceVariant,
-            borderRadius: BorderRadius.circular(AppRadius.card),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(AppRadius.card),
-              onLongPress: deleted ? null : onLongPress,
-              onTap: deleted ? null : onLongPress,
-              child: Padding(
-                padding: const EdgeInsets.all(AppSpacing.md),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Semantics(
-                      label: l10n.communityMessageSemantics(
-                        author,
-                        '$day $time',
-                        body,
-                      ),
-                      excludeSemantics: true,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Text(
-                            message.isOwn
-                                ? '$author · $time'
-                                : '$author · $time',
-                            style: text.labelMedium?.copyWith(
-                              color: message.isOwn
-                                  ? colors.onPrimaryContainer
-                                  : colors.onSurfaceVariant,
-                            ),
-                          ),
-                          if (message.parent case final TalkParentMessage p)
-                            Container(
-                              margin: const EdgeInsets.only(top: AppSpacing.xs),
-                              padding: const EdgeInsets.only(
-                                left: AppSpacing.sm,
-                              ),
-                              decoration: BoxDecoration(
-                                border: Border(
-                                  left: BorderSide(
-                                    color: colors.outline,
-                                    width: AppSizes.rule,
-                                  ),
-                                ),
-                              ),
-                              child: Text(
-                                p.deleted
-                                    ? l10n.communityMessageDeleted
-                                    : '${p.authorName}: ${p.text}',
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: text.bodySmall,
-                              ),
-                            ),
-                          const SizedBox(height: AppSpacing.xs),
-                          if (!_isFileOnly && message.poll == null)
-                            Text(
-                              body,
-                              style: deleted
-                                  ? text.bodyMedium?.copyWith(
-                                      fontStyle: FontStyle.italic,
-                                    )
-                                  : text.bodyLarge,
-                            ),
-                          if (message.edited && !deleted)
-                            Text(l10n.communityEdited, style: text.bodySmall),
-                        ],
-                      ),
-                    ),
-                    if (message.poll case final TalkPollRef poll)
-                      Padding(
-                        padding: const EdgeInsets.only(top: AppSpacing.xs),
-                        child: TalkPollCard(
-                          poll: poll,
-                          onOpen: () => onOpenPoll(poll),
-                        ),
-                      ),
-                    if (message.file case final TalkSharedFile file)
-                      Padding(
-                        padding: const EdgeInsets.only(top: AppSpacing.xs),
-                        child: file.isAudio
-                            ? _AudioMessage(
-                                file: file,
-                                avatar: _SenderAvatar(
-                                  message: message,
-                                  room: room,
-                                ),
-                                fallback: _FileButton(
-                                  file: file,
-                                  onOpen: onOpenFile,
-                                ),
-                              )
-                            : file.isPhoto
-                            ? _ChatPhoto(
-                                file: file,
-                                fallback: _FileButton(
-                                  file: file,
-                                  onOpen: onOpenFile,
-                                ),
-                              )
-                            : _FileButton(file: file, onOpen: onOpenFile),
-                      ),
-                    if (message.reactions.isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(top: AppSpacing.xs),
-                        child: Wrap(
-                          spacing: AppSpacing.xs,
-                          runSpacing: AppSpacing.xs,
-                          children: <Widget>[
-                            for (final MapEntry<String, int> r
-                                in message.reactions.entries)
-                              FilterChip(
-                                selected: message.ownReactions.contains(r.key),
-                                showCheckmark: true,
-                                label: Text(
-                                  '${r.key} ${r.value}',
-                                  semanticsLabel:
-                                      message.ownReactions.contains(r.key)
-                                      ? l10n.communityReactionOwn(
-                                          r.key,
-                                          r.value,
-                                        )
-                                      : l10n.communityReaction(r.key, r.value),
-                                ),
-                                onSelected: (_) => onToggleReaction(r.key),
-                              ),
-                          ],
-                        ),
-                      ),
-                  ],
-                ),
-              ),
+    return Semantics(
+      button: true,
+      label: count > 0
+          ? '${l10n.chatJumpToLatest}, ${l10n.chatNewMessages(count)}'
+          : l10n.chatJumpToLatest,
+      excludeSemantics: true,
+      child: Badge(
+        isLabelVisible: count > 0,
+        label: Text('$count'),
+        child: Material(
+          color: colors.surface,
+          elevation: 3,
+          shape: CircleBorder(
+            side: BorderSide(color: colors.outline, width: AppSizes.hairline),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: const SizedBox.square(
+              dimension: AppSizes.minTouchTarget,
+              child: Icon(AppIcons.keyboard_arrow_down),
             ),
           ),
         ),
@@ -1104,686 +1259,4 @@ class _LocationNotRemoved implements Exception {
   const _LocationNotRemoved(this.name);
 
   final String name;
-}
-
-/// Switches between sending a photo with or without where it was taken.
-/// The label always says what will happen, so the state is not told by
-/// colour alone.
-class _LocationToggle extends StatelessWidget {
-  const _LocationToggle({required this.on, required this.onToggle});
-
-  final bool on;
-  final VoidCallback? onToggle;
-
-  @override
-  Widget build(BuildContext context) {
-    final AppLocalizations l10n = context.l10n;
-    return Semantics(
-      toggled: on,
-      child: TextButton.icon(
-        style: TextButton.styleFrom(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
-          minimumSize: const Size(0, AppSizes.minTouchTarget),
-          visualDensity: VisualDensity.compact,
-          alignment: AlignmentDirectional.centerStart,
-        ),
-        onPressed: onToggle,
-        icon: Icon(
-          on ? AppIcons.place_outlined : AppIcons.location_off_outlined,
-          size: AppSizes.iconSmall,
-        ),
-        label: Text(
-          on
-              ? l10n.communityPhotoWithLocation
-              : l10n.communityPhotoWithoutLocation,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-      ),
-    );
-  }
-}
-
-/// What the recording bar shows and does.
-class _VoiceDraft {
-  const _VoiceDraft({
-    required this.recording,
-    required this.duration,
-    required this.onDiscard,
-    required this.onSend,
-  });
-
-  /// The microphone is still on; otherwise the recording waits to be sent.
-  final bool recording;
-  final Duration duration;
-  final VoidCallback? onDiscard;
-  final VoidCallback? onSend;
-}
-
-/// `m:ss`, the way a recording's length is shown.
-String _clock(Duration d) =>
-    '${d.inMinutes}:${(d.inSeconds % 60).toString().padLeft(2, '0')}';
-
-/// Takes the text field's place while a voice message is recorded: discard
-/// on the left, the running time, send on the right.
-class _RecordingBar extends StatelessWidget {
-  const _RecordingBar({required this.draft, required this.sending});
-
-  final _VoiceDraft draft;
-  final bool sending;
-
-  @override
-  Widget build(BuildContext context) {
-    final AppLocalizations l10n = context.l10n;
-    final AppColors colors = context.colors;
-    final String time = _clock(draft.duration);
-    return Row(
-      children: <Widget>[
-        IconButton(
-          tooltip: l10n.communityDiscardRecording,
-          icon: const Icon(AppIcons.delete_outline),
-          onPressed: draft.onDiscard,
-        ),
-        Expanded(
-          child: Semantics(
-            liveRegion: true,
-            child: Row(
-              children: <Widget>[
-                Icon(
-                  draft.recording
-                      ? AppIcons.mic_outlined
-                      : AppIcons.play_outlined,
-                  size: AppSizes.iconSmall,
-                  color: draft.recording ? colors.error : colors.textSecondary,
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                Flexible(
-                  child: Text(
-                    draft.recording
-                        ? l10n.communityRecording(time)
-                        : l10n.communityRecorded(time),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-        IconButton(
-          tooltip: l10n.communitySendVoice,
-          icon: sending
-              ? const SizedBox.square(
-                  dimension: AppSizes.iconSmall,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Icon(AppIcons.send_outlined),
-          onPressed: draft.onSend,
-        ),
-      ],
-    );
-  }
-}
-
-/// Audio in a bubble, laid out like a messenger's voice message: the
-/// sender's picture (with a microphone for a voice message), play and pause,
-/// a track to follow and move the position, and the length — or, while it
-/// plays, the position. The audio is loaded into memory as the bubble
-/// appears and never written to a file.
-class _AudioMessage extends ConsumerStatefulWidget {
-  const _AudioMessage({
-    required this.file,
-    required this.avatar,
-    required this.fallback,
-  });
-
-  final TalkSharedFile file;
-  final Widget avatar;
-
-  /// Shown instead when the audio cannot be loaded or played here.
-  final Widget fallback;
-
-  @override
-  ConsumerState<_AudioMessage> createState() => _AudioMessageState();
-}
-
-class _AudioMessageState extends ConsumerState<_AudioMessage> {
-  AudioPlayback? _player;
-  StreamSubscription<void>? _ended;
-  Timer? _ticker;
-  bool _starting = false;
-  bool _playing = false;
-  bool _paused = false;
-  Duration _at = Duration.zero;
-
-  bool get _active => _playing || _paused;
-
-  @override
-  void dispose() {
-    _ticker?.cancel();
-    unawaited(_ended?.cancel());
-    final AudioPlayback? player = _player;
-    if (player != null && _active) {
-      unawaited(player.stop().catchError((Object _) {}));
-    }
-    super.dispose();
-  }
-
-  AudioPlayback _ensurePlayer() {
-    if (_player case final AudioPlayback player) return player;
-    final AudioPlayback player = ref.read(chatAudioPlayerProvider)();
-    _ended = player.finished.listen((_) {
-      _ticker?.cancel();
-      if (mounted) {
-        setState(() {
-          _playing = false;
-          _paused = false;
-          _at = Duration.zero;
-        });
-      }
-    });
-    return _player = player;
-  }
-
-  /// Follows the position while it plays.
-  void _follow(AudioPlayback player) {
-    _ticker?.cancel();
-    _ticker = Timer.periodic(const Duration(milliseconds: 200), (_) async {
-      try {
-        final Duration at = await player.position();
-        if (mounted && _playing) setState(() => _at = at);
-      } catch (_) {
-        // The next tick or the end of playback sets it right.
-      }
-    });
-  }
-
-  Future<void> _toggle(TalkSharedAudio audio) async {
-    if (_starting) return;
-    final AudioPlayback player = _ensurePlayer();
-    try {
-      if (_playing) {
-        _ticker?.cancel();
-        await player.pause();
-        if (mounted) {
-          setState(() {
-            _playing = false;
-            _paused = true;
-          });
-        }
-      } else if (_paused) {
-        await player.resume();
-        if (mounted) {
-          setState(() {
-            _playing = true;
-            _paused = false;
-          });
-        }
-        _follow(player);
-      } else {
-        setState(() => _starting = true);
-        final Duration from = _at;
-        await player.play(audio.bytes);
-        // Moved along the track before playing: start there.
-        if (from > Duration.zero && from < audio.length) {
-          await player.seek(from);
-        }
-        if (mounted) setState(() => _playing = true);
-        _follow(player);
-      }
-    } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(communityFailureMessage(context.l10n, error))),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _starting = false);
-    }
-  }
-
-  /// While it plays or is paused, moves the playback; before that the
-  /// track only remembers where to start.
-  Future<void> _seek(Duration to) async {
-    final AudioPlayback? player = _player;
-    if (player == null || !_active) return;
-    try {
-      await player.seek(to);
-    } catch (_) {
-      // Playback ended meanwhile; nothing to move.
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final AppLocalizations l10n = context.l10n;
-    final AppColors colors = context.colors;
-    final AsyncValue<TalkSharedAudio?> state = ref.watch(
-      talkSharedAudioProvider(widget.file),
-    );
-    if (state case AsyncData<TalkSharedAudio?>(value: null)) {
-      return widget.fallback;
-    }
-    final TalkSharedAudio? audio = state.value;
-    final bool voice = widget.file.isVoiceMessage;
-    final Duration length = audio?.length ?? Duration.zero;
-    final double max = length.inMilliseconds.toDouble();
-    final double value = _at.inMilliseconds.toDouble().clamp(0, max);
-    return SizedBox(
-      width: AppSizes.audioMessageWidth,
-      child: Row(
-        children: <Widget>[
-          Stack(
-            clipBehavior: Clip.none,
-            children: <Widget>[
-              widget.avatar,
-              if (voice)
-                Positioned(
-                  right: -AppSpacing.xs,
-                  bottom: -AppSpacing.xs,
-                  child: ExcludeSemantics(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: colors.primary,
-                        shape: BoxShape.circle,
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.all(AppSpacing.xxs),
-                        child: Icon(
-                          AppIcons.mic_outlined,
-                          size: AppSizes.iconSmall - AppSpacing.xs,
-                          color: colors.onPrimary,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-          IconButton(
-            tooltip: _playing
-                ? (voice ? l10n.communityPauseVoice : l10n.communityPauseAudio)
-                : (voice ? l10n.communityPlayVoice : l10n.communityPlayAudio),
-            icon: _starting || audio == null
-                ? const SizedBox.square(
-                    dimension: AppSizes.iconSmall,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : Icon(
-                    _playing ? AppIcons.pause_outlined : AppIcons.play_outlined,
-                  ),
-            onPressed: audio == null ? null : () => _toggle(audio),
-          ),
-          Expanded(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Semantics(
-                  label: l10n.communityAudioPosition,
-                  child: Slider(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.sm,
-                      vertical: AppSpacing.md,
-                    ),
-                    value: max > 0 ? value : 0,
-                    max: max > 0 ? max : 1,
-                    semanticFormatterCallback: (double v) =>
-                        _clock(Duration(milliseconds: v.round())),
-                    onChanged: max > 0
-                        ? (double v) => setState(
-                            () => _at = Duration(milliseconds: v.round()),
-                          )
-                        : null,
-                    onChangeEnd: max > 0
-                        ? (double v) => _seek(Duration(milliseconds: v.round()))
-                        : null,
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.only(left: AppSpacing.sm),
-                  child: Text(
-                    audio == null
-                        ? '–:––'
-                        : _clock(_active || _at > Duration.zero ? _at : length),
-                    style: Theme.of(context).textTheme.labelSmall,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// The sender of a message as a small round picture: in a direct chat the
-/// other person's Nextcloud picture (Talk serves it as the room's), else
-/// their initials. Pictures of group members would need Nextcloud's general
-/// avatar endpoint, which the app does not call. Decorative: the bubble names
-/// the sender.
-class _SenderAvatar extends StatelessWidget {
-  const _SenderAvatar({required this.message, required this.room});
-
-  final TalkMessage message;
-  final TalkRoom? room;
-
-  @override
-  Widget build(BuildContext context) {
-    if (room case final TalkRoom r
-        when !message.isOwn && r.type == TalkRoomType.oneToOne) {
-      return TalkRoomAvatar(room: r);
-    }
-    return ChatInitialsAvatar(
-      name: message.authorName,
-      // The bubble already has the plate's usual colour.
-      color: context.colors.surface,
-    );
-  }
-}
-
-class _Composer extends StatelessWidget {
-  const _Composer({
-    required this.controller,
-    required this.focus,
-    required this.sending,
-    required this.canAttach,
-    required this.attachments,
-    required this.onRemoveAttachment,
-    required this.onToggleLocation,
-    required this.contextLine,
-    required this.cancelLabel,
-    required this.onCancelContext,
-    required this.onChanged,
-    required this.onSend,
-    required this.onAttach,
-    required this.onTakePhoto,
-    required this.editing,
-    required this.onRecord,
-    required this.voice,
-    required this.showPlus,
-  });
-
-  final TextEditingController controller;
-  final FocusNode focus;
-  final bool sending;
-  final bool canAttach;
-  final List<TalkAttachment> attachments;
-  final ValueChanged<TalkAttachment> onRemoveAttachment;
-  final ValueChanged<TalkAttachment> onToggleLocation;
-  final String? contextLine;
-  final String cancelLabel;
-  final VoidCallback onCancelContext;
-  final ValueChanged<String> onChanged;
-  final VoidCallback onSend;
-  final VoidCallback onAttach;
-  final VoidCallback onTakePhoto;
-  final VoidCallback onRecord;
-
-  /// The plus opens attachments and polls; shown when either is possible.
-  final bool showPlus;
-
-  /// A voice message being recorded or waiting to be sent; it replaces the
-  /// text field until it is sent or discarded.
-  final _VoiceDraft? voice;
-
-  /// While a message is edited only text can be sent.
-  final bool editing;
-
-  @override
-  Widget build(BuildContext context) {
-    final AppLocalizations l10n = context.l10n;
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.sm,
-          AppSpacing.xs,
-          AppSpacing.sm,
-          AppSpacing.sm,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            if (contextLine != null)
-              Row(
-                children: <Widget>[
-                  const Icon(AppIcons.reply, size: AppSizes.iconSmall),
-                  const SizedBox(width: AppSpacing.xs),
-                  Expanded(child: Text(contextLine!, maxLines: 1)),
-                  IconButton(
-                    tooltip: cancelLabel,
-                    icon: const Icon(AppIcons.close),
-                    onPressed: onCancelContext,
-                  ),
-                ],
-              ),
-            if (attachments.isNotEmpty)
-              _AttachmentStrip(
-                attachments: attachments,
-                onRemove: sending ? null : onRemoveAttachment,
-                onToggleLocation: sending ? null : onToggleLocation,
-              ),
-            if (voice case final _VoiceDraft draft)
-              _RecordingBar(draft: draft, sending: sending)
-            else
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: <Widget>[
-                  if (showPlus)
-                    IconButton(
-                      tooltip: l10n.communityAttach,
-                      icon: const Icon(AppIcons.add),
-                      onPressed: sending ? null : onAttach,
-                    ),
-                  Expanded(
-                    child: TextField(
-                      controller: controller,
-                      focusNode: focus,
-                      minLines: 1,
-                      maxLines: 5,
-                      textCapitalization: TextCapitalization.sentences,
-                      decoration: InputDecoration(
-                        hintText: l10n.communityMessageHint,
-                      ),
-                      onChanged: onChanged,
-                    ),
-                  ),
-                  // Empty: quick capture instead of a send arrow that has
-                  // nothing to send. The first character brings the arrow.
-                  ValueListenableBuilder<TextEditingValue>(
-                    valueListenable: controller,
-                    builder: (BuildContext context, TextEditingValue value, _) {
-                      final bool empty =
-                          value.text.trim().isEmpty && attachments.isEmpty;
-                      if (empty && !editing && !sending && canAttach) {
-                        return Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: <Widget>[
-                            IconButton(
-                              tooltip: l10n.communityTakePhoto,
-                              icon: const Icon(AppIcons.photo_camera_outlined),
-                              onPressed: onTakePhoto,
-                            ),
-                            IconButton(
-                              tooltip: l10n.communityRecordVoice,
-                              icon: const Icon(AppIcons.mic_outlined),
-                              onPressed: onRecord,
-                            ),
-                          ],
-                        );
-                      }
-                      return IconButton(
-                        tooltip: l10n.communitySend,
-                        icon: sending
-                            ? const SizedBox.square(
-                                dimension: AppSizes.iconSmall,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              )
-                            : const Icon(AppIcons.send_outlined),
-                        onPressed: sending ? null : onSend,
-                      );
-                    },
-                  ),
-                ],
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// The attachments waiting in the composer, each with a remove button.
-class _AttachmentStrip extends StatelessWidget {
-  const _AttachmentStrip({
-    required this.attachments,
-    required this.onRemove,
-    required this.onToggleLocation,
-  });
-
-  final List<TalkAttachment> attachments;
-  final ValueChanged<TalkAttachment>? onRemove;
-  final ValueChanged<TalkAttachment>? onToggleLocation;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: AppSpacing.xs),
-    child: Align(
-      alignment: AlignmentDirectional.centerStart,
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
-        child: Row(
-          children: <Widget>[
-            for (final TalkAttachment a in attachments)
-              Padding(
-                padding: const EdgeInsets.only(right: AppSpacing.sm),
-                child: _AttachmentChip(
-                  attachment: a,
-                  onRemove: onRemove == null ? null : () => onRemove!(a),
-                  onToggleLocation: onToggleLocation == null
-                      ? null
-                      : () => onToggleLocation!(a),
-                ),
-              ),
-          ],
-        ),
-      ),
-    ),
-  );
-}
-
-class _AttachmentChip extends StatelessWidget {
-  const _AttachmentChip({
-    required this.attachment,
-    required this.onRemove,
-    required this.onToggleLocation,
-  });
-
-  /// Widest a chip grows before its name is shortened.
-  static const double _maxNameWidth = 160;
-
-  final TalkAttachment attachment;
-  final VoidCallback? onRemove;
-  final VoidCallback? onToggleLocation;
-
-  @override
-  Widget build(BuildContext context) {
-    final AppColors colors = context.colors;
-    final TextTheme text = Theme.of(context).textTheme;
-    final AppLocalizations l10n = context.l10n;
-    final String? preview = attachment.previewPath;
-    final TalkUploadFile file = attachment.file;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        border: Border.all(color: colors.outline, width: AppSizes.hairline),
-        borderRadius: BorderRadius.circular(AppRadius.card),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.only(left: AppSpacing.xs),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            _chipRow(context, colors, text, l10n, preview, file),
-            if (attachment.hasLocation)
-              _LocationToggle(
-                on: attachment.sendLocation,
-                onToggle: onToggleLocation,
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _chipRow(
-    BuildContext context,
-    AppColors colors,
-    TextTheme text,
-    AppLocalizations l10n,
-    String? preview,
-    TalkUploadFile file,
-  ) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: <Widget>[
-      ClipRRect(
-        borderRadius: BorderRadius.circular(AppRadius.badge),
-        child: SizedBox.square(
-          dimension: AppSizes.listAvatar,
-          child: preview != null
-              ? Image.file(
-                  File(preview),
-                  fit: BoxFit.cover,
-                  cacheWidth: 120,
-                  errorBuilder: (_, _, _) => _fallbackIcon(colors),
-                )
-              : _fallbackIcon(colors),
-        ),
-      ),
-      const SizedBox(width: AppSpacing.sm),
-      ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: _maxNameWidth),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Text(
-              file.filename,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: text.bodyMedium,
-            ),
-            Text(
-              humanFileSize(
-                file.length,
-                locale: Localizations.localeOf(context).toLanguageTag(),
-              ),
-              style: text.bodySmall?.copyWith(color: colors.textSecondary),
-            ),
-          ],
-        ),
-      ),
-      IconButton(
-        tooltip: l10n.communityAttachmentRemove(file.filename),
-        icon: const Icon(AppIcons.close, size: AppSizes.iconSmall),
-        onPressed: onRemove,
-      ),
-    ],
-  );
-
-  Widget _fallbackIcon(AppColors colors) => ColoredBox(
-    color: colors.outline,
-    child: Icon(
-      attachment.isImage
-          ? AppIcons.image_outlined
-          : AppIcons.insert_drive_file_outlined,
-      color: colors.textSecondary,
-      size: AppSizes.iconSmall,
-    ),
-  );
 }

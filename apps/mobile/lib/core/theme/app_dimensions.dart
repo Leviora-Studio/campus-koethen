@@ -42,6 +42,9 @@ abstract final class AppRadius {
   /// Compact badges keep visible corners instead of becoming pills.
   static const double badge = 8;
 
+  /// Where chat bubbles of one sender meet: a tight corner on their side.
+  static const double tight = 4;
+
   /// Bottom sheets and dialogs.
   static const double sheet = 24;
 
@@ -77,6 +80,12 @@ abstract final class AppSizes {
 
   /// Round picture at the start of a list row (Talk group pictures).
   static const double listAvatar = 40;
+
+  /// The sender's initials beside a run of messages in a group chat.
+  static const double chatAvatar = 28;
+
+  /// How far a message follows the finger before letting go replies to it.
+  static const double swipeToReply = 64;
 
   /// Width of an audio player in a chat bubble: picture, play button and a
   /// progress track long enough to seek with a finger.

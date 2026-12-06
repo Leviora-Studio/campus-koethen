@@ -39,8 +39,12 @@ import 'package:campus_koethen/features/requests/domain/gremio_origin.dart';
 import 'package:campus_koethen/features/requests/presentation/feedback_form_screen.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show SemanticsNode;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
+import 'package:campus_koethen/features/campusmap/application/campus_map_providers.dart';
+import 'package:campus_koethen/features/campusmap/domain/room.dart';
+import 'package:campus_koethen/features/campusmap/domain/room_mention.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
@@ -125,7 +129,11 @@ void main() {
   late _FakeVoiceRecorder recorder;
   late _FakeAudio audio;
 
+  /// Rooms a chat message may link to the campus map.
+  RoomResolver chatRooms = const RoomResolver.empty();
+
   setUp(() {
+    chatRooms = const RoomResolver.empty();
     api = FakeTalkApi()
       ..listed = <TalkRoom>[
         demoRoom(
@@ -169,6 +177,7 @@ void main() {
     photoLocationToolProvider.overrideWithValue(location),
     voiceRecorderProvider.overrideWithValue(recorder),
     chatAudioPlayerProvider.overrideWithValue(() => audio),
+    roomResolverProvider.overrideWithValue(chatRooms),
     apiClientProvider.overrideWithValue(
       fakeApiClient(
         _campusApi(
@@ -751,7 +760,7 @@ void main() {
         overrides: overrides(),
       );
       await tester.pump(const Duration(seconds: 1));
-      await tester.longPress(find.text('Demo alt'));
+      await tester.longPress(find.textContaining('Demo alt'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Bearbeiten'));
       await tester.pumpAndSettle();
@@ -1506,6 +1515,224 @@ void main() {
       expect(find.text('demo-plan.pdf'), findsOneWidget);
       expect(find.text('Demo-Text'), findsOneWidget);
       expect(api.calls.where((String c) => c.startsWith('send:')), isEmpty);
+      await tester.pumpWidget(const SizedBox());
+    });
+  });
+
+  group('messenger', () {
+    TalkMessage other(int id, String text, {DateTime? at}) => TalkMessage(
+      id: id,
+      actorId: 'demo-other',
+      authorName: 'Demo Person',
+      timestamp: at ?? DateTime.now().subtract(const Duration(minutes: 5)),
+      text: text,
+      isReplyable: true,
+    );
+
+    TalkCapabilities withFeatures(Set<String> extra) => TalkCapabilities(
+      features: <String>{...demoTalkCapabilities.features, ...extra},
+    );
+
+    Future<void> pumpChat(WidgetTester tester) async {
+      await pumpScreen(
+        tester,
+        const TalkChatScreen(token: 'demober1'),
+        overrides: overrides(),
+      );
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    Future<void> doubleTap(WidgetTester tester, Finder finder) async {
+      await tester.tap(finder);
+      await tester.pump(const Duration(milliseconds: 60));
+      await tester.tap(finder);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('a double tap opens the reaction bar and reacts', (
+      WidgetTester tester,
+    ) async {
+      api.chat = <TalkMessage>[other(7, 'Demo Hallo')];
+      await pumpChat(tester);
+      await doubleTap(tester, find.textContaining('Demo Hallo'));
+      expect(find.byTooltip('Anderes Emoji wählen'), findsOneWidget);
+      await tester.tap(find.bySemanticsLabel('👍'));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(api.calls, contains('react:demober1:7:👍:true'));
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('the plus takes any emoji from the keyboard', (
+      WidgetTester tester,
+    ) async {
+      api.chat = <TalkMessage>[other(7, 'Demo Hallo')];
+      await pumpChat(tester);
+      await doubleTap(tester, find.textContaining('Demo Hallo'));
+      await tester.tap(find.byTooltip('Anderes Emoji wählen'));
+      await tester.pumpAndSettle();
+      expect(find.text('Reaktion wählen'), findsOneWidget);
+      await tester.enterText(find.byType(TextField).last, 'ab');
+      await tester.pump();
+      expect(find.text('Bitte genau ein Emoji eingeben.'), findsOneWidget);
+      await tester.enterText(find.byType(TextField).last, '🦒');
+      await tester.pumpAndSettle();
+      expect(api.calls, contains('react:demober1:7:🦒:true'));
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a swipe to the right replies', (WidgetTester tester) async {
+      api.chat = <TalkMessage>[other(7, 'Demo Frage')];
+      await pumpChat(tester);
+      await tester.drag(
+        find.textContaining('Demo Frage'),
+        const Offset(AppSizes.swipeToReply + 20, 0),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Antwort an Demo Person'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a long press on send offers sending silently', (
+      WidgetTester tester,
+    ) async {
+      api.caps = withFeatures(<String>{'silent-send'});
+      await pumpChat(tester);
+      await tester.enterText(find.byType(TextField), 'Demo spät');
+      await tester.pump();
+      await tester.longPress(find.byTooltip('Senden'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Lautlos senden'));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(api.calls, contains('send:demober1:silent'));
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a reminder is set from the message actions', (
+      WidgetTester tester,
+    ) async {
+      api
+        ..caps = withFeatures(<String>{'remind-me-later'})
+        ..chat = <TalkMessage>[other(7, 'Demo Abgabe')];
+      await pumpChat(tester);
+      await tester.longPress(find.textContaining('Demo Abgabe'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Erinnern'));
+      await tester.pumpAndSettle();
+      expect(api.calls, contains('reminder:demober1:7'));
+      await tester.tap(find.text('Morgen'));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(api.calls, contains('setReminder:demober1:7'));
+      expect(api.reminders[7]?.hour, 8);
+      expect(find.textContaining('Talk erinnert dich am'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('without the capability there is no reminder', (
+      WidgetTester tester,
+    ) async {
+      api.chat = <TalkMessage>[other(7, 'Demo Abgabe')];
+      await pumpChat(tester);
+      await tester.longPress(find.textContaining('Demo Abgabe'));
+      await tester.pumpAndSettle();
+      expect(find.text('Erinnern'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('days, the unread mark and the read state are shown', (
+      WidgetTester tester,
+    ) async {
+      final DateTime now = DateTime.now();
+      api
+        ..caps = withFeatures(<String>{'chat-read-status'})
+        ..own = <TalkRoom>[
+          demoRoom(
+            'demober1',
+            'Demo Laufgruppe Bernburg',
+            unread: 1,
+          ).copyWith(lastReadMessage: 8),
+        ]
+        ..lastCommonRead = 8
+        ..chat = <TalkMessage>[
+          other(7, 'Demo gestern', at: now.subtract(const Duration(days: 1))),
+          TalkMessage(
+            id: 8,
+            actorId: demoTalkCredential.userId,
+            authorName: 'Demo Ich',
+            timestamp: now.subtract(const Duration(minutes: 2)),
+            text: 'Demo meins',
+            isOwn: true,
+          ),
+          other(9, 'Demo neu', at: now),
+        ];
+      await pumpChat(tester);
+      expect(find.text('Gestern'), findsOneWidget);
+      expect(find.text('Heute'), findsOneWidget);
+      expect(find.text('Ungelesene Nachrichten'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel(RegExp('Demo meins.*Von allen gelesen')),
+        findsOneWidget,
+      );
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a timetable room code links to the campus map', (
+      WidgetTester tester,
+    ) async {
+      chatRooms = RoomResolver.fromRooms(<Room>[
+        const Room(
+          roomKey: 'demo-ratke-216',
+          roomNumber: '216',
+          buildingKey: 'demo-ratke',
+          buildingNumber: '23',
+          buildingName: 'Demo-Gebäude',
+          floorKey: 'demo-ratke-2',
+          floorName: '2. Obergeschoss',
+          roomType: RoomType.office,
+          mapVersion: 'demo-1',
+          sortOrder: 0,
+        ),
+      ]);
+      api.chat = <TalkMessage>[other(7, 'Demo Treffen in K023-216')];
+      await pumpChat(tester);
+      expect(find.byIcon(AppIcons.place_outlined), findsOneWidget);
+      final SemanticsHandle semantics = tester.ensureSemantics();
+      final SemanticsNode node = tester.getSemantics(
+        find.bySemanticsLabel(RegExp('Demo Treffen in K023-216')),
+      );
+      expect(node.getSemanticsData().customSemanticsActionIds, isNotEmpty);
+      semantics.dispose();
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a long press on a reaction shows who reacted', (
+      WidgetTester tester,
+    ) async {
+      api
+        ..chat = <TalkMessage>[
+          TalkMessage(
+            id: 7,
+            actorId: 'demo-other',
+            authorName: 'Demo Person',
+            timestamp: DateTime.now(),
+            text: 'Demo Party',
+            reactions: const <String, int>{'🎉': 2},
+            ownReactions: const <String>{'🎉'},
+          ),
+        ]
+        ..reactors = <String, List<TalkReactor>>{
+          '🎉': const <TalkReactor>[
+            TalkReactor(actorId: 'demo', displayName: 'Demo', isSelf: true),
+            TalkReactor(actorId: 'demo-b', displayName: 'Demo Bernd'),
+          ],
+        };
+      await pumpChat(tester);
+      await tester.longPress(
+        find.bySemanticsLabel('Reaktion 🎉, 2, auch von dir'),
+      );
+      await tester.pumpAndSettle();
+      expect(api.calls, contains('reactions:demober1:7'));
+      expect(find.text('Demo Bernd'), findsOneWidget);
+      expect(find.text('Du'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     });
   });

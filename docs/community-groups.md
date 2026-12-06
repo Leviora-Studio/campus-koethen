@@ -231,10 +231,12 @@ Implementierung jeden Endpunkt dort und gegen die Capabilities der Instanz prüf
 | Abschnitte eines Chats           | `POST …/api/v4/room/{token}/tags` (`tagIds`)                                                                 |
 | Benachrichtigungsstufe           | `POST …/room/{token}/notify`                                                                                 |
 | Nachrichten lesen (Long Polling) | `GET /ocs/v2.php/apps/spreed/api/v1/chat/{token}`                                                            |
-| Senden, Bearbeiten, Löschen      | `POST`/`PUT`/`DELETE …/api/v1/chat/{token}[/{messageId}]`                                                    |
+| Senden, Bearbeiten, Löschen      | `POST`/`PUT`/`DELETE …/api/v1/chat/{token}[/{messageId}]`; lautlos mit `silent` (`silent-send`)              |
 | Lesemarker                       | `POST …/api/v1/chat/{token}/read`                                                                            |
 | Erwähnungen                      | `GET …/api/v1/chat/{token}/mentions`                                                                         |
 | Reaktionen                       | `POST`/`DELETE /ocs/v2.php/apps/spreed/api/v1/reaction/{token}/{messageId}`                                  |
+| Wer hat reagiert                 | `GET …/api/v1/reaction/{token}/{messageId}`                                                                  |
+| Erinnern (`remind-me-later`)     | `GET`/`POST`/`DELETE …/api/v1/chat/{token}/{messageId}/reminder` (`timestamp`)                               |
 | Umfragen                         | `POST …/api/v1/poll/{token}` · `GET`/`POST`/`DELETE …/api/v1/poll/{token}/{pollId}`                          |
 | Dateien, Sprachnachrichten       | WebDAV-Upload in den Talk-Ordner + Freigabe in die Unterhaltung (`talkMetaData`)                             |
 | Personensuche                    | `GET /ocs/v2.php/core/autocomplete/get`                                                                      |
@@ -378,6 +380,44 @@ beim Zurückgehen zur Chatliste. Die Liste darunter behält dabei ihren Stand. D
 Vorschau einer Datei oder eines Fotos, überall in der App (Chat, E-Mail, Nextcloud, Moodle, Noten,
 Anträge): Sie nutzt den ganzen Bildschirm, der Hinweis auf die Testumgebung bleibt sichtbar.
 
+Verlauf: Ein Datums-Chip („Heute“, „Gestern“, Wochentag, sonst das Datum) öffnet jeden Tag.
+Aufeinanderfolgende Nachrichten derselben Person innerhalb von fünf Minuten bilden eine Gruppe: engere
+Abstände, auf der Seite der sendenden Person engere Ecken, in Gruppenchats der Name nur an der ersten
+und die Initialen neben der letzten Blase. Uhrzeit und „bearbeitet“ stehen unten rechts in der Blase.
+Eigene Nachrichten tragen einen Haken „Gesendet“ und zwei Haken „Von allen gelesen“, sobald Talk über
+`X-Chat-Last-Common-Read` meldet, dass alle mit öffentlichem Lesestatus so weit gelesen haben
+(Capability `chat-read-status`; nicht in „Notiz an mich“). Beim Öffnen markiert eine Linie
+„Ungelesene Nachrichten“ den Anfang des Ungelesenen; bei mehr als sechs ungelesenen Nachrichten öffnet
+der Chat dort. Wer nach oben gelesen hat, kommt mit einem Knopf zurück zu den neuesten Nachrichten,
+mit der Zahl der inzwischen eingegangenen. Ein Tipp auf das Zitat einer Antwort springt zur
+ursprünglichen Nachricht und hebt sie kurz hervor.
+
+Gesten: Nach rechts wischen antwortet (mit einem kurzen Haptik-Signal an der Schwelle), doppelt
+tippen öffnet die Reaktionsleiste über der Nachricht, langes Drücken alle Aktionen. Für Screenreader
+gibt es dieselben Aktionen als benannte Aktionen der Nachricht.
+
+Reaktionen: Die Leiste bietet 👍 ❤️ 😂 😮 😢 🙏 und ein „+“. Das „+“ öffnet die Emoji-Auswahl: zuerst
+die in diesem Chat schon benutzten Emojis, dann eine kuratierte Auswahl je Kategorie; jedes andere
+Emoji lässt sich über die Tastatur eingeben (genau ein Emoji, sonst ein Hinweis). Talk nimmt jedes
+Emoji an. Unter der Nachricht stehen die Reaktionen mit Anzahl; die eigene hat einen kräftigeren Rand
+und eine fette Zahl. Langes Drücken darauf zeigt, wer reagiert hat.
+
+Erinnern (Capability `remind-me-later`): Aus den Aktionen einer Nachricht setzt die App eine
+Talk-Erinnerung – „Heute später“ (18 Uhr, bis 17 Uhr angeboten), „Morgen“ (8 Uhr), „Am Wochenende“
+(Samstag 8 Uhr, montags bis donnerstags) und „Nächste Woche“ (Montag 8 Uhr), wie Talks eigene
+Clients, oder eine gewählte Zeit. Eine bestehende Erinnerung lässt sich dort entfernen. Die
+Erinnerung liegt im eigenen Talk-Konto; Talk benachrichtigt über die Nextcloud-Benachrichtigungen,
+also auch in der Talk-App und im Browser.
+
+Lautlos senden (Capability `silent-send`): Langes Drücken auf den Sendepfeil bietet „Lautlos senden“
+an; die Nachricht geht dann ohne Benachrichtigung für die anderen, auch bei Erwähnungen.
+
+Räume: Raumcodes aus dem Stundenplan (`K023-216`) und vollständig bezeichnete Räume (`B.202`) werden
+in Nachrichten mit einem Ortssymbol unterstrichen und öffnen den Lageplan. Erkannt wird nach denselben
+vorsichtigen Regeln wie im Kalender (`RoomResolver`); eine bloße Zahl wie „Raum 216“ bleibt Text,
+weil sie in mehreren Gebäuden vorkommen kann. Die Erkennung läuft nur auf dem Gerät mit dem Raumkatalog
+der Campus API; der Nachrichtentext verlässt das Gerät dafür nicht.
+
 Bearbeiten und Löschen bietet die App nur an, solange Talk sie annimmt: eigene Textnachrichten
 bearbeiten bis 24 Stunden nach dem Senden (in „Notiz an mich“ ohne Grenze, wenn die Instanz
 `edit-messages-note-to-self` meldet), löschen bis 6 Stunden (ohne Grenze mit
@@ -394,8 +434,9 @@ Abschnitte; bei Gruppen zusätzlich die Mitglieder (Moderierende zuerst), Gruppe
 und – wenn Talk es erlaubt – löschen. Moderierende ändern dort Gruppenbild und Beschreibung (der
 Tag-Block bleibt dabei erhalten), Standort und Kategorie und ernennen weitere Moderierende.
 
-Eingabezeile: Links ein „+“, rechts bei leerem Feld Kamera und Mikrofon; ab dem ersten Zeichen
-oder mit einem vorgemerkten Anhang steht dort der Sendepfeil.
+Eingabezeile: Links ein „+“, in der Mitte ein abgerundetes Eingabefeld, rechts bei leerem Feld
+Kamera und Mikrofon; ab dem ersten Zeichen oder mit einem vorgemerkten Anhang steht dort der runde
+Sendepfeil. Eine Antwort oder Bearbeitung zeigt über dem Feld eine Karte mit Person und Text.
 
 Anhänge: Das „+“ bietet „Fotos und Videos“ (System-Fotopicker über `image_picker`, kein Zugriff
 auf die übrige Mediathek), „Kamera“, „Dateien“ (Dateien-App über `file_selector`) und in Gruppen
@@ -503,11 +544,11 @@ An jeder Community-Gruppe gibt es „Gruppe melden“:
 
 ### 7.6 Funktionsumfang
 
-| Stufe            | Funktionen                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Kern             | Login/Logout, Verzeichnis mit Filtern und Suche, Beitreten, Verlassen, Gruppe löschen, Chatliste mit Reitern, Suche, Filter und Ungelesen-Zähler, Abschnitte, Direktchats mit Personen, Chat mit Antworten, Erwähnungen, Reaktionen, Bearbeiten, Löschen, Dateien, Fotos aus Galerie und Kamera (Aufnahmeort abwählbar), Fotos im Chat, Sprachnachrichten, Umfragen, Lesemarker, Gruppen- und Kontaktinfo, Gruppe erstellen mit Standardrechten und optionalem Bild, Gruppenbild, Beschreibung bearbeiten, Tags bearbeiten, Benachrichtigungsstufe, Melden |
-| Ausbau           | Threads, angepinnte Nachrichten, Moderation (Rechte, Rollen, Entfernen, schreibgeschützt), Suche im Chat, geplante Nachrichten, Standort teilen, Kontakte teilen, Teilen aus Nextcloud                                                                                                                                                                                                                                                                                                                                                                     |
-| Nicht in der App | Anrufe und Video, Bildschirmfreigabe, Breakout-Räume, Aufzeichnung (kein Einstieg aus der App)                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| Stufe            | Funktionen                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Kern             | Login/Logout, Verzeichnis mit Filtern und Suche, Beitreten, Verlassen, Gruppe löschen, Chatliste mit Reitern, Suche, Filter und Ungelesen-Zähler, Abschnitte, Direktchats mit Personen, Chat mit Antworten (auch per Wischen), Erwähnungen, Reaktionen mit beliebigem Emoji, Wer-hat-reagiert, Erinnern, lautlos senden, Lesestatus, Raumlinks, Bearbeiten, Löschen, Dateien, Fotos aus Galerie und Kamera (Aufnahmeort abwählbar), Fotos im Chat, Sprachnachrichten, Umfragen, Lesemarker, Gruppen- und Kontaktinfo, Gruppe erstellen mit Standardrechten und optionalem Bild, Gruppenbild, Beschreibung bearbeiten, Tags bearbeiten, Benachrichtigungsstufe, Melden |
+| Ausbau           | Threads, angepinnte Nachrichten, Moderation (Rechte, Rollen, Entfernen, schreibgeschützt), Suche im Chat, geplante Nachrichten, Standort teilen, Kontakte teilen, Teilen aus Nextcloud                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| Nicht in der App | Anrufe und Video, Bildschirmfreigabe, Breakout-Räume, Aufzeichnung (kein Einstieg aus der App)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 
 ### 7.7 Direktchat aus einer Kontaktkarte
 
