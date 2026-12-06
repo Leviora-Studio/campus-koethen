@@ -4,6 +4,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_dimensions.dart';
+import '../../../core/theme/app_metrics.dart';
 import '../../../l10n/l10n.dart';
 import '../../news/presentation/channel_picker_sheet.dart';
 import '../../../core/widgets/screen_scaffold.dart';
@@ -23,7 +24,10 @@ class ChannelSettingsScreen extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Padding(
-            padding: const EdgeInsets.all(AppSpacing.lg),
+            padding: EdgeInsets.symmetric(
+              horizontal: context.metrics.screenPadding,
+              vertical: AppSpacing.lg,
+            ),
             child: Text(
               l10n.settingsChannelsSubtitle,
               style: Theme.of(context).textTheme.bodyMedium,

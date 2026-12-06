@@ -10,6 +10,7 @@ import '../../../core/network/loaded.dart';
 import '../../../core/prefs/settings_controller.dart';
 import '../../../core/theme/app_dimensions.dart';
 import '../../../core/theme/app_icons.dart';
+import '../../../core/theme/app_metrics.dart';
 import '../../../core/widgets/state_views.dart';
 import '../../../l10n/l10n.dart';
 import '../application/semester_assistant.dart';
@@ -96,7 +97,9 @@ class _AdditionalGroupsSheetState
     return Column(
       children: <Widget>[
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+          padding: EdgeInsets.symmetric(
+            horizontal: context.metrics.screenPadding,
+          ),
           child: Align(
             alignment: AlignmentDirectional.centerStart,
             child: Semantics(
@@ -109,10 +112,10 @@ class _AdditionalGroupsSheetState
           ),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.lg,
+          padding: EdgeInsets.fromLTRB(
+            context.metrics.screenPadding,
             AppSpacing.sm,
-            AppSpacing.lg,
+            context.metrics.screenPadding,
             0,
           ),
           child: TextField(
@@ -213,8 +216,8 @@ class _AdditionalGroupsSheetState
                       ),
                       if (!primary)
                         ListTile(
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: AppSpacing.lg,
+                          contentPadding: EdgeInsets.symmetric(
+                            horizontal: context.metrics.screenPadding,
                           ),
                           leading: const Icon(AppIcons.book_outlined),
                           title: Text(
@@ -275,7 +278,9 @@ class _TimetableModulesSheet extends ConsumerWidget {
     return Column(
       children: <Widget>[
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+          padding: EdgeInsets.symmetric(
+            horizontal: context.metrics.screenPadding,
+          ),
           child: Align(
             alignment: AlignmentDirectional.centerStart,
             child: Semantics(
@@ -379,7 +384,9 @@ class _SemesterSuggestionSheetState
     return Column(
       children: <Widget>[
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+          padding: EdgeInsets.symmetric(
+            horizontal: context.metrics.screenPadding,
+          ),
           child: Align(
             alignment: AlignmentDirectional.centerStart,
             child: Semantics(
@@ -392,10 +399,10 @@ class _SemesterSuggestionSheetState
           ),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.lg,
+          padding: EdgeInsets.fromLTRB(
+            context.metrics.screenPadding,
             AppSpacing.xs,
-            AppSpacing.lg,
+            context.metrics.screenPadding,
             AppSpacing.md,
           ),
           child: Text(
@@ -403,7 +410,9 @@ class _SemesterSuggestionSheetState
           ),
         ),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+          padding: EdgeInsets.symmetric(
+            horizontal: context.metrics.screenPadding,
+          ),
           child: TextField(
             controller: _search,
             onChanged: (_) => setState(() {}),

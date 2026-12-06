@@ -228,10 +228,7 @@ class _LanguageStep extends ConsumerWidget {
       child: Column(
         children: <Widget>[
           for (final LocaleMode mode in LocaleMode.values)
-            RadioListTile<LocaleMode>.adaptive(
-              value: mode,
-              title: Text(label(mode)),
-            ),
+            RadioListTile<LocaleMode>(value: mode, title: Text(label(mode))),
         ],
       ),
     );
@@ -336,7 +333,7 @@ class _CanteenStep extends ConsumerWidget {
                       settingsProvider.select((AppSettings s) => s.campusSite),
                     ),
                   ))
-                    RadioListTile<String>.adaptive(
+                    RadioListTile<String>(
                       value: canteen.slug,
                       title: Text(canteen.displayName),
                     ),
@@ -525,7 +522,7 @@ class _NotificationStep extends StatelessWidget {
           hint: enabled
               ? l10n.notificationsSwitchHintDisable
               : l10n.notificationsSwitchHintEnable,
-          child: SwitchListTile.adaptive(
+          child: SwitchListTile(
             contentPadding: EdgeInsets.zero,
             secondary: const Icon(AppIcons.notifications_outlined),
             title: Text(l10n.onboardingNotificationsEnable),

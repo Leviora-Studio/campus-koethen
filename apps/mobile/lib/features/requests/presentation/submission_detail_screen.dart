@@ -12,6 +12,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimensions.dart';
 import '../../../core/theme/app_icons.dart';
 import '../../../core/theme/app_metrics.dart';
+import '../../../core/widgets/screen_scaffold.dart';
 import '../../../core/widgets/state_views.dart';
 import '../../../core/widgets/status_banner.dart';
 import '../../../l10n/l10n.dart';
@@ -25,7 +26,6 @@ import '../domain/status_gateway.dart';
 import '../domain/submitted_case.dart';
 import 'request_status_labels.dart';
 import 'submission_polling_controller.dart';
-import '../../../core/widgets/screen_scaffold.dart';
 
 /// Everything the public API says about one case, rendered natively.
 ///
@@ -187,17 +187,18 @@ class _SubmissionDetailScreenState extends ConsumerState<SubmissionDetailScreen>
       ),
     );
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(RequestLabels.kind(l10n, item.kind)),
-        actions: <Widget>[
-          IconButton(
-            tooltip: l10n.requestsRefresh,
-            onPressed: _refresh,
-            icon: const Icon(AppIcons.refresh),
-          ),
-        ],
-      ),
+    // The same masthead as the loading and error states above, so the
+    // header does not change shape once the case is there.
+    return ScreenScaffold(
+      eyebrow: l10n.requestsTitle,
+      title: RequestLabels.kind(l10n, item.kind),
+      actions: <Widget>[
+        IconButton(
+          tooltip: l10n.requestsRefresh,
+          onPressed: _refresh,
+          icon: const Icon(AppIcons.refresh),
+        ),
+      ],
       body: RefreshIndicator(
         onRefresh: _refresh,
         child: ListView(

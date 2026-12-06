@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_dimensions.dart';
 import '../../../core/theme/app_icons.dart';
+import '../../../core/theme/app_metrics.dart';
 import '../../../l10n/l10n.dart';
 import '../../settings/application/sign_out_everywhere_controller.dart';
 import '../../settings/domain/direct_service.dart';
@@ -177,160 +178,170 @@ class _UniversityAccountCardState extends ConsumerState<UniversityAccountCard> {
       nextcloudAccountControllerProvider,
     );
 
+    // Everything inside the card, the service rows included, starts on the
+    // card's own inset, so its icons and labels form one column.
+    final double inset = context.metrics.cardPadding;
     return Card(
-      margin: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.md,
+      margin: EdgeInsets.symmetric(
+        horizontal: context.metrics.screenPadding,
         vertical: AppSpacing.xs,
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.md,
-                AppSpacing.sm,
-                AppSpacing.md,
-                AppSpacing.xs,
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  const Padding(
-                    padding: EdgeInsets.only(top: AppSpacing.xs),
-                    child: Icon(AppIcons.account_circle_outlined),
-                  ),
-                  const SizedBox(width: AppSpacing.sm),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Text(
-                          l10n.universityAccountTitle,
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
-                        const SizedBox(height: AppSpacing.xs),
-                        Text(
-                          hasIdentity
-                              ? l10n.universityAccountStored
-                              : l10n.universityAccountNotStored,
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (account.isLoading)
-                    const Padding(
-                      padding: EdgeInsets.all(AppSpacing.sm),
-                      child: SizedBox.square(
-                        dimension: AppSizes.icon,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-              child: Text(
-                l10n.universityAccountIntro,
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            ),
-            if (account.hasError)
+        child: ListTileTheme.merge(
+          contentPadding: EdgeInsets.symmetric(horizontal: inset),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
               Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.md,
+                padding: EdgeInsets.fromLTRB(
+                  inset,
                   AppSpacing.sm,
-                  AppSpacing.md,
-                  0,
+                  inset,
+                  AppSpacing.xs,
                 ),
-                child: Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    l10n.universityAccountSecureStorageError,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: Theme.of(context).colorScheme.error,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    const Padding(
+                      padding: EdgeInsets.only(top: AppSpacing.xs),
+                      child: Icon(AppIcons.account_circle_outlined),
+                    ),
+                    // The gap a ListTile leaves after its leading icon.
+                    const SizedBox(width: AppSpacing.lg),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text(
+                            l10n.universityAccountTitle,
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                          const SizedBox(height: AppSpacing.xs),
+                          Text(
+                            hasIdentity
+                                ? l10n.universityAccountStored
+                                : l10n.universityAccountNotStored,
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (account.isLoading)
+                      const Padding(
+                        padding: EdgeInsets.all(AppSpacing.sm),
+                        child: SizedBox.square(
+                          dimension: AppSizes.icon,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: EdgeInsets.symmetric(horizontal: inset),
+                child: Text(
+                  l10n.universityAccountIntro,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ),
+              if (account.hasError)
+                Padding(
+                  padding: EdgeInsets.fromLTRB(inset, AppSpacing.sm, inset, 0),
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      l10n.universityAccountSecureStorageError,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
+                  ),
+                ),
+              const SizedBox(height: AppSpacing.sm),
+              for (final DirectService service in DirectService.values)
+                _UniversityServiceRow(
+                  service: service,
+                  connected: connected.contains(service),
+                  busy:
+                      _busy.contains(service) ||
+                      (service == DirectService.nextcloud &&
+                          nextcloudAccount.isLoading),
+                  notice: _awaitingConsent.contains(service)
+                      ? l10n.universityAccountConnectAfterAccountChange
+                      : null,
+                  error:
+                      _errors[service] ??
+                      (service == DirectService.nextcloud &&
+                              nextcloudAccount.hasError
+                          ? universityAccountErrorMessage(
+                              l10n,
+                              service,
+                              nextcloudAccount.error!,
+                            )
+                          : null),
+                  onPressed: accountUnavailable
+                      ? (service == DirectService.nextcloud
+                            ? () => _toggle(
+                                service,
+                                connected: connected.contains(service),
+                                hasIdentity: hasIdentity,
+                              )
+                            : null)
+                      : () => _toggle(
+                          service,
+                          connected: connected.contains(service),
+                          hasIdentity: hasIdentity,
+                        ),
+                ),
+              Padding(
+                // A text button pads its icon by `sm`; this puts the icon on the
+                // same line as the service icons above.
+                padding: EdgeInsets.symmetric(
+                  horizontal: inset - AppSpacing.sm,
+                ),
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton.icon(
+                    onPressed:
+                        _busy.isEmpty &&
+                            !accountUnavailable &&
+                            connected.any(
+                              (service) => service.usesUniversityIdentity,
+                            )
+                        ? _showPasswordUpdate
+                        : null,
+                    icon: const Icon(AppIcons.password_outlined),
+                    label: Text(l10n.universityAccountChangePassword),
+                  ),
+                ),
+              ),
+              Padding(
+                // A text button pads its icon by `sm`; this puts the icon on the
+                // same line as the service icons above.
+                padding: EdgeInsets.symmetric(
+                  horizontal: inset - AppSpacing.sm,
+                ),
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton.icon(
+                    onPressed: accountUnavailable ? null : _showSetup,
+                    icon: Icon(
+                      hasIdentity
+                          ? AppIcons.edit_outlined
+                          : AppIcons.add_circle_outline,
+                    ),
+                    label: Text(
+                      hasIdentity
+                          ? l10n.universityAccountUpdate
+                          : l10n.universityAccountAdd,
                     ),
                   ),
                 ),
               ),
-            const SizedBox(height: AppSpacing.sm),
-            for (final DirectService service in DirectService.values)
-              _UniversityServiceRow(
-                service: service,
-                connected: connected.contains(service),
-                busy:
-                    _busy.contains(service) ||
-                    (service == DirectService.nextcloud &&
-                        nextcloudAccount.isLoading),
-                notice: _awaitingConsent.contains(service)
-                    ? l10n.universityAccountConnectAfterAccountChange
-                    : null,
-                error:
-                    _errors[service] ??
-                    (service == DirectService.nextcloud &&
-                            nextcloudAccount.hasError
-                        ? universityAccountErrorMessage(
-                            l10n,
-                            service,
-                            nextcloudAccount.error!,
-                          )
-                        : null),
-                onPressed: accountUnavailable
-                    ? (service == DirectService.nextcloud
-                          ? () => _toggle(
-                              service,
-                              connected: connected.contains(service),
-                              hasIdentity: hasIdentity,
-                            )
-                          : null)
-                    : () => _toggle(
-                        service,
-                        connected: connected.contains(service),
-                        hasIdentity: hasIdentity,
-                      ),
-              ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
-              child: Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: TextButton.icon(
-                  onPressed:
-                      _busy.isEmpty &&
-                          !accountUnavailable &&
-                          connected.any(
-                            (service) => service.usesUniversityIdentity,
-                          )
-                      ? _showPasswordUpdate
-                      : null,
-                  icon: const Icon(AppIcons.password_outlined),
-                  label: Text(l10n.universityAccountChangePassword),
-                ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
-              child: Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: TextButton.icon(
-                  onPressed: accountUnavailable ? null : _showSetup,
-                  icon: Icon(
-                    hasIdentity
-                        ? AppIcons.edit_outlined
-                        : AppIcons.add_circle_outline,
-                  ),
-                  label: Text(
-                    hasIdentity
-                        ? l10n.universityAccountUpdate
-                        : l10n.universityAccountAdd,
-                  ),
-                ),
-              ),
-            ),
-            const Divider(),
-            const SignOutEverywhereTile(),
-          ],
+              const Divider(),
+              const SignOutEverywhereTile(),
+            ],
+          ),
         ),
       ),
     );

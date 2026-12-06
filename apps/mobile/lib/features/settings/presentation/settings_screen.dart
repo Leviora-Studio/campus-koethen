@@ -238,7 +238,8 @@ class _MailCacheTileState extends ConsumerState<_MailCacheTile> {
           locale: Localizations.localeOf(context).languageCode,
         );
         return ListTile(
-          leading: const Icon(AppIcons.download_outlined),
+          // The stored copies, not the download switch above it.
+          leading: const Icon(AppIcons.archive_outlined),
           title: Text(l10n.settingsMailCache),
           subtitle: Text(
             stats == null
@@ -299,7 +300,7 @@ class _LanguageTile extends ConsumerWidget {
           child: Column(
             children: <Widget>[
               for (final LocaleMode mode in LocaleMode.values)
-                RadioListTile<LocaleMode>.adaptive(
+                RadioListTile<LocaleMode>(
                   value: mode,
                   title: Text(label(mode)),
                 ),

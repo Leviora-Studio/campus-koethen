@@ -127,7 +127,7 @@ class _AppearanceChoiceGroup<T> extends StatelessWidget {
         child: Column(
           children: <Widget>[
             for (final T value in values)
-              RadioListTile<T>.adaptive(
+              RadioListTile<T>(
                 value: value,
                 title: Text(label(value)),
                 secondary: marker?.call(value),

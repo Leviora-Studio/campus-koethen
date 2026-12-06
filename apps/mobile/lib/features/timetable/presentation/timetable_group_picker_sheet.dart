@@ -10,6 +10,7 @@ import '../../../core/locale/locale_providers.dart';
 import '../../../core/prefs/settings_controller.dart';
 import '../../../core/theme/app_dimensions.dart';
 import '../../../core/theme/app_icons.dart';
+import '../../../core/theme/app_metrics.dart';
 import '../../../core/widgets/state_views.dart';
 import '../../../core/widgets/translation_fallback_notice.dart';
 import '../../../l10n/l10n.dart';
@@ -134,10 +135,10 @@ class _TimetableGroupPickerListState
         slivers: <Widget>[
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.lg,
+              padding: EdgeInsets.fromLTRB(
+                context.metrics.screenPadding,
                 0,
-                AppSpacing.lg,
+                context.metrics.screenPadding,
                 AppSpacing.sm,
               ),
               child: Semantics(
@@ -151,7 +152,9 @@ class _TimetableGroupPickerListState
           ),
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+              padding: EdgeInsets.symmetric(
+                horizontal: context.metrics.screenPadding,
+              ),
               child: TextField(
                 controller: _search,
                 textInputAction: TextInputAction.search,
@@ -204,11 +207,11 @@ class _TimetableGroupPickerListState
     return SliverMainAxisGroup(
       slivers: <Widget>[
         if (state.meta.translationFallback)
-          const SliverPadding(
+          SliverPadding(
             padding: EdgeInsets.fromLTRB(
-              AppSpacing.lg,
+              context.metrics.screenPadding,
               0,
-              AppSpacing.lg,
+              context.metrics.screenPadding,
               AppSpacing.sm,
             ),
             sliver: SliverToBoxAdapter(child: TranslationFallbackNotice()),
@@ -231,7 +234,7 @@ class _TimetableGroupPickerListState
                 );
               }
               final TimetableGroup group = groups[index];
-              return RadioListTile<String>.adaptive(
+              return RadioListTile<String>(
                 value: group.id,
                 title: Text(group.shortName),
                 subtitle: _subtitle(group),
@@ -313,10 +316,10 @@ class _TimetableGroupLoadMoreFooterState
   Widget build(BuildContext context) {
     if (widget.loadMoreFailed) {
       return Padding(
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.lg,
+        padding: EdgeInsets.fromLTRB(
+          context.metrics.screenPadding,
           0,
-          AppSpacing.lg,
+          context.metrics.screenPadding,
           AppSpacing.lg,
         ),
         child: Column(
@@ -338,11 +341,11 @@ class _TimetableGroupLoadMoreFooterState
         ),
       );
     }
-    return const Padding(
+    return Padding(
       padding: EdgeInsets.fromLTRB(
-        AppSpacing.lg,
+        context.metrics.screenPadding,
         0,
-        AppSpacing.lg,
+        context.metrics.screenPadding,
         AppSpacing.lg,
       ),
       child: LinearProgressIndicator(),

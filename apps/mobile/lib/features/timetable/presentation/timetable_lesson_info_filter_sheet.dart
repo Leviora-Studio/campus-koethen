@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/loaded.dart';
 import '../../../core/theme/app_dimensions.dart';
+import '../../../core/theme/app_metrics.dart';
 import '../../../l10n/l10n.dart';
 import '../application/timetable_lesson_info_filter.dart';
 import '../application/timetable_providers.dart';
@@ -47,10 +48,10 @@ class _TimetableLessonInfoFilterSheet extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
               Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.lg,
+                padding: EdgeInsets.fromLTRB(
+                  context.metrics.screenPadding,
                   0,
-                  AppSpacing.lg,
+                  context.metrics.screenPadding,
                   AppSpacing.sm,
                 ),
                 child: Semantics(
@@ -62,7 +63,9 @@ class _TimetableLessonInfoFilterSheet extends ConsumerWidget {
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+                padding: EdgeInsets.symmetric(
+                  horizontal: context.metrics.screenPadding,
+                ),
                 child: Text(l10n.timetableLessonInfoFilterHint),
               ),
               const SizedBox(height: AppSpacing.sm),
@@ -78,7 +81,10 @@ class _TimetableLessonInfoFilterSheet extends ConsumerWidget {
                           _Choices(options: value.value, filter: filter),
                         AsyncError<Loaded<TimetableLessonInfoOptions>>() =>
                           Padding(
-                            padding: const EdgeInsets.all(AppSpacing.lg),
+                            padding: EdgeInsets.symmetric(
+                              horizontal: context.metrics.screenPadding,
+                              vertical: AppSpacing.lg,
+                            ),
                             child: Column(
                               children: <Widget>[
                                 Text(l10n.timetableLessonInfoLoadError),
@@ -108,7 +114,9 @@ class _TimetableLessonInfoFilterSheet extends ConsumerWidget {
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+                padding: EdgeInsets.symmetric(
+                  horizontal: context.metrics.screenPadding,
+                ),
                 child: Align(
                   alignment: AlignmentDirectional.centerEnd,
                   child: FilledButton(
@@ -141,7 +149,10 @@ class _Choices extends ConsumerWidget {
       children: <Widget>[
         if (!hasChoices)
           Padding(
-            padding: const EdgeInsets.all(AppSpacing.lg),
+            padding: EdgeInsets.symmetric(
+              horizontal: context.metrics.screenPadding,
+              vertical: AppSpacing.lg,
+            ),
             child: Text(l10n.timetableLessonInfoNoOptions),
           )
         else ...<Widget>[
@@ -207,10 +218,10 @@ class _HiddenCourses extends ConsumerWidget {
       children: <Widget>[
         const Divider(),
         Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.lg,
+          padding: EdgeInsets.fromLTRB(
+            context.metrics.screenPadding,
             AppSpacing.sm,
-            AppSpacing.lg,
+            context.metrics.screenPadding,
             0,
           ),
           child: Text(
@@ -219,7 +230,9 @@ class _HiddenCourses extends ConsumerWidget {
           ),
         ),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+          padding: EdgeInsets.symmetric(
+            horizontal: context.metrics.screenPadding,
+          ),
           child: Text(l10n.timetableHiddenCoursesHint),
         ),
         for (final String title in titles)

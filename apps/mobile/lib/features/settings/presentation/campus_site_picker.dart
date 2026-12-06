@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/prefs/settings_controller.dart';
 import '../../../core/site/campus_site.dart';
 import '../../../core/theme/app_dimensions.dart';
+import '../../../core/theme/app_metrics.dart';
 import '../../../l10n/l10n.dart';
 
 /// The three campus sites as a single choice.
@@ -38,7 +39,7 @@ class CampusSiteOptions extends ConsumerWidget {
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
           for (final CampusSite site in CampusSite.values)
-            RadioListTile<CampusSite>.adaptive(
+            RadioListTile<CampusSite>(
               value: site,
               title: Text(site.label(l10n)),
             ),
@@ -63,10 +64,10 @@ Future<void> showCampusSitePickerSheet(BuildContext context) {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
               Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.lg,
+                padding: EdgeInsets.fromLTRB(
+                  context.metrics.screenPadding,
                   0,
-                  AppSpacing.lg,
+                  context.metrics.screenPadding,
                   AppSpacing.xs,
                 ),
                 child: Semantics(
@@ -78,10 +79,10 @@ Future<void> showCampusSitePickerSheet(BuildContext context) {
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.lg,
+                padding: EdgeInsets.fromLTRB(
+                  context.metrics.screenPadding,
                   0,
-                  AppSpacing.lg,
+                  context.metrics.screenPadding,
                   AppSpacing.sm,
                 ),
                 child: Text(

@@ -8,6 +8,7 @@ import '../../../app/app_modules.dart';
 import '../../../core/links/safe_link_launcher.dart';
 import '../../../core/theme/app_dimensions.dart';
 import '../../../core/theme/app_icons.dart';
+import '../../../core/theme/app_metrics.dart';
 import '../../../core/widgets/screen_scaffold.dart';
 import '../../../l10n/l10n.dart';
 import '../domain/library_resource.dart';
@@ -22,7 +23,10 @@ class LibraryScreen extends ConsumerWidget {
       eyebrow: ModuleCategory.campus.label(l10n),
       title: l10n.libraryTitle,
       body: ListView(
-        padding: const EdgeInsets.all(AppSpacing.lg),
+        padding: EdgeInsets.symmetric(
+          horizontal: context.metrics.screenPadding,
+          vertical: AppSpacing.lg,
+        ),
         children: <Widget>[
           Text(
             l10n.libraryIntro,

@@ -76,12 +76,14 @@ class BrandWordmark extends StatelessWidget {
       label: context.l10n.appTitle,
       image: true,
       excludeSemantics: true,
-      child: Align(
-        alignment: AlignmentDirectional.centerStart,
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(AppRadius.card),
-          child: ColoredBox(
-            color: AppColors.light.background,
+      // The light tile spans the full measure, like the cards below it; the
+      // logo keeps its own width, centred on the tile.
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        child: ColoredBox(
+          color: AppColors.light.background,
+          child: Center(
+            heightFactor: 1,
             child: SizedBox(
               width: width,
               child: AspectRatio(

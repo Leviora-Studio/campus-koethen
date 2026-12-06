@@ -280,7 +280,7 @@ void main() {
       expect(find.text('D-04/201'), findsWidgets);
       final Finder missingRoom = find.text('D-04/201').first;
       final Finder searchButton = find
-          .widgetWithText(OutlinedButton, 'Raum suchen')
+          .widgetWithText(TextButton, 'Raum suchen')
           .first;
       expect(searchButton, findsOneWidget);
       expect(
@@ -832,6 +832,12 @@ void main() {
 
       await pumpTimetable(tester, textScaler: const TextScaler.linear(2));
 
+      expect(tester.takeException(), isNull);
+      await tester.scrollUntilVisible(
+        find.text('Mathematik 2'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(tester.takeException(), isNull);
       expect(find.text('Mathematik 2'), findsOneWidget);
       expect(find.text('Fällt aus'), findsOneWidget);
