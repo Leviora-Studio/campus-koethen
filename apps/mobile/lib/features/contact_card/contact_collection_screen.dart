@@ -6,9 +6,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/app_dimensions.dart';
 import '../../core/theme/app_icons.dart';
-import '../../core/theme/app_motion.dart';
 import '../../core/widgets/screen_scaffold.dart';
 import '../../l10n/l10n.dart';
+import 'contact_card.dart';
 import 'contact_card_providers.dart';
 import 'contact_card_store.dart';
 import 'contact_card_widgets.dart';
@@ -24,30 +24,34 @@ class ContactCollectionScreen extends ConsumerStatefulWidget {
       _ContactCollectionScreenState();
 }
 
+enum _CategoryFilter { all, uncategorized }
+
 class _ContactCollectionScreenState
     extends ConsumerState<ContactCollectionScreen> {
-  final _pages = PageController(viewportFraction: .9);
-  int _index = 0;
+  final _search = TextEditingController();
+  String _query = '';
+  Object _filter = _CategoryFilter.all;
 
   @override
   void dispose() {
-    _pages.dispose();
+    _search.dispose();
     super.dispose();
-  }
-
-  void _turnTo(int index) {
-    final motion = context.motion;
-    if (motion.reduced || MediaQuery.accessibleNavigationOf(context)) {
-      _pages.jumpToPage(index);
-      return;
-    }
-    _pages.animateToPage(index, duration: motion.medium, curve: motion.curve);
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final contacts = ref.watch(savedContactsProvider);
+    ref.listen(savedContactsProvider, (_, next) {
+      final current = _filter;
+      if (next.asData?.value case final cards?
+          when current is String &&
+              !contactCategories(
+                cards,
+              ).any((category) => category.toLowerCase() == current)) {
+        setState(() => _filter = _CategoryFilter.all);
+      }
+    });
     return ScreenScaffold(
       title: l10n.contactSaved,
       body: Align(
@@ -58,7 +62,7 @@ class _ContactCollectionScreenState
             children: contacts.when(
               data: (cards) => cards.isEmpty
                   ? _emptyCollection(context)
-                  : _deck(context, cards),
+                  : _collection(context, cards),
               error: (_, _) => [
                 ContactStatus(l10n.contactStorageFailed),
                 OutlinedButton(
@@ -73,6 +77,81 @@ class _ContactCollectionScreenState
       ),
     );
   }
+
+  List<Widget> _collection(BuildContext context, List<SavedContact> cards) {
+    final l10n = context.l10n;
+    final categories = contactCategories(cards);
+    final matches = cards
+        .where((card) => card.matches(_query) && _inCategory(card))
+        .toList();
+    final selectedCategory = switch (_filter) {
+      _CategoryFilter.uncategorized => l10n.contactUncategorized,
+      final String key =>
+        categories
+            .where((category) => category.toLowerCase() == key)
+            .firstOrNull,
+      _ => null,
+    };
+    return [
+      Row(
+        children: [
+          Expanded(
+            child: TextField(
+              controller: _search,
+              maxLines: 1,
+              textInputAction: TextInputAction.search,
+              onChanged: (value) => setState(() => _query = value),
+              decoration: InputDecoration(
+                labelText: l10n.contactSearchCards,
+                prefixIcon: const Icon(AppIcons.search),
+                suffixIcon: _query.isEmpty
+                    ? null
+                    : IconButton(
+                        onPressed: () {
+                          _search.clear();
+                          setState(() => _query = '');
+                        },
+                        tooltip: l10n.contactClearSearch,
+                        icon: const Icon(AppIcons.close),
+                      ),
+              ),
+            ),
+          ),
+          if (categories.isNotEmpty) ...[
+            const SizedBox(width: AppSpacing.sm),
+            _CategoryMenu(
+              categories: categories,
+              selection: _filter,
+              onSelected: (filter) => setState(() => _filter = filter),
+            ),
+          ],
+        ],
+      ),
+      if (matches.isEmpty)
+        ContactStatus(l10n.contactNoMatchingCards)
+      else
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+          child: Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.xs,
+            children: [
+              ContactStatus(l10n.contactSavedCount(matches.length)),
+              if (selectedCategory != null) _CategoryLabel(selectedCategory),
+            ],
+          ),
+        ),
+      for (final saved in matches)
+        _SavedContactTile(key: ValueKey(saved.id), saved: saved),
+    ];
+  }
+
+  bool _inCategory(SavedContact card) => switch (_filter) {
+    _CategoryFilter.uncategorized => card.category == null,
+    final String category => card.category?.toLowerCase() == category,
+    _ => true,
+  };
 
   List<Widget> _emptyCollection(BuildContext context) {
     final l10n = context.l10n;
@@ -108,108 +187,134 @@ class _ContactCollectionScreenState
       ),
     ];
   }
-
-  List<Widget> _deck(BuildContext context, List<SavedContact> cards) {
-    final l10n = context.l10n;
-    final current = _index.clamp(0, cards.length - 1);
-    return [
-      SizedBox(
-        height: ContactCardFace.compactHeight(context),
-        child: PageView.builder(
-          controller: _pages,
-          itemCount: cards.length,
-          onPageChanged: (index) => setState(() => _index = index),
-          itemBuilder: (context, index) => _SavedCardPage(
-            key: ValueKey(cards[index].id),
-            saved: cards[index],
-            selected: index == current,
-          ),
-        ),
-      ),
-      if (cards.length > 1)
-        Row(
-          children: [
-            IconButton.outlined(
-              onPressed: current > 0 ? () => _turnTo(current - 1) : null,
-              tooltip: l10n.contactPreviousCard,
-              icon: const Icon(AppIcons.arrow_back),
-              constraints: const BoxConstraints.tightFor(
-                width: AppSizes.minTouchTarget,
-                height: AppSizes.minTouchTarget,
-              ),
-            ),
-            Expanded(
-              child: Semantics(
-                liveRegion: true,
-                child: Text(
-                  l10n.contactCollectionPosition(current + 1, cards.length),
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.labelLarge,
-                ),
-              ),
-            ),
-            IconButton.outlined(
-              onPressed: current < cards.length - 1
-                  ? () => _turnTo(current + 1)
-                  : null,
-              tooltip: l10n.contactNextCard,
-              icon: const Icon(AppIcons.arrow_forward),
-              constraints: const BoxConstraints.tightFor(
-                width: AppSizes.minTouchTarget,
-                height: AppSizes.minTouchTarget,
-              ),
-            ),
-          ],
-        ),
-    ];
-  }
 }
 
-class _SavedCardPage extends ConsumerWidget {
-  const _SavedCardPage({
-    super.key,
-    required this.saved,
-    required this.selected,
+class _CategoryMenu extends StatelessWidget {
+  const _CategoryMenu({
+    required this.categories,
+    required this.selection,
+    required this.onSelected,
   });
 
-  final SavedContact saved;
-  final bool selected;
+  final List<String> categories;
+  final Object selection;
+  final ValueChanged<Object> onSelected;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final choices = <Object, String>{
+      _CategoryFilter.all: l10n.contactAllCategories,
+      _CategoryFilter.uncategorized: l10n.contactUncategorized,
+      for (final category in categories) category.toLowerCase(): category,
+    };
     final colors = Theme.of(context).colorScheme;
-    final picture = ref
-        .watch(savedContactPictureProvider(saved.id))
-        .asData
-        ?.value;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
-      child: ExcludeSemantics(
-        excluding: !selected,
-        child: Card(
-          color: colors.primary,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppRadius.card),
+    return PopupMenuButton<Object>(
+      initialValue: selection,
+      tooltip: l10n.contactFilterCategories,
+      onSelected: onSelected,
+      itemBuilder: (_) => [
+        for (final entry in choices.entries)
+          CheckedPopupMenuItem(
+            value: entry.key,
+            checked: selection == entry.key,
+            child: Text(entry.value),
           ),
-          margin: EdgeInsets.zero,
-          clipBehavior: Clip.antiAlias,
-          child: Semantics(
-            button: true,
-            onTapHint: context.l10n.contactOpenSaved,
-            child: InkWell(
-              onTap: () => pushContactPage<void>(
-                context,
-                ContactPreviewScreen(card: saved.card, savedId: saved.id),
-              ),
-              child: ContactCardFace(
-                card: saved.card,
-                picture: picture,
-                compact: true,
-              ),
-            ),
-          ),
-        ),
+      ],
+      icon: const Icon(AppIcons.filter_list),
+      style: IconButton.styleFrom(
+        minimumSize: const Size.square(AppSizes.minTouchTarget),
+        foregroundColor: colors.onSurface,
+        backgroundColor: selection == _CategoryFilter.all
+            ? colors.surface
+            : colors.primaryContainer,
+        side: BorderSide(color: colors.outlineVariant),
       ),
     );
   }
 }
+
+class _CategoryLabel extends StatelessWidget {
+  const _CategoryLabel(this.label);
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    label,
+    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+      color: Theme.of(context).colorScheme.primary,
+    ),
+    maxLines: 2,
+    overflow: TextOverflow.ellipsis,
+  );
+}
+
+class _SavedContactTile extends ConsumerWidget {
+  const _SavedContactTile({super.key, required this.saved});
+
+  final SavedContact saved;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final name = contactCardLabel(l10n, saved.card);
+    final study = saved.card.fields[ContactField.study];
+    final details = <Widget>[
+      if (study != null && study != name)
+        Text(study, maxLines: 2, overflow: TextOverflow.ellipsis),
+      if (saved.category case final category?) _CategoryLabel(category),
+    ];
+    final picture = ref
+        .watch(savedContactPictureProvider(saved.id))
+        .asData
+        ?.value;
+    final colors = Theme.of(context).colorScheme;
+    return Card(
+      margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      child: Stack(
+        children: [
+          PositionedDirectional(
+            top: 0,
+            bottom: 0,
+            start: 0,
+            width: AppSizes.beam,
+            child: ColoredBox(color: colors.primary),
+          ),
+          ListTile(
+            contentPadding: const EdgeInsetsDirectional.fromSTEB(
+              AppSpacing.lg,
+              0,
+              AppSpacing.md,
+              0,
+            ),
+            minTileHeight: AppSizes.minTouchTarget + AppSpacing.md,
+            minVerticalPadding: AppSpacing.sm,
+            leading: ContactPortrait(picture: picture, name: name),
+            title: Text(name, maxLines: 2, overflow: TextOverflow.ellipsis),
+            subtitle: details.isEmpty
+                ? null
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: details,
+                  ),
+            trailing: const Icon(AppIcons.chevron_right),
+            onTap: () => _openSavedContact(context, saved),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+Future<void> _openSavedContact(BuildContext context, SavedContact saved) =>
+    pushContactPage<void>(
+      context,
+      ContactPreviewScreen(
+        card: saved.card,
+        savedId: saved.id,
+        category: saved.category,
+      ),
+    );

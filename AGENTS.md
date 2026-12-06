@@ -87,8 +87,9 @@ Diese Datei ist für automatisierte und menschliche Beiträge gleichermaßen ver
      darf nur an das OS-Share-Sheet übergeben werden. Keine Umbenennungen, Verschiebungen,
      Hintergrundmutationen oder frei konfigurierbaren Nextcloud-Server. Für **„Kontaktkarten“**
      darf der Dateizugang nach separater Bestätigung eine verkleinerte Kopie ohne Kamerametadaten
-     im eigenen Ordner `/Campus Koethen Kontaktbilder` anlegen und einen öffentlichen Nur-Lese-Link
-     mit bestätigtem Ablaufdatum drei Kalendertage später erzeugen. Ausschließlich dieser Link
+     im eigenen Unterordner `/.Campus App/Freigegebene Bilder` anlegen und einen öffentlichen
+     Nur-Lese-Link mit bestätigtem Ablaufdatum drei Kalendertage später erzeugen. Für ältere
+     Kopien gilt der aufgezeichnete Pfad `/Campus Koethen Kontaktbilder` bei Widerruf und Löschung. Ausschließlich dieser Link
      darf in den QR-Code. Empfänger dürfen das Bild nach einem bewussten Tipp anonym über die
      erlaubten öffentlichen Pfade derselben Origin laden und Link und Bild geschützt mit der
      Kontaktkarte speichern. Die App speichert die nötigen Angaben für Widerruf und Löschung

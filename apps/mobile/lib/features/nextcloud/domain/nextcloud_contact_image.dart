@@ -6,7 +6,18 @@ import 'dart:typed_data';
 import 'nextcloud_account.dart';
 import 'nextcloud_profile.dart';
 
-const contactImageDirectory = '/Campus Koethen Kontaktbilder';
+const contactImageParent = '/.Campus App';
+const contactImageDirectory = '$contactImageParent/Freigegebene Bilder';
+
+enum ContactImageFolder {
+  legacy('/Campus Koethen Kontaktbilder'),
+  shared(contactImageDirectory);
+
+  const ContactImageFolder(this.path);
+
+  final String path;
+}
+
 const maxContactImageBytes = 2 * 1024 * 1024;
 
 String? contactImageEtag(Object? value) =>
@@ -107,6 +118,7 @@ abstract interface class NextcloudContactImages {
     NextcloudCredential account,
     String filename, {
     String? expectedEtag,
+    ContactImageFolder folder = ContactImageFolder.shared,
   });
   Future<Uint8List> downloadContactImage(Uri link);
 }

@@ -108,6 +108,28 @@ void main() {
     },
   );
 
+  test('revocation and retry keep the folder of an older share', () async {
+    final record = ContactImageRecord(
+      owner: 'demo',
+      filename: 'contact-card-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.png',
+      folder: ContactImageFolder.legacy,
+      expiry: ContactImageExpiry.afterCreation(now),
+      shareId: 7,
+    );
+    await journal.putImage(record);
+    cloud.failDelete = true;
+    await expectLater(service.remove(record), throwsA(isA<NextcloudFailure>()));
+    expect(journal.entries.single.folder, ContactImageFolder.legacy);
+    cloud.failDelete = false;
+    await service.cleanup();
+    expect(cloud.events, ['revoke', 'delete', 'delete']);
+    expect(cloud.deletedFolders, [
+      ContactImageFolder.legacy,
+      ContactImageFolder.legacy,
+    ]);
+    expect(journal.entries, isEmpty);
+  });
+
   test(
     'confirmed early removal revokes share and retries the copy deletion',
     () async {
@@ -152,6 +174,7 @@ class _Journal implements ContactImageJournal {
 
 class _Cloud implements NextcloudContactImages {
   final events = <String>[];
+  final deletedFolders = <ContactImageFolder>[];
   NextcloudFailureKind? uploadFailure;
   bool failShare = false;
   bool failDelete = false;
@@ -199,8 +222,10 @@ class _Cloud implements NextcloudContactImages {
     NextcloudCredential account,
     String filename, {
     String? expectedEtag,
+    ContactImageFolder folder = ContactImageFolder.shared,
   }) async {
     events.add('delete');
+    deletedFolders.add(folder);
     if (failDelete) throw const NextcloudFailure(NextcloudFailureKind.timeout);
   }
 
