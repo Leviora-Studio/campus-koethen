@@ -328,8 +328,6 @@
   "@canteenFavouritesEmptyMessage": {},
   "canteenFavouritesUnavailableHint": "Aktuell nicht im Speiseplan",
   "@canteenFavouritesUnavailableHint": {},
-  "canteenBalanceAction": "Guthaben prüfen",
-  "@canteenBalanceAction": {},
   "canteenBalanceTitle": "Mensa-Guthaben prüfen",
   "@canteenBalanceTitle": {},
   "canteenBalanceExplanation": "Halte deinen Studierendenausweis oder deine Mensakarte während des Scans ruhig an die NFC-Zone deines Geräts.",

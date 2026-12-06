@@ -30,7 +30,7 @@ Die App speichert Einstellungen, Sprache und Darstellung, ausgewählte Kanäle, 
 
 ### NFC-Guthabenprüfung der Mensakarte
 
-Wenn du „Guthaben prüfen“ auswählst, liest die App die NFC-Mensakarte. Sie speichert nur den letzten Saldo und den Zeitpunkt verschlüsselt auf dem Gerät. Die App erfasst keine Kartenkennung, behält keine Rohantwort und überträgt diese Daten nicht.
+Wenn du in der Mensa „Mensakarten-Guthaben“ antippst und den Scan startest, liest die App die NFC-Mensakarte. Sie speichert nur den letzten Saldo und den Zeitpunkt verschlüsselt auf dem Gerät. Die App erfasst keine Kartenkennung, behält keine Rohantwort und überträgt diese Daten nicht.
 
 ### Zentraler Hochschulzugang
 

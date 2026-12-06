@@ -113,11 +113,6 @@ class _CanteenScreenState extends ConsumerState<CanteenScreen>
       eyebrow: ModuleCategory.campus.label(l10n),
       title: menu?.displayName ?? selectedCanteenName ?? l10n.navCanteen,
       actions: <Widget>[
-        IconButton(
-          tooltip: l10n.canteenBalanceAction,
-          onPressed: () => showCanteenCardSheet(context),
-          icon: const Icon(AppIcons.currency_euro),
-        ),
         // Always reachable, even before a canteen has loaded: favourites are
         // not scoped to one canteen and outlive the picker's own state.
         IconButton(
@@ -135,7 +130,14 @@ class _CanteenScreenState extends ConsumerState<CanteenScreen>
           _FilterAction(slug: slug),
         ],
       ],
-      controls: slug == null ? null : _DayNavigator(),
+      controls: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          const _CardBalanceLine(),
+          if (slug != null) _DayNavigator(),
+        ],
+      ),
       body: switch (canteens) {
         AsyncLoading<Loaded<List<Canteen>>>() when !canteens.hasValue =>
           const LoadingView(),
@@ -413,6 +415,48 @@ class _MenuContent extends ConsumerWidget {
 /// The date is set in the display face and the arrows are plain controls beside
 /// it: the day is the loudest thing under the masthead because it is what the
 /// whole screen is about.
+/// The way to the canteen card's balance, right below the canteen's name:
+/// a line of its own with the NFC sign, opening the card reader.
+class _CardBalanceLine extends StatelessWidget {
+  const _CardBalanceLine();
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = context.l10n;
+    final AppColors colors = context.colors;
+    final AppMetrics metrics = context.metrics;
+    return Padding(
+      padding: EdgeInsets.symmetric(
+        horizontal: metrics.screenPadding - AppSpacing.sm,
+      ),
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: TextButton.icon(
+          onPressed: () => showCanteenCardSheet(context),
+          style: TextButton.styleFrom(
+            minimumSize: const Size(0, AppSizes.minTouchTarget),
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+            foregroundColor: colors.textPrimary,
+          ),
+          icon: Icon(AppIcons.nfc, color: colors.primary),
+          label: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Flexible(child: Text(l10n.canteenCardTitle)),
+              const SizedBox(width: AppSpacing.xs),
+              Icon(
+                AppIcons.chevron_right,
+                size: AppSizes.iconSmall,
+                color: colors.textSecondary,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _DayNavigator extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {

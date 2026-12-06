@@ -213,7 +213,6 @@
   "canteenFavouritesEmptyTitle": "No favourites yet",
   "canteenFavouritesEmptyMessage": "Tap the star on a dish in the menu to collect it here.",
   "canteenFavouritesUnavailableHint": "Not currently on the menu",
-  "canteenBalanceAction": "Check balance",
   "canteenBalanceTitle": "Check canteen balance",
   "canteenBalanceExplanation": "Keep your student ID or canteen card still against your device's NFC area while scanning.",
   "canteenBalanceExternalExplanation": "Android detected a compatible canteen card. The one-time read is already running; keep the card against the device.",
