@@ -209,12 +209,15 @@ class _ShortcutTile extends ConsumerWidget {
         children: <Widget>[
           Icon(module.icon, color: context.colors.primary),
           const SizedBox(height: AppSpacing.xs),
-          Text(
-            module.shortTitle(l10n),
-            textAlign: TextAlign.center,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.labelMedium,
+          // One line, made smaller where needed: a tile a quarter of the
+          // width would otherwise break "Stundenplan" inside the word.
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              module.shortTitle(l10n),
+              maxLines: 1,
+              style: Theme.of(context).textTheme.labelMedium,
+            ),
           ),
         ],
       ),
