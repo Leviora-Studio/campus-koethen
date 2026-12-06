@@ -95,9 +95,12 @@ export function calendarPeriod(start: string, end: string, allDay: boolean) {
   return { start: from.toISOString(), end: to.toISOString() };
 }
 
-/** Calendar attribution + whitespace-normalised, case-sensitive title + exact UTC period. */
+/**
+ * One entry per calendar and exact UTC period, whatever the titles say: the
+ * event post wins, then the editorial calendar entry, then Google.
+ */
 export function mergeCalendarEntries(entries: PublicCalendarEventDto[]): PublicCalendarEventDto[] {
-  const ranks = { editorial: 0, post: 1, google: 2 };
+  const ranks = { post: 0, editorial: 1, google: 2 };
   const sorted = [...entries].sort(
     (a, b) => ranks[a.source ?? 'google'] - ranks[b.source ?? 'google'] || a.id.localeCompare(b.id),
   );
@@ -106,7 +109,6 @@ export function mergeCalendarEntries(entries: PublicCalendarEventDto[]): PublicC
     const period = calendarPeriod(e.start, e.end, e.allDay);
     const key = JSON.stringify([
       e.calendarSlug,
-      e.title.trim().replace(/\s+/g, ' '),
       Date.parse(period.start),
       Date.parse(period.end),
       e.allDay,

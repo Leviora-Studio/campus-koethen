@@ -237,7 +237,7 @@ export class PublicCalendarController {
   @Get(':slug/entries')
   @ApiOperation({
     summary:
-      'Neutral calendar entries from editorial appointments, event posts and Google; editorial appointments win duplicates.',
+      'Neutral calendar entries from editorial appointments, event posts and Google; one entry per calendar and period, event posts before editorial appointments before Google.',
   })
   @ApiQuery({ name: 'from', required: false, description: 'YYYY-MM-DD' })
   @ApiQuery({ name: 'to', required: false, description: 'YYYY-MM-DD' })

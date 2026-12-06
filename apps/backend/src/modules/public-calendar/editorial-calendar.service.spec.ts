@@ -120,7 +120,7 @@ describe('editorial calendars', () => {
     expect((await service.events([], new Date(), new Date(), locale)).events).toEqual([]);
     expect(get).not.toHaveBeenCalled();
   });
-  it('merges all three sources, with the editorial appointment winning', async () => {
+  it('merges all three sources, with the event post winning', async () => {
     const { service, google, posts } = fixture();
     const post = {
       slug: 'demo-post',
@@ -161,6 +161,6 @@ describe('editorial calendars', () => {
       true,
     );
     expect(result.events).toHaveLength(1);
-    expect(result.events[0]?.source).toBe('editorial');
+    expect(result.events[0]?.source).toBe('post');
   });
 });
