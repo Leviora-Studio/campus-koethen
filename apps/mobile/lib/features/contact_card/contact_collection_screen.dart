@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/app_dimensions.dart';
+import '../../core/theme/app_icons.dart';
 import '../../core/theme/app_motion.dart';
 import '../../core/widgets/screen_scaffold.dart';
 import '../../l10n/l10n.dart';
@@ -85,7 +86,7 @@ class _ContactCollectionScreenState
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Icon(
-                Icons.style_outlined,
+                AppIcons.style_outlined,
                 color: theme.colorScheme.primary,
                 size: AppSizes.illustrationIcon,
               ),
@@ -102,7 +103,7 @@ class _ContactCollectionScreenState
       ),
       FilledButton.icon(
         onPressed: widget.onScan,
-        icon: const Icon(Icons.qr_code_scanner),
+        icon: const Icon(AppIcons.qr_code_scanner),
         label: Text(l10n.contactScan),
       ),
     ];
@@ -131,7 +132,7 @@ class _ContactCollectionScreenState
             IconButton.outlined(
               onPressed: current > 0 ? () => _turnTo(current - 1) : null,
               tooltip: l10n.contactPreviousCard,
-              icon: const Icon(Icons.arrow_back),
+              icon: const Icon(AppIcons.arrow_back),
               constraints: const BoxConstraints.tightFor(
                 width: AppSizes.minTouchTarget,
                 height: AppSizes.minTouchTarget,
@@ -152,7 +153,7 @@ class _ContactCollectionScreenState
                   ? () => _turnTo(current + 1)
                   : null,
               tooltip: l10n.contactNextCard,
-              icon: const Icon(Icons.arrow_forward),
+              icon: const Icon(AppIcons.arrow_forward),
               constraints: const BoxConstraints.tightFor(
                 width: AppSizes.minTouchTarget,
                 height: AppSizes.minTouchTarget,

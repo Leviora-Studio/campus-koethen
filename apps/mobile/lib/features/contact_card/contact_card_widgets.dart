@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_dimensions.dart';
+import '../../core/theme/app_icons.dart';
 import '../../core/theme/app_metrics.dart';
 import '../../l10n/l10n.dart';
 import 'contact_card.dart';
@@ -221,7 +222,8 @@ class ContactCardFace extends StatelessWidget {
                   ),
                 ] else
                   const Spacer(),
-                if (compact) Icon(Icons.chevron_right, color: colors.onPrimary),
+                if (compact)
+                  Icon(AppIcons.chevron_right, color: colors.onPrimary),
               ],
             ),
             const SizedBox(height: AppSpacing.lg),
@@ -302,7 +304,7 @@ class _ContactPortrait extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final fallback = Icon(Icons.person_outline, color: colors.primary);
+    final fallback = Icon(AppIcons.person_outline, color: colors.primary);
     return DecoratedBox(
       decoration: BoxDecoration(
         shape: BoxShape.circle,
@@ -343,10 +345,10 @@ class _ContactCardDetail extends StatelessWidget {
       children: [
         Icon(
           switch (field) {
-            ContactField.email => Icons.mail_outline,
-            ContactField.phone => Icons.phone_outlined,
-            ContactField.webex => Icons.videocam_outlined,
-            _ => Icons.person_outline,
+            ContactField.email => AppIcons.mail_outline,
+            ContactField.phone => AppIcons.phone_outlined,
+            ContactField.webex => AppIcons.videocam_outlined,
+            _ => AppIcons.person_outline,
           },
           color: theme.colorScheme.onSurfaceVariant,
           size: AppSizes.iconSmall,

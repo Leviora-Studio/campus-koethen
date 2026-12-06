@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/app_dimensions.dart';
+import '../../core/theme/app_icons.dart';
 import '../../core/widgets/screen_scaffold.dart';
 import '../../l10n/l10n.dart';
 import '../community/application/community_controllers.dart';
@@ -104,7 +105,7 @@ class _ContactCardScreenState extends ConsumerState<ContactCardScreen> {
                 const LinearProgressIndicator(),
               OutlinedButton.icon(
                 onPressed: _scan,
-                icon: const Icon(Icons.qr_code_scanner),
+                icon: const Icon(AppIcons.qr_code_scanner),
                 label: Text(l10n.contactScan),
               ),
               const SizedBox(height: AppSpacing.xs),
@@ -170,12 +171,12 @@ class _OwnCardActions extends StatelessWidget {
     final l10n = context.l10n;
     final share = FilledButton.icon(
       onPressed: onShare,
-      icon: const Icon(Icons.ios_share),
+      icon: const Icon(AppIcons.ios_share),
       label: Text(l10n.contactShare),
     );
     final edit = OutlinedButton.icon(
       onPressed: onEdit,
-      icon: const Icon(Icons.edit_outlined),
+      icon: const Icon(AppIcons.edit_outlined),
       label: Text(l10n.contactEdit),
     );
     return LayoutBuilder(
@@ -220,7 +221,7 @@ class _CollectionEntry extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: ListTile(
         onTap: onOpen,
-        leading: const Icon(Icons.style_outlined),
+        leading: const Icon(AppIcons.style_outlined),
         title: Text(
           l10n.contactSaved,
           style: theme.textTheme.titleMedium?.copyWith(
@@ -231,7 +232,7 @@ class _CollectionEntry extends StatelessWidget {
           final value? => Text(l10n.contactSavedCount(value)),
           null => null,
         },
-        trailing: const Icon(Icons.chevron_right),
+        trailing: const Icon(AppIcons.chevron_right),
         iconColor: colors.onPrimaryContainer,
         textColor: colors.onPrimaryContainer,
         minVerticalPadding: AppSpacing.md,

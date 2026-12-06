@@ -22,6 +22,7 @@ abstract final class AppIcons {
   static const IconData archive_outlined = TablerIcons.archive;
   static const IconData arrow_back = TablerIcons.arrow_left;
   static const IconData arrow_drop_down = TablerIcons.chevron_down;
+  static const IconData arrow_forward = TablerIcons.arrow_right;
   static const IconData article = TablerIcons.news;
   static const IconData article_outlined = TablerIcons.news;
   static const IconData assignment_outlined = TablerIcons.clipboard_text;
@@ -148,6 +149,7 @@ abstract final class AppIcons {
   static const IconData public_outlined = TablerIcons.world;
   static const IconData push_pin_outlined = TablerIcons.pin;
   static const IconData quiz_outlined = TablerIcons.help_hexagon;
+  static const IconData qr_code_scanner = TablerIcons.scan;
   static const IconData radio_button_unchecked = TablerIcons.circle;
   static const IconData rate_review = TablerIcons.message_2;
   static const IconData rate_review_outlined = TablerIcons.message_2;
@@ -186,6 +188,7 @@ abstract final class AppIcons {
   static const IconData star = TablerIcons.star_filled;
   static const IconData star_border = TablerIcons.star;
   static const IconData star_outline = TablerIcons.star;
+  static const IconData style_outlined = TablerIcons.cards;
   static const IconData sort_ascending = TablerIcons.sort_ascending;
   static const IconData support_agent_outlined = TablerIcons.headset;
   static const IconData swap_horiz = TablerIcons.arrows_exchange;
@@ -202,6 +205,7 @@ abstract final class AppIcons {
   static const IconData upload_file_outlined = TablerIcons.upload;
   static const IconData view_agenda_outlined = TablerIcons.layout_list;
   static const IconData view_day_outlined = TablerIcons.layout_rows;
+  static const IconData videocam_outlined = TablerIcons.video;
   static const IconData visibility = TablerIcons.eye;
   static const IconData visibility_off = TablerIcons.eye_off;
   static const IconData visibility_off_outlined = TablerIcons.eye_off;
