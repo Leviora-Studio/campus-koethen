@@ -242,7 +242,7 @@ void main() {
         findsOneWidget,
         reason: 'the room field of a timetable slot is a room',
       );
-      expect(find.widgetWithText(OutlinedButton, 'Raum suchen'), findsNothing);
+      expect(find.widgetWithText(TextButton, 'Raum suchen'), findsNothing);
     });
 
     testWidgets('offers room search for a room the catalogue does not have', (
@@ -253,7 +253,7 @@ void main() {
       expect(find.textContaining('auf dem Plan'), findsNothing);
       expect(find.text('X.999'), findsOneWidget);
       final Finder searchButton = find.widgetWithText(
-        OutlinedButton,
+        TextButton,
         'Raum suchen',
       );
       expect(searchButton, findsOneWidget);

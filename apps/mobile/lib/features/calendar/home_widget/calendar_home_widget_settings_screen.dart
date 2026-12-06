@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_dimensions.dart';
 import '../../../core/theme/app_icons.dart';
+import '../../../core/theme/app_metrics.dart';
 import '../../../core/widgets/screen_scaffold.dart';
 import '../../../l10n/l10n.dart';
 import 'calendar_home_widget_gateway.dart';
@@ -87,7 +88,10 @@ class _CalendarHomeWidgetSettingsScreenState
                 : null,
           ),
           Padding(
-            padding: const EdgeInsets.all(AppSpacing.lg),
+            padding: EdgeInsets.symmetric(
+              horizontal: context.metrics.screenPadding,
+              vertical: AppSpacing.lg,
+            ),
             child: Semantics(
               readOnly: true,
               child: Text(l10n.calendarHomeWidgetPrivacyNotice),
@@ -95,7 +99,9 @@ class _CalendarHomeWidgetSettingsScreenState
           ),
           if (settings.enabled && platform == TargetPlatform.android)
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+              padding: EdgeInsets.symmetric(
+                horizontal: context.metrics.screenPadding,
+              ),
               child: FilledButton.icon(
                 onPressed: _requesting ? null : _requestPin,
                 icon: const Icon(AppIcons.add),
@@ -104,7 +110,9 @@ class _CalendarHomeWidgetSettingsScreenState
             ),
           if (settings.enabled && platform == TargetPlatform.iOS)
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+              padding: EdgeInsets.symmetric(
+                horizontal: context.metrics.screenPadding,
+              ),
               child: Text(l10n.calendarHomeWidgetAddIos),
             ),
         ],

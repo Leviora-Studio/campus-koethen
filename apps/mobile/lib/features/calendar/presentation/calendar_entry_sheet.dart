@@ -8,6 +8,7 @@ import "package:campus_koethen/core/theme/app_icons.dart";
 import '../../../core/locale/formatters.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimensions.dart';
+import '../../../core/theme/app_metrics.dart';
 import '../../../core/widgets/sheet_header.dart';
 import '../../../l10n/l10n.dart';
 import '../../campusmap/application/campus_map_providers.dart';
@@ -104,10 +105,10 @@ class _PostSheet extends StatelessWidget {
   Widget build(BuildContext context) => SafeArea(
     top: false,
     child: SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.lg,
+      padding: EdgeInsets.fromLTRB(
+        context.metrics.screenPadding,
         0,
-        AppSpacing.lg,
+        context.metrics.screenPadding,
         AppSpacing.lg,
       ),
       child: Column(
@@ -191,10 +192,10 @@ class CalendarEntrySheet extends ConsumerWidget {
     return SafeArea(
       top: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.lg,
+        padding: EdgeInsets.fromLTRB(
+          context.metrics.screenPadding,
           0,
-          AppSpacing.lg,
+          context.metrics.screenPadding,
           AppSpacing.lg,
         ),
         child: SingleChildScrollView(

@@ -35,6 +35,14 @@ abstract final class AppDateFormats {
     () => DateFormat.yMMMMEEEEd(locale),
   ).format(value.toLocal());
 
+  /// e.g. `Mittwoch, 22. Juli` · `Wednesday, July 22` — a day heading
+  /// whose year goes without saying.
+  static String weekdayDayMonth(DateTime value, String locale) => _cached(
+    'weekdayDayMonth',
+    locale,
+    () => DateFormat.MMMMEEEEd(locale),
+  ).format(value.toLocal());
+
   /// e.g. `22.07.2026, 14:05` · `Jul 22, 2026 14:05`
   static String dateTime(DateTime value, String locale) => _cached(
     'dateTime',

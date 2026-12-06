@@ -97,12 +97,20 @@ class WeekStrip extends StatelessWidget {
               Row(
                 children: <Widget>[
                   Expanded(
-                    child: Text(
-                      AppDateFormats.monthAndYear(selected, locale),
-                      key: const Key('weekStripMonthLabel'),
-                      style: Theme.of(context).textTheme.titleSmall,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                    // The strip is wider than the content column so the
+                    // seven days have room; the month lines up with the
+                    // column, like every other heading.
+                    child: Padding(
+                      padding: const EdgeInsetsDirectional.only(
+                        start: AppSpacing.xs,
+                      ),
+                      child: Text(
+                        AppDateFormats.monthAndYear(selected, locale),
+                        key: const Key('weekStripMonthLabel'),
+                        style: Theme.of(context).textTheme.titleSmall,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
                   ),
                   TextButton.icon(

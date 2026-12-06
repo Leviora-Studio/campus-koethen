@@ -460,13 +460,54 @@ class _DayColumn extends StatelessWidget {
     CalendarSource.savedEvents => AppIcons.public,
   };
 
+  static const double _iconSize = 12;
+
+  /// Narrower boxes leave the icon out; above this the source is always
+  /// shown, never by colour alone.
+  static const double _iconMinWidth = AppSpacing.xxl + AppSpacing.sm;
+
+  /// How far the title may be set smaller so its longest word fits the box
+  /// whole: a word broken in the middle reads as a fault. Words longer than
+  /// that still wrap; the detail sheet always has the full title.
+  static const double _minWordFit = 0.8;
+
+  static double _wordFit(
+    String title,
+    TextStyle? style,
+    TextScaler scaler,
+    TextDirection direction,
+    double width,
+  ) {
+    if (width <= 0) return 1;
+    double longest = 0;
+    for (final String word in title.split(RegExp(r'\s+'))) {
+      if (word.isEmpty) continue;
+      final TextPainter painter = TextPainter(
+        text: TextSpan(text: word, style: style),
+        textDirection: direction,
+        textScaler: scaler,
+        maxLines: 1,
+      )..layout();
+      if (painter.width > longest) longest = painter.width;
+      painter.dispose();
+    }
+    if (longest <= width) return 1;
+    return (width / longest).clamp(_minWordFit, 1.0);
+  }
+
   @override
   Widget build(BuildContext context) {
     final AppLocalizations l10n = context.l10n;
     final ColorScheme colors = Theme.of(context).colorScheme;
     final double pxPerMinute = hourHeight / 60;
     final int gridStart = range.startHour * 60;
-    final TextStyle? titleStyle = Theme.of(context).textTheme.labelSmall;
+    // No tracking: a column is narrow, and letter spacing only pushes
+    // whole words past its edge.
+    final TextStyle? titleStyle = Theme.of(
+      context,
+    ).textTheme.labelSmall?.copyWith(letterSpacing: 0);
+    final TextScaler scaler = MediaQuery.textScalerOf(context);
+    final TextDirection direction = Directionality.of(context);
     final double gridExtent = range.hourCount * hourHeight + hourHeight / 2;
 
     // Measured once per column rather than per entry: how tall one line of the
@@ -594,14 +635,27 @@ class _DayColumn extends StatelessWidget {
                                     : (constraints.maxHeight / lineHeight)
                                           .floor()
                                           .clamp(1, 4);
+                                final bool withIcon =
+                                    constraints.maxWidth >= _iconMinWidth;
+                                final double textWidth = withIcon
+                                    ? constraints.maxWidth -
+                                          _iconSize -
+                                          AppSpacing.xxs
+                                    : constraints.maxWidth;
+                                final double fit = _wordFit(
+                                  item.entry.title,
+                                  titleStyle,
+                                  scaler,
+                                  direction,
+                                  textWidth,
+                                );
                                 return Row(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: <Widget>[
-                                    if (constraints.maxWidth >=
-                                        AppSpacing.xxl + AppSpacing.sm) ...[
+                                    if (withIcon) ...[
                                       Icon(
                                         _iconFor(item.entry.source),
-                                        size: 12,
+                                        size: _iconSize,
                                         color: foreground,
                                       ),
                                       const SizedBox(width: AppSpacing.xxs),
@@ -613,6 +667,9 @@ class _DayColumn extends StatelessWidget {
                                         // other view — a shape, so it survives
                                         // greyscale and colour blindness.
                                         style: titleStyle?.copyWith(
+                                          fontSize: titleStyle.fontSize == null
+                                              ? null
+                                              : titleStyle.fontSize! * fit,
                                           color: calendarColor == null
                                               ? null
                                               : foreground,

@@ -4,6 +4,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_dimensions.dart';
+import '../../../core/theme/app_metrics.dart';
 import '../../../l10n/l10n.dart';
 import 'event_channel_list.dart';
 import '../../../core/widgets/screen_scaffold.dart';
@@ -28,10 +29,10 @@ class ManageCalendarsScreen extends StatelessWidget {
       body: Column(
         children: <Widget>[
           Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.lg,
+            padding: EdgeInsets.fromLTRB(
+              context.metrics.screenPadding,
               AppSpacing.md,
-              AppSpacing.lg,
+              context.metrics.screenPadding,
               0,
             ),
             child: Align(

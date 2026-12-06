@@ -817,7 +817,9 @@ class _WeekView extends ConsumerWidget {
                       style: Theme.of(context).textTheme.titleSmall,
                     ),
                   ),
-                  IconButton.filledTonal(
+                  // The same accent as "Heute" in the day view's strip.
+                  IconButton(
+                    color: Theme.of(context).colorScheme.primary,
                     tooltip: l10n.calendarToday,
                     onPressed: () =>
                         ref.read(calendarFocusedDayProvider.notifier).today(),

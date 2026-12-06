@@ -168,7 +168,7 @@ class EventChannelTile extends StatelessWidget {
               onPressed: onOpenInGoogle,
               icon: const Icon(AppIcons.open_in_new),
             ),
-          Switch.adaptive(value: selected, onChanged: onChanged),
+          Switch(value: selected, onChanged: onChanged),
         ],
       ),
     );
