@@ -157,6 +157,7 @@ abstract final class AppIcons {
   static const IconData receipt_long_outlined = TablerIcons.receipt;
   static const IconData refresh = TablerIcons.refresh;
   static const IconData remove_circle_outline = TablerIcons.circle_minus;
+  static const IconData forward = TablerIcons.arrow_forward_up;
   static const IconData reply = TablerIcons.arrow_back_up;
   static const IconData reply_all = TablerIcons.arrow_back_up_double;
   static const IconData reply_outlined = TablerIcons.arrow_back_up;

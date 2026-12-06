@@ -894,6 +894,8 @@ void main() {
 
       expect(find.text('Antworten'), findsOneWidget);
       expect(find.text('Allen antworten'), findsNothing);
+      // Forwarding is always offered, as an icon beside the answers.
+      expect(find.byTooltip('Weiterleiten'), findsOneWidget);
       // Quoted history of a plain-text reply is collapsed too.
       expect(find.textContaining('Demo alt'), findsNothing);
       await tester.tap(find.text('Verlauf anzeigen'));
@@ -1642,6 +1644,93 @@ void main() {
       expect(sent.text, contains('> Demo-Einladung'));
       expect(sent.html, contains('<blockquote type="cite"'));
       expect(sent.html, contains('<p>Demo-Einladung</p>'));
+    });
+  });
+
+  group('forwarding', () {
+    MailMessageDetail original({Uint8List? bytes}) => MailMessageDetail(
+      id: '9',
+      subject: 'Demo-Rundmail',
+      from: const MailAddress(email: 'alice@hs-anhalt.de'),
+      to: const <MailAddress>[],
+      date: null,
+      body: 'Demo-Einladung',
+      attachments: <MailAttachment>[
+        MailAttachment(
+          filename: 'demo-plan.pdf',
+          mediaType: 'application/pdf',
+          sizeBytes: 3,
+          bytes: bytes,
+        ),
+      ],
+    );
+
+    testWidgets('lists the original attachments and sends them, fetching '
+        'their bytes from the server', (WidgetTester tester) async {
+      final store = InMemoryMailCredentialStore()..write(_creds);
+      final gateway = FakeMailGateway(
+        detailsById: <String, MailMessageDetail>{
+          '9': original(bytes: Uint8List.fromList(<int>[1, 2, 3])),
+        },
+      );
+      await pumpScreen(
+        tester,
+        MailComposeScreen(
+          draft: ComposeDraft.forward(
+            original(),
+            header: '---------- Weitergeleitete Nachricht ----------',
+            source: (mailboxPath: 'INBOX', id: '9'),
+          ),
+        ),
+        overrides: _mail(gateway, store),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Weiterleiten'), findsWidgets);
+      expect(find.text('demo-plan.pdf'), findsOneWidget);
+      expect(find.text('WG: Demo-Rundmail'), findsOneWidget);
+
+      await tester.enterText(find.byType(TextFormField).at(0), 'x@y.de');
+      await tester.enterText(find.byType(TextFormField).last, 'Zur Info');
+      await tester.tap(find.byIcon(AppIcons.send_outlined));
+      await tester.pumpAndSettle();
+
+      final OutgoingMessage sent = gateway.sent.single;
+      expect(gateway.lastIncludeAttachmentBytes, isTrue);
+      expect(sent.attachments.single.filename, 'demo-plan.pdf');
+      expect(sent.attachments.single.bytes, <int>[1, 2, 3]);
+      expect(sent.text, startsWith('Zur Info\n\n---------- Weitergeleitete'));
+      expect(sent.text, contains('Demo-Einladung'));
+      expect(sent.text, isNot(contains('> Demo-Einladung')));
+    });
+
+    testWidgets('sends no attachment the writer removed', (
+      WidgetTester tester,
+    ) async {
+      final store = InMemoryMailCredentialStore()..write(_creds);
+      final gateway = FakeMailGateway();
+      await pumpScreen(
+        tester,
+        MailComposeScreen(
+          draft: ComposeDraft.forward(
+            original(bytes: Uint8List.fromList(<int>[1, 2, 3])),
+            header: 'Kopf',
+            source: (mailboxPath: 'INBOX', id: '9'),
+          ),
+        ),
+        overrides: _mail(gateway, store),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Anhang entfernen'));
+      await tester.pumpAndSettle();
+      expect(find.text('demo-plan.pdf'), findsNothing);
+
+      await tester.enterText(find.byType(TextFormField).at(0), 'x@y.de');
+      await tester.tap(find.byIcon(AppIcons.send_outlined));
+      await tester.pumpAndSettle();
+
+      expect(gateway.sent.single.attachments, isEmpty);
     });
   });
 

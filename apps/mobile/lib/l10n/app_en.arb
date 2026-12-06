@@ -738,6 +738,8 @@
   "mailCancel": "Cancel",
   "mailReply": "Reply",
   "mailReplyAll": "Reply all",
+  "mailForward": "Forward",
+  "mailForwardedMessage": "Forwarded message",
   "mailErrorProtocolStep": "Unexpected response from the mail server (step: {step}{reason}).",
   "@mailErrorProtocolStep": { "placeholders": { "step": { "type": "String" }, "reason": { "type": "String" } } },
   "mailMove": "Move",

@@ -114,8 +114,9 @@ Anhangs nutzt den ganzen Bildschirm.
   Thunderbird; im Klartext „Am … schrieb …:“, „Ursprüngliche Nachricht“ oder ein `>`-Block am
   Ende) sind hinter „Verlauf anzeigen“ eingeklappt. Bleibt darüber nichts stehen, etwa bei einer
   reinen Weiterleitung, wird nichts eingeklappt.
-- **Antworten** und — nur wenn es weitere Empfänger erreicht — **Allen antworten** liegen in einer
-  festen Leiste am unteren Rand; Verschieben und Löschen in der Kopfzeile.
+- **Antworten**, — nur wenn es weitere Empfänger erreicht — **Allen antworten** und
+  **Weiterleiten** liegen in einer festen Leiste am unteren Rand; Verschieben und Löschen in der
+  Kopfzeile.
 - **Beim Antworten** bleibt das Textfeld für die eigene Antwort leer. Darunter steht nach
   „Am … schrieb …:“ die beantwortete Nachricht, nicht bearbeitbar und so dargestellt wie in der
   Nachrichtenansicht, Bilder eingeschlossen. Erst beim Senden wird sie zitiert: als HTML-Zitat
@@ -124,6 +125,14 @@ Anhangs nutzt den ganzen Bildschirm.
   Formulare und eingebettete Frames der Nachricht werden nicht übernommen; ein Bild, dessen
   Inhalt die Nachricht nicht mitgebracht hat, entfällt. Dateianhänge der beantworteten
   Nachricht werden wie üblich nicht mitgesendet.
+- **Beim Weiterleiten** bleiben die Empfänger leer, der Betreff erhält „WG:“ (außer er trägt
+  schon „WG:“, „Fwd:“ oder „FW:“). Unter dem eigenen Text folgt ein Kopfblock
+  („Weitergeleitete Nachricht“ mit Von, Datum, Betreff, An, Cc) und darunter die Nachricht
+  unverändert, ohne `>`-Zitat und ohne `blockquote`; eingebettete Bilder reisen wie beim
+  Antworten als Inline-Teile mit. Die **Dateianhänge** der Nachricht stehen bereits in der
+  Anhangliste und lassen sich einzeln entfernen. Was das Gerät noch nicht hat, lädt der
+  Verfassen-Screen erst beim Senden einmal direkt von `mail.hs-anhalt.de` nach. Es gelten
+  dieselben Grenzen für Anzahl und Größe wie für ausgewählte Dateien.
 
 ## Offline & Synchronisierung
 
@@ -441,6 +450,9 @@ Antworten
       (z. B. Verteiler, Sekretariate), ist stattdessen diese Adresse der Empfänger.
 - [ ] „Allen antworten” adressiert zusätzlich alle ursprünglichen Empfänger (Cc),
       **ohne** die eigene Adresse.
+- [ ] „Weiterleiten” öffnet den Verfassen-Screen mit leeren Empfängern, „WG: …”-Betreff,
+      Kopfblock und Originaltext; die Anhänge des Originals stehen in der Liste, lassen sich
+      entfernen und kommen beim Empfänger vollständig an.
 
 Barrierefreiheit / i18n
 

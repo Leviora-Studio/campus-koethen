@@ -96,4 +96,42 @@ void main() {
       expect(quote.inlineImages, isEmpty);
     });
   });
+
+  group('a forwarded message', () {
+    ReplyQuote forward({String? html}) => ReplyQuote(
+      attribution: '---------- Weitergeleitete Nachricht ----------\nVon: Demo',
+      forwarded: true,
+      original: MailMessageDetail(
+        id: '1',
+        subject: 'Demo',
+        from: const MailAddress(email: 'demo@hs-anhalt.de'),
+        to: const <MailAddress>[],
+        date: null,
+        body: 'Zeile eins\nZeile zwei',
+        html: html,
+      ),
+    );
+
+    test('sets the original below the header as it is, unquoted', () {
+      expect(
+        forward().plainText('Zur Info'),
+        'Zur Info\n\n---------- Weitergeleitete Nachricht ----------\n'
+        'Von: Demo\n\nZeile eins\nZeile zwei',
+      );
+    });
+
+    test('shows the original in full, not as a cited quote', () {
+      final String html = forward(
+        html: '<body><p>Original</p></body>',
+      ).html('Zur Info');
+
+      expect(html, isNot(contains('<blockquote')));
+      expect(
+        html,
+        contains('Weitergeleitete Nachricht ----------<br>Von: Demo'),
+      );
+      expect(html, contains('<p>Original</p>'));
+      expect(html.indexOf('Zur Info'), lessThan(html.indexOf('Original')));
+    });
+  });
 }

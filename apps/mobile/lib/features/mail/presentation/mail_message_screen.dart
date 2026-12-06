@@ -71,6 +71,45 @@ class _MailMessageScreenState extends ConsumerState<MailMessageScreen> {
     context.push(AppRoutes.mailCompose, extra: draft);
   }
 
+  /// Opens the compose screen with [detail] forwarded: its header block,
+  /// its text and its attachments, the recipients left to the writer.
+  void _forward(
+    BuildContext context,
+    MailMessageDetail detail,
+    MailMessageRef messageRef,
+  ) {
+    final AppLocalizations l10n = context.l10n;
+    final String locale = Localizations.localeOf(context).languageCode;
+    String names(List<MailAddress> addresses) =>
+        addresses.map(_withAddress).join(', ');
+    final String header = forwardHeader(
+      title: l10n.mailForwardedMessage,
+      lines: <(String, String)>[
+        (l10n.mailHeaderFrom, _withAddress(detail.from)),
+        (
+          l10n.mailHeaderDate,
+          detail.date == null
+              ? ''
+              : AppDateFormats.dateTime(detail.date!, locale),
+        ),
+        (l10n.mailComposeSubject, detail.subject),
+        (l10n.mailHeaderTo, names(detail.to)),
+        (l10n.mailHeaderCc, names(detail.cc)),
+      ],
+    );
+    context.push(
+      AppRoutes.mailCompose,
+      extra: ComposeDraft.forward(detail, header: header, source: messageRef),
+    );
+  }
+
+  static String _withAddress(MailAddress address) {
+    final String name = address.display.trim();
+    return name.isEmpty || name == address.email
+        ? address.email
+        : '$name <${address.email}>';
+  }
+
   Future<void> _delete(MailMessageRef messageRef) async {
     final AppLocalizations l10n = context.l10n;
     final bool confirmed =
@@ -198,6 +237,7 @@ class _MailMessageScreenState extends ConsumerState<MailMessageScreen> {
               offerReplyAll: _replyAllAddsRecipients(detail, self),
               onReply: () => _reply(context, detail, all: false),
               onReplyAll: () => _reply(context, detail, all: true),
+              onForward: () => _forward(context, detail, messageRef),
             ),
           ],
         ),
@@ -218,19 +258,22 @@ class _MailMessageScreenState extends ConsumerState<MailMessageScreen> {
   }
 }
 
-/// The two answers to a message, always within reach at the bottom.
+/// The answers to a message and its forward, always within reach at the
+/// bottom.
 class _ReplyBar extends StatelessWidget {
   const _ReplyBar({
     required this.enabled,
     required this.offerReplyAll,
     required this.onReply,
     required this.onReplyAll,
+    required this.onForward,
   });
 
   final bool enabled;
   final bool offerReplyAll;
   final VoidCallback onReply;
   final VoidCallback onReplyAll;
+  final VoidCallback onForward;
 
   @override
   Widget build(BuildContext context) {
@@ -277,6 +320,12 @@ class _ReplyBar extends StatelessWidget {
                   ),
                 ),
               ],
+              const SizedBox(width: AppSpacing.sm),
+              IconButton.outlined(
+                onPressed: enabled ? onForward : null,
+                tooltip: l10n.mailForward,
+                icon: const Icon(AppIcons.forward),
+              ),
             ],
           ),
         ),

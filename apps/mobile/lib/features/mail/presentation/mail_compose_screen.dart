@@ -15,6 +15,7 @@ import '../../../core/theme/app_dimensions.dart';
 import '../../../l10n/l10n.dart';
 import '../application/mail_account_controller.dart';
 import '../application/mail_compose_controller.dart';
+import '../application/mail_inbox_controller.dart';
 import '../data/mail_attachment_picker.dart';
 import '../domain/mail_credentials.dart';
 import '../domain/mail_failure.dart';
@@ -34,6 +35,66 @@ class _DraftAttachment {
 
   final PickedMailFile file;
   final int? sizeBytes;
+}
+
+/// An attachment of the forwarded message, read like a picked file. The
+/// bytes the device holds are used as they are; the others are fetched
+/// from the server once, for all attachments together, when the message is
+/// sent.
+class _ForwardedMailFile implements PickedMailFile {
+  _ForwardedMailFile(this._attachment, this._index, this._original);
+
+  final MailAttachment _attachment;
+  final int _index;
+  final Future<MailMessageDetail> Function() _original;
+
+  @override
+  String get filename => _attachment.filename;
+
+  @override
+  String get mediaType => _attachment.mediaType;
+
+  @override
+  Future<int?> sizeBytes() async {
+    final int? known = _attachment.bytes?.length ?? _attachment.sizeBytes;
+    if (known != null) return known;
+    try {
+      return (await _bytes()).length;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<Uint8List> readBytes({
+    int maxBytes = MailAttachmentLimits.maxFileBytes,
+  }) async {
+    final Uint8List bytes = await _bytes();
+    if (bytes.length > maxBytes) {
+      throw const MailAttachmentLimitException(
+        MailAttachmentBudgetIssue.fileTooLarge,
+      );
+    }
+    return bytes;
+  }
+
+  Future<Uint8List> _bytes() async {
+    final Uint8List? held = _attachment.bytes;
+    if (held != null) return held;
+    final List<MailAttachment> fetched = (await _original()).attachments;
+    // The server lists the parts in the same order; the name confirms it.
+    final MailAttachment? match =
+        _index < fetched.length && fetched[_index].filename == filename
+        ? fetched[_index]
+        : fetched
+              .where((MailAttachment a) => a.filename == filename)
+              .firstOrNull;
+    final Uint8List? bytes = match?.bytes;
+    if (bytes == null) {
+      throw const MailFailure(MailFailureKind.attachmentUnreadable);
+    }
+    return bytes;
+  }
 }
 
 /// Compose a text-only message. The sender is always the signed-in account
@@ -63,8 +124,14 @@ class _MailComposeScreenState extends ConsumerState<MailComposeScreen> {
   final FocusNode _toFocus = FocusNode();
   final FocusNode _ccFocus = FocusNode();
 
-  /// The message being answered; null for a new message.
+  /// The message being answered or forwarded; null for a new message.
   ReplyQuote? get _quote => widget.draft?.quote;
+
+  String _title(AppLocalizations l10n) => switch (_quote) {
+    null => l10n.mailComposeTitle,
+    ReplyQuote(forwarded: true) => l10n.mailForward,
+    _ => l10n.mailReply,
+  };
 
   /// Ephemeral compose-only state — like the text controllers, this never
   /// leaves the screen except mapped into an [OutgoingMessage] at send time.
@@ -78,6 +145,24 @@ class _MailComposeScreenState extends ConsumerState<MailComposeScreen> {
     _ccController = TextEditingController(text: draft.cc.join(', '));
     _subjectController = TextEditingController(text: draft.subject);
     _bodyController = TextEditingController(text: draft.body);
+    final ({String mailboxPath, String id})? source = draft.forwardSource;
+    Future<MailMessageDetail>? original;
+    Future<MailMessageDetail> fetchOriginal() => original ??= source == null
+        ? Future<MailMessageDetail>.error(
+            const MailFailure(MailFailureKind.attachmentUnreadable),
+          )
+        : ref
+              .read(mailInboxControllerProvider.notifier)
+              .downloadAttachments(source);
+    for (final (int index, MailAttachment attachment)
+        in draft.forwardedAttachments.indexed) {
+      _attachments.add(
+        _DraftAttachment(
+          file: _ForwardedMailFile(attachment, index, fetchOriginal),
+          sizeBytes: attachment.bytes?.length ?? attachment.sizeBytes,
+        ),
+      );
+    }
   }
 
   @override
@@ -368,7 +453,7 @@ class _MailComposeScreenState extends ConsumerState<MailComposeScreen> {
       canPop: !sending && !_hasContent,
       onPopInvokedWithResult: _onPopInvoked,
       child: ScreenScaffold(
-        title: _quote == null ? l10n.mailComposeTitle : l10n.mailReply,
+        title: _title(l10n),
         compactTitle: true,
         singleLineTitle: true,
         actions: <Widget>[
