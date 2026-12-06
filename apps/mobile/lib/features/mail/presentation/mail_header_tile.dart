@@ -31,6 +31,7 @@ class MailHeaderTile extends ConsumerWidget {
     required this.locale,
     this.showRecipients = false,
     this.now,
+    this.preview,
     super.key,
   });
 
@@ -40,6 +41,9 @@ class MailHeaderTile extends ConsumerWidget {
 
   /// The moment the time labels are relative to; the current time if null.
   final DateTime? now;
+
+  /// The first words of the message, when its body is on the device.
+  final String? preview;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -59,6 +63,9 @@ class MailHeaderTile extends ConsumerWidget {
     final String subject = header.subject.trim().isEmpty
         ? l10n.mailNoSubject
         : header.subject;
+    final String? shownPreview = preview?.trim().isEmpty ?? true
+        ? null
+        : preview!.trim();
     final String? time = header.date == null
         ? null
         : mailListTimeLabel(
@@ -76,6 +83,7 @@ class MailHeaderTile extends ConsumerWidget {
       sender,
       subject,
       if (header.date != null) AppDateFormats.dateTime(header.date!, locale),
+      ?shownPreview,
     ].join(', ');
 
     // Long press (and the matching screen reader action) deletes: the delete
@@ -154,7 +162,7 @@ class MailHeaderTile extends ConsumerWidget {
                             const SizedBox(height: AppSpacing.xxs),
                             Text(
                               subject,
-                              maxLines: 2,
+                              maxLines: shownPreview == null ? 2 : 1,
                               overflow: TextOverflow.ellipsis,
                               style: text.bodyMedium?.copyWith(
                                 color: unread
@@ -165,6 +173,15 @@ class MailHeaderTile extends ConsumerWidget {
                                     : FontWeight.w400,
                               ),
                             ),
+                            if (shownPreview != null)
+                              Text(
+                                shownPreview,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: text.bodySmall?.copyWith(
+                                  color: colors.textSecondary,
+                                ),
+                              ),
                           ],
                         ),
                       ),

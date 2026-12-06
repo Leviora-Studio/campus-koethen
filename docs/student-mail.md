@@ -85,8 +85,14 @@ wieder beim Zurückgehen zum Postfach, das dabei seinen Stand behält. Auch die 
 Anhangs nutzt den ganzen Bildschirm.
 
 - **Postfachliste:** Zeilen mit Initialen, Absender, kompakter Zeit (Uhrzeit heute, „Gestern“,
-  Wochentag, sonst Datum) und bis zu zweizeiligem Betreff, gruppiert in „Heute“, „Gestern“,
-  „Diese Woche“ und danach je Monat. Ungelesen ist dreifach markiert: Akzentbalken am Rand,
+  Wochentag, sonst Datum), Betreff und — sobald der Inhalt im Offline-Cache liegt — einer bis zu
+  zweizeiligen Vorschau, gruppiert in „Heute“, „Gestern“, „Diese Woche“ und danach je Monat.
+  Die Vorschau (höchstens 160 Zeichen, ohne zitierten Verlauf und Signatur) wird beim Speichern
+  einer Nachricht in deren Metadaten im verschlüsselten Cache abgelegt und mit dem Inhalt
+  gelöscht; sie verlässt das Gerät nicht. Für vor dieser Änderung gespeicherte Inhalte wird sie
+  beim Lesen nur im Arbeitsspeicher abgeleitet. Nur der Posteingang zeigt Vorschauen, weil nur er
+  gecacht wird und IMAP-UIDs je Ordner verschieden sind. Ohne gecachten Inhalt darf der Betreff
+  zwei Zeilen nutzen. Ungelesen ist dreifach markiert: Akzentbalken am Rand,
   fette Schrift und Zeit in Akzentfarbe — nie nur über Farbe.
 - **Nachrichtenkopf:** Betreff als Überschrift, Absender mit Initialen und Adresse, eine kompakte
   Empfängerzeile („An mich, … +2“); ein Tipp darauf zeigt Von, An, Cc, Antwort an und das

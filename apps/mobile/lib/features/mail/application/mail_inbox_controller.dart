@@ -410,6 +410,16 @@ mailInboxControllerProvider =
       retry: (_, _) => null,
     );
 
+/// Preview lines of the cached INBOX messages by id, re-read whenever the
+/// cache changes. Only the INBOX is cached, and ids are per-mailbox UIDs, so
+/// other folders must not use these.
+final FutureProvider<Map<String, String>> mailPreviewsProvider =
+    FutureProvider<Map<String, String>>((Ref ref) async {
+      ref.watch(mailSessionGenerationProvider);
+      ref.watch(mailCacheRevisionProvider);
+      return ref.read(mailCacheStoreProvider).readPreviews();
+    });
+
 /// Identifies one message: its mailbox path and its per-mailbox id (UID).
 typedef MailMessageRef = ({String mailboxPath, String id});
 

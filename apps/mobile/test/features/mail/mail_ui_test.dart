@@ -1199,6 +1199,48 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('shows the first words of cached messages, only in the inbox', (
+      WidgetTester tester,
+    ) async {
+      _tallSurface(tester);
+      final store = InMemoryMailCredentialStore()..write(_creds);
+      final MemoryMailCache cache = MemoryMailCache(now: _testClock);
+      await cache.saveHeaders(<MailMessageHeader>[_header()]);
+      await cache.saveMessage(
+        MailMessageDetail(
+          id: '1',
+          subject: 'Hallo Welt',
+          from: const MailAddress(email: 'alice@hs-anhalt.de', name: 'Alice'),
+          to: const <MailAddress>[],
+          date: DateTime.utc(2026, 7, 20, 9, 30),
+          body: 'Demo Vorschau\nzweite Zeile\n\n> zitiert',
+        ),
+      );
+      final gateway = FakeMailGateway(
+        inbox: <MailMessageHeader>[_header()],
+        folders: const <MailFolder>[
+          MailFolder.inbox(),
+          MailFolder(path: 'Sent', name: 'Sent', role: MailFolderRole.sent),
+        ],
+      );
+      await pumpScreen(
+        tester,
+        const MailScreen(),
+        overrides: _mail(gateway, store, cache: cache),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Demo Vorschau zweite Zeile'), findsOneWidget);
+
+      // Another folder's id "1" is a different message there.
+      await tester.tap(find.byIcon(AppIcons.folder_outlined));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Gesendet'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Demo Vorschau zweite Zeile'), findsNothing);
+    });
+
     testWidgets('folder picker lists mailboxes and switches the selection', (
       WidgetTester tester,
     ) async {

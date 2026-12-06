@@ -100,6 +100,10 @@ class MailInboxScreen extends ConsumerWidget {
     final MailLiveSyncStatus live = ref.watch(mailLiveSyncControllerProvider);
     final MailPaginationStatus pagination = ref.watch(mailPaginationProvider);
     final bool cacheDegraded = ref.watch(mailCacheDegradedProvider);
+    // Only the INBOX is cached; ids of other folders are other UIDs.
+    final Map<String, String> previews = folder.isInbox
+        ? ref.watch(mailPreviewsProvider).value ?? const <String, String>{}
+        : const <String, String>{};
 
     return ScreenScaffold(
       eyebrow: ModuleCategory.study.label(l10n),
@@ -282,6 +286,7 @@ class MailInboxScreen extends ConsumerWidget {
                       header: entry.header!,
                       locale: locale,
                       now: now,
+                      preview: previews[entry.header!.id],
                       showRecipients: folder.role == MailFolderRole.sent,
                     ),
                     if (divided)

@@ -740,6 +740,63 @@ void main() {
       expect(search.keys, <String>['2']);
     });
   });
+  group('message previews', () {
+    MailMessageDetail message(String id, String body) => MailMessageDetail(
+      id: id,
+      subject: 'Demo $id',
+      from: const MailAddress(email: 'demo@example.test'),
+      to: const <MailAddress>[],
+      date: DateTime.utc(2026, 8, 19),
+      body: body,
+    );
+
+    Future<EncryptedMailCache> encrypted() async {
+      final EncryptedBox box = EncryptedBox(
+        boxName: MailCacheManager.secureBoxName,
+        keyStorageKey: MailCacheManager.keyStorageKey,
+        storage: _storage,
+        hive: Hive,
+        initializeHive: () async {},
+      );
+      expect((await box.openChecked()).isOpen, isTrue);
+      return EncryptedMailCache(box, now: () => DateTime.utc(2026, 9, 1));
+    }
+
+    for (final String kind in <String>['memory', 'encrypted']) {
+      test('follow the cached bodies ($kind)', () async {
+        final MailCacheStore cache = kind == 'memory'
+            ? MemoryMailCache(now: () => DateTime.utc(2026, 9, 1))
+            : await encrypted();
+
+        await cache.saveMessages(<MailMessageDetail>[
+          message('1', 'Demo eins\nmit Zeile'),
+          message('2', 'Demo zwei'),
+        ]);
+        expect(await cache.readPreviews(), <String, String>{
+          '1': 'Demo eins mit Zeile',
+          '2': 'Demo zwei',
+        });
+
+        await cache.removeMessage('1');
+        expect(await cache.readPreviews(), <String, String>{'2': 'Demo zwei'});
+
+        await cache.clearCachedBodies();
+        expect(await cache.readPreviews(), isEmpty);
+      });
+    }
+
+    test('are derived for bodies cached before previews existed', () async {
+      final EncryptedMailCache cache = await encrypted();
+      await cache.saveMessages(<MailMessageDetail>[message('1', 'Demo alt')]);
+      final EncryptedBox box = cache.box;
+      final Map<String, dynamic> metadata =
+          jsonDecode((await box.read('metadata.v1'))!) as Map<String, dynamic>;
+      (metadata['1'] as Map<String, dynamic>).remove('preview');
+      await box.write('metadata.v1', jsonEncode(metadata));
+
+      expect(await cache.readPreviews(), <String, String>{'1': 'Demo alt'});
+    });
+  });
 }
 
 /// Records which keys were written so the batching guarantee is observable.
