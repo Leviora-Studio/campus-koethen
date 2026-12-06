@@ -58,6 +58,11 @@ class ChatWallpaperView extends ConsumerWidget {
             ? width / screen.width
             : 1;
         int pixels(double logical) => math.max(1, (logical * ratio).round());
+        final ColorFilter? motifs =
+            wallpaper is PresetWallpaper &&
+                (wallpaper as PresetWallpaper).preset.faint
+            ? _strengthen(brightness)
+            : null;
         final DecorationImage? image = switch (wallpaper) {
           NoWallpaper() => null,
           PresetWallpaper(:final ChatWallpaperPreset preset)
@@ -68,6 +73,7 @@ class ChatWallpaperView extends ConsumerWidget {
                 width: pixels(_tileExtent * factor),
               ),
               scale: ratio,
+              colorFilter: motifs,
               repeat: ImageRepeat.repeat,
               fit: BoxFit.none,
               alignment: Alignment.topLeft,
@@ -78,6 +84,7 @@ class ChatWallpaperView extends ConsumerWidget {
               AssetImage(preset.asset(brightness)),
               height: pixels(height),
             ),
+            colorFilter: motifs,
             fit: BoxFit.cover,
           ),
           CustomWallpaper(:final String fileId) => DecorationImage(
@@ -99,6 +106,23 @@ class ChatWallpaperView extends ConsumerWidget {
       },
     );
   }
+}
+
+/// Pushes every colour of a faint pattern [AppColors.wallpaperMotifGain]
+/// times further from the pattern's plain ground: the ground stays as it
+/// is, the fine motifs on it become visible.
+ColorFilter _strengthen(Brightness brightness) {
+  final Color ground = brightness == Brightness.dark
+      ? AppColors.wallpaperGroundDark
+      : AppColors.wallpaperGroundLight;
+  const double k = AppColors.wallpaperMotifGain;
+  double offset(double channel) => (1 - k) * channel * 255;
+  return ColorFilter.matrix(<double>[
+    k, 0, 0, 0, offset(ground.r), //
+    0, k, 0, 0, offset(ground.g), //
+    0, 0, k, 0, offset(ground.b), //
+    0, 0, 0, 1, 0, //
+  ]);
 }
 
 /// A frosted bar over the wallpaper: the surface, slightly see-through and

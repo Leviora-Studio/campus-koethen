@@ -31,11 +31,15 @@ enum ChatDensity {
 /// screen and are cropped to it.
 @immutable
 class ChatWallpaperPreset {
-  const ChatWallpaperPreset(this.id, {required this.tiled});
+  const ChatWallpaperPreset(this.id, {required this.tiled, this.faint = false});
 
   /// File name stem, such as `01-doodles`.
   final String id;
   final bool tiled;
+
+  /// Drawn in fine strokes barely off the plain ground; shown with its
+  /// motifs strengthened so it reads as a pattern at all.
+  final bool faint;
 
   String asset(Brightness brightness) =>
       'assets/chat_wallpapers/$id-'
@@ -52,21 +56,21 @@ class ChatWallpaperPreset {
 /// The bundled set, in the order the picker shows it: calm patterns,
 /// calm full pictures, the subject patterns, then the bold pictures.
 const List<ChatWallpaperPreset> chatWallpaperPresets = <ChatWallpaperPreset>[
-  ChatWallpaperPreset('01-doodles', tiled: true),
-  ChatWallpaperPreset('02-confetti', tiled: true),
-  ChatWallpaperPreset('03-botanical', tiled: true),
-  ChatWallpaperPreset('04-paper', tiled: true),
-  ChatWallpaperPreset('05-science', tiled: true),
-  ChatWallpaperPreset('06-gradient', tiled: false),
-  ChatWallpaperPreset('07-waves', tiled: false),
-  ChatWallpaperPreset('08-contours', tiled: false),
-  ChatWallpaperPreset('12-informatik', tiled: true),
-  ChatWallpaperPreset('13-ingenieurwesen', tiled: true),
-  ChatWallpaperPreset('14-biotechnologie', tiled: true),
-  ChatWallpaperPreset('15-architektur-vermessung', tiled: true),
-  ChatWallpaperPreset('16-design', tiled: true),
-  ChatWallpaperPreset('17-wirtschaft', tiled: true),
-  ChatWallpaperPreset('18-oekotrophologie', tiled: true),
+  ChatWallpaperPreset('01-doodles', tiled: true, faint: true),
+  ChatWallpaperPreset('02-confetti', tiled: true, faint: true),
+  ChatWallpaperPreset('03-botanical', tiled: true, faint: true),
+  ChatWallpaperPreset('04-paper', tiled: true, faint: true),
+  ChatWallpaperPreset('05-science', tiled: true, faint: true),
+  ChatWallpaperPreset('06-gradient', tiled: false, faint: true),
+  ChatWallpaperPreset('07-waves', tiled: false, faint: true),
+  ChatWallpaperPreset('08-contours', tiled: false, faint: true),
+  ChatWallpaperPreset('12-informatik', tiled: true, faint: true),
+  ChatWallpaperPreset('13-ingenieurwesen', tiled: true, faint: true),
+  ChatWallpaperPreset('14-biotechnologie', tiled: true, faint: true),
+  ChatWallpaperPreset('15-architektur-vermessung', tiled: true, faint: true),
+  ChatWallpaperPreset('16-design', tiled: true, faint: true),
+  ChatWallpaperPreset('17-wirtschaft', tiled: true, faint: true),
+  ChatWallpaperPreset('18-oekotrophologie', tiled: true, faint: true),
   ChatWallpaperPreset('09-mesh', tiled: false),
   ChatWallpaperPreset('10-sky', tiled: false),
   ChatWallpaperPreset('11-leaves', tiled: false),
