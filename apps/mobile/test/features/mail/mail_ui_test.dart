@@ -966,7 +966,7 @@ void main() {
       expect(find.text('Dies ist der Nachrichtentext.'), findsOneWidget);
       expect(find.byIcon(AppIcons.image_not_supported_outlined), findsNothing);
       expect(gateway.markedSeen, contains('1'));
-      // Attachments are listed; the image previews inline automatically.
+      // Attachments are listed as rows; the image shows as a small thumbnail.
       expect(find.text('Anhänge'), findsOneWidget);
       expect(find.text('bericht.pdf'), findsOneWidget);
       expect(find.text('bild.png'), findsOneWidget);

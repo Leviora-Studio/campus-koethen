@@ -713,7 +713,6 @@
   "mailAttachmentShare": "Share or save",
   "mailAttachmentDownload": "Download attachment",
   "mailAttachmentDownloadFailed": "The attachment could not be downloaded. Please try again.",
-  "mailAttachmentPreviewUnavailable": "No preview is available for this attachment.",
   "documentShare": "Share or save",
   "documentPreviewUnavailable": "No preview is available for this file.",
   "mailRetry": "Try again",

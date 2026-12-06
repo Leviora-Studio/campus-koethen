@@ -8,6 +8,7 @@ import 'package:campus_koethen/features/mail/domain/mail_message.dart';
 import 'package:campus_koethen/features/mail/presentation/mail_attachment_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import "package:campus_koethen/core/theme/app_dimensions.dart";
 import "package:campus_koethen/core/theme/app_icons.dart";
 
 import '../../support/pump_app.dart';
@@ -85,7 +86,7 @@ const List<int> _pngBytes = <int>[
 
 void main() {
   group('MailAttachmentView', () {
-    testWidgets('renders image attachments inline automatically', (
+    testWidgets('an image attachment is one row with a small thumbnail', (
       WidgetTester tester,
     ) async {
       final attachment = MailAttachment(
@@ -104,6 +105,18 @@ void main() {
       expect(find.text('foto.png'), findsOneWidget);
       expect(find.byType(Image), findsOneWidget);
       expect(find.byIcon(AppIcons.ios_share), findsOneWidget);
+      // The picture sits small in the row; the full size opens on a tap.
+      expect(
+        tester.getSize(find.byType(Image)).height,
+        lessThanOrEqualTo(AppSizes.listAvatar),
+      );
+      expect(
+        find.descendant(
+          of: find.byType(ListTile),
+          matching: find.byType(Image),
+        ),
+        findsOneWidget,
+      );
     });
 
     testWidgets('shows understandable placeholder for corrupt image bytes', (
@@ -124,9 +137,10 @@ void main() {
 
       expect(find.text('corrupted.png'), findsOneWidget);
       expect(find.byIcon(AppIcons.broken_image_outlined), findsOneWidget);
+      // No large notice block: the row's badge says it.
       expect(
         find.text('Für diesen Anhang ist keine Vorschau möglich.'),
-        findsOneWidget,
+        findsNothing,
       );
     });
 

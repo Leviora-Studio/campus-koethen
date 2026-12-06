@@ -1150,8 +1150,6 @@
   "@mailAttachmentDownload": {},
   "mailAttachmentDownloadFailed": "Der Anhang konnte nicht geladen werden. Bitte versuche es erneut.",
   "@mailAttachmentDownloadFailed": {},
-  "mailAttachmentPreviewUnavailable": "Für diesen Anhang ist keine Vorschau möglich.",
-  "@mailAttachmentPreviewUnavailable": {},
   "documentShare": "Teilen oder speichern",
   "@documentShare": {},
   "documentPreviewUnavailable": "Für diese Datei ist keine Vorschau möglich.",

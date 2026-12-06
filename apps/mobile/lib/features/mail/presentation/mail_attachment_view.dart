@@ -28,8 +28,9 @@ AppDocument _asDocument(MailAttachment a) => AppDocument(
 
 /// One attachment in the message detail.
 ///
-/// Downloaded image attachments preview inline automatically; tapping any
-/// downloaded attachment opens it in the shared [DocumentViewerScreen].
+/// Always a single row. A downloaded image shows as a small thumbnail in
+/// the row's badge; tapping any attachment opens it full size in the shared
+/// [DocumentViewerScreen].
 class MailAttachmentView extends StatefulWidget {
   const MailAttachmentView({
     required this.attachment,
@@ -140,9 +141,6 @@ class _MailAttachmentViewState extends State<MailAttachmentView> {
             ),
     );
 
-    final Uint8List? imageBytes = _attachment.isImage
-        ? _attachment.bytes
-        : null;
     final AppColors colors = context.colors;
     return Card(
       margin: EdgeInsets.zero,
@@ -153,35 +151,7 @@ class _MailAttachmentViewState extends State<MailAttachmentView> {
         borderRadius: BorderRadius.circular(AppRadius.card),
         side: BorderSide(color: colors.outline, width: AppSizes.hairline),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          if (imageBytes != null)
-            // The preview opens the same attachment as the tile below it. Left
-            // in the tree it was a second, unlabelled tap target announcing
-            // only "image" — so it is excluded and the tile stays the one way
-            // in.
-            ExcludeSemantics(
-              child: InkWell(
-                onTap: _open,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxHeight: 240),
-                  child: Image.memory(
-                    imageBytes,
-                    fit: BoxFit.contain,
-                    errorBuilder:
-                        (
-                          BuildContext context,
-                          Object error,
-                          StackTrace? stackTrace,
-                        ) => const _ImageErrorPlaceholder(),
-                  ),
-                ),
-              ),
-            ),
-          tile,
-        ],
-      ),
+      child: tile,
     );
   }
 }
@@ -204,7 +174,8 @@ String mailAttachmentTypeLabel(MailAttachment attachment) {
       : clean.toUpperCase();
 }
 
-/// A square plate with the file type's icon.
+/// A square plate with the file type's icon, or a small thumbnail of a
+/// downloaded image.
 class _FileBadge extends StatelessWidget {
   const _FileBadge({required this.attachment});
 
@@ -213,64 +184,43 @@ class _FileBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppColors colors = context.colors;
+    Widget icon(IconData data) =>
+        Icon(data, size: AppSizes.iconSmall, color: colors.onPrimaryContainer);
+    final Uint8List? bytes = attachment.isImage ? attachment.bytes : null;
     return ExcludeSemantics(
       child: SizedBox.square(
         dimension: AppSizes.listAvatar,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(AppRadius.badge),
+          child: ColoredBox(
             color: colors.primaryContainer,
-            borderRadius: BorderRadius.circular(AppRadius.badge),
-          ),
-          child: Icon(
-            attachment.isImage
-                ? AppIcons.image_outlined
-                : attachment.mediaType.toLowerCase() == 'application/pdf'
-                ? AppIcons.description_outlined
-                : AppIcons.insert_drive_file_outlined,
-            size: AppSizes.iconSmall,
-            color: colors.onPrimaryContainer,
+            child: bytes != null
+                ? Image.memory(
+                    bytes,
+                    fit: BoxFit.cover,
+                    cacheWidth: _thumbnailPixels(context),
+                    errorBuilder:
+                        (
+                          BuildContext context,
+                          Object error,
+                          StackTrace? stackTrace,
+                        ) => icon(AppIcons.broken_image_outlined),
+                  )
+                : icon(
+                    attachment.isImage
+                        ? AppIcons.image_outlined
+                        : attachment.mediaType.toLowerCase() ==
+                              'application/pdf'
+                        ? AppIcons.description_outlined
+                        : AppIcons.insert_drive_file_outlined,
+                  ),
           ),
         ),
       ),
     );
   }
-}
 
-class _ImageErrorPlaceholder extends StatelessWidget {
-  const _ImageErrorPlaceholder();
-
-  @override
-  Widget build(BuildContext context) {
-    final AppLocalizations l10n = context.l10n;
-    final ColorScheme colors = Theme.of(context).colorScheme;
-    final TextTheme text = Theme.of(context).textTheme;
-
-    return ColoredBox(
-      color: colors.surfaceContainerHighest.withValues(alpha: 0.5),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          vertical: AppSpacing.lg,
-          horizontal: AppSpacing.md,
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: <Widget>[
-            Icon(
-              AppIcons.broken_image_outlined,
-              size: AppSizes.icon,
-              color: colors.onSurfaceVariant,
-            ),
-            const SizedBox(width: AppSpacing.sm),
-            Flexible(
-              child: Text(
-                l10n.mailAttachmentPreviewUnavailable,
-                style: text.bodySmall?.copyWith(color: colors.onSurfaceVariant),
-                textAlign: TextAlign.center,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  /// Decodes the thumbnail at the size it is shown, not at full size.
+  static int _thumbnailPixels(BuildContext context) =>
+      (AppSizes.listAvatar * MediaQuery.devicePixelRatioOf(context)).ceil();
 }
