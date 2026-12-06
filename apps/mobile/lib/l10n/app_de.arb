@@ -1083,6 +1083,22 @@
   "@mailFoldersTitle": {},
   "mailFoldersTooltip": "Ordner wählen",
   "@mailFoldersTooltip": {},
+  "mailFoldersArrange": "Anordnen",
+  "@mailFoldersArrange": {},
+  "mailFoldersArrangeDone": "Fertig",
+  "@mailFoldersArrangeDone": {},
+  "mailFoldersArrangeHint": "Ordner am Griff an die gewünschte Stelle ziehen. Die Reihenfolge gilt nur auf diesem Gerät.",
+  "@mailFoldersArrangeHint": {},
+  "mailFoldersArrangeReset": "Standardreihenfolge",
+  "@mailFoldersArrangeReset": {},
+  "mailFolderMoveHandle": "{folder} verschieben",
+  "@mailFolderMoveHandle": {
+    "placeholders": {
+      "folder": {
+        "type": "String"
+      }
+    }
+  },
   "mailFolderInbox": "Posteingang",
   "@mailFolderInbox": {},
   "mailFolderSent": "Gesendet",
@@ -1232,6 +1248,10 @@
       }
     }
   },
+  "mailComposeFromLabel": "Von",
+  "@mailComposeFromLabel": {},
+  "mailComposeBodyHint": "Nachricht verfassen",
+  "@mailComposeBodyHint": {},
   "mailComposeTo": "An",
   "@mailComposeTo": {},
   "mailComposeCc": "Cc",

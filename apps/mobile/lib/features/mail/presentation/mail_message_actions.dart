@@ -96,7 +96,10 @@ class _FolderChoice extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final AppLocalizations l10n = context.l10n;
-    final AsyncValue<List<MailFolder>> folders = ref.watch(mailFoldersProvider);
+    // In the person's own order, like the folder list.
+    final AsyncValue<List<MailFolder>> folders = ref.watch(
+      orderedMailFoldersProvider,
+    );
     return SafeArea(
       child: ConstrainedBox(
         constraints: BoxConstraints(

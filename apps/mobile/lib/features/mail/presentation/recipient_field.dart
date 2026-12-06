@@ -22,6 +22,7 @@ class RecipientAutocompleteField extends ConsumerStatefulWidget {
     this.enabled = true,
     this.validator,
     this.icon,
+    this.decoration,
     super.key,
   });
 
@@ -36,6 +37,11 @@ class RecipientAutocompleteField extends ConsumerStatefulWidget {
   final bool enabled;
   final String? Function(String?)? validator;
   final IconData? icon;
+
+  /// Replaces the default boxed decoration, for a form that sets its
+  /// fields as lines (the compose screen). [label], [helperText] and
+  /// [icon] are then the caller's to place.
+  final InputDecoration? decoration;
 
   @override
   ConsumerState<RecipientAutocompleteField> createState() =>
@@ -136,11 +142,13 @@ class _RecipientAutocompleteFieldState
               enableSuggestions: false,
               textInputAction: TextInputAction.next,
               validator: widget.validator,
-              decoration: InputDecoration(
-                labelText: widget.label,
-                helperText: widget.helperText,
-                prefixIcon: widget.icon == null ? null : Icon(widget.icon),
-              ),
+              decoration:
+                  widget.decoration ??
+                  InputDecoration(
+                    labelText: widget.label,
+                    helperText: widget.helperText,
+                    prefixIcon: widget.icon == null ? null : Icon(widget.icon),
+                  ),
             );
           },
       optionsViewBuilder:

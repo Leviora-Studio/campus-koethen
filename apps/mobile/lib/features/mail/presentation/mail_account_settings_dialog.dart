@@ -4,6 +4,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/theme/app_dimensions.dart';
+import '../../../core/theme/app_typography.dart';
 import '../../../l10n/l10n.dart';
 import '../application/mail_account_controller.dart';
 import 'mail_error_messages.dart';
@@ -62,6 +64,10 @@ class _MailAccountSettingsState
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final String? email = ref
+        .watch(mailAccountControllerProvider)
+        .value
+        ?.emailAddress;
     return PopScope(
       canPop: !_saving,
       child: AlertDialog(
@@ -69,12 +75,20 @@ class _MailAccountSettingsState
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              // Which mailbox these settings belong to — read-only, in the
+              // data face, like the line under the inbox title.
+              if (email != null) ...[
+                Text(email, style: context.type.dataSmall),
+                const SizedBox(height: AppSpacing.lg),
+              ],
               TextField(
                 controller: _name,
                 enabled: !_saving,
                 decoration: InputDecoration(labelText: l10n.mailSetupNameLabel),
               ),
+              const SizedBox(height: AppSpacing.lg),
               TextField(
                 controller: _password,
                 enabled: !_saving,
@@ -87,11 +101,13 @@ class _MailAccountSettingsState
                   helperMaxLines: 3,
                 ),
               ),
-              if (_error case final String error)
+              if (_error case final String error) ...[
+                const SizedBox(height: AppSpacing.md),
                 Text(
                   error,
                   style: TextStyle(color: Theme.of(context).colorScheme.error),
                 ),
+              ],
             ],
           ),
         ),

@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import "package:campus_koethen/core/theme/app_icons.dart";
 
 import '../../../core/documents/app_document.dart';
+import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_metrics.dart';
 import '../../../core/theme/app_dimensions.dart';
 import '../../../l10n/l10n.dart';
@@ -378,65 +379,99 @@ class _MailComposeScreenState extends ConsumerState<MailComposeScreen> {
           ),
         ],
         body: SafeArea(
+          top: false,
           child: Form(
             key: _formKey,
+            // Set like a mail client, not like a form: the header fields are
+            // lines with their name in front, the text is the page itself.
             child: ListView(
-              padding: EdgeInsets.all(context.metrics.screenPadding),
+              padding: EdgeInsets.zero,
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.manual,
               children: <Widget>[
                 if (email != null)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                    child: Text(
-                      l10n.mailComposeFrom(email),
-                      style: Theme.of(context).textTheme.bodySmall,
+                  _HeaderLine(
+                    label: l10n.mailComposeFromLabel,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: AppSpacing.md,
+                      ),
+                      child: Text(
+                        email,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: context.colors.textSecondary,
+                        ),
+                      ),
                     ),
                   ),
-                RecipientAutocompleteField(
-                  controller: _toController,
-                  focusNode: _toFocus,
-                  enabled: !sending,
+                _HeaderLine(
                   label: l10n.mailComposeTo,
-                  helperText: l10n.mailComposeRecipientsHint,
-                  icon: AppIcons.alternate_email,
-                  validator: _validateTo,
+                  child: RecipientAutocompleteField(
+                    controller: _toController,
+                    focusNode: _toFocus,
+                    enabled: !sending,
+                    label: l10n.mailComposeTo,
+                    validator: _validateTo,
+                    decoration: _lineDecoration(
+                      context,
+                      hint: l10n.mailComposeRecipientsHint,
+                    ),
+                  ),
                 ),
-                const SizedBox(height: AppSpacing.md),
-                RecipientAutocompleteField(
-                  controller: _ccController,
-                  focusNode: _ccFocus,
-                  enabled: !sending,
+                _HeaderLine(
                   label: l10n.mailComposeCc,
-                  icon: AppIcons.group_outlined,
-                  validator: _validateCc,
-                ),
-                const SizedBox(height: AppSpacing.md),
-                TextFormField(
-                  controller: _subjectController,
-                  enabled: !sending,
-                  textInputAction: TextInputAction.next,
-                  decoration: InputDecoration(
-                    labelText: l10n.mailComposeSubject,
+                  child: RecipientAutocompleteField(
+                    controller: _ccController,
+                    focusNode: _ccFocus,
+                    enabled: !sending,
+                    label: l10n.mailComposeCc,
+                    validator: _validateCc,
+                    decoration: _lineDecoration(context),
                   ),
                 ),
-                const SizedBox(height: AppSpacing.md),
-                TextFormField(
-                  controller: _bodyController,
-                  enabled: !sending,
-                  minLines: 8,
-                  maxLines: null,
-                  keyboardType: TextInputType.multiline,
-                  decoration: InputDecoration(
-                    labelText: l10n.mailComposeBody,
-                    alignLabelWithHint: true,
+                _HeaderLine(
+                  child: TextFormField(
+                    controller: _subjectController,
+                    enabled: !sending,
+                    textInputAction: TextInputAction.next,
+                    textCapitalization: TextCapitalization.sentences,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                    decoration: _lineDecoration(
+                      context,
+                      hint: l10n.mailComposeSubject,
+                    ),
                   ),
                 ),
-                if (_attachments.isNotEmpty) ...<Widget>[
-                  const SizedBox(height: AppSpacing.md),
-                  for (int index = 0; index < _attachments.length; index++)
-                    _AttachmentTile(
-                      attachment: _attachments[index],
-                      totalLabel: index == 0
-                          ? l10n.mailComposeAttachmentTotal(
+                if (_attachments.isNotEmpty)
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      context.metrics.screenPadding - AppSpacing.sm,
+                      AppSpacing.sm,
+                      context.metrics.screenPadding - AppSpacing.sm,
+                      0,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        for (
+                          int index = 0;
+                          index < _attachments.length;
+                          index++
+                        )
+                          _AttachmentTile(
+                            attachment: _attachments[index],
+                            enabled: !sending,
+                            onRemove: () => _removeAttachment(index),
+                          ),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.sm,
+                          ),
+                          child: Text(
+                            l10n.mailComposeAttachmentTotal(
                               humanFileSize(
                                 _attachmentTotalBytes,
                                 locale: Localizations.localeOf(
@@ -449,12 +484,35 @@ class _MailComposeScreenState extends ConsumerState<MailComposeScreen> {
                                   context,
                                 ).languageCode,
                               ),
-                            )
-                          : null,
-                      enabled: !sending,
-                      onRemove: () => _removeAttachment(index),
+                            ),
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(color: context.colors.textSecondary),
+                          ),
+                        ),
+                      ],
                     ),
-                ],
+                  ),
+                Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    context.metrics.screenPadding,
+                    AppSpacing.sm,
+                    context.metrics.screenPadding,
+                    AppSpacing.xxl,
+                  ),
+                  child: TextFormField(
+                    controller: _bodyController,
+                    enabled: !sending,
+                    minLines: 12,
+                    maxLines: null,
+                    keyboardType: TextInputType.multiline,
+                    textCapitalization: TextCapitalization.sentences,
+                    style: Theme.of(context).textTheme.bodyLarge,
+                    decoration: _lineDecoration(
+                      context,
+                      hint: l10n.mailComposeBodyHint,
+                    ).copyWith(contentPadding: EdgeInsets.zero),
+                  ),
+                ),
               ],
             ),
           ),
@@ -464,24 +522,92 @@ class _MailComposeScreenState extends ConsumerState<MailComposeScreen> {
   }
 }
 
-/// One picked-but-not-yet-sent attachment: filename, formatted size and a
-/// remove action.
+/// A field drawn as a bare line of text: no box, no fill. The line under
+/// it is the [_HeaderLine]'s.
+InputDecoration _lineDecoration(BuildContext context, {String? hint}) =>
+    InputDecoration(
+      hintText: hint,
+      hintMaxLines: 1,
+      filled: false,
+      isDense: true,
+      contentPadding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
+      border: InputBorder.none,
+      enabledBorder: InputBorder.none,
+      focusedBorder: InputBorder.none,
+      disabledBorder: InputBorder.none,
+      errorBorder: InputBorder.none,
+      focusedErrorBorder: InputBorder.none,
+    );
+
+/// One header line of the message — "Von", "An", "Cc", the subject — with
+/// its name in a fixed column and a hairline underneath, like a desktop
+/// mail client.
+class _HeaderLine extends StatelessWidget {
+  const _HeaderLine({required this.child, this.label});
+
+  /// Width of the name column: room for "From"/"Von" and "Cc" alike.
+  static const double _labelWidth = 48;
+
+  final String? label;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppColors colors = context.colors;
+    final String? name = label;
+    return Container(
+      constraints: const BoxConstraints(minHeight: AppSizes.minTouchTarget),
+      margin: EdgeInsetsDirectional.only(start: context.metrics.screenPadding),
+      padding: EdgeInsetsDirectional.only(end: context.metrics.screenPadding),
+      decoration: BoxDecoration(
+        border: Border(
+          bottom: BorderSide(color: colors.outline, width: AppSizes.hairline),
+        ),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          if (name != null)
+            SizedBox(
+              width: _labelWidth,
+              child: Padding(
+                padding: const EdgeInsets.only(top: AppSpacing.md),
+                child: ExcludeSemantics(
+                  child: Text(
+                    name,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: colors.textSecondary,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          Expanded(
+            child: name == null ? child : Semantics(label: name, child: child),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// One picked-but-not-yet-sent attachment: type badge, filename, size and
+/// a remove action — the same compact row the reader shows.
 class _AttachmentTile extends StatelessWidget {
   const _AttachmentTile({
     required this.attachment,
-    required this.totalLabel,
     required this.enabled,
     required this.onRemove,
   });
 
   final _DraftAttachment attachment;
-  final String? totalLabel;
   final bool enabled;
   final VoidCallback onRemove;
 
   @override
   Widget build(BuildContext context) {
     final AppLocalizations l10n = context.l10n;
+    final AppColors colors = context.colors;
     final int? size = attachment.sizeBytes;
     final String sizeLabel = size == null
         ? ''
@@ -494,25 +620,44 @@ class _AttachmentTile extends StatelessWidget {
         attachment.file.filename,
         sizeLabel,
       ),
-      child: Card(
-        margin: const EdgeInsets.only(bottom: AppSpacing.sm),
-        child: ListTile(
-          leading: const Icon(AppIcons.insert_drive_file_outlined),
-          title: Text(
-            attachment.file.filename,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+        child: Material(
+          color: colors.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadius.card),
+            side: BorderSide(color: colors.outline, width: AppSizes.hairline),
           ),
-          subtitle: Text(
-            <String>[
-              sizeLabel,
-              ?totalLabel,
-            ].where((String part) => part.isNotEmpty).join(' · '),
-          ),
-          trailing: IconButton(
-            onPressed: enabled ? onRemove : null,
-            tooltip: l10n.mailComposeAttachmentRemove,
-            icon: const Icon(AppIcons.close),
+          clipBehavior: Clip.antiAlias,
+          child: ListTile(
+            dense: true,
+            leading: ExcludeSemantics(
+              child: SizedBox.square(
+                dimension: AppSizes.listAvatar,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: colors.primaryContainer,
+                    borderRadius: BorderRadius.circular(AppRadius.badge),
+                  ),
+                  child: Icon(
+                    AppIcons.insert_drive_file_outlined,
+                    size: AppSizes.iconSmall,
+                    color: colors.onPrimaryContainer,
+                  ),
+                ),
+              ),
+            ),
+            title: Text(
+              attachment.file.filename,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            subtitle: sizeLabel.isEmpty ? null : Text(sizeLabel),
+            trailing: IconButton(
+              onPressed: enabled ? onRemove : null,
+              tooltip: l10n.mailComposeAttachmentRemove,
+              icon: const Icon(AppIcons.close),
+            ),
           ),
         ),
       ),

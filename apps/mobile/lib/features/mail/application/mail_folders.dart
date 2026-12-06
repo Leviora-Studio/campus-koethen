@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../domain/mail_failure.dart';
 import '../domain/mail_folder.dart';
+import '../domain/mail_folder_order.dart';
 import 'mail_account_controller.dart';
 import 'mail_providers.dart';
 import 'mail_sync_controller.dart';
@@ -44,3 +45,48 @@ final FutureProvider<List<MailFolder>> mailFoldersProvider =
           .requireCredentials();
       return ref.read(mailGatewayProvider).fetchMailboxes(credentials);
     }, retry: (_, _) => null);
+
+/// The person's own order of the folder list (IMAP paths), kept in the
+/// encrypted mail cache with the account's other data. Empty: the default.
+class MailFolderOrderController extends AsyncNotifier<List<String>> {
+  @override
+  Future<List<String>> build() {
+    ref.watch(mailSessionGenerationProvider);
+    return ref.read(mailCacheStoreProvider).readFolderOrder();
+  }
+
+  /// Stores [folders] as shown, so every folder keeps its place.
+  Future<void> arrange(List<MailFolder> folders) async {
+    final List<String> paths = <String>[
+      for (final MailFolder f in folders) f.path,
+    ];
+    state = AsyncData<List<String>>(paths);
+    await ref.read(mailCacheStoreProvider).saveFolderOrder(paths);
+  }
+
+  Future<void> reset() async {
+    state = const AsyncData<List<String>>(<String>[]);
+    await ref.read(mailCacheStoreProvider).saveFolderOrder(const <String>[]);
+  }
+}
+
+final AsyncNotifierProvider<MailFolderOrderController, List<String>>
+mailFolderOrderProvider =
+    AsyncNotifierProvider<MailFolderOrderController, List<String>>(
+      MailFolderOrderController.new,
+    );
+
+/// The selectable folders in the order the list shows them.
+final Provider<AsyncValue<List<MailFolder>>> orderedMailFoldersProvider =
+    Provider<AsyncValue<List<MailFolder>>>((Ref ref) {
+      final List<String> order =
+          ref.watch(mailFolderOrderProvider).value ?? const <String>[];
+      return ref
+          .watch(mailFoldersProvider)
+          .whenData(
+            (List<MailFolder> all) => sortMailFolders(
+              all.where((MailFolder f) => f.isSelectable).toList(),
+              order,
+            ),
+          );
+    });

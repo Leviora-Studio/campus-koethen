@@ -86,6 +86,7 @@ abstract final class AppIcons {
   static const IconData gavel_outlined = TablerIcons.gavel;
   static const IconData grade_outlined = TablerIcons.certificate;
   static const IconData grid_on_outlined = TablerIcons.layout_grid;
+  static const IconData grip_vertical = TablerIcons.grip_vertical;
   static const IconData group_outlined = TablerIcons.users;
   static const IconData groups_outlined = TablerIcons.users_group;
   static const IconData health_and_safety_outlined = TablerIcons.first_aid_kit;
@@ -171,10 +172,15 @@ abstract final class AppIcons {
   static const IconData school = TablerIcons.school;
   static const IconData school_outlined = TablerIcons.school;
   static const IconData science_outlined = TablerIcons.flask;
+  static const IconData reorder = TablerIcons.arrows_sort;
   static const IconData search = TablerIcons.search;
   static const IconData search_off = TablerIcons.search_off;
   static const IconData search_off_outlined = TablerIcons.search_off;
   static const IconData send_outlined = TablerIcons.send;
+
+  /// A level paper plane: its weight sits on its centre, so it reads
+  /// centred inside a round send button, where the tilted one leans.
+  static const IconData send_message = TablerIcons.send_2;
   static const IconData settings = TablerIcons.settings_filled;
   static const IconData settings_outlined = TablerIcons.settings;
   static const IconData shield_outlined = TablerIcons.shield;

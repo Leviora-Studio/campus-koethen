@@ -215,8 +215,18 @@ class MemoryMailCache implements MailCacheStore {
     }
   }
 
+  List<String> _folderOrder = const <String>[];
+
+  @override
+  Future<List<String>> readFolderOrder() async => _folderOrder;
+
+  @override
+  Future<void> saveFolderOrder(List<String> paths) async =>
+      _folderOrder = List<String>.unmodifiable(paths);
+
   @override
   Future<void> clear() async {
+    _folderOrder = const <String>[];
     _headers = <MailMessageHeader>[];
     _messages.clear();
     _addresses.clear();
@@ -276,6 +286,7 @@ class EncryptedMailCache implements MailCacheStore {
   static const String _metadataKey = 'metadata.v1';
   static const String _searchKey = 'search.v1';
   static const String _uidValidityKey = 'uidvalidity.v1';
+  static const String _folderOrderKey = 'folderorder.v1';
   static const String _messagePrefix = 'msg.';
 
   final EncryptedBox _box;
@@ -328,6 +339,21 @@ class EncryptedMailCache implements MailCacheStore {
   @override
   Future<void> saveUidValidity(int uidValidity) =>
       _box.write(_uidValidityKey, jsonEncode(uidValidity));
+
+  @override
+  Future<List<String>> readFolderOrder() async {
+    final Object? decoded = _decode(await _box.read(_folderOrderKey));
+    if (decoded is! List) return const <String>[];
+    return <String>[
+      for (final Object? path in decoded)
+        if (path is String && path.isNotEmpty) path,
+    ];
+  }
+
+  @override
+  Future<void> saveFolderOrder(List<String> paths) => paths.isEmpty
+      ? _box.delete(_folderOrderKey)
+      : _box.write(_folderOrderKey, jsonEncode(paths));
 
   @override
   Future<Set<String>> cachedMessageIds() async => (await _box.keys())
@@ -924,6 +950,15 @@ class MailCacheManager implements MailCacheStore {
   Future<List<MailAddressEntry>> knownAddresses() async => _locked
       ? <MailAddressEntry>[]
       : _failSoft(() => _delegate.knownAddresses(), <MailAddressEntry>[]);
+
+  @override
+  Future<List<String>> readFolderOrder() async => _locked
+      ? const <String>[]
+      : _failSoft(() => _delegate.readFolderOrder(), const <String>[]);
+
+  @override
+  Future<void> saveFolderOrder(List<String> paths) =>
+      _write(() => _delegate.saveFolderOrder(paths));
 
   @override
   Future<MailCacheStats> stats() async => _locked
