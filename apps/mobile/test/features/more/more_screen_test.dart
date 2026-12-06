@@ -169,7 +169,26 @@ void main() {
       ],
     );
     expect(find.text(l10n.moreSettings), findsOneWidget);
-    expect(find.text(l10n.aboutTitle), findsOneWidget);
+    expect(find.text(l10n.settingsAbout), findsOneWidget);
+  });
+
+  testWidgets('ends with the complete legal block of the settings', (
+    WidgetTester tester,
+  ) async {
+    final AppLocalizations l10n = await pumpMore(tester);
+
+    expect(find.bySemanticsLabel(l10n.settingsSectionLegal), findsWidgets);
+    expect(find.text(l10n.settingsImprint), findsOneWidget);
+    expect(find.text(l10n.settingsPrivacy), findsOneWidget);
+    // About is reached there, and not listed a second time under App.
+    expect(find.text(l10n.settingsAbout), findsOneWidget);
+    final double settingsRow = tester
+        .getTopLeft(find.text(l10n.moreSettings))
+        .dy;
+    expect(
+      tester.getTopLeft(find.text(l10n.settingsImprint)).dy,
+      greaterThan(settingsRow),
+    );
   });
 
   testWidgets('there is no Today entry any more', (WidgetTester tester) async {

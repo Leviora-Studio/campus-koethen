@@ -16,6 +16,7 @@ import '../../../core/theme/app_metrics.dart';
 import '../../../core/widgets/screen_scaffold.dart';
 import '../../../core/widgets/section_header.dart';
 import '../../../l10n/l10n.dart';
+import '../../settings/presentation/legal_section.dart';
 
 /// The "Mehr" hub: everything the bottom bar has no room for.
 ///
@@ -50,8 +51,11 @@ class MoreScreen extends ConsumerWidget {
           for (final MoreCategoryEntry entry in entries) ...<Widget>[
             SectionHeader(label: entry.category.label(l10n)),
             for (final AppModule module in entry.modules)
-              _ModuleRow(module: module, l10n: l10n),
+              // About opens from the legal block below, as in the settings.
+              if (module != AppModule.about)
+                _ModuleRow(module: module, l10n: l10n),
           ],
+          const LegalSection(),
         ],
       ),
     );

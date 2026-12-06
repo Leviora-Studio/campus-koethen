@@ -51,16 +51,19 @@ anny Customer API (öffentlich, ohne Token)
 
 ## 3. Quelle
 
-| Zweck                    | Aufruf                                                                         |
-| ------------------------ | ------------------------------------------------------------------------------ |
-| Kurse und Kartenprodukte | `GET {base}/organizations/{slug}/resources?page[size]=50&page[number]={n}`     |
-| Leistungen je Eintrag    | `GET {base}/resources/{resourceSlug}/services`                                 |
-| Buchungslink (nur Link)  | `{bookingBase}/{resourceSlug}`, zum Beispiel `https://anny.co/b/book/zumba`    |
+| Zweck                    | Aufruf                                                                      |
+| ------------------------ | --------------------------------------------------------------------------- |
+| Kurse und Kartenprodukte | `GET {base}/organizations/{slug}/resources?page[size]=50&page[number]={n}`  |
+| Leistungen je Eintrag    | `GET {base}/resources/{resourceSlug}/services`                              |
+| Buchungslink (nur Link)  | `{bookingBase}/{resourceSlug}`, zum Beispiel `https://anny.co/b/book/zumba` |
 
 - `base` = `https://b.anny.co/api/v1`, `slug` = `hochschulsport`, `bookingBase` =
   `https://anny.co/b/book`. Alle drei kommen aus dem Environment.
 - Header `Accept: application/vnd.api+json`. Antwortformat JSON:API (`data[].id`,
   `data[].attributes`, `meta.page.last-page`).
+- Der Client sendet einen eigenen, neutralen `User-Agent` ohne Personen- oder Projektdaten. Mit dem
+  Standard-User-Agent von Python (`Python-urllib`) antwortete anny am 06.12.2026 mit `403`, mit
+  `curl` und einem neutralen eigenen Wert mit `200`.
 - `page[size]` ist auf 1–50 begrenzt. Am 06.12.2026 waren es 73 Einträge auf zwei Seiten.
 - Ein vollständiger Abruf umfasst damit etwa 75 Anfragen. Die öffentliche Grenze von anny liegt bei
   150 Lese-Anfragen pro Minute und höchstens 4 identischen Anfragen pro Sekunde. Bei `429` gilt
@@ -77,13 +80,13 @@ dieser Reihenfolge.
 
 ### 4.1 Art des Eintrags
 
-| Regel                                                                  | Art       | Beispiel                              |
-| ---------------------------------------------------------------------- | --------- | ------------------------------------- |
-| Name beginnt mit `GYM-CARD`, `FLEX-CARD` oder `SPECIAL-CARD`           | `card`    | „GYM-CARD - WiSe26/27“                |
-| Name enthält ein Datum `TT.MM.JJJJ`                                    | `action`  | „Darm-Vital-Check in Köthen 14.12.2026“ |
-| Keine Leistung oder `bookings_enabled = false`                         | `info`    | „Info - Reiten in Bernburg“, „Campus Care …“ |
-| Leistungen ergeben eine bekannte Karte (4.2)                           | `course`  | „Volleyball Köthen“                   |
-| Alles andere                                                           | `info`    | „Kegelbahn Bernburg“, „Klettern Dessau“ |
+| Regel                                                        | Art      | Beispiel                                               |
+| ------------------------------------------------------------ | -------- | ------------------------------------------------------ |
+| Name beginnt mit `GYM-CARD`, `FLEX-CARD` oder `SPECIAL-CARD` | `card`   | „GYM-CARD - WiSe26/27“                                 |
+| Name enthält ein Datum `TT.MM.JJJJ`                          | `action` | „Darm-Vital-Check in Köthen 14.12.2026“                |
+| Keine Leistung oder `bookings_enabled = false`               | `info`   | „Info - Reiten in Bernburg“, „Tennis Dessau SPORTPARK“ |
+| Leistungen ergeben eine bekannte Karte (4.2)                 | `course` | „Volleyball Köthen“                                    |
+| Alles andere                                                 | `info`   | „Kegelbahn Bernburg“, „Klettern Dessau“                |
 
 `card`-Einträge erscheinen nicht in der Kursliste, sondern im Kartenbereich. Der Kartentyp ergibt
 sich aus dem Namensanfang. Die Preise kommen aus Leistungen wie „GYM-CARD - Studierende“ und
@@ -91,14 +94,14 @@ sich aus dem Namensanfang. Die Preise kommen aus Leistungen wie „GYM-CARD - St
 
 ### 4.2 Nötige Karte (aus den Namen der Leistungen)
 
-| Name der Leistung                                   | Karte     | Preise                                   |
-| --------------------------------------------------- | --------- | ---------------------------------------- |
-| `Anmeldung mit FLEX-CARD`                           | `flex`    | keine                                    |
-| `Anmeldung mit GYM-CARD`                            | `gym`     | keine                                    |
-| beginnt mit `SPECIAL-CARD`, enthält `Studierende`   | `special` | `price` → Gebühr Studierende             |
-| beginnt mit `SPECIAL-CARD`, enthält `Mitarbeitende` | `special` | `price` → Gebühr Mitarbeitende           |
-| `Anmeldung Gesundheitskurs`                         | `none`    | keine                                    |
-| `Mitarbeiterkurs`                                   | `none`    | keine (Zielgruppe siehe 4.3)             |
+| Name der Leistung                                   | Karte     | Preise                         |
+| --------------------------------------------------- | --------- | ------------------------------ |
+| `Anmeldung mit FLEX-CARD`                           | `flex`    | keine                          |
+| `Anmeldung mit GYM-CARD`                            | `gym`     | keine                          |
+| beginnt mit `SPECIAL-CARD`, enthält `Studierende`   | `special` | `price` → Gebühr Studierende   |
+| beginnt mit `SPECIAL-CARD`, enthält `Mitarbeitende` | `special` | `price` → Gebühr Mitarbeitende |
+| `Anmeldung Gesundheitskurs`                         | `none`    | keine                          |
+| `Mitarbeiterkurs`                                   | `none`    | keine (Zielgruppe siehe 4.3)   |
 
 - Alle Leistungen eines Eintrags müssen zur selben Karte führen. Sonst, oder bei einem unbekannten
   Namen, wird der Eintrag zu `info` („Infos auf anny“). Es wird nie geraten.
@@ -121,16 +124,19 @@ die App zeigt den Eintrag unter „Standortübergreifend“. Koordinaten werden 
 
 ### 4.5 Stand der Zuordnung am 06.12.2026
 
-Mit diesen Regeln ergeben die 73 Einträge:
+Die Regeln wurden am 06.12.2026 gegen die Live-Daten durchgespielt. Die 73 Einträge ergeben:
 
 - 3 Kartenprodukte (GYM-CARD, FLEX-CARD, SPECIAL-CARD-Info)
 - 3 Aktionen (Darm-Vital-Check je Standort)
-- 4 Info-Einträge: ohne Leistung oder nicht buchbar (Reiten Bernburg, Campus Care) oder mit
-  unbekannter Leistung (Kegelbahn Bernburg, Klettern Dessau)
-- 63 Kurse, davon 6 nur für Mitarbeitende (Pausenexpress an drei Standorten, Yoga Bernburg,
-  Fitness für Mitarbeitende in Bernburg und Dessau)
+- 8 Info-Einträge: ohne Leistung oder nicht buchbar (Campus Care, Reiten Bernburg, Kanupolo Dessau,
+  Padel Tennis, Squash und Tennis Dessau SPORTPARK) oder mit unbekannter Leistung (Kegelbahn
+  Bernburg, Klettern Dessau)
+- 59 Kurse: 28 Köthen, 21 Bernburg, 10 Dessau. Karte: 34 FLEX, 3 GYM, 13 SPECIAL, 9 ohne Karte.
+  Davon 6 nur für Mitarbeitende (Pausenexpress an drei Standorten, Yoga Bernburg, Fitness für
+  Mitarbeitende in Bernburg und Dessau).
 
 Campus Care hat keinen Standort im Namen und erscheint unter „Standortübergreifend“.
+„Learn to swim“ (Köthen) hat nur eine SPECIAL-Gebühr für Studierende (50 €).
 
 ## 5. Speicherung
 
@@ -204,17 +210,17 @@ Regeln:
 
 ## 7. Abrufregeln
 
-| Regel           | Wert                                                                          |
-| --------------- | ----------------------------------------------------------------------------- |
-| Feature-Flag    | `SPORTS_ENABLED`, Standard `true`                                             |
-| Intervall       | alle 6 Stunden (`SPORTS_SYNC_CRON="0 */6 * * *"`), plus beim Start            |
+| Regel           | Wert                                                                            |
+| --------------- | ------------------------------------------------------------------------------- |
+| Feature-Flag    | `SPORTS_ENABLED`, Standard `true`                                               |
+| Intervall       | alle 6 Stunden (`SPORTS_SYNC_CRON="0 */6 * * *"`), plus beim Start              |
 | Quelle          | `SPORTS_SOURCE_BASE_URL`, `SPORTS_ORGANIZATION_SLUG`, `SPORTS_BOOKING_BASE_URL` |
-| Timeout / Retry | `SPORTS_HTTP_TIMEOUT_MS` 15 s, 2 Versuche bei 5xx/429/Transportfehler         |
-| Abstand         | `SPORTS_REQUEST_SPACING_MS` 500 ms (ein Lauf ≈ 40 s, unter der anny-Grenze)   |
-| Größenschutz    | `SPORTS_MAX_RESPONSE_BYTES`, Standard 2 MB je Antwort                         |
-| Veraltet ab     | `SPORTS_STALE_AFTER_MINUTES`, Standard 1440                                   |
-| Manueller Sync  | administratives CLI-Kommando, kein öffentlicher Sync-Endpunkt                 |
-| Tests           | nur gegen anonymisierte Fixtures unter `apps/backend/test/fixtures/anny/`     |
+| Timeout / Retry | `SPORTS_HTTP_TIMEOUT_MS` 15 s, 2 Versuche bei 5xx/429/Transportfehler           |
+| Abstand         | `SPORTS_REQUEST_SPACING_MS` 500 ms (ein Lauf ≈ 40 s, unter der anny-Grenze)     |
+| Größenschutz    | `SPORTS_MAX_RESPONSE_BYTES`, Standard 2 MB je Antwort                           |
+| Veraltet ab     | `SPORTS_STALE_AFTER_MINUTES`, Standard 1440                                     |
+| Manueller Sync  | administratives CLI-Kommando, kein öffentlicher Sync-Endpunkt                   |
+| Tests           | nur gegen anonymisierte Fixtures unter `apps/backend/test/fixtures/anny/`       |
 
 ## 8. App
 
