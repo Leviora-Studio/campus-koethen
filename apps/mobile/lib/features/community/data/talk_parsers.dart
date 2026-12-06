@@ -404,6 +404,7 @@ TalkMessage? tryParseMessage(Object? raw, {required String selfUserId}) {
       );
     }
   }
+  final DateTime? editedAt = _seconds(map['lastEditTimestamp']);
   return TalkMessage(
     id: id,
     actorId: actorId,
@@ -416,7 +417,12 @@ TalkMessage? tryParseMessage(Object? raw, {required String selfUserId}) {
     kind: kind,
     isOwn: actorType == 'users' && actorId == selfUserId,
     isReplyable: _bool(map['isReplyable']),
-    edited: _int(map['lastEditTimestamp']) != null,
+    edited: editedAt != null,
+    editedAt: editedAt,
+    editedBy: editedAt == null
+        ? null
+        : _string(map['lastEditActorDisplayName'], max: 1000),
+    expiresAt: _seconds(map['expirationTimestamp']),
     parent: parent,
     file: file,
     poll: poll,
@@ -552,4 +558,12 @@ TalkPoll? tryParsePoll(Object? raw, {required String selfUserId}) {
         _string(map['actorType'], max: 50) == 'users' &&
         map['actorId'] == selfUserId,
   );
+}
+
+/// A Unix time in seconds, as Talk sends it; `0` and anything else mean
+/// none.
+DateTime? _seconds(Object? raw) {
+  final int? seconds = _int(raw);
+  if (seconds == null || seconds <= 0) return null;
+  return DateTime.fromMillisecondsSinceEpoch(seconds * 1000, isUtc: true);
 }

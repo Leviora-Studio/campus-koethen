@@ -30,6 +30,7 @@ import '../data/photo_location.dart';
 import '../data/talk_attachment_picker.dart';
 import '../data/voice_recorder.dart';
 import '../domain/chat_layout.dart';
+import '../domain/chat_message_info.dart';
 import '../domain/chat_timeline.dart';
 import '../domain/talk_api.dart';
 import '../domain/talk_capabilities.dart';
@@ -38,6 +39,7 @@ import '../domain/talk_message.dart';
 import '../domain/talk_message_rules.dart';
 import '../domain/talk_poll.dart';
 import '../domain/talk_room.dart';
+import 'chat_message_info_sheet.dart';
 import 'chat_reactions.dart';
 import 'community_messages.dart';
 import 'community_widgets.dart';
@@ -554,6 +556,32 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen> {
   void _showReactors(TalkMessage m) =>
       showReactorsSheet(context, () => _chat.reactionDetails(m.id));
 
+  /// This chat as the room list knows it.
+  TalkRoom? get _room => ref
+      .read(talkRoomsControllerProvider)
+      .value
+      ?.rooms
+      .where((TalkRoom r) => r.token == widget.token)
+      .firstOrNull;
+
+  /// "Nachrichteninfo": sent, edited and read, as far as Talk tells.
+  void _showInfo(TalkMessage m, TalkCapabilities caps, TalkRoom? room) {
+    final TalkChatState? state = ref
+        .read(talkChatControllerProvider(widget.token))
+        .value;
+    showChatMessageInfo(
+      context,
+      message: m,
+      group: room?.type.isGroupLike ?? true,
+      info: chatMessageInfo(
+        m,
+        lastCommonRead: state?.lastCommonRead,
+        readStatus: caps.hasReadStatus,
+        noteToSelf: room?.type == TalkRoomType.noteToSelf,
+      ),
+    );
+  }
+
   /// Talk's "remind me later": its own suggestions, a chosen time, or
   /// removing a reminder that is already set.
   Future<void> _remind(TalkMessage m) async {
@@ -860,6 +888,14 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen> {
                     _showReactors(m);
                   },
                 ),
+              ListTile(
+                leading: const Icon(AppIcons.info_outline),
+                title: Text(l10n.chatInfo),
+                onTap: () {
+                  close();
+                  _showInfo(m, caps, _room);
+                },
+              ),
               if (canEditTalkMessage(
                 m,
                 caps: caps,
@@ -1013,6 +1049,7 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen> {
                         _actions(m, caps, canPost, roomType, canReact),
                     onReactionBar: (Rect anchor) => _openReactionBar(m, anchor),
                     onReply: replyable ? () => _startReply(m) : null,
+                    onInfo: () => _showInfo(m, caps, room),
                     onOpenFile: _open,
                     onOpenPoll: (TalkPollRef poll) => showTalkPollSheet(
                       context,

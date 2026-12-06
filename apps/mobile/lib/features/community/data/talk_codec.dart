@@ -105,6 +105,9 @@ Map<String, Object?> encodeMessage(TalkMessage m) => <String, Object?>{
   'o': m.isOwn,
   'rp': m.isReplyable,
   'e': m.edited,
+  if (m.editedAt case final DateTime at) 'ea': at.millisecondsSinceEpoch,
+  if (m.editedBy case final String by) 'eb': by,
+  if (m.expiresAt case final DateTime at) 'xa': at.millisecondsSinceEpoch,
   if (m.parent case final TalkParentMessage p)
     'p': <String, Object?>{
       'i': p.id,
@@ -154,6 +157,15 @@ TalkMessage? decodeMessage(Object? json) {
     isOwn: as<bool>(json, 'o') ?? false,
     isReplyable: as<bool>(json, 'rp') ?? false,
     edited: as<bool>(json, 'e') ?? false,
+    editedAt: switch (as<int>(json, 'ea')) {
+      final int ms => DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true),
+      null => null,
+    },
+    editedBy: as<String>(json, 'eb'),
+    expiresAt: switch (as<int>(json, 'xa')) {
+      final int ms => DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true),
+      null => null,
+    },
     parent: parent is Map && as<int>(parent, 'i') != null
         ? TalkParentMessage(
             id: as<int>(parent, 'i')!,

@@ -1753,6 +1753,69 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
+    testWidgets('message info: from the options and by swiping left', (
+      WidgetTester tester,
+    ) async {
+      final DateTime sent = DateTime(2026, 12, 6, 9, 30);
+      api
+        ..caps = withFeatures(<String>{'chat-read-status'})
+        ..lastCommonRead = 8
+        ..chat = <TalkMessage>[
+          TalkMessage(
+            id: 8,
+            actorId: demoTalkCredential.userId,
+            authorName: 'Demo Ich',
+            timestamp: sent,
+            text: 'Demo meins',
+            isOwn: true,
+            edited: true,
+            editedAt: sent.add(const Duration(minutes: 4)),
+            editedBy: 'Demo Ich',
+          ),
+        ];
+      await pumpChat(tester);
+      await tester.longPress(find.textContaining('Demo meins'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Info'));
+      await tester.pumpAndSettle();
+      expect(find.text('Nachrichteninfo'), findsOneWidget);
+      expect(find.text('Sonntag, 6. Dezember 2026 09:30'), findsOneWidget);
+      expect(find.text('Sonntag, 6. Dezember 2026 09:34'), findsOneWidget);
+      // A group: Talk tells whether everyone has read it, nothing more.
+      expect(find.text('Von allen gelesen'), findsOneWidget);
+      expect(find.textContaining('Zustellbestätigung'), findsOneWidget);
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+      expect(find.text('Nachrichteninfo'), findsNothing);
+
+      await tester.drag(
+        find.textContaining('Demo meins'),
+        const Offset(-(AppSizes.swipeToReply + 20), 0),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Nachrichteninfo'), findsOneWidget);
+      expect(find.textContaining('Antwort an'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('others\' messages show no read state', (
+      WidgetTester tester,
+    ) async {
+      api
+        ..caps = withFeatures(<String>{'chat-read-status'})
+        ..lastCommonRead = 9
+        ..chat = <TalkMessage>[other(7, 'Demo Frage')];
+      await pumpChat(tester);
+      await tester.drag(
+        find.textContaining('Demo Frage'),
+        const Offset(-(AppSizes.swipeToReply + 20), 0),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Nachrichteninfo'), findsOneWidget);
+      expect(find.text('Lesestatus'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    });
+
     testWidgets('a long press on send offers sending silently', (
       WidgetTester tester,
     ) async {

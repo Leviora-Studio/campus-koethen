@@ -640,6 +640,9 @@ void main() {
                 },
                 'reactions': <String, Object?>{'👍': 2},
                 'reactionsSelf': <Object?>['👍'],
+                'lastEditTimestamp': 1764936300,
+                'lastEditActorDisplayName': 'Demo Moderation',
+                'expirationTimestamp': 1765022400,
               },
               <String, Object?>{
                 'id': 13,
@@ -693,6 +696,16 @@ void main() {
         expect(message.file?.path, '/Talk/plan.pdf');
         expect(message.reactions, <String, int>{'👍': 2});
         expect(message.ownReactions, <String>{'👍'});
+        expect(message.edited, isTrue);
+        expect(
+          message.editedAt,
+          DateTime.fromMillisecondsSinceEpoch(1764936300000, isUtc: true),
+        );
+        expect(message.editedBy, 'Demo Moderation');
+        expect(
+          message.expiresAt,
+          DateTime.fromMillisecondsSinceEpoch(1765022400000, isUtc: true),
+        );
         expect(page.updates.single.id, 11);
         expect(page.updates.single.kind, TalkMessageKind.deleted);
         expect(page.lastGiven, 13);

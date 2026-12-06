@@ -114,6 +114,7 @@ class _MessageTile extends StatefulWidget {
     required this.onActions,
     required this.onReactionBar,
     required this.onReply,
+    required this.onInfo,
     required this.onOpenFile,
     required this.onOpenPoll,
     required this.onToggleReaction,
@@ -139,6 +140,9 @@ class _MessageTile extends StatefulWidget {
 
   /// `null` where this message cannot be replied to.
   final VoidCallback? onReply;
+
+  /// Opens the message info; also a swipe to the left.
+  final VoidCallback onInfo;
   final ValueChanged<TalkSharedFile> onOpenFile;
   final ValueChanged<TalkPollRef> onOpenPoll;
   final ValueChanged<String> onToggleReaction;
@@ -359,6 +363,7 @@ class _MessageTileState extends State<_MessageTile> {
               if (widget.canReact)
                 CustomSemanticsAction(label: l10n.communityReact): () =>
                     widget.onReactionBar(_bubbleRect()),
+              CustomSemanticsAction(label: l10n.chatInfoTitle): widget.onInfo,
               for (int i = 0; i < rooms.length; i++)
                 roomActions[i]: () =>
                     openRoomOnMap(context, rooms[i].room.roomKey),
@@ -436,9 +441,13 @@ class _MessageTileState extends State<_MessageTile> {
       padding: EdgeInsets.only(
         top: widget.item.startsGroup ? AppSpacing.md : AppSpacing.xxs,
       ),
-      child: widget.onReply == null || deleted
+      child: deleted
           ? row
-          : _SwipeToReply(onReply: widget.onReply!, child: row),
+          : _SwipeActions(
+              onReply: widget.onReply,
+              onInfo: widget.onInfo,
+              child: row,
+            ),
     );
   }
 }
@@ -664,20 +673,26 @@ class _ParentQuote extends StatelessWidget {
   }
 }
 
-/// Follows a drag to the right; let go past [AppSizes.swipeToReply] and the
-/// message is replied to. A reply arrow grows in behind it, and the phone
-/// ticks once when the point is reached.
-class _SwipeToReply extends StatefulWidget {
-  const _SwipeToReply({required this.onReply, required this.child});
+/// Swiping a message: to the right replies, to the left opens its info,
+/// as in common messengers. Past the threshold a light tick says it will
+/// happen on release; the bubble then springs back.
+class _SwipeActions extends StatefulWidget {
+  const _SwipeActions({
+    required this.onReply,
+    required this.onInfo,
+    required this.child,
+  });
 
-  final VoidCallback onReply;
+  /// `null` where the message cannot be replied to: then only the info.
+  final VoidCallback? onReply;
+  final VoidCallback onInfo;
   final Widget child;
 
   @override
-  State<_SwipeToReply> createState() => _SwipeToReplyState();
+  State<_SwipeActions> createState() => _SwipeActionsState();
 }
 
-class _SwipeToReplyState extends State<_SwipeToReply>
+class _SwipeActionsState extends State<_SwipeActions>
     with SingleTickerProviderStateMixin {
   /// Made on the first drag, so a message never swiped costs no ticker.
   AnimationController? _back;
@@ -696,12 +711,12 @@ class _SwipeToReplyState extends State<_SwipeToReply>
   void _update(DragUpdateDetails d) {
     _back?.stop();
     // Past the point it pulls harder, so the bubble does not fly away.
-    final double next =
-        (_dx + d.delta.dx * (_dx > AppSizes.swipeToReply ? 0.3 : 1)).clamp(
-          0,
-          _max,
-        );
-    final bool armed = next >= AppSizes.swipeToReply;
+    final bool past = _dx.abs() > AppSizes.swipeToReply;
+    final double next = (_dx + d.delta.dx * (past ? 0.3 : 1)).clamp(
+      -_max,
+      widget.onReply == null ? 0 : _max,
+    );
+    final bool armed = next.abs() >= AppSizes.swipeToReply;
     if (armed && !_armed) HapticFeedback.lightImpact();
     setState(() {
       _dx = next;
@@ -710,7 +725,13 @@ class _SwipeToReplyState extends State<_SwipeToReply>
   }
 
   void _end([DragEndDetails? _]) {
-    if (_armed) widget.onReply();
+    if (_armed) {
+      if (_dx > 0) {
+        widget.onReply?.call();
+      } else {
+        widget.onInfo();
+      }
+    }
     _armed = false;
     _from = _dx;
     final AnimationController back = _back ??= AnimationController(
@@ -722,41 +743,49 @@ class _SwipeToReplyState extends State<_SwipeToReply>
 
   @override
   Widget build(BuildContext context) {
-    final double progress = (_dx / AppSizes.swipeToReply).clamp(0, 1);
+    final double progress = (_dx.abs() / AppSizes.swipeToReply).clamp(0, 1);
+    final Widget? hint = _dx == 0
+        ? null
+        : ExcludeSemantics(
+            child: Opacity(
+              opacity: progress,
+              child: Transform.scale(
+                scale: 0.6 + 0.4 * progress,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: context.colors.surface,
+                    border: Border.all(
+                      color: context.colors.outline,
+                      width: AppSizes.hairline,
+                    ),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(AppSpacing.xs),
+                    child: Icon(
+                      _dx > 0 ? AppIcons.reply : AppIcons.info_outline,
+                      size: AppSizes.iconSmall,
+                      color: _armed
+                          ? context.colors.primary
+                          : context.colors.textSecondary,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
     return GestureDetector(
       onHorizontalDragUpdate: _update,
       onHorizontalDragEnd: _end,
       onHorizontalDragCancel: _end,
       child: Stack(
-        alignment: AlignmentDirectional.centerStart,
+        alignment: Alignment.center,
         children: <Widget>[
-          if (_dx > 0)
-            PositionedDirectional(
-              start: AppSpacing.xs,
-              child: ExcludeSemantics(
-                child: Opacity(
-                  opacity: progress,
-                  child: Transform.scale(
-                    scale: 0.6 + 0.4 * progress,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: context.colors.surfaceVariant,
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.all(AppSpacing.xs),
-                        child: Icon(
-                          AppIcons.reply,
-                          size: AppSizes.iconSmall,
-                          color: _armed
-                              ? context.colors.primary
-                              : context.colors.textSecondary,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
+          if (hint != null)
+            Positioned(
+              left: _dx > 0 ? AppSpacing.xs : null,
+              right: _dx < 0 ? AppSpacing.xs : null,
+              child: hint,
             ),
           Transform.translate(offset: Offset(_dx, 0), child: widget.child),
         ],

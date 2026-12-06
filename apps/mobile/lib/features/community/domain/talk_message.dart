@@ -137,6 +137,9 @@ class TalkMessage {
     this.isOwn = false,
     this.isReplyable = false,
     this.edited = false,
+    this.editedAt,
+    this.editedBy,
+    this.expiresAt,
     this.parent,
     this.file,
     this.poll,
@@ -156,6 +159,14 @@ class TalkMessage {
   final bool isOwn;
   final bool isReplyable;
   final bool edited;
+
+  /// When the message was last edited, and by whom (Talk names the person
+  /// who edited, which may be a moderator).
+  final DateTime? editedAt;
+  final String? editedBy;
+
+  /// When Talk deletes the message by itself (message expiration).
+  final DateTime? expiresAt;
   final TalkParentMessage? parent;
   final TalkSharedFile? file;
 
@@ -179,6 +190,9 @@ class TalkMessage {
       other.isOwn == isOwn &&
       other.isReplyable == isReplyable &&
       other.edited == edited &&
+      other.editedAt == editedAt &&
+      other.editedBy == editedBy &&
+      other.expiresAt == expiresAt &&
       other.parent == parent &&
       other.file == file &&
       other.poll == poll &&
@@ -198,6 +212,9 @@ class TalkMessage {
     isOwn,
     isReplyable,
     edited,
+    editedAt,
+    editedBy,
+    expiresAt,
     parent,
     file,
     poll,

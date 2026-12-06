@@ -73,6 +73,9 @@ void main() {
     isOwn: true,
     isReplyable: true,
     edited: true,
+    editedAt: DateTime.utc(2026, 12, 1, 10, 9),
+    editedBy: 'Demo Moderation',
+    expiresAt: DateTime.utc(2026, 12, 2, 10, 5),
     parent: const TalkParentMessage(id: 41, authorName: 'Demo', text: 'Vorher'),
     file: const TalkSharedFile(
       name: 'demo.pdf',
@@ -120,6 +123,9 @@ void main() {
     expect(m.id, 42);
     expect(m.text, 'Demo-Text');
     expect(m.edited, isTrue);
+    expect(m.editedAt, DateTime.utc(2026, 12, 1, 10, 9));
+    expect(m.editedBy, 'Demo Moderation');
+    expect(m.expiresAt, DateTime.utc(2026, 12, 2, 10, 5));
     expect(m.parent?.id, 41);
     expect(m.file?.path, 'Talk/demo.pdf');
     expect(m.file?.sizeBytes, 1024);
