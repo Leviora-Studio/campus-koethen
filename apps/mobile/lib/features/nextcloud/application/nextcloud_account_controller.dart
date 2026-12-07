@@ -185,6 +185,9 @@ class NextcloudAccountController extends AsyncNotifier<NextcloudAccount?> {
 
   Future<void> _disconnect() async {
     cancelPendingLogin();
+    // Running uploads, downloads and contact-card publishing stop now, not
+    // only once the server has answered the revocation.
+    ref.read(nextcloudSessionGenerationProvider.notifier).end();
     state = const AsyncLoading<NextcloudAccount?>();
     final NextcloudCredentialStore store = ref.read(
       nextcloudCredentialStoreProvider,

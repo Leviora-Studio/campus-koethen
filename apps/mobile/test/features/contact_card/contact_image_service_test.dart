@@ -109,6 +109,31 @@ void main() {
   );
 
   test(
+    'a logout that has only begun stops the publication before the share',
+    () async {
+      // The logout ends the session at once and moves to the next one only
+      // after it has revoked on the server; no public link may appear between.
+      var ended = false;
+      service = ContactImageService(
+        cloud: cloud,
+        journal: journal,
+        readCredential: () async => current,
+        sessionGeneration: () => generation,
+        isSessionCurrent: (int session) => session == generation && !ended,
+        now: () => now,
+      );
+      cloud.onUpload = () => ended = true;
+
+      await expectLater(
+        service.publish(Uint8List(1)),
+        throwsA(const NextcloudFailure(NextcloudFailureKind.notConnected)),
+      );
+      expect(cloud.events, ['upload']);
+      expect(journal.entries.single.expiry, isNull, reason: 'left for cleanup');
+    },
+  );
+
+  test(
     'confirmed early removal revokes share and retries the copy deletion',
     () async {
       await service.publish(Uint8List(1));

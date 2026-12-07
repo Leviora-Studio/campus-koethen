@@ -24,7 +24,9 @@ Der freigegebene Umfang umfasst:
   vorhandene Datei gleichen Namens still zu überschreiben;
 - eine Datei oder einen Ordner erst nach Bestätigung dauerhaft löschen; bei Ordnern weist der
   Dialog ausdrücklich darauf hin, dass der gesamte Inhalt rekursiv betroffen ist;
-- Verbindung trennen und das ausgegebene App-Passwort widerrufen.
+- Verbindung trennen und das ausgegebene App-Passwort widerrufen. Laufende Uploads und Downloads
+  bricht das Trennen sofort ab, und das Veröffentlichen einer Kontaktkarte endet vor dem nächsten
+  Schritt, nicht erst nach der Antwort des Servers auf den Widerruf.
 
 Nicht enthalten sind Umbenennen, Verschieben, Freigaben jeder Art (insbesondere öffentliche
 Links; das ist ausdrücklich so entschieden), Versionsverwaltung, Synchronisation im Hintergrund und

@@ -9,6 +9,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/app_router.dart';
 import '../../../app/app_routes.dart';
+import '../../moodle/application/moodle_providers.dart';
+import '../application/calendar_merge.dart';
 import '../application/calendar_providers.dart';
 import '../domain/calendar_entry.dart';
 import 'calendar_home_widget_gateway.dart';
@@ -63,10 +65,21 @@ class _CalendarHomeWidgetHostState extends ConsumerState<CalendarHomeWidgetHost>
   StreamSubscription<Uri?>? _clicks;
   String? _lastSignature;
 
+  /// What the OS widget was last given; the base for taking a signed-out
+  /// account's entries off it without waiting for every source.
+  CalendarHomeWidgetPayload? _lastPayload;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    // A Moodle logout or account change ends the session its deadlines came
+    // from. The normal sync may wait for another source to load; the stored
+    // payload must not keep the deadlines on the home screen meanwhile.
+    ref.listenManual<int>(
+      moodleSessionGenerationProvider,
+      (int? _, int _) => _dropMoodleEntries(),
+    );
     final CalendarHomeWidgetGateway gateway = ref.read(
       calendarHomeWidgetGatewayProvider,
     );
@@ -111,16 +124,52 @@ class _CalendarHomeWidgetHostState extends ConsumerState<CalendarHomeWidgetHost>
   void _sync(CalendarHomeWidgetPayload payload, String signature) {
     if (_lastSignature == signature) return;
     _lastSignature = signature;
+    _lastPayload = payload;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
-      try {
-        await ref.read(calendarHomeWidgetGatewayProvider).sync(payload);
-      } catch (_) {
-        // The app remains fully usable when the OS widget service or iOS App
-        // Group is unavailable. Settings explains the manual platform setup.
-      }
+      await _write(payload);
     });
   }
+
+  Future<void> _write(CalendarHomeWidgetPayload payload) async {
+    try {
+      await ref.read(calendarHomeWidgetGatewayProvider).sync(payload);
+    } catch (_) {
+      // The app remains fully usable when the OS widget service or iOS App
+      // Group is unavailable. Settings explains the manual platform setup.
+    }
+  }
+
+  void _dropMoodleEntries() {
+    final CalendarHomeWidgetPayload? last = _lastPayload;
+    if (last == null || !last.enabled) return;
+    final List<CalendarHomeWidgetEvent> kept = last.events
+        .where(
+          (CalendarHomeWidgetEvent event) =>
+              !event.id.startsWith(calendarMoodleEntryIdPrefix),
+        )
+        .toList(growable: false);
+    if (kept.length == last.events.length) return;
+    final CalendarHomeWidgetPayload payload = CalendarHomeWidgetPayload(
+      generatedAtMillis: DateTime.now().millisecondsSinceEpoch,
+      locale: last.locale,
+      showDetails: last.showDetails,
+      events: kept,
+    );
+    _lastPayload = payload;
+    _lastSignature = _signatureOf(payload);
+    // Right away, not after the next frame: nothing else may be drawn soon.
+    unawaited(_write(payload));
+  }
+
+  static String _signatureOf(CalendarHomeWidgetPayload payload) =>
+      jsonEncode(<String, Object?>{
+        'locale': payload.locale,
+        'details': payload.showDetails,
+        'events': payload.events
+            .map((CalendarHomeWidgetEvent event) => event.toJson())
+            .toList(growable: false),
+      });
 
   @override
   Widget build(BuildContext context) {
@@ -146,14 +195,7 @@ class _CalendarHomeWidgetHostState extends ConsumerState<CalendarHomeWidgetHost>
         locale: locale,
         showDetails: settings.showDetails,
       );
-      final String signature = jsonEncode(<String, Object?>{
-        'locale': payload.locale,
-        'details': payload.showDetails,
-        'events': payload.events
-            .map((CalendarHomeWidgetEvent event) => event.toJson())
-            .toList(growable: false),
-      });
-      _sync(payload, signature);
+      _sync(payload, _signatureOf(payload));
     }
     return widget.child;
   }

@@ -1,0 +1,123 @@
+// Campi Anhalt App · AGPL-3.0-only
+// Copyright © 2026 Leviora Studio and Jona Loreen Sommer
+
+import 'dart:async';
+
+import 'package:campus_koethen/core/prefs/key_value_store.dart';
+import 'package:campus_koethen/core/prefs/preference_keys.dart';
+import 'package:campus_koethen/features/calendar/application/calendar_providers.dart';
+import 'package:campus_koethen/features/calendar/domain/calendar_entry.dart';
+import 'package:campus_koethen/features/calendar/home_widget/calendar_home_widget_gateway.dart';
+import 'package:campus_koethen/features/calendar/home_widget/calendar_home_widget_host.dart';
+import 'package:campus_koethen/features/calendar/home_widget/calendar_home_widget_payload.dart';
+import 'package:campus_koethen/features/moodle/application/moodle_providers.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../support/pump_app.dart';
+
+/// What the calendar shows, switchable from the test.
+class _Data extends Notifier<CalendarData> {
+  _Data(this._initial);
+  final CalendarData _initial;
+
+  @override
+  CalendarData build() => _initial;
+
+  void set(CalendarData data) => state = data;
+}
+
+void main() {
+  testWidgets(
+    'a Moodle logout takes its deadlines off the home widget at once',
+    (WidgetTester tester) async {
+      final DateTime tomorrow = DateTime.now().add(const Duration(days: 1));
+      // Demo entries only.
+      final CalendarData signedIn = CalendarData(
+        entries: <CalendarEntry>[
+          CalendarEntry(
+            id: 'timetable:demo-1',
+            source: CalendarSource.timetable,
+            title: 'Demo-Vorlesung',
+            start: tomorrow,
+            end: tomorrow.add(const Duration(hours: 1)),
+          ),
+          CalendarEntry(
+            id: 'moodle:7',
+            source: CalendarSource.moodle,
+            title: 'Demo-Abgabe',
+            start: tomorrow,
+          ),
+        ],
+        enabledSources: CalendarSource.values.toSet(),
+        moodleConnected: true,
+      );
+      final NotifierProvider<_Data, CalendarData> data =
+          NotifierProvider<_Data, CalendarData>(() => _Data(signedIn));
+      final _Gateway gateway = _Gateway();
+      addTearDown(gateway.clickEvents.close);
+
+      final ProviderContainer container = await pumpScreen(
+        tester,
+        const MaterialApp(home: CalendarHomeWidgetHost(child: SizedBox())),
+        keyValueStore: InMemoryKeyValueStore(<String, Object>{
+          PreferenceKeys.calendarHomeWidgetEnabled: 1,
+          PreferenceKeys.calendarHomeWidgetShowDetails: 1,
+        }),
+        overrides: <Override>[
+          calendarHomeWidgetGatewayProvider.overrideWithValue(gateway),
+          calendarListDataProvider.overrideWith(
+            (Ref ref, DateTime _) => ref.watch(data),
+          ),
+        ],
+      );
+      await tester.pump();
+      expect(gateway.synced.last.events.map((e) => e.id), <String>[
+        'moodle:7',
+        'timetable:demo-1',
+      ]);
+
+      // The logout ends the session while the timetable reloads: the normal
+      // sync waits for it and would leave the deadline on the home screen.
+      container.read(moodleSessionGenerationProvider.notifier).advance();
+      container
+          .read(data.notifier)
+          .set(
+            CalendarData(
+              entries: const <CalendarEntry>[],
+              enabledSources: CalendarSource.values.toSet(),
+              timetableLoading: true,
+            ),
+          );
+      await tester.pump();
+      await tester.pump();
+
+      expect(gateway.synced.last.events.map((e) => e.id), <String>[
+        'timetable:demo-1',
+      ]);
+    },
+  );
+}
+
+class _Gateway implements CalendarHomeWidgetGateway {
+  final List<CalendarHomeWidgetPayload> synced = <CalendarHomeWidgetPayload>[];
+  final StreamController<Uri?> clickEvents = StreamController<Uri?>();
+
+  @override
+  Stream<Uri?> get clicks => clickEvents.stream;
+
+  @override
+  Future<Uri?> initiallyLaunchedFromWidget() async => null;
+
+  @override
+  Future<void> sync(CalendarHomeWidgetPayload payload) async =>
+      synced.add(payload);
+
+  @override
+  Future<bool> canRequestPin() async => false;
+
+  @override
+  Future<void> requestPin() async {}
+}

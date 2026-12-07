@@ -1,6 +1,8 @@
 // Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/documents/app_document.dart';
@@ -46,11 +48,34 @@ final Provider<NextcloudUploadPicker> nextcloudUploadPickerProvider =
       (Ref ref) => const SystemNextcloudUploadPicker(),
     );
 
+/// The Nextcloud session that work runs in.
+///
+/// [state] counts sessions; listeners rebuild when it moves. A logout first
+/// [end]s the current session — running transfers are cancelled and later
+/// steps refuse to go on — while it is still revoking on the server, and
+/// [advance]s once the local data is gone.
 class NextcloudSessionGeneration extends Notifier<int> {
+  Completer<void> _ended = Completer<void>();
+
   @override
   int build() => 0;
 
-  void advance() => state++;
+  /// Completes when the current session ends.
+  Future<void> get ended => _ended.future;
+
+  /// Whether work begun in [generation] may still go on.
+  bool isCurrent(int generation) => generation == state && !_ended.isCompleted;
+
+  /// Ends the current session's work without moving to the next session yet.
+  void end() {
+    if (!_ended.isCompleted) _ended.complete();
+  }
+
+  void advance() {
+    end();
+    _ended = Completer<void>();
+    state++;
+  }
 }
 
 final NotifierProvider<NextcloudSessionGeneration, int>
@@ -81,24 +106,19 @@ class NextcloudFileService {
     NextcloudDownloadProgress? onProgress,
     Future<void>? canceled,
   }) async {
-    final int sessionGeneration = _ref.read(nextcloudSessionGenerationProvider);
-    final NextcloudCredential? credential = await _ref
-        .read(nextcloudCredentialStoreProvider)
-        .read();
-    if (credential == null) {
-      throw const NextcloudFailure(NextcloudFailureKind.notConnected);
-    }
-    final AppDocument document = await _ref
-        .read(nextcloudGatewayProvider)
-        .downloadFile(
-          credential,
-          entry,
-          onProgress: onProgress,
-          canceled: canceled,
-        );
-    if (_ref.read(nextcloudSessionGenerationProvider) != sessionGeneration) {
-      throw const NextcloudFailure(NextcloudFailureKind.notConnected);
-    }
+    final _Session session = await _session();
+    final AppDocument document = await _whileCurrent(
+      session,
+      () => _ref
+          .read(nextcloudGatewayProvider)
+          .downloadFile(
+            session.credential,
+            entry,
+            onProgress: onProgress,
+            canceled: _untilEnded(session, canceled),
+          ),
+    );
+    _ensureCurrent(session);
     return document;
   }
 
@@ -108,42 +128,84 @@ class NextcloudFileService {
     NextcloudUploadProgress? onProgress,
     Future<void>? canceled,
   }) async {
-    final (int generation, NextcloudCredential credential) = await _session();
-    await _ref
-        .read(nextcloudGatewayProvider)
-        .uploadFile(
-          credential,
-          directoryPath: directoryPath,
-          file: file,
-          onProgress: onProgress,
-          canceled: canceled,
-        );
-    _ensureCurrent(generation);
+    final _Session session = await _session();
+    await _whileCurrent(
+      session,
+      () => _ref
+          .read(nextcloudGatewayProvider)
+          .uploadFile(
+            session.credential,
+            directoryPath: directoryPath,
+            file: file,
+            onProgress: onProgress,
+            canceled: _untilEnded(session, canceled),
+          ),
+    );
+    _ensureCurrent(session);
   }
 
   Future<void> delete(NextcloudEntry entry) async {
-    final (int generation, NextcloudCredential credential) = await _session();
-    await _ref.read(nextcloudGatewayProvider).deleteEntry(credential, entry);
-    _ensureCurrent(generation);
+    final _Session session = await _session();
+    await _ref
+        .read(nextcloudGatewayProvider)
+        .deleteEntry(session.credential, entry);
+    _ensureCurrent(session);
   }
 
-  Future<(int, NextcloudCredential)> _session() async {
+  NextcloudSessionGeneration get _sessions =>
+      _ref.read(nextcloudSessionGenerationProvider.notifier);
+
+  Future<_Session> _session() async {
     final int generation = _ref.read(nextcloudSessionGenerationProvider);
+    final Future<void> ended = _sessions.ended;
     final NextcloudCredential? credential = await _ref
         .read(nextcloudCredentialStoreProvider)
         .read();
     if (credential == null) {
       throw const NextcloudFailure(NextcloudFailureKind.notConnected);
     }
-    return (generation, credential);
+    final _Session session = (
+      generation: generation,
+      ended: ended,
+      credential: credential,
+    );
+    _ensureCurrent(session);
+    return session;
   }
 
-  void _ensureCurrent(int generation) {
-    if (_ref.read(nextcloudSessionGenerationProvider) != generation) {
+  /// A transfer stops when the person cancels it or the session ends,
+  /// whichever comes first: a logout must not leave a file streaming.
+  Future<void> _untilEnded(_Session session, Future<void>? canceled) =>
+      canceled == null
+      ? session.ended
+      : Future.any(<Future<void>>[canceled, session.ended]);
+
+  /// A transfer the logout cancelled reports the logout, not a cancel by the
+  /// person.
+  Future<T> _whileCurrent<T>(
+    _Session session,
+    Future<T> Function() operation,
+  ) async {
+    try {
+      return await operation();
+    } on Object {
+      _ensureCurrent(session);
+      rethrow;
+    }
+  }
+
+  void _ensureCurrent(_Session session) {
+    if (!_sessions.isCurrent(session.generation)) {
       throw const NextcloudFailure(NextcloudFailureKind.notConnected);
     }
   }
 }
+
+typedef _Session = ({
+  int generation,
+  Future<void> ended,
+  NextcloudCredential credential,
+});
 
 final Provider<NextcloudFileService> nextcloudFileServiceProvider =
     Provider<NextcloudFileService>((Ref ref) => NextcloudFileService(ref));

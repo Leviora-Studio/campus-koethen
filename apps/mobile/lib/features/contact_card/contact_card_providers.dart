@@ -97,6 +97,9 @@ final contactImageServiceProvider = Provider<ContactImageService>((ref) {
       return current?.userId == credential?.userId ? credential : null;
     },
     sessionGeneration: () => ref.read(nextcloudSessionGenerationProvider),
+    isSessionCurrent: (int generation) => ref
+        .read(nextcloudSessionGenerationProvider.notifier)
+        .isCurrent(generation),
   );
 });
 

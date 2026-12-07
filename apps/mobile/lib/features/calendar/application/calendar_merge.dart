@@ -15,6 +15,9 @@ import '../domain/calendar_entry.dart';
 import '../domain/calendar_entry_details.dart';
 import '../domain/public_calendar.dart';
 
+/// How the id of every calendar entry from a Moodle deadline starts.
+const String calendarMoodleEntryIdPrefix = 'moodle:';
+
 /// Pure mapping + aggregation for the cross-source calendar.
 ///
 /// Every source is turned into [CalendarEntry] values by its own mapper, and the
@@ -113,7 +116,7 @@ List<CalendarEntry> moodleDeadlinesToCalendarEntries(
   return deadlines
       .map(
         (MoodleDeadline d) => CalendarEntry(
-          id: 'moodle:${d.id}',
+          id: '$calendarMoodleEntryIdPrefix${d.id}',
           source: CalendarSource.moodle,
           title: d.title,
           start: d.dueAt,

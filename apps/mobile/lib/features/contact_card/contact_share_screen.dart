@@ -32,6 +32,7 @@ class ContactShareScreen extends ConsumerStatefulWidget {
 class _ContactShareScreenState extends ConsumerState<ContactShareScreen> {
   late final Set<ContactField> _fields = widget.profile.card.fields.keys
       .toSet();
+
   /// The Talk account the owner ticked "include chat contact" for. Starts
   /// unticked: the user ID lets anyone holding the QR code open a chat, so it
   /// is shared only when chosen for this card. Bound to that account, so a

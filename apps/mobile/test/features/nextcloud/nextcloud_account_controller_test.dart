@@ -192,6 +192,58 @@ void main() {
     );
   });
 
+  for (final String transfer in <String>['upload', 'download']) {
+    test('logging out ends a running $transfer as soon as it starts', () async {
+      final _MemoryStore store = _MemoryStore()..value = _credential;
+      final _Gateway gateway = _Gateway(
+        blockTransfers: true,
+        blockRevoke: true,
+      );
+      final ProviderContainer container = _container(store, gateway);
+      addTearDown(container.dispose);
+      await container.read(nextcloudAccountControllerProvider.future);
+      final NextcloudFileService files = container.read(
+        nextcloudFileServiceProvider,
+      );
+
+      final Future<void> running = transfer == 'upload'
+          ? files.upload(
+              '/',
+              NextcloudUploadFile(
+                filename: 'demo.txt',
+                mediaType: 'text/plain',
+                length: 1,
+                openRead: () => Stream<Uint8List>.value(Uint8List(1)),
+              ),
+            )
+          : files.download(
+              const NextcloudEntry(
+                path: '/demo.txt',
+                name: 'demo.txt',
+                isDirectory: false,
+              ),
+            );
+      await gateway.transferEntered.future;
+      final Future<void> stopped = expectLater(
+        running,
+        throwsA(const NextcloudFailure(NextcloudFailureKind.notConnected)),
+      );
+      final Future<void> logout = container
+          .read(nextcloudAccountControllerProvider.notifier)
+          .disconnect();
+      await gateway.revokeEntered.future;
+
+      // Still revoking on the server, and the transfer has already stopped.
+      await stopped;
+      expect(gateway.transfersCanceled, 1);
+      expect(store.value, isNotNull, reason: 'logout is still under way');
+
+      gateway.releaseRevoke.complete();
+      await logout;
+      expect(store.value, isNull);
+    });
+  }
+
   test(
     'a late delete response is discarded after the session changes',
     () async {
@@ -272,6 +324,8 @@ class _Gateway implements NextcloudGateway {
     this.blockLogin = false,
     this.blockDownload = false,
     this.blockDelete = false,
+    this.blockRevoke = false,
+    this.blockTransfers = false,
     this.revokeFails = false,
   });
 
@@ -279,7 +333,16 @@ class _Gateway implements NextcloudGateway {
   final bool blockLogin;
   final bool blockDownload;
   final bool blockDelete;
+  final bool blockRevoke;
+
+  /// Uploads and downloads run until their `canceled` future completes, as a
+  /// transfer of a large file would.
+  final bool blockTransfers;
   final bool revokeFails;
+  final Completer<void> revokeEntered = Completer<void>();
+  final Completer<void> releaseRevoke = Completer<void>();
+  final Completer<void> transferEntered = Completer<void>();
+  var transfersCanceled = 0;
   final Completer<void> startLoginEntered = Completer<void>();
   final Completer<void> releaseStart = Completer<void>();
   final Completer<void> completeLoginEntered = Completer<void>();
@@ -315,7 +378,17 @@ class _Gateway implements NextcloudGateway {
   @override
   Future<void> revoke(NextcloudCredential credential) async {
     revokeCalls++;
+    if (!revokeEntered.isCompleted) revokeEntered.complete();
+    if (blockRevoke) await releaseRevoke.future;
     if (revokeFails) throw StateError('remote unavailable');
+  }
+
+  Future<void> _transfer(Future<void>? canceled) async {
+    if (!transferEntered.isCompleted) transferEntered.complete();
+    if (!blockTransfers) return;
+    await (canceled ?? Completer<void>().future);
+    transfersCanceled++;
+    throw const NextcloudFailure(NextcloudFailureKind.canceled);
   }
 
   @override
@@ -333,6 +406,7 @@ class _Gateway implements NextcloudGateway {
   }) async {
     if (!downloadEntered.isCompleted) downloadEntered.complete();
     if (blockDownload) await releaseDownload.future;
+    await _transfer(canceled);
     return AppDocument(
       filename: entry.name,
       mediaType: 'text/plain',
@@ -347,7 +421,7 @@ class _Gateway implements NextcloudGateway {
     required NextcloudUploadFile file,
     NextcloudUploadProgress? onProgress,
     Future<void>? canceled,
-  }) async {}
+  }) => _transfer(canceled);
 
   @override
   Future<void> deleteEntry(

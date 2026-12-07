@@ -38,6 +38,7 @@ class ContactImageService {
     required this._journal,
     required this._readCredential,
     required this._sessionGeneration,
+    this._isSessionCurrent,
     DateTime Function()? now,
   }) : _now = now ?? DateTime.now;
 
@@ -45,6 +46,11 @@ class ContactImageService {
   final ContactImageJournal _journal;
   final Future<NextcloudCredential?> Function() _readCredential;
   final int Function() _sessionGeneration;
+
+  /// Whether work begun in a session may go on; by default, while that
+  /// session's generation is current. The app also stops once a logout has
+  /// begun, before the generation moves.
+  final bool Function(int generation)? _isSessionCurrent;
   final DateTime Function() _now;
   Future<void> _tail = Future.value();
 
@@ -199,7 +205,10 @@ class ContactImageService {
   }
 
   void _checkSession(_Session session) {
-    if (_sessionGeneration() != session.generation) {
+    final bool current =
+        _isSessionCurrent?.call(session.generation) ??
+        _sessionGeneration() == session.generation;
+    if (!current) {
       throw const NextcloudFailure(NextcloudFailureKind.notConnected);
     }
   }
