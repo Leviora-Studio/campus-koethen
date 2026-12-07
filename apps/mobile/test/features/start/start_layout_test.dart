@@ -140,6 +140,29 @@ void main() {
       );
     });
 
+    test('moves a shortcut to another place and keeps it', () async {
+      final InMemoryKeyValueStore store = InMemoryKeyValueStore();
+      final ProviderContainer container = _container(store);
+      final StartLayoutController controller = container.read(
+        startLayoutProvider.notifier,
+      );
+      final List<AppModule> before = StartLayout.defaults.shortcuts;
+      final AppModule last = before.last;
+
+      await controller.moveShortcut(last, 0);
+      // Out of range lands at the end, an unknown module changes nothing.
+      await controller.moveShortcut(before.first, 99);
+      await controller.moveShortcut(AppModule.start, 0);
+
+      final List<AppModule> expected = <AppModule>[
+        last,
+        ...before.sublist(1, before.length - 1),
+        before.first,
+      ];
+      expect(container.read(startLayoutProvider).shortcuts, expected);
+      expect(_container(store).read(startLayoutProvider).shortcuts, expected);
+    });
+
     test('turns single counts off and on and keeps them', () async {
       final InMemoryKeyValueStore store = InMemoryKeyValueStore();
       final ProviderContainer container = _container(store);

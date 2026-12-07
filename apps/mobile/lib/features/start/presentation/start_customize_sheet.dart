@@ -148,17 +148,15 @@ class _StartCustomizeSheet extends ConsumerWidget {
               style: text.bodySmall?.copyWith(color: colors.textSecondary),
             ),
             const SizedBox(height: AppSpacing.md),
-            // The chosen ones first, in the order they appear on Start.
-            _Chips(
-              children: <Widget>[
-                for (final AppModule module in layout.shortcuts)
-                  FilterChip(
-                    label: Text(module.title(l10n)),
-                    selected: true,
-                    onSelected: (_) => controller.setShortcut(module, false),
-                  ),
-              ],
-            ),
+            // The chosen ones first, in the order they appear on Start;
+            // each is dragged by its handle to another place.
+            if (layout.shortcuts.isNotEmpty)
+              _ShortcutList(
+                shortcuts: layout.shortcuts,
+                onMove: controller.moveShortcut,
+                onRemove: (AppModule module) =>
+                    controller.setShortcut(module, false),
+              ),
             if (others.isNotEmpty) ...<Widget>[
               const SizedBox(height: AppSpacing.lg),
               Text(
@@ -181,6 +179,79 @@ class _StartCustomizeSheet extends ConsumerWidget {
             ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// The handle that drags a chosen shortcut to another place, for tests.
+Key startShortcutHandleKey(AppModule module) =>
+    ValueKey<String>('start-shortcut-handle-${module.storageValue}');
+
+/// The chosen shortcuts in their order: a handle to drag each one, its name
+/// and a button that takes it off Start. Screen readers get the list's own
+/// move actions.
+class _ShortcutList extends StatelessWidget {
+  const _ShortcutList({
+    required this.shortcuts,
+    required this.onMove,
+    required this.onRemove,
+  });
+
+  final List<AppModule> shortcuts;
+  final void Function(AppModule module, int to) onMove;
+  final ValueChanged<AppModule> onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = context.l10n;
+    final ThemeData theme = Theme.of(context);
+    final AppColors colors = context.colors;
+    return Panel(
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+      child: ReorderableListView.builder(
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        buildDefaultDragHandles: false,
+        itemCount: shortcuts.length,
+        onReorderItem: (int from, int to) => onMove(shortcuts[from], to),
+        proxyDecorator: (Widget child, int _, Animation<double> _) => Material(
+          color: theme.colorScheme.surfaceContainerHigh,
+          elevation: AppSpacing.xs,
+          borderRadius: BorderRadius.circular(AppRadius.card),
+          child: child,
+        ),
+        itemBuilder: (BuildContext context, int i) {
+          final AppModule module = shortcuts[i];
+          final String title = module.title(l10n);
+          return Padding(
+            key: ValueKey<AppModule>(module),
+            padding: const EdgeInsetsDirectional.only(end: AppSpacing.sm),
+            child: Row(
+              children: <Widget>[
+                ReorderableDragStartListener(
+                  index: i,
+                  child: SizedBox.square(
+                    key: startShortcutHandleKey(module),
+                    dimension: AppSizes.minTouchTarget,
+                    child: Icon(
+                      AppIcons.drag_handle,
+                      color: colors.textSecondary,
+                    ),
+                  ),
+                ),
+                Icon(module.icon, color: theme.colorScheme.primary),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(child: Text(title, style: theme.textTheme.bodyLarge)),
+                IconButton(
+                  tooltip: l10n.startShortcutRemove(title),
+                  onPressed: () => onRemove(module),
+                  icon: const Icon(AppIcons.remove_circle_outline),
+                ),
+              ],
+            ),
+          );
+        },
       ),
     );
   }

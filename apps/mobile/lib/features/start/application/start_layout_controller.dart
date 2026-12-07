@@ -52,11 +52,15 @@ class StartLayoutController extends Notifier<StartLayout> {
         .where((AppModule m) => m != module)
         .toList();
     if (shown) shortcuts.add(module);
-    state = state.withShortcuts(shortcuts);
-    await _store.setStringList(
-      PreferenceKeys.startShortcuts,
-      state.shortcutsToStorage(),
-    );
+    await _saveShortcuts(shortcuts);
+  }
+
+  /// Puts a chosen shortcut at place [to], clamped to the list.
+  Future<void> moveShortcut(AppModule module, int to) async {
+    final List<AppModule> shortcuts = state.shortcuts.toList();
+    if (!shortcuts.remove(module)) return;
+    shortcuts.insert(to.clamp(0, shortcuts.length), module);
+    await _saveShortcuts(shortcuts);
   }
 
   /// Shows or hides one count of "Ungelesen & Aufgaben".
@@ -68,6 +72,14 @@ class StartLayoutController extends Notifier<StartLayout> {
     await _store.setStringList(
       PreferenceKeys.startCounts,
       state.countsToStorage(),
+    );
+  }
+
+  Future<void> _saveShortcuts(List<AppModule> next) async {
+    state = state.withShortcuts(next);
+    await _store.setStringList(
+      PreferenceKeys.startShortcuts,
+      state.shortcutsToStorage(),
     );
   }
 

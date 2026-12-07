@@ -229,7 +229,8 @@ Installationen aus der Zeit vor „Start", die nie eine eigene Leiste gespeicher
 dem ersten Tab der Leiste.
 
 **Start** (`lib/features/start/`) ist eine Übersicht aus vier Bausteinen, die sich ein- und
-ausblenden und umsortieren lassen: Shortcuts in bis zu acht frei gewählte Bereiche, „Heute" (was
+ausblenden und umsortieren lassen: Shortcuts in bis zu acht frei gewählte Bereiche (am Griff
+sortierbar), „Heute" (was
 heute im Kalender noch ansteht), „Mensa heute" (die heutigen Gerichte der gewählten Mensa nach den
 eigenen Filtern) und „Ungelesen & Aufgaben" (ungelesene E-Mails im lokalen Posteingangs-Cache,
 Chats mit Neuem, offene Aufgaben — jede Zeile einzeln wählbar). Start liest ausschließlich, was die

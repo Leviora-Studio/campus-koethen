@@ -6,6 +6,7 @@ import 'package:campus_koethen/core/cache/cache_providers.dart';
 import 'package:campus_koethen/core/cache/content_cache.dart';
 import 'package:campus_koethen/core/locale/locale_mode.dart';
 import 'package:campus_koethen/core/prefs/key_value_store.dart';
+import 'package:campus_koethen/core/prefs/preference_keys.dart';
 import 'package:campus_koethen/core/prefs/settings_controller.dart';
 import 'package:campus_koethen/core/theme/app_theme.dart';
 import 'package:campus_koethen/core/time/clock.dart';
@@ -263,13 +264,69 @@ void main() {
     final Finder more = find.text(l10n.startShortcutsMore);
     await tester.ensureVisible(more);
     final double moreTop = tester.getTopLeft(more).dy;
+    double previous = 0;
     for (final AppModule module in StartLayout.defaults.shortcuts) {
-      // The last match: "Aufgaben" is a count chip above, too.
-      final Finder chip = find
-          .widgetWithText(FilterChip, module.title(l10n))
-          .last;
-      expect(tester.getTopLeft(chip).dy, lessThan(moreTop));
+      final double top = tester
+          .getTopLeft(find.byKey(startShortcutHandleKey(module)))
+          .dy;
+      // One below the other, in their order, above the others.
+      expect(top, greaterThan(previous));
+      expect(top, lessThan(moreTop));
+      previous = top;
     }
+  });
+
+  testWidgets('a shortcut is dragged to another place by its handle', (
+    WidgetTester tester,
+  ) async {
+    final KeyValueStore store = await _pump(tester);
+    await tester.tap(find.byTooltip(l10n.startCustomize));
+    await tester.pumpAndSettle();
+
+    final List<AppModule> before = StartLayout.defaults.shortcuts;
+    final Finder handle = find.byKey(startShortcutHandleKey(before.last));
+    await tester.ensureVisible(handle);
+    await tester.pumpAndSettle();
+    final Offset target = tester.getCenter(
+      find.byKey(startShortcutHandleKey(before.first)),
+    );
+    final Offset start = tester.getCenter(handle);
+    final TestGesture drag = await tester.startGesture(start);
+    await tester.pump(const Duration(milliseconds: 100));
+    for (int i = 1; i <= 10; i++) {
+      await drag.moveTo(
+        Offset.lerp(start, target - const Offset(0, 12), i / 10)!,
+      );
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await drag.up();
+    await tester.pumpAndSettle();
+
+    expect(
+      store.getStringList(PreferenceKeys.startShortcuts)!.first,
+      before.last.storageValue,
+    );
+  });
+
+  testWidgets('a chosen shortcut is removed with its button', (
+    WidgetTester tester,
+  ) async {
+    final KeyValueStore store = await _pump(tester);
+    await tester.tap(find.byTooltip(l10n.startCustomize));
+    await tester.pumpAndSettle();
+
+    final AppModule first = StartLayout.defaults.shortcuts.first;
+    await tester.tap(
+      find.byTooltip(l10n.startShortcutRemove(first.title(l10n))),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      store.getStringList(PreferenceKeys.startShortcuts),
+      isNot(contains(first.storageValue)),
+    );
+    // It waits among the other areas to be added again.
+    expect(find.widgetWithText(FilterChip, first.title(l10n)), findsWidgets);
   });
 
   testWidgets('with every block hidden it offers the way back', (
