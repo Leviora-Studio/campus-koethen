@@ -21,6 +21,24 @@ void main() {
     },
   );
 
+  test('a run with a backlog announces only the newest five', () async {
+    // Background refresh may not run for a weekend; thirty identical banners,
+    // each with a sound on iOS, help no one.
+    final _Inbox inbox = _Inbox()..cursor = (uidValidity: 1, lastUid: 10);
+    await inbox.check(
+      lastUid: 40,
+      uids: <int>[for (int uid = 11; uid <= 40; uid++) uid],
+    );
+    expect(inbox.delivered, <int>[36, 37, 38, 39, 40]);
+    expect(inbox.cursor?.lastUid, 40);
+
+    await inbox.check(
+      lastUid: 40,
+      uids: <int>[for (int uid = 11; uid <= 40; uid++) uid],
+    );
+    expect(inbox.delivered, hasLength(5));
+  });
+
   test('restarts silently when the mailbox UID validity changes', () async {
     final _Inbox inbox = _Inbox()..cursor = (uidValidity: 1, lastUid: 100);
     await inbox.check(validity: 2, lastUid: 5, uids: <int>[4, 5]);

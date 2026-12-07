@@ -375,7 +375,10 @@ Mailserver auf neue E-Mails. Betriebssystem und Energiespareinstellungen
 bestimmen den tatsächlichen Ausführungszeitpunkt. Der Hinweis ist neutral und
 führt zum Posteingang. Er enthält weder Absender noch Betreff, Vorschau oder
 Nachrichtenkennung. Der Abgleich verwendet einen lokalen verschlüsselten
-IMAP-Zählerstand, um doppelte Meldungen zu vermeiden.
+IMAP-Zählerstand, um doppelte Meldungen zu vermeiden. Je Lauf erscheinen
+höchstens fünf Hinweise, für die neuesten E-Mails; ältere aus demselben Rückstand
+gelten als gemeldet. So wird ein Rückstand nach Tagen ohne Hintergrundlauf
+nicht zu einer Reihe gleichlautender Hinweise.
 
 Andere Quellen werden beim Öffnen, bei expliziter Aktualisierung oder im
 Vordergrund abgeglichen. Die lokale Vorschauplanung kann bereits geplante
