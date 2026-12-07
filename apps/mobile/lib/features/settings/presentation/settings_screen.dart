@@ -25,6 +25,8 @@ import '../../canteen/presentation/canteen_picker_sheet.dart';
 import '../../campusmap/presentation/default_building_picker.dart';
 import 'campus_site_picker.dart';
 import '../../news/application/channel_subscriptions.dart';
+import 'legal_section.dart';
+import '../../mail/presentation/mail_list_density_choice.dart';
 import '../../mail/application/mail_providers.dart';
 import '../../mail/domain/mail_cache_store.dart';
 import '../../timetable/application/timetable_providers.dart';
@@ -146,6 +148,7 @@ class SettingsScreen extends ConsumerWidget {
                 .read(settingsProvider.notifier)
                 .setMailDownloadAttachments(value),
           ),
+          const MailListDensityChoice(),
           const ExchangeCalendarSwitch(),
           const _MailCacheTile(),
           SectionHeader(label: l10n.settingsSectionAccounts),
@@ -166,25 +169,7 @@ class SettingsScreen extends ConsumerWidget {
           ),
           const _RequestsWipeTile(),
           const _ResetTile(),
-          SectionHeader(label: l10n.settingsSectionLegal),
-          ListTile(
-            leading: const Icon(AppIcons.info_outline),
-            title: Text(l10n.settingsAbout),
-            trailing: const Icon(AppIcons.chevron_right),
-            onTap: () => context.push(AppRoutes.about),
-          ),
-          ListTile(
-            leading: const Icon(AppIcons.gavel_outlined),
-            title: Text(l10n.settingsImprint),
-            trailing: const Icon(AppIcons.chevron_right),
-            onTap: () => context.push(AppRoutes.imprint),
-          ),
-          ListTile(
-            leading: const Icon(AppIcons.privacy_tip_outlined),
-            title: Text(l10n.settingsPrivacy),
-            trailing: const Icon(AppIcons.chevron_right),
-            onTap: () => context.push(AppRoutes.privacy),
-          ),
+          const LegalSection(),
         ],
       ),
     );

@@ -118,11 +118,13 @@ class ContactCardStore implements ContactImageJournal {
 
   static const _profileKey = 'profile';
   static const _contactPrefix = 'contact/';
-  static const _sharedImagePrefix = 'publication-v2/';
+  static const _sharedImagePrefix = 'publication-v3/';
+  static const _hiddenImagePrefix = 'publication-v2/';
   static const _legacyImagePrefix = 'publication/';
 
   String _imagePrefix(ContactImageFolder folder) => switch (folder) {
     ContactImageFolder.legacy => _legacyImagePrefix,
+    ContactImageFolder.hidden => _hiddenImagePrefix,
     ContactImageFolder.shared => _sharedImagePrefix,
   };
 
@@ -224,6 +226,8 @@ class ContactCardStore implements ContactImageJournal {
       final ContactImageFolder folder;
       if (key.startsWith(_sharedImagePrefix)) {
         folder = ContactImageFolder.shared;
+      } else if (key.startsWith(_hiddenImagePrefix)) {
+        folder = ContactImageFolder.hidden;
       } else if (key.startsWith(_legacyImagePrefix)) {
         folder = ContactImageFolder.legacy;
       } else {

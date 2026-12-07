@@ -32,8 +32,9 @@ const event = {
   title: 'Demo Google event',
   description: 'Previously shared description',
   location: 'Previously shared location',
-  start: entry.start,
-  end: entry.end,
+  // Later than the editorial entry: at the same time it would be merged away.
+  start: '2026-11-16T12:00:00Z',
+  end: '2026-11-16T13:00:00Z',
   allDay: false,
   status: 'confirmed',
 };

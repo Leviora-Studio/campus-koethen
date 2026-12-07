@@ -79,7 +79,7 @@ The app stores settings for language and appearance, selected channels, calendar
 
 ## NFC canteen-card balance check
 
-When you select “Check balance”, the app reads the supported canteen card over NFC. It keeps only the last balance and the time of the reading, encrypted on the device. It does not collect the card identifier, keep the raw response or transmit the data.
+When you tap “Canteen card balance” in the canteen and start the scan, the app reads the supported canteen card over NFC. It keeps only the last balance and the time of the reading, encrypted on the device. It does not collect the card identifier, keep the raw response or transmit the data.
 
 ## Central university access
 

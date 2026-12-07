@@ -46,6 +46,7 @@ import '../features/calendar/home_widget/calendar_home_widget_settings_screen.da
 import '../features/settings/presentation/navigation_settings_screen.dart';
 import '../features/settings/presentation/settings_screen.dart';
 import '../features/sports/presentation/sports_screen.dart';
+import '../features/start/presentation/start_screen.dart';
 import '../features/todos/presentation/todos_screen.dart';
 import '../features/timetable/presentation/timetable_screen.dart';
 import '../core/prefs/settings_controller.dart';
@@ -65,16 +66,18 @@ import 'app_shell.dart';
 /// the bar changes would throw that stack away — and would also rebuild the
 /// whole widget tree for what is a presentation change.
 ///
-/// Areas that cannot be pinned, including the contact card and settings,
-/// live as nested routes of More.
+/// The about page cannot be pinned and lives under settings.
 ///
 /// The personal services keep their `/more/...` paths even though they are
 /// branches of their own: the paths are deep-linked from contacts and tests,
 /// and there was no product reason to break them.
 GoRouter createAppRouter({
-  String initialLocation = AppRoutes.news,
+  String? initialLocation,
   bool Function()? needsOnboarding,
+  String Function()? homeLocation,
 }) {
+  // Where the app opens: the first tab of the bar.
+  String home() => homeLocation?.call() ?? AppRoutes.start;
   // Pages that cover the navigation bar (a chat, an email) go on this
   // navigator, above the shell, the way messaging apps push a conversation.
   // The branch underneath keeps its stack, so going back lands on the list.
@@ -83,7 +86,7 @@ GoRouter createAppRouter({
   );
   return GoRouter(
     navigatorKey: rootKey,
-    initialLocation: initialLocation,
+    initialLocation: initialLocation ?? home(),
     // The first launch goes to the setup instead of the feed. A redirect
     // rather than a different initialLocation, because the flag is only known
     // once the preference store has been read, which happens after the router
@@ -92,7 +95,7 @@ GoRouter createAppRouter({
       final bool pending = needsOnboarding?.call() ?? false;
       final bool onOnboarding = state.matchedLocation == AppRoutes.onboarding;
       if (pending && !onOnboarding) return AppRoutes.onboarding;
-      if (!pending && onOnboarding) return AppRoutes.news;
+      if (!pending && onOnboarding) return home();
       if (isCalendarHomeWidgetLaunch(state.uri)) return AppRoutes.calendar;
       return null;
     },
@@ -109,6 +112,16 @@ GoRouter createAppRouter({
               StatefulNavigationShell navigationShell,
             ) => AppShell(navigationShell: navigationShell),
         branches: <StatefulShellBranch>[
+          // AppModule.start
+          StatefulShellBranch(
+            routes: <RouteBase>[
+              GoRoute(
+                path: AppRoutes.start,
+                builder: (BuildContext _, GoRouterState _) =>
+                    const StartScreen(),
+              ),
+            ],
+          ),
           // AppModule.calendar
           StatefulShellBranch(
             routes: <RouteBase>[
@@ -416,63 +429,70 @@ GoRouter createAppRouter({
               ),
             ],
           ),
-          // AppModule.more — settings and the legal pages stay here; every
-          // other area is reachable from this screen through its own branch.
+          // AppModule.contactCard — under /more, also when pinned.
+          StatefulShellBranch(
+            routes: <RouteBase>[
+              GoRoute(
+                path: AppRoutes.contactCard,
+                builder: (BuildContext _, GoRouterState _) =>
+                    const ContactCardScreen(),
+              ),
+            ],
+          ),
+          // AppModule.settings, with the legal pages and the about page.
+          StatefulShellBranch(
+            routes: <RouteBase>[
+              GoRoute(
+                path: AppRoutes.settings,
+                builder: (BuildContext _, GoRouterState _) =>
+                    const SettingsScreen(),
+                routes: <RouteBase>[
+                  GoRoute(
+                    path: 'about',
+                    builder: (BuildContext _, GoRouterState _) =>
+                        const AboutScreen(),
+                  ),
+                  GoRoute(
+                    path: 'channels',
+                    builder: (BuildContext _, GoRouterState _) =>
+                        const ChannelSettingsScreen(),
+                  ),
+                  GoRoute(
+                    path: 'navigation',
+                    builder: (BuildContext _, GoRouterState _) =>
+                        const NavigationSettingsScreen(),
+                  ),
+                  GoRoute(
+                    path: 'notifications',
+                    builder: (BuildContext _, GoRouterState _) =>
+                        const NotificationSettingsScreen(),
+                  ),
+                  GoRoute(
+                    path: 'calendar-widget',
+                    builder: (BuildContext _, GoRouterState _) =>
+                        const CalendarHomeWidgetSettingsScreen(),
+                  ),
+                  GoRoute(
+                    path: 'imprint',
+                    builder: (BuildContext _, GoRouterState _) =>
+                        const LegalScreen(page: LegalPage.imprint),
+                  ),
+                  GoRoute(
+                    path: 'privacy',
+                    builder: (BuildContext _, GoRouterState _) =>
+                        const LegalScreen(page: LegalPage.privacy),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          // More — every area is reachable from it through its own branch.
           StatefulShellBranch(
             routes: <RouteBase>[
               GoRoute(
                 path: AppRoutes.more,
                 builder: (BuildContext _, GoRouterState _) =>
                     const MoreScreen(),
-                routes: <RouteBase>[
-                  GoRoute(
-                    path: AppRoutes.contactCardPath,
-                    builder: (BuildContext _, GoRouterState _) =>
-                        const ContactCardScreen(),
-                  ),
-                  GoRoute(
-                    path: 'settings',
-                    builder: (BuildContext _, GoRouterState _) =>
-                        const SettingsScreen(),
-                    routes: <RouteBase>[
-                      GoRoute(
-                        path: 'about',
-                        builder: (BuildContext _, GoRouterState _) =>
-                            const AboutScreen(),
-                      ),
-                      GoRoute(
-                        path: 'channels',
-                        builder: (BuildContext _, GoRouterState _) =>
-                            const ChannelSettingsScreen(),
-                      ),
-                      GoRoute(
-                        path: 'navigation',
-                        builder: (BuildContext _, GoRouterState _) =>
-                            const NavigationSettingsScreen(),
-                      ),
-                      GoRoute(
-                        path: 'notifications',
-                        builder: (BuildContext _, GoRouterState _) =>
-                            const NotificationSettingsScreen(),
-                      ),
-                      GoRoute(
-                        path: 'calendar-widget',
-                        builder: (BuildContext _, GoRouterState _) =>
-                            const CalendarHomeWidgetSettingsScreen(),
-                      ),
-                      GoRoute(
-                        path: 'imprint',
-                        builder: (BuildContext _, GoRouterState _) =>
-                            const LegalScreen(page: LegalPage.imprint),
-                      ),
-                      GoRoute(
-                        path: 'privacy',
-                        builder: (BuildContext _, GoRouterState _) =>
-                            const LegalScreen(page: LegalPage.privacy),
-                      ),
-                    ],
-                  ),
-                ],
               ),
             ],
           ),
@@ -488,6 +508,7 @@ final Provider<GoRouter> appRouterProvider = Provider<GoRouter>((Ref ref) {
     // Read, not watched: the router is built once, and the redirect asks for
     // the current answer every time it runs.
     needsOnboarding: () => !ref.read(settingsProvider).onboardingCompleted,
+    homeLocation: () => ref.read(settingsProvider).navigation.tabs.first.route,
   );
   ref.onDispose(router.dispose);
   return router;

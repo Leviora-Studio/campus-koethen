@@ -1058,8 +1058,9 @@ Frischezustand genau dieses Kalenders anzeigen kann. Dieselbe Obergrenze und das
 
 Website-Endpunkt mit denselben Datums- und Sprachparametern. Liefert eigene Strapi-Termine,
 öffentliche Google-Termine und Event-Posts des zugeordneten Channels als neutrale Kalenderdaten.
-Auch veröffentlichte Kalender ohne Channel sind hier erreichbar. Gleicher Titel und Zeitraum
-werden zusammengeführt; eigener Strapi-Termin gewinnt vor Event-Post vor Google.
+Auch veröffentlichte Kalender ohne Channel sind hier erreichbar. Einträge desselben Kalenders mit
+identischem Beginn und Ende werden zusammengeführt, auch bei verschiedenen Titeln; Event-Post
+gewinnt vor eigenem Strapi-Termin vor Google.
 Felder, Anhänge und Integrationshinweise stehen in
 [`public-calendars.md`](public-calendars.md#editorial-calendars-125).
 

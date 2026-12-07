@@ -21,7 +21,56 @@ class TalkOwnStatusController extends AsyncNotifier<TalkUserStatus?> {
       talkCapabilitiesProvider.future,
     );
     if (!caps.hasUserStatus) return null;
-    return _run((api, c) => api.ownStatus(c));
+    return _complete(await _run((api, c) => api.ownStatus(c)));
+  }
+
+  /// A ready-made message with its emoji and text. Nextcloud answers a
+  /// change by the message's id only, so they are taken from the ready-made
+  /// messages — [chosen] first, where the change set it.
+  Future<TalkUserStatus> _complete(
+    TalkUserStatus status, {
+    TalkPredefinedStatus? chosen,
+  }) async {
+    final String? id = status.predefinedId;
+    if (id == null ||
+        ((status.icon?.isNotEmpty ?? false) &&
+            (status.message?.isNotEmpty ?? false))) {
+      return status;
+    }
+    TalkPredefinedStatus? match = chosen?.id == id ? chosen : null;
+    if (match == null) {
+      try {
+        match = (await ref.read(
+          talkPredefinedStatusesProvider.future,
+        )).where((TalkPredefinedStatus p) => p.id == id).firstOrNull;
+      } catch (_) {
+        // Without the list the state is still right; only the emoji lacks.
+      }
+    }
+    if (match == null) return status;
+    return TalkUserStatus(
+      presence: status.presence,
+      icon: (status.icon?.isNotEmpty ?? false) ? status.icon : match.icon,
+      message: (status.message?.isNotEmpty ?? false)
+          ? status.message
+          : match.message,
+      clearAt: status.clearAt,
+      predefinedId: id,
+    );
+  }
+
+  /// Reads the status again behind the shown one — for a change made
+  /// elsewhere, in the browser or by a calendar. Quiet on failure.
+  Future<void> refresh() async {
+    if (state.value == null) return;
+    try {
+      final TalkUserStatus next = await _complete(
+        await _run((api, c) => api.ownStatus(c)),
+      );
+      if (ref.mounted) state = AsyncData<TalkUserStatus?>(next);
+    } catch (_) {
+      // The last known status stays.
+    }
   }
 
   Future<T> _run<T>(
@@ -31,9 +80,14 @@ class TalkOwnStatusController extends AsyncNotifier<TalkUserStatus?> {
   /// Applies [change] and shows its answer; on failure the last status stays
   /// and the failure is thrown for the screen to show.
   Future<void> _change(
-    Future<TalkUserStatus> Function(TalkApi api, NextcloudCredential c) change,
-  ) async {
-    final TalkUserStatus next = await _run(change);
+    Future<TalkUserStatus> Function(TalkApi api, NextcloudCredential c)
+    change, {
+    TalkPredefinedStatus? chosen,
+  }) async {
+    final TalkUserStatus next = await _complete(
+      await _run(change),
+      chosen: chosen,
+    );
     state = AsyncData<TalkUserStatus?>(next);
   }
 
@@ -69,6 +123,7 @@ class TalkOwnStatusController extends AsyncNotifier<TalkUserStatus?> {
       status.id,
       clearAt: clear.at(now ?? DateTime.now()),
     ),
+    chosen: status,
   );
 
   Future<void> clearMessage() async {

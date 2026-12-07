@@ -13,7 +13,8 @@ import 'unified_event.dart';
 bool sameStartMinute(DateTime a, DateTime b) =>
     a.millisecondsSinceEpoch ~/ 60000 == b.millisecondsSinceEpoch ~/ 60000;
 
-/// Duplicates have the same channel, title, full UTC period and all-day flag.
+/// Duplicates have the same channel, full UTC period and all-day flag — the
+/// titles may differ: one channel does not hold two entries for one period.
 bool isDuplicateCalendarEvent({
   required UnifiedEvent postEvent,
   required UnifiedEvent calendarEvent,
@@ -25,7 +26,6 @@ bool isDuplicateCalendarEvent({
 String? _dedupKey(UnifiedEvent event) {
   final String? channel = event.channelSlug;
   if (channel == null) return null;
-  final String title = event.title.trim().replaceAll(RegExp(r'\s+'), ' ');
   DateTime start = event.start.toUtc(),
       end = (event.end ?? event.start).toUtc();
   if (event.allDay) {
@@ -33,7 +33,8 @@ String? _dedupKey(UnifiedEvent event) {
     end = DateTime.utc(end.year, end.month, end.day);
     if (!end.isAfter(start)) end = start.add(const Duration(days: 1));
   }
-  return '$channel|${event.allDay}|${start.microsecondsSinceEpoch}|${end.microsecondsSinceEpoch}|$title';
+  return '$channel|${event.allDay}|${start.microsecondsSinceEpoch}|'
+      '${end.microsecondsSinceEpoch}';
 }
 
 /// [isDuplicateCalendarEvent] as a lookup instead of a scan.
@@ -66,25 +67,23 @@ class EventDedupIndex {
   }
 }
 
-/// Editorial appointment > event post > Google occurrence; keep whole entries.
+/// One entry per channel and period: event post > editorial appointment >
+/// Google occurrence, the winner kept whole. Entries without a channel are
+/// never merged.
 List<UnifiedEvent> mergeEventSources({
   required List<UnifiedEvent> postEvents,
   required List<UnifiedEvent> calendarEvents,
 }) {
-  final List<UnifiedEvent> editorial = calendarEvents
-      .where((e) => e.isEditorial)
-      .toList();
-  final EventDedupIndex appointments = EventDedupIndex(editorial);
-  final List<UnifiedEvent> posts = postEvents
-      .where((e) => !appointments.hasCounterpartOf(e))
-      .toList();
-  final EventDedupIndex preferred = EventDedupIndex([...editorial, ...posts]);
-  return [
-    ...posts,
-    ...editorial,
-    ...calendarEvents.where(
-      (e) => !e.isEditorial && !preferred.hasCounterpartOf(e),
-    ),
+  final Set<String> taken = <String>{};
+  bool first(UnifiedEvent event) {
+    final String? key = _dedupKey(event);
+    return key == null || taken.add(key);
+  }
+
+  return <UnifiedEvent>[
+    ...postEvents.where(first),
+    ...calendarEvents.where((UnifiedEvent e) => e.isEditorial).where(first),
+    ...calendarEvents.where((UnifiedEvent e) => !e.isEditorial).where(first),
   ];
 }
 

@@ -1,10 +1,6 @@
 // Campus Köthen App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
-import 'dart:convert';
-
-import 'package:campus_koethen/core/documents/app_document.dart';
-import 'package:campus_koethen/core/documents/document_share_service.dart';
 import 'package:campus_koethen/core/locale/locale_mode.dart';
 import 'package:campus_koethen/core/locale/formatters.dart';
 import 'package:campus_koethen/core/network/api_client.dart';
@@ -66,19 +62,6 @@ ApiClient _emptyApi() => fakeApiClient(
     return FakeHttpResponse(envelope(<Object>[]));
   }),
 );
-
-/// Records what the export action hands off instead of opening the real OS
-/// share sheet.
-class _FakeShareService extends DocumentShareService {
-  _FakeShareService(this.shared);
-
-  final List<AppDocument> shared;
-
-  @override
-  Future<void> share(AppDocument document) async {
-    shared.add(document);
-  }
-}
 
 Future<ProviderContainer> pumpCalendar(
   WidgetTester tester, {
@@ -458,6 +441,20 @@ void main() {
       await tester.tap(find.byTooltip('Quellen'));
       await tester.pumpAndSettle();
     }
+
+    testWidgets('lists the Exchange appointments last', (
+      WidgetTester tester,
+    ) async {
+      await pumpCalendar(tester, size: const Size(390, 1800));
+      await openSources(tester);
+
+      expect(
+        tester.getTopLeft(find.text('Exchange-Termine')).dy,
+        greaterThan(
+          tester.getTopLeft(find.text('Lieblingsspeisen im Kalender')).dy,
+        ),
+      );
+    });
 
     testWidgets('offers the lesson information filter for a chosen course', (
       WidgetTester tester,
@@ -991,132 +988,14 @@ void main() {
     );
   });
 
-  group('calendar export', () {
-    testWidgets(
-      'shares one .ics file built from the wide-horizon list source',
-      (WidgetTester tester) async {
-        final DateTime today = TimetableWeek.dayOf(DateTime.now());
-        final CalendarEntry lecture = CalendarEntry(
-          id: 'timetable:e1',
-          source: CalendarSource.timetable,
-          title: 'Mathematik 2',
-          start: today.add(const Duration(hours: 9)),
-          end: today.add(const Duration(hours: 10, minutes: 30)),
-        );
-        final List<AppDocument> shared = <AppDocument>[];
+  testWidgets('offers no export or share of the calendar', (
+    WidgetTester tester,
+  ) async {
+    await pumpCalendar(tester);
+    await tester.pumpAndSettle();
 
-        tester.view.physicalSize = const Size(390, 1200);
-        tester.view.devicePixelRatio = 1;
-        addTearDown(() {
-          tester.view.resetPhysicalSize();
-          tester.view.resetDevicePixelRatio();
-        });
-        await pumpScreen(
-          tester,
-          CalendarScreen(exportShareService: _FakeShareService(shared)),
-          overrides: <Override>[
-            apiClientProvider.overrideWithValue(_emptyApi()),
-            calendarExportDataProvider.overrideWithValue(
-              CalendarData(
-                entries: <CalendarEntry>[lecture],
-                enabledSources: const <CalendarSource>{},
-              ),
-            ),
-          ],
-        );
-        await tester.pumpAndSettle();
-
-        await tester.tap(find.byTooltip('Kalender exportieren'));
-        await tester.pumpAndSettle();
-
-        expect(shared, hasLength(1));
-        expect(shared.single.filename, 'campus-koethen-kalender.ics');
-        expect(shared.single.mediaType, 'text/calendar');
-        final String ics = utf8.decode(shared.single.bytes);
-        expect(ics, contains('BEGIN:VCALENDAR'));
-        expect(ics, contains('SUMMARY:Mathematik 2'));
-      },
-    );
-
-    testWidgets('an empty calendar explains itself instead of sharing '
-        'nothing', (WidgetTester tester) async {
-      final List<AppDocument> shared = <AppDocument>[];
-
-      tester.view.physicalSize = const Size(390, 1200);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(() {
-        tester.view.resetPhysicalSize();
-        tester.view.resetDevicePixelRatio();
-      });
-      await pumpScreen(
-        tester,
-        CalendarScreen(exportShareService: _FakeShareService(shared)),
-        overrides: <Override>[
-          apiClientProvider.overrideWithValue(_emptyApi()),
-          calendarExportDataProvider.overrideWithValue(
-            CalendarData(
-              entries: const <CalendarEntry>[],
-              enabledSources: const <CalendarSource>{},
-            ),
-          ),
-        ],
-      );
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.byTooltip('Kalender exportieren'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
-
-      expect(shared, isEmpty);
-      expect(find.text('Es gibt noch nichts zu exportieren.'), findsOneWidget);
-    });
-
-    testWidgets('never exports an incomplete source set silently', (
-      WidgetTester tester,
-    ) async {
-      final DateTime today = TimetableWeek.dayOf(DateTime.now());
-      final List<AppDocument> shared = <AppDocument>[];
-      tester.view.physicalSize = const Size(390, 1200);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(() {
-        tester.view.resetPhysicalSize();
-        tester.view.resetDevicePixelRatio();
-      });
-      await pumpScreen(
-        tester,
-        CalendarScreen(exportShareService: _FakeShareService(shared)),
-        overrides: <Override>[
-          apiClientProvider.overrideWithValue(_emptyApi()),
-          calendarExportDataProvider.overrideWithValue(
-            CalendarData(
-              entries: <CalendarEntry>[
-                CalendarEntry(
-                  id: 'partial',
-                  source: CalendarSource.publicCalendar,
-                  title: 'Bereits geladen',
-                  start: today,
-                ),
-              ],
-              enabledSources: const <CalendarSource>{
-                CalendarSource.publicCalendar,
-              },
-              hasPublicCalendarError: true,
-            ),
-          ),
-        ],
-      );
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.byTooltip('Kalender exportieren'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
-
-      expect(shared, isEmpty);
-      expect(find.text('Kalender nicht vollständig geladen'), findsOneWidget);
-      await tester.tap(find.text('Teilweise exportieren'));
-      await tester.pumpAndSettle();
-      expect(shared, hasLength(1));
-    });
+    expect(find.byTooltip('Kalender exportieren'), findsNothing);
+    expect(find.byIcon(AppIcons.ios_share), findsNothing);
   });
 }
 

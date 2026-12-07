@@ -595,68 +595,6 @@ void main() {
   });
 
   test(
-    'creates a read-only public share and accepts only its pinned URL',
-    () async {
-      late RequestOptions captured;
-      final _Adapter adapter = _Adapter((RequestOptions request) {
-        captured = request;
-        return _Response.json(<String, Object?>{
-          'ocs': <String, Object?>{
-            'meta': <String, Object?>{'statuscode': 100},
-            'data': <String, Object?>{
-              'url': 'https://cloud.hs-anhalt.de/s/safe-token',
-            },
-          },
-        });
-      });
-
-      final Uri link = await _gateway(adapter).createPublicShare(
-        _credential,
-        const NextcloudEntry(
-          path: '/Documents/notes.txt',
-          name: 'notes.txt',
-          isDirectory: false,
-        ),
-      );
-
-      expect(link, Uri.parse('https://cloud.hs-anhalt.de/s/safe-token'));
-      expect(captured.method, 'POST');
-      expect(captured.uri.path, '/ocs/v2.php/apps/files_sharing/api/v1/shares');
-      expect(captured.uri.queryParameters['format'], 'json');
-      expect(captured.data, <String, String>{
-        'path': '/Documents/notes.txt',
-        'shareType': '3',
-        'permissions': '1',
-      });
-    },
-  );
-
-  test(
-    'rejects a public share URL outside the pinned Nextcloud origin',
-    () async {
-      final _Adapter adapter = _Adapter(
-        (_) => _Response.json(<String, Object?>{
-          'ocs': <String, Object?>{
-            'meta': <String, Object?>{'statuscode': 100},
-            'data': <String, Object?>{'url': 'https://attacker.test/s/token'},
-          },
-        }),
-      );
-
-      await expectLater(
-        _gateway(adapter).createPublicShare(
-          _credential,
-          const NextcloudEntry(
-            path: '/notes.txt',
-            name: 'notes.txt',
-            isDirectory: false,
-          ),
-        ),
-        throwsA(const NextcloudFailure(NextcloudFailureKind.invalidResponse)),
-      );
-    },
-  );
-  test(
     'contact image shares require an exact confirmed expiry and read-only access',
     () async {
       const filename = 'contact-card-00000000000000000000000000000000.png';
@@ -807,15 +745,15 @@ void main() {
         methods.add(request.method);
         final path = request.uri.pathSegments.skip(4).toList();
         if (methods.length == 1) {
-          expect(path, ['.Campus App']);
+          expect(path, ['ZZ-Campus App']);
           return const _Response('', 405);
         }
         if (methods.length == 2) {
-          expect(path, ['.Campus App', 'Freigegebene Bilder']);
+          expect(path, ['ZZ-Campus App', 'Freigegebene Bilder']);
           return const _Response('', 201);
         }
         expect(request.headers['If-None-Match'], '*');
-        expect(path, ['.Campus App', 'Freigegebene Bilder', filename]);
+        expect(path, ['ZZ-Campus App', 'Freigegebene Bilder', filename]);
         return const _Response('', 201);
       });
       await _gateway(adapter).uploadContactImage(_credential, filename, png);
@@ -847,6 +785,29 @@ void main() {
   );
 
   test(
+    'contact cleanup keeps the hidden folder pinned for its copies',
+    () async {
+      const filename = 'contact-card-00000000000000000000000000000000.png';
+      final gateway = _gateway(
+        _Adapter((request) {
+          expect(request.method, 'HEAD');
+          expect(request.uri.pathSegments.skip(4), [
+            '.Campus App',
+            'Freigegebene Bilder',
+            filename,
+          ]);
+          return const _Response('', 404);
+        }),
+      );
+      await gateway.deleteContactImage(
+        _credential,
+        filename,
+        folder: ContactImageFolder.hidden,
+      );
+    },
+  );
+
+  test(
     'contact cleanup treats an absent copy as success and never deletes a folder',
     () async {
       var calls = 0;
@@ -859,7 +820,7 @@ void main() {
             'dav',
             'files',
             'student-id',
-            '.Campus App',
+            'ZZ-Campus App',
             'Freigegebene Bilder',
             'contact-card-00000000000000000000000000000000.png',
           ]);

@@ -115,6 +115,8 @@ void main() {
         );
     expect(api.calls.last, 'setPredefinedStatus:meeting');
     expect(c.read(talkOwnStatusProvider).value?.predefinedId, 'meeting');
+    // Nextcloud answers by id only; the emoji of the choice is shown.
+    expect(c.read(talkOwnStatusProvider).value?.icon, '📅');
     expect(
       c.read(talkOwnStatusProvider).value?.clearAt,
       DateTime(2026, 12, 6, 10),
@@ -145,5 +147,33 @@ void main() {
     api.caps = demoTalkCapabilities;
     final ProviderContainer off = container();
     expect(await off.read(talkPredefinedStatusesProvider.future), isEmpty);
+  });
+
+  test('a ready-made message keeps its emoji when the state changes', () async {
+    api.status = const TalkUserStatus(
+      presence: TalkPresence.online,
+      predefinedId: 'meeting',
+    );
+    final ProviderContainer c = container();
+    // Read without its emoji, as Nextcloud may answer: completed by its id.
+    expect((await c.read(talkOwnStatusProvider.future))?.icon, '📅');
+
+    await c.read(talkOwnStatusProvider.notifier).setPresence(TalkPresence.dnd);
+    final TalkUserStatus? now = c.read(talkOwnStatusProvider).value;
+    expect(now?.presence, TalkPresence.dnd);
+    expect(now?.icon, '📅');
+    expect(now?.message, isNotEmpty);
+  });
+
+  test('reads again a status changed elsewhere', () async {
+    final ProviderContainer c = container();
+    await c.read(talkOwnStatusProvider.future);
+    api.status = const TalkUserStatus(
+      presence: TalkPresence.busy,
+      predefinedId: 'meeting',
+    );
+    await c.read(talkOwnStatusProvider.notifier).refresh();
+    expect(c.read(talkOwnStatusProvider).value?.presence, TalkPresence.busy);
+    expect(c.read(talkOwnStatusProvider).value?.icon, '📅');
   });
 }

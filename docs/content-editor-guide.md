@@ -269,8 +269,8 @@ Kalender auswählen: Titel, Beschreibung, Ort, Anfang, Ende, IANA-Zeitzone,
 Ganztägigkeit, Bild, HTTPS-Links und Anhänge. Anschließend veröffentlichen.
 Ganztägige Termine werden mit UTC-Mitternacht und exklusivem Enddatum gepflegt;
 Details und das Website-API-Beispiel stehen in [public-calendars.md](public-calendars.md#editorial-calendars-125).
-Eigene Termine haben bei gleichem Titel und vollständigem Zeitraum Vorrang vor
-Event-Posts und Google-Terminen. Wiederholungen und Einladungen sind nicht vorgesehen.
+Einträge desselben Kalenders mit identischem Beginn und Ende erscheinen nur einmal, auch wenn die
+Titel verschieden sind. Vorrang hat der Event-Post, dann der eigene Termin, dann Google. Wiederholungen und Einladungen sind nicht vorgesehen.
 
 ## 10. Community-Gruppen (Nextcloud Talk)
 

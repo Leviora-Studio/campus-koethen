@@ -46,3 +46,27 @@ int? oldestMessageId(List<TalkMessage> messages) => messages.isEmpty
     : messages
           .map((TalkMessage m) => m.id)
           .reduce((int a, int b) => a < b ? a : b);
+
+/// The emojis used last in a chat, for the picker's first tab: this
+/// account's own reactions, newest message first, then everyone else's by
+/// how often they were used. At most [limit].
+List<String> recentChatEmojis(List<TalkMessage> messages, {int limit = 24}) {
+  final List<String> recent = <String>[];
+  final List<TalkMessage> newestFirst = messages.toList()
+    ..sort((TalkMessage a, TalkMessage b) => b.id.compareTo(a.id));
+  for (final TalkMessage m in newestFirst) {
+    for (final String emoji in m.ownReactions) {
+      if (!recent.contains(emoji)) recent.add(emoji);
+    }
+  }
+  final Map<String, int> used = <String, int>{};
+  for (final TalkMessage m in messages) {
+    for (final MapEntry<String, int> r in m.reactions.entries) {
+      used[r.key] = (used[r.key] ?? 0) + r.value;
+    }
+  }
+  final List<String> others =
+      used.keys.where((String e) => !recent.contains(e)).toList()
+        ..sort((String a, String b) => used[b]!.compareTo(used[a]!));
+  return <String>[...recent, ...others].take(limit).toList(growable: false);
+}

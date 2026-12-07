@@ -5,6 +5,7 @@ import 'package:campus_koethen/app/app_modules.dart';
 import 'package:campus_koethen/app/navigation_config.dart';
 import 'package:campus_koethen/core/locale/locale_mode.dart';
 import 'package:campus_koethen/core/prefs/key_value_store.dart';
+import 'package:campus_koethen/core/prefs/mail_list_density.dart';
 import 'package:campus_koethen/core/prefs/preference_keys.dart';
 import 'package:campus_koethen/core/prefs/settings_controller.dart';
 import 'package:campus_koethen/core/theme/appearance_preferences.dart';
@@ -171,7 +172,7 @@ void main() {
         // A module that may not be pinned, and a duplicate — none of this may
         // reach storage.
         await controller.setNavigationTabs(<AppModule>[
-          AppModule.settings,
+          AppModule.about,
           AppModule.news,
           AppModule.news,
           AppModule.about,
@@ -181,7 +182,6 @@ void main() {
           PreferenceKeys.navigationTabs,
         );
         expect(stored, hasLength(4));
-        expect(stored, isNot(contains(AppModule.settings.storageValue)));
         expect(stored, isNot(contains(AppModule.about.storageValue)));
         expect(stored!.toSet().length, 4);
       },
@@ -197,6 +197,56 @@ void main() {
       await controller.setDefaultBuilding(null);
 
       expect(store.getString(PreferenceKeys.defaultBuilding), isNull);
+    });
+  });
+
+  group('the navigation bar after the update that brought Start', () {
+    test(
+      'an existing install without a stored bar keeps its old one',
+      () async {
+        final InMemoryKeyValueStore store = InMemoryKeyValueStore();
+        await store.setInt(PreferenceKeys.onboardingCompleted, 1);
+
+        final AppSettings settings = _container(store).read(settingsProvider);
+
+        expect(settings.navigation, NavigationConfig.legacyDefaults);
+      },
+    );
+
+    test('finishing the first onboarding keeps the new default bar', () async {
+      final InMemoryKeyValueStore store = InMemoryKeyValueStore();
+      await _container(
+        store,
+      ).read(settingsProvider.notifier).setOnboardingCompleted(true);
+
+      final AppSettings reloaded = _container(store).read(settingsProvider);
+
+      expect(reloaded.navigation, NavigationConfig.defaults);
+    });
+
+    test('a reset returns the bar to the current defaults', () async {
+      final InMemoryKeyValueStore store = InMemoryKeyValueStore();
+      await store.setInt(PreferenceKeys.onboardingCompleted, 1);
+      final ProviderContainer container = _container(store);
+      await container.read(settingsProvider.notifier).setNavigationTabs(
+        <AppModule>[
+          AppModule.todos,
+          AppModule.grades,
+          AppModule.moodle,
+          AppModule.library,
+        ],
+      );
+
+      await container.read(settingsProvider.notifier).resetLocalPreferences();
+
+      expect(
+        container.read(settingsProvider).navigation,
+        NavigationConfig.defaults,
+      );
+      expect(
+        _container(store).read(settingsProvider).navigation,
+        NavigationConfig.defaults,
+      );
     });
   });
 
@@ -344,6 +394,42 @@ void main() {
       );
     },
   );
+
+  group('mail list density', () {
+    test('starts on standard and keeps a choice across starts', () async {
+      final InMemoryKeyValueStore store = InMemoryKeyValueStore();
+      final ProviderContainer first = _container(store);
+      expect(
+        first.read(settingsProvider).mailListDensity,
+        MailListDensity.standard,
+      );
+
+      await first
+          .read(settingsProvider.notifier)
+          .setMailListDensity(MailListDensity.compact);
+
+      expect(
+        _container(store).read(settingsProvider).mailListDensity,
+        MailListDensity.compact,
+      );
+    });
+
+    test('an unknown stored value falls back to standard', () async {
+      final InMemoryKeyValueStore store = InMemoryKeyValueStore();
+      await store.setString(PreferenceKeys.mailListDensity, 'tiny');
+
+      expect(
+        _container(store).read(settingsProvider).mailListDensity,
+        MailListDensity.standard,
+      );
+    });
+
+    test('shows more of each mail the more generous it is', () {
+      expect(MailListDensity.compact.previewLines, 0);
+      expect(MailListDensity.standard.previewLines, 2);
+      expect(MailListDensity.comfortable.previewLines, 4);
+    });
+  });
 }
 
 /// A store whose removals fail without throwing, like a `false` commit.

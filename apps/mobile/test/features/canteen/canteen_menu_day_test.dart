@@ -12,7 +12,8 @@ import 'package:campus_koethen/core/network/network_providers.dart';
 import 'package:campus_koethen/features/canteen/application/canteen_providers.dart';
 import 'package:campus_koethen/features/canteen/presentation/canteen_screen.dart';
 import 'package:dio/dio.dart';
-import 'package:flutter/widgets.dart';
+import 'package:campus_koethen/core/theme/app_icons.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
@@ -112,5 +113,39 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(c.read(selectedMenuDayProvider), DateTime(2026, 10, 15));
+  });
+
+  testWidgets('the card balance sits below the canteen name as its own line, '
+      'not as a euro sign in the bar', (WidgetTester tester) async {
+    final FakeHttpAdapter adapter = FakeHttpAdapter(
+      (RequestOptions options) => FakeHttpResponse(
+        envelope(<Map<String, dynamic>>[
+          <String, dynamic>{'slug': 'demo-mensa', 'displayName': 'Demo-Mensa'},
+        ]),
+      ),
+    );
+    await pumpScreen(
+      tester,
+      const CanteenScreen(),
+      overrides: <Override>[
+        canteenClockProvider.overrideWithValue(() => now),
+        apiClientProvider.overrideWithValue(fakeApiClient(adapter)),
+      ],
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byIcon(AppIcons.currency_euro), findsNothing);
+    final Finder balance = find.text('Mensakarten-Guthaben');
+    expect(balance, findsOneWidget);
+    expect(find.byIcon(AppIcons.nfc), findsOneWidget);
+    expect(
+      tester.getTopLeft(balance).dy,
+      lessThan(tester.getTopLeft(find.byTooltip('Vorheriger Tag')).dy),
+      reason: 'above the day selection',
+    );
+
+    await tester.tap(balance);
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsOneWidget);
   });
 }

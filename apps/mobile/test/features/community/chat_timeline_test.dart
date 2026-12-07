@@ -57,4 +57,22 @@ void main() {
     expect(oldestMessageId(<TalkMessage>[_m(2), _m(8)]), 2);
     expect(newestMessageId(const <TalkMessage>[]), isNull);
   });
+
+  test('recent emojis: own reactions newest first, then the most used', () {
+    TalkMessage reacted(int id, Map<String, int> all, Set<String> own) =>
+        TalkMessage(
+          id: id,
+          actorId: 'demo',
+          authorName: 'Demo',
+          timestamp: DateTime.utc(2026, 12, 1, 0, id),
+          text: 'Demo',
+          reactions: all,
+          ownReactions: own,
+        );
+    final List<String> recent = recentChatEmojis(<TalkMessage>[
+      reacted(1, <String, int>{'👍': 1, '😂': 5}, <String>{'👍'}),
+      reacted(2, <String, int>{'🎉': 1, '❤️': 2}, <String>{'🎉'}),
+    ]);
+    expect(recent, <String>['🎉', '👍', '😂', '❤️']);
+  });
 }

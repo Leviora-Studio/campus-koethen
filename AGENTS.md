@@ -46,9 +46,8 @@ Diese Datei ist für automatisierte und menschliche Beiträge gleichermaßen ver
      Bodies, Teilnehmerlisten, Schreiboperationen oder Redirects. Termine bleiben im regulären
      Betrieb flüchtig im Arbeitsspeicher und werden ausschließlich lokal mit den anderen
      Kalenderquellen vereinigt. Sie dürfen weder in den persistenten Homescreen-Widget-Payload
-     noch in geplante Betriebssystem-Benachrichtigungen gelangen. Nur ein vom Nutzer bewusst
-     ausgelöster ICS-Export darf die aktuell geladenen Termine an ein vom Nutzer gewähltes Ziel
-     übergeben;
+     noch in geplante Betriebssystem-Benachrichtigungen gelangen. Der Kalender bietet keinen
+     ICS-Export und kein Teilen der zusammengeführten Termine;
    - der **Notenspiegel** → direkt und **nur** zu genau dem Host des Portals, auf dem das
      jeweilige Konto eingerichtet wurde. Die Hochschule Anhalt betreibt zwei Prüfungsportale
      parallel; jedes hat seine EIGENE, getrennte Host-Allowlist (kein gemeinsamer Pool):
@@ -82,15 +81,16 @@ Diese Datei ist für automatisierte und menschliche Beiträge gleichermaßen ver
      WebDAV-Aufrufe unter `/remote.php/dav/files/{eigene Nutzer-ID}`. Schreibzugriffe sind eng
      begrenzt auf bewusst ausgelöste Uploads über den Dateipicker ohne stilles Überschreiben
      und bestätigtes Löschen;
-     ein Ordner-DELETE muss ausdrücklich auf die rekursive Wirkung hinweisen. Nach separater
-     Bestätigung darf die OCS-Share-API einen nur lesbaren öffentlichen Link (`shareType=3`,
-     `permissions=1`) erzeugen. Der Link bleibt flüchtig, wird nie geloggt oder persistiert und
-     darf nur an das OS-Share-Sheet übergeben werden. Keine Umbenennungen, Verschiebungen,
+     ein Ordner-DELETE muss ausdrücklich auf die rekursive Wirkung hinweisen. Der Dateiexplorer
+     erzeugt ausdrücklich **keine** Freigaben, insbesondere keine öffentlichen Links. Keine
+     Umbenennungen, Verschiebungen,
      Hintergrundmutationen oder frei konfigurierbaren Nextcloud-Server. Für **„Kontaktkarten“**
      darf der Dateizugang nach separater Bestätigung eine verkleinerte Kopie ohne Kamerametadaten
-     im eigenen Unterordner `/.Campus App/Freigegebene Bilder` anlegen und einen öffentlichen
-     Nur-Lese-Link mit bestätigtem Ablaufdatum drei Kalendertage später erzeugen. Für ältere
-     Kopien gilt der aufgezeichnete Pfad `/Campus Koethen Kontaktbilder` bei Widerruf und Löschung. Ausschließlich dieser Link
+     im eigenen Unterordner `/ZZ-Campus App/Freigegebene Bilder` anlegen und einen öffentlichen
+     Nur-Lese-Link mit bestätigtem Ablaufdatum drei Kalendertage später erzeugen (die einzige
+     OCS-Share-Nutzung). Für ältere Kopien gilt der aufgezeichnete Pfad
+     `/Campus Koethen Kontaktbilder` beziehungsweise `/.Campus App/Freigegebene Bilder` bei
+     Widerruf und Löschung. Ausschließlich dieser Link
      darf in den QR-Code. Empfänger dürfen das Bild nach einem bewussten Tipp anonym über die
      erlaubten öffentlichen Pfade derselben Origin laden und Link und Bild geschützt mit der
      Kontaktkarte speichern. Die App speichert die nötigen Angaben für Widerruf und Löschung

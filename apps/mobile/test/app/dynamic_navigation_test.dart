@@ -16,6 +16,8 @@ import 'package:campus_koethen/core/network/network_providers.dart';
 import 'package:campus_koethen/core/theme/app_theme.dart';
 import 'package:campus_koethen/features/calendar/presentation/calendar_screen.dart';
 import 'package:campus_koethen/features/news/presentation/news_list_screen.dart';
+import 'package:campus_koethen/features/contact_card/contact_card_screen.dart';
+import 'package:campus_koethen/features/settings/presentation/settings_screen.dart';
 import 'package:campus_koethen/features/timetable/presentation/timetable_screen.dart';
 import 'package:campus_koethen/l10n/l10n.dart';
 import 'package:flutter/material.dart';
@@ -117,9 +119,9 @@ void main() {
       find.byType(TaktNavigationBar),
     );
     expect(bar.destinations, hasLength(5));
+    expect(inBar('Start'), findsOneWidget);
     expect(inBar('News'), findsOneWidget);
-    expect(inBar('Kalender'), findsOneWidget);
-    expect(inBar('Mensa'), findsOneWidget);
+    expect(inBar('Chats'), findsOneWidget);
     // The bar uses the short name; the full one is "Studentische E-Mail".
     expect(inBar('E-Mail'), findsOneWidget);
     expect(inBar('Mehr'), findsOneWidget);
@@ -151,6 +153,43 @@ void main() {
     // …and the defaults are gone.
     expect(inBar('Kalender'), findsNothing);
     expect(inBar('Mensa'), findsNothing);
+  });
+
+  testWidgets('settings and contact cards can be tabs of their own', (
+    WidgetTester tester,
+  ) async {
+    final InMemoryKeyValueStore store = InMemoryKeyValueStore();
+    await store.setStringList(PreferenceKeys.navigationTabs, <String>[
+      AppModule.news.storageValue,
+      AppModule.settings.storageValue,
+      AppModule.contactCard.storageValue,
+      AppModule.mail.storageValue,
+    ]);
+
+    await pumpApp(tester, store: store, settle: false);
+    await tester.tap(inBar('Einstellungen'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(find.byType(SettingsScreen), findsOneWidget);
+    expect(
+      tester
+          .widget<TaktNavigationBar>(find.byType(TaktNavigationBar))
+          .selectedIndex,
+      1,
+    );
+
+    await tester.tap(inBar('Kontaktkarten'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(find.byType(ContactCardScreen), findsOneWidget);
+    expect(
+      tester
+          .widget<TaktNavigationBar>(find.byType(TaktNavigationBar))
+          .selectedIndex,
+      2,
+    );
   });
 
   testWidgets('a pinned timetable opens its own module branch', (
@@ -188,7 +227,7 @@ void main() {
     await store.setStringList(PreferenceKeys.navigationTabs, <String>[
       'removed-module',
       'today',
-      AppModule.settings.storageValue,
+      AppModule.about.storageValue,
     ]);
 
     await pumpApp(tester, store: store);

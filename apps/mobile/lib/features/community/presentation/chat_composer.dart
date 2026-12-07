@@ -193,6 +193,17 @@ class _Composer extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppLocalizations l10n = context.l10n;
     final AppColors colors = context.colors;
+    // One line of text and its padding make exactly the buttons' height,
+    // so their centres meet: a minimum height alone is not kept by the
+    // field on every platform, and the bottom-aligned buttons then sat low.
+    final TextStyle fieldText = Theme.of(context).textTheme.bodyLarge!;
+    final double line =
+        MediaQuery.textScalerOf(context).scale(fieldText.fontSize!) *
+        (fieldText.height ?? 1);
+    final double fieldPadding = math.max(
+      AppSpacing.xs,
+      (AppSizes.minTouchTarget - line) / 2,
+    );
     // Neutral, not the accent: the field is paper set into the frosted bar,
     // and only its outline darkens while it has the focus.
     OutlineInputBorder outline(Color color) => OutlineInputBorder(
@@ -247,6 +258,7 @@ class _Composer extends StatelessWidget {
                         maxLines: 6,
                         textCapitalization: TextCapitalization.sentences,
                         textAlignVertical: TextAlignVertical.center,
+                        style: fieldText,
                         decoration: InputDecoration(
                           hintText: l10n.communityMessageHint,
                           filled: true,
@@ -255,9 +267,9 @@ class _Composer extends StatelessWidget {
                           constraints: const BoxConstraints(
                             minHeight: AppSizes.minTouchTarget,
                           ),
-                          contentPadding: const EdgeInsets.symmetric(
+                          contentPadding: EdgeInsets.symmetric(
                             horizontal: AppSpacing.lg,
-                            vertical: AppSpacing.sm + AppSpacing.xxs,
+                            vertical: fieldPadding,
                           ),
                           border: outline(colors.outline),
                           enabledBorder: outline(colors.outline),

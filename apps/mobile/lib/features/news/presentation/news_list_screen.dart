@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import "package:campus_koethen/core/theme/app_icons.dart";
 
+import '../../../app/module_navigation.dart';
 import '../../../app/app_modules.dart';
 import '../../../app/app_routes.dart';
 import '../../../core/theme/app_colors.dart';
@@ -167,29 +168,40 @@ class _FeedMasthead extends ConsumerWidget {
   }
 }
 
-/// The one visibly labelled entry into the dedicated event view.
+/// The visibly labelled entries under the masthead: the dedicated event
+/// view, and beside it the calendar and the canteen.
 ///
-/// `ScreenHeader.actions` is icon buttons only, so this sits as its own row
-/// under the masthead instead — a real word ("Events"), not just a glyph a
-/// reader has to guess at. A distinct destination, not a preset of the tag
-/// filter, so it stays reachable no matter which tag or "Alle" is selected.
-class _EventsEntry extends StatelessWidget {
+/// `ScreenHeader.actions` is icon buttons only, so these sit as their own row
+/// under the masthead instead — real words, not just glyphs a reader has to
+/// guess at. The event view is a distinct destination, not a preset of the
+/// tag filter, so it stays reachable no matter which tag or "Alle" is
+/// selected. Scrolls sideways when the words do not fit.
+class _EventsEntry extends ConsumerWidget {
   const _EventsEntry();
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final AppLocalizations l10n = context.l10n;
-    return Align(
-      alignment: AlignmentDirectional.centerStart,
-      child: Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: context.metrics.screenPadding,
-        ),
-        child: OutlinedButton.icon(
-          onPressed: () => context.pushNamed(AppRoutes.newsEventsName),
-          icon: const Icon(AppIcons.event_outlined),
-          label: Text(l10n.newsEventsEntryLabel),
-        ),
+    Widget module(AppModule target) => OutlinedButton.icon(
+      onPressed: () => openAppModule(context, ref, target),
+      icon: Icon(target.icon),
+      label: Text(target.title(l10n)),
+    );
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: EdgeInsets.symmetric(horizontal: context.metrics.screenPadding),
+      child: Row(
+        children: <Widget>[
+          OutlinedButton.icon(
+            onPressed: () => context.pushNamed(AppRoutes.newsEventsName),
+            icon: const Icon(AppIcons.event_outlined),
+            label: Text(l10n.newsEventsEntryLabel),
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          module(AppModule.calendar),
+          const SizedBox(width: AppSpacing.sm),
+          module(AppModule.canteen),
+        ],
       ),
     );
   }

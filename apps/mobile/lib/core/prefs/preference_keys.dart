@@ -68,6 +68,10 @@ abstract final class PreferenceKeys {
   /// use, absent/`0` otherwise. Stored as an int flag.
   static const String mailDownloadAttachments = 'mail.downloadAttachments.v1';
 
+  /// How much of each mail the message list shows: `compact`, `standard` or
+  /// `comfortable`; absent means `standard`.
+  static const String mailListDensity = 'mail.listDensity.v1';
+
   /// Current schema version of the channel subscription store.
   static const int channelStoreCurrentVersion = 1;
 
@@ -295,4 +299,10 @@ abstract final class PreferenceKeys {
   /// The wallpaper of all chats: `none`, `preset:<id>` or `custom:<id>`
   /// (a random file id, never a chat).
   static const String chatsWallpaper = 'chats.wallpaper.v1';
+
+  /// The blocks of the Start page, in order (`shortcuts`, `today`, …).
+  static const String startBlocks = 'start.blocks.v1';
+
+  /// The areas the shortcuts on the Start page open, as module ids.
+  static const String startShortcuts = 'start.shortcuts.v1';
 }

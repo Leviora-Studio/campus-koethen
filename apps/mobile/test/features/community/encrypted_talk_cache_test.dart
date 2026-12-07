@@ -175,6 +175,15 @@ void main() {
     expect(ids.first, 1);
   });
 
+  test('keeps how far everyone has read, per chat', () async {
+    final EncryptedTalkCache store = cache();
+    expect(await store.readCommonRead('demo1234'), isNull);
+    await store.writeCommonRead('demo1234', 42);
+    expect(await cache().readCommonRead('demo1234'), 42);
+    await store.writeCommonRead('../x', 1);
+    expect(await store.readCommonRead('../x'), isNull);
+  });
+
   test('refuses invalid tokens as message keys', () async {
     final EncryptedTalkCache store = cache();
     await store.writeMessages('../x', <TalkMessage>[message]);

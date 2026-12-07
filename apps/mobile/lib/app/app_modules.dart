@@ -39,6 +39,15 @@ enum ModuleCategory {
 /// Labels come from `gen_l10n` on purpose: no visible text lives in this file.
 enum AppModule {
   // --- Studium -------------------------------------------------------------
+  // The overview first: under More it heads the list, as on the bar.
+  start(
+    storageValue: 'start',
+    route: AppRoutes.start,
+    category: ModuleCategory.study,
+    sortOrder: 0,
+    icon: AppIcons.home_outlined,
+    selectedIcon: AppIcons.home,
+  ),
   calendar(
     storageValue: 'calendar',
     route: AppRoutes.calendar,
@@ -161,26 +170,23 @@ enum AppModule {
     icon: AppIcons.directions_run,
     selectedIcon: AppIcons.directions_run,
   ),
-
   contactCard(
     storageValue: 'contact-card',
     route: AppRoutes.contactCard,
     category: ModuleCategory.campus,
     sortOrder: 9,
-    pinnable: false,
     icon: AppIcons.account_circle_outlined,
     selectedIcon: AppIcons.account_circle_outlined,
   ),
 
   // --- App -----------------------------------------------------------------
-  // Settings and About stay under More: they are how the app is configured and
-  // explained, not places to spend time in.
+  // Settings may be pinned like any area. About is not an area of its own: it
+  // belongs to the legal block at the end of More, beside imprint and privacy.
   settings(
     storageValue: 'settings',
     route: AppRoutes.settings,
     category: ModuleCategory.app,
     sortOrder: 1,
-    pinnable: false,
     icon: AppIcons.settings_outlined,
     selectedIcon: AppIcons.settings,
   ),
@@ -221,6 +227,7 @@ enum AppModule {
 
   /// The module's full name, as used on its own screen and in lists.
   String title(AppLocalizations l10n) => switch (this) {
+    AppModule.start => l10n.startTitle,
     AppModule.calendar => l10n.navCalendar,
     AppModule.timetable => l10n.timetableTitle,
     AppModule.mail => l10n.mailTitle,
@@ -254,6 +261,7 @@ enum AppModule {
 
   /// One line explaining the module, or `null` where the name says it all.
   String? subtitle(AppLocalizations l10n) => switch (this) {
+    AppModule.start => l10n.startSubtitle,
     AppModule.timetable => l10n.moreTimetableSubtitle,
     AppModule.mail => l10n.moreMailSubtitle,
     AppModule.grades => l10n.moreGradesSubtitle,

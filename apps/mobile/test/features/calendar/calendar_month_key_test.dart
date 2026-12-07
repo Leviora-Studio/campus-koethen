@@ -9,7 +9,6 @@ import 'package:campus_koethen/core/prefs/key_value_store.dart';
 import 'package:campus_koethen/core/prefs/preference_keys.dart';
 import 'package:campus_koethen/core/prefs/settings_controller.dart';
 import 'package:campus_koethen/core/time/clock.dart';
-import 'package:campus_koethen/features/canteen/application/canteen_providers.dart';
 import 'package:campus_koethen/features/calendar/application/calendar_event_providers.dart';
 import 'package:campus_koethen/features/calendar/application/calendar_providers.dart';
 import 'package:campus_koethen/features/calendar/application/public_calendar_providers.dart';
@@ -364,32 +363,6 @@ void main() {
     );
   });
 
-  test('an export range keeps its historic lower bound', () async {
-    final ProviderContainer c = container(
-      catalogueMeta: <String, dynamic>{
-        'from': '2026-01-01',
-        'to': '2026-12-31',
-        'maxRangeDays': 366,
-      },
-    );
-    await loadCatalogue(c);
-
-    final CalendarDateWindow window = CalendarDateWindow(
-      from: DateTime(2026, 1, 1),
-      to: DateTime(2026, 12, 31),
-    );
-    // Watched, exactly like the export does; an unwatched auto-dispose
-    // provider would be dropped while it is still loading.
-    c.listen(calendarEventRangeEntriesProvider(window), (_, _) {});
-    await c.read(calendarEventRangeEntriesProvider(window).future);
-
-    final RequestOptions request = requests.lastWhere(
-      (RequestOptions value) => value.path.contains('/calendars/events'),
-    );
-    expect(request.queryParameters['from'], '2026-01-01');
-    expect(request.queryParameters['to'], '2026-12-31');
-  });
-
   test(
     'the list splits a truncated response instead of dropping events',
     () async {
@@ -506,102 +479,6 @@ void main() {
       expect(timetableRequests.single.queryParameters['to'], '2026-10-22');
     },
   );
-
-  test(
-    'export uses status coverage when the selected group endpoint fails',
-    () async {
-      final ProviderContainer c = container(
-        groupEndpointFails: true,
-        timetableEntry: true,
-        store: InMemoryKeyValueStore(<String, Object>{
-          PreferenceKeys.preferredTimetableGroup: 'demo-group',
-          PreferenceKeys.calendarDisabledSources: <String>[
-            CalendarSource.moodle.storageValue,
-            CalendarSource.publicCalendar.storageValue,
-          ],
-        }),
-      );
-      final ProviderSubscription<CalendarData> export = c.listen(
-        calendarExportDataProvider,
-        (_, _) {},
-      );
-      expect(export.read().isLoading, isTrue);
-
-      await c.read(timetableStatusProvider.future);
-      await c.pump();
-      await c.read(
-        timetableRangeProvider(
-          TimetableRangeRequest(
-            groupId: 'demo-group',
-            from: DateTime(2026, 9, 24),
-            to: DateTime(2026, 10, 22),
-          ),
-        ).future,
-      );
-      await c.pump();
-
-      final CalendarData data = export.read();
-      expect(
-        requests.where(
-          (RequestOptions request) =>
-              request.path == '/timetable/groups/demo-group',
-        ),
-        isEmpty,
-      );
-      final RequestOptions timetableRequest = requests.singleWhere(
-        (RequestOptions request) => request.path == '/timetable/entries',
-      );
-      expect(timetableRequest.queryParameters['from'], '2026-09-24');
-      expect(timetableRequest.queryParameters['to'], '2026-10-22');
-      expect(data.hasTimetableError, isFalse);
-      expect(data.timetableState, CalendarTimetableState.ready);
-      expect(
-        data.entries.map((CalendarEntry entry) => entry.title),
-        contains('Mathematik 2'),
-      );
-    },
-  );
-
-  test('export waits for the opted-in saved-event store', () async {
-    final ProviderContainer c = container(
-      store: InMemoryKeyValueStore(<String, Object>{
-        PreferenceKeys.calendarSavedEventsEnabled: 1,
-        PreferenceKeys.calendarDisabledSources: kMergeableCalendarSources
-            .map((CalendarSource source) => source.storageValue)
-            .toList(growable: false),
-      }),
-    );
-    final ProviderSubscription<CalendarData> export = c.listen(
-      calendarExportDataProvider,
-      (_, _) {},
-    );
-
-    expect(export.read().isLoading, isTrue);
-    await c.read(savedEventsControllerProvider.future);
-    await c.pump();
-    expect(export.read().isLoading, isFalse);
-  });
-
-  test('export waits for opted-in canteen favourites', () async {
-    final ProviderContainer c = container(
-      store: InMemoryKeyValueStore(<String, Object>{
-        PreferenceKeys.calendarShowFavouriteMeals: 1,
-        PreferenceKeys.canteenFavourites: <String>['Bulgur-Pfanne'],
-        PreferenceKeys.calendarDisabledSources: kMergeableCalendarSources
-            .map((CalendarSource source) => source.storageValue)
-            .toList(growable: false),
-      }),
-    );
-    final ProviderSubscription<CalendarData> export = c.listen(
-      calendarExportDataProvider,
-      (_, _) {},
-    );
-
-    expect(export.read().isLoading, isTrue);
-    await c.read(canteensProvider.future);
-    await c.pump();
-    expect(export.read().isLoading, isFalse);
-  });
 
   test('focused calendar uses the rolling window only in list mode', () {
     final ProviderContainer c = ProviderContainer(

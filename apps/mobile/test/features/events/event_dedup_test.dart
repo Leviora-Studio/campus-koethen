@@ -202,26 +202,56 @@ void main() {
     });
   });
 
-  test('editorial appointments win over identical event posts', () {
+  group('one entry per channel and period', () {
     final UnifiedEvent editorial = UnifiedEvent(
       eventRef: 'calendar:editorial',
       kind: UnifiedEventKind.calendarEvent,
-      title: 'Postveranstaltung',
+      title: 'Redaktioneller Termin',
       start: DateTime.utc(2026, 8, 10, 18),
       channelSlug: 'campus-events',
       isEditorial: true,
     );
-    expect(
-      mergeEventSources(postEvents: [post()], calendarEvents: [editorial]),
-      [editorial],
-    );
-    expect(
-      mergeEventSources(
-        postEvents: [post(title: 'Other demo')],
-        calendarEvents: [editorial],
-      ),
-      hasLength(2),
-    );
+
+    test('the event post wins over the editorial appointment, whatever '
+        'the titles', () {
+      final UnifiedEvent p = post(title: 'Anderer Titel');
+      expect(mergeEventSources(postEvents: [p], calendarEvents: [editorial]), [
+        p,
+      ]);
+    });
+
+    test('the editorial appointment wins over Google', () {
+      final UnifiedEvent google = calendarEvent(title: 'Google-Titel');
+      expect(
+        mergeEventSources(
+          postEvents: const <UnifiedEvent>[],
+          calendarEvents: [google, editorial],
+        ),
+        [editorial],
+      );
+    });
+
+    test('two Google entries of one channel at the same time count once', () {
+      final UnifiedEvent first = calendarEvent(ref: 'calendar:a', title: 'A');
+      final UnifiedEvent second = calendarEvent(ref: 'calendar:b', title: 'B');
+      expect(
+        mergeEventSources(
+          postEvents: const <UnifiedEvent>[],
+          calendarEvents: [first, second],
+        ),
+        hasLength(1),
+      );
+    });
+
+    test('a different end keeps both', () {
+      expect(
+        mergeEventSources(
+          postEvents: [post(end: DateTime.utc(2026, 8, 10, 20))],
+          calendarEvents: [editorial],
+        ),
+        hasLength(2),
+      );
+    });
   });
 
   group('EventDedupIndex', () {

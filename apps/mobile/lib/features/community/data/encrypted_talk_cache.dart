@@ -41,6 +41,7 @@ class EncryptedTalkCache implements TalkLocalStore {
   static const String _notified = 'notified.v1';
   static const String _looks = 'looks.v1';
   static String _chat(String token) => 'chat.v1.$token';
+  static String _commonRead(String token) => 'chatread.v1.$token';
 
   Future<Object?> _readJson(String key) async {
     try {
@@ -125,6 +126,19 @@ class EncryptedTalkCache implements TalkLocalStore {
         ? messages.sublist(messages.length - maxCachedMessages)
         : messages;
     return _writeJson(_chat(token), tail.map(encodeMessage).toList());
+  }
+
+  @override
+  Future<int?> readCommonRead(String token) async {
+    if (!isValidTalkToken(token)) return null;
+    final Object? json = await _readJson(_commonRead(token));
+    return json is int ? json : null;
+  }
+
+  @override
+  Future<void> writeCommonRead(String token, int messageId) {
+    if (!isValidTalkToken(token)) return Future<void>.value();
+    return _writeJson(_commonRead(token), messageId);
   }
 
   @override

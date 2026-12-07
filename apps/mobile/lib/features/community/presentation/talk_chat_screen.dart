@@ -3,6 +3,7 @@
 
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -537,20 +538,12 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen> {
     );
   }
 
-  /// Emojis already used in this chat, the most used first.
-  List<String> _emojisInChat() {
-    final Map<String, int> used = <String, int>{};
-    for (final TalkMessage m
-        in ref.read(talkChatControllerProvider(widget.token)).value?.messages ??
-            const <TalkMessage>[]) {
-      for (final MapEntry<String, int> r in m.reactions.entries) {
-        used[r.key] = (used[r.key] ?? 0) + r.value;
-      }
-    }
-    final List<String> sorted = used.keys.toList()
-      ..sort((String a, String b) => used[b]!.compareTo(used[a]!));
-    return sorted.take(24).toList();
-  }
+  /// The emojis used last in this chat: this account's own reactions,
+  /// newest first, then the others' by how often they were used.
+  List<String> _emojisInChat() => recentChatEmojis(
+    ref.read(talkChatControllerProvider(widget.token)).value?.messages ??
+        const <TalkMessage>[],
+  );
 
   Future<void> _openReactionBar(TalkMessage m, Rect anchor) async {
     final String? emoji = await showReactionBar(
@@ -972,8 +965,13 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen> {
         ?.rooms
         .where((TalkRoom r) => r.token == widget.token)
         .firstOrNull;
-    final TalkCapabilities caps =
-        ref.watch(talkCapabilitiesProvider).value ?? TalkCapabilities.none;
+    final TalkCapabilities? knownCaps = ref
+        .watch(talkCapabilitiesProvider)
+        .value;
+    final TalkCapabilities caps = knownCaps ?? TalkCapabilities.none;
+    // Only a server with read status reports how far everyone has read: the
+    // kept ticks are shown before the capabilities have arrived.
+    final bool readStatus = knownCaps?.hasReadStatus ?? true;
     final RoomResolver rooms = ref.watch(roomResolverProvider);
     final bool canPost = room == null || (room.canPost && !room.readOnly);
     final bool canReact = caps.canReact && (room?.canReact ?? true);
@@ -1016,14 +1014,7 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen> {
                     TalkChatInfoScreen(token: widget.token),
               ),
             ),
-      actions: <Widget>[
-        if (room != null && room.type.isGroupLike)
-          IconButton(
-            tooltip: l10n.communityReport,
-            icon: const Icon(AppIcons.report_outlined),
-            onPressed: () => showCommunityReportDialog(context, room),
-          ),
-      ],
+      // Reporting a group lives in its overview, behind the title.
     );
 
     final Widget? bottom = !loaded
@@ -1154,8 +1145,7 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen> {
           state.messages,
           lastReadId: state.lastReadAtOpen,
         );
-        final int? read =
-            caps.hasReadStatus && roomType != TalkRoomType.noteToSelf
+        final int? read = readStatus && roomType != TalkRoomType.noteToSelf
             ? state.lastCommonRead
             : null;
         final Map<GlobalKey, int> indexOf = <GlobalKey, int>{};

@@ -94,6 +94,10 @@ Anhangs nutzt den ganzen Bildschirm.
   gecacht wird und IMAP-UIDs je Ordner verschieden sind. Ohne gecachten Inhalt darf der Betreff
   zwei Zeilen nutzen. Ungelesen ist dreifach markiert: Akzentbalken am Rand,
   fette Schrift und Zeit in Akzentfarbe — nie nur über Farbe.
+- **Kompaktheit der Liste** (Einstellungen → E-Mail → „Vorschau in der Mail-Liste“):
+  **Kompakt** zeigt nur Absender und einzeiligen Betreff mit engeren Abständen, **Standard** die
+  bis zu zweizeilige Vorschau, **Großzügig** bis zu vier Zeilen und mehr Luft. Gespeichert wird
+  nur der Wert (`mail.listDensity.v1`) als skalare Einstellung.
 - **Nachrichtenkopf:** Betreff als Überschrift, Absender mit Initialen und Adresse, eine kompakte
   Empfängerzeile („An mich, … +2“); ein Tipp darauf zeigt Von, An, Cc, Antwort an und das
   vollständige Datum.
@@ -114,8 +118,9 @@ Anhangs nutzt den ganzen Bildschirm.
   Thunderbird; im Klartext „Am … schrieb …:“, „Ursprüngliche Nachricht“ oder ein `>`-Block am
   Ende) sind hinter „Verlauf anzeigen“ eingeklappt. Bleibt darüber nichts stehen, etwa bei einer
   reinen Weiterleitung, wird nichts eingeklappt.
-- **Antworten** und — nur wenn es weitere Empfänger erreicht — **Allen antworten** liegen in einer
-  festen Leiste am unteren Rand; Verschieben und Löschen in der Kopfzeile.
+- **Antworten**, — nur wenn es weitere Empfänger erreicht — **Allen antworten** und
+  **Weiterleiten** liegen in einer festen Leiste am unteren Rand; Verschieben und Löschen in der
+  Kopfzeile.
 - **Beim Antworten** bleibt das Textfeld für die eigene Antwort leer. Darunter steht nach
   „Am … schrieb …:“ die beantwortete Nachricht, nicht bearbeitbar und so dargestellt wie in der
   Nachrichtenansicht, Bilder eingeschlossen. Erst beim Senden wird sie zitiert: als HTML-Zitat
@@ -124,6 +129,14 @@ Anhangs nutzt den ganzen Bildschirm.
   Formulare und eingebettete Frames der Nachricht werden nicht übernommen; ein Bild, dessen
   Inhalt die Nachricht nicht mitgebracht hat, entfällt. Dateianhänge der beantworteten
   Nachricht werden wie üblich nicht mitgesendet.
+- **Beim Weiterleiten** bleiben die Empfänger leer, der Betreff erhält „WG:“ (außer er trägt
+  schon „WG:“, „Fwd:“ oder „FW:“). Unter dem eigenen Text folgt ein Kopfblock
+  („Weitergeleitete Nachricht“ mit Von, Datum, Betreff, An, Cc) und darunter die Nachricht
+  unverändert, ohne `>`-Zitat und ohne `blockquote`; eingebettete Bilder reisen wie beim
+  Antworten als Inline-Teile mit. Die **Dateianhänge** der Nachricht stehen bereits in der
+  Anhangliste und lassen sich einzeln entfernen. Was das Gerät noch nicht hat, lädt der
+  Verfassen-Screen erst beim Senden einmal direkt von `mail.hs-anhalt.de` nach. Es gelten
+  dieselben Grenzen für Anzahl und Größe wie für ausgewählte Dateien.
 
 ## Offline & Synchronisierung
 
@@ -205,9 +218,8 @@ Details stehen in [notifications.md](notifications.md).
 - Abmelden oder vollständiges Löschen des Mailzugangs invalidiert laufende EWS-Anfragen über
   dieselbe Session-Generation wie IMAP. Eine verspätete Antwort kann danach keine Termine erneut
   sichtbar machen.
-- Tages-, Wochen- und Listenansicht verwenden denselben lokalen Exchange-Opt-in. Der bewusst
-  ausgelöste ICS-Export fragt für Exchange ausdrücklich höchstens ein Jahr Vergangenheit und zwei
-  Jahre Zukunft ab, weil EWS keine Retentionsgrenze ausliefert. Homescreen-Widget und geplante
+- Tages-, Wochen- und Listenansicht verwenden denselben lokalen Exchange-Opt-in. Der Kalender
+  exportiert und teilt keine Termine. Homescreen-Widget und geplante
   Benachrichtigungen erhalten keine Exchange-Inhalte, weil deren Betriebssystem-Payloads
   persistiert werden.
 
@@ -441,6 +453,9 @@ Antworten
       (z. B. Verteiler, Sekretariate), ist stattdessen diese Adresse der Empfänger.
 - [ ] „Allen antworten” adressiert zusätzlich alle ursprünglichen Empfänger (Cc),
       **ohne** die eigene Adresse.
+- [ ] „Weiterleiten” öffnet den Verfassen-Screen mit leeren Empfängern, „WG: …”-Betreff,
+      Kopfblock und Originaltext; die Anhänge des Originals stehen in der Liste, lassen sich
+      entfernen und kommen beim Empfänger vollständig an.
 
 Barrierefreiheit / i18n
 

@@ -9,6 +9,8 @@ import "package:campus_koethen/core/theme/app_icons.dart";
 
 import '../../../app/app_routes.dart';
 import '../../../core/locale/formatters.dart';
+import '../../../core/prefs/mail_list_density.dart';
+import '../../../core/prefs/settings_controller.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimensions.dart';
 import '../../../core/theme/app_metrics.dart';
@@ -51,6 +53,9 @@ class MailHeaderTile extends ConsumerWidget {
     final AppColors colors = context.colors;
     final TextTheme text = Theme.of(context).textTheme;
     final bool unread = !header.isSeen;
+    final MailListDensity density = ref.watch(
+      settingsProvider.select((AppSettings s) => s.mailListDensity),
+    );
     final String correspondent = showRecipients
         ? header.to
               .map((address) => address.display)
@@ -63,9 +68,15 @@ class MailHeaderTile extends ConsumerWidget {
     final String subject = header.subject.trim().isEmpty
         ? l10n.mailNoSubject
         : header.subject;
-    final String? shownPreview = preview?.trim().isEmpty ?? true
+    final String? shownPreview =
+        density.previewLines == 0 || (preview?.trim().isEmpty ?? true)
         ? null
         : preview!.trim();
+    final double rowPadding = switch (density) {
+      MailListDensity.compact => AppSpacing.sm,
+      MailListDensity.standard => AppSpacing.md,
+      MailListDensity.comfortable => AppSpacing.lg,
+    };
     final String? time = header.date == null
         ? null
         : mailListTimeLabel(
@@ -110,7 +121,7 @@ class MailHeaderTile extends ConsumerWidget {
                 Padding(
                   padding: EdgeInsets.symmetric(
                     horizontal: context.metrics.screenPadding,
-                    vertical: AppSpacing.md,
+                    vertical: rowPadding,
                   ),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -162,7 +173,11 @@ class MailHeaderTile extends ConsumerWidget {
                             const SizedBox(height: AppSpacing.xxs),
                             Text(
                               subject,
-                              maxLines: shownPreview == null ? 2 : 1,
+                              maxLines:
+                                  shownPreview == null &&
+                                      density != MailListDensity.compact
+                                  ? 2
+                                  : 1,
                               overflow: TextOverflow.ellipsis,
                               style: text.bodyMedium?.copyWith(
                                 color: unread
@@ -176,7 +191,7 @@ class MailHeaderTile extends ConsumerWidget {
                             if (shownPreview != null)
                               Text(
                                 shownPreview,
-                                maxLines: 2,
+                                maxLines: density.previewLines,
                                 overflow: TextOverflow.ellipsis,
                                 style: text.bodySmall?.copyWith(
                                   color: colors.textSecondary,
@@ -191,8 +206,8 @@ class MailHeaderTile extends ConsumerWidget {
                 if (unread)
                   PositionedDirectional(
                     start: 0,
-                    top: AppSpacing.md,
-                    bottom: AppSpacing.md,
+                    top: rowPadding,
+                    bottom: rowPadding,
                     width: AppSizes.beam,
                     child: ColoredBox(color: colors.accent),
                   ),

@@ -170,6 +170,32 @@ void main() {
       );
     });
 
+    testWidgets('changes the course from the card, not twice from the bar', (
+      WidgetTester tester,
+    ) async {
+      await pumpTimetable(tester);
+
+      // The course card under the masthead opens the picker; a second way
+      // in the bar only pushed the title off its line.
+      expect(find.byTooltip('Kurs wechseln'), findsNothing);
+      expect(find.byTooltip('Aktualisieren'), findsOneWidget);
+    });
+
+    testWidgets('offers the course change in the bar while no card shows', (
+      WidgetTester tester,
+    ) async {
+      await pumpTimetable(
+        tester,
+        adapter: FakeHttpAdapter(
+          (RequestOptions options) => FakeHttpResponse(<String, dynamic>{
+            'error': 'demo',
+          }, statusCode: 503),
+        ),
+      );
+
+      expect(find.byTooltip('Kurs wechseln'), findsOneWidget);
+    });
+
     testWidgets('opens the picker and stores the chosen course', (
       WidgetTester tester,
     ) async {

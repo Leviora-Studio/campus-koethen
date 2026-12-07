@@ -74,7 +74,8 @@ void main() {
       AppModule.contacts,
       AppModule.requests,
       AppModule.library,
-      AppModule.community,
+      AppModule.calendar,
+      AppModule.canteen,
       AppModule.contactCard,
       AppModule.settings,
       AppModule.about,
@@ -113,9 +114,9 @@ void main() {
   ) async {
     final AppLocalizations l10n = await pumpMore(tester);
     for (final AppModule module in <AppModule>[
+      AppModule.start,
       AppModule.news,
-      AppModule.calendar,
-      AppModule.canteen,
+      AppModule.community,
       AppModule.mail,
     ]) {
       expect(
@@ -169,7 +170,43 @@ void main() {
       ],
     );
     expect(find.text(l10n.moreSettings), findsOneWidget);
-    expect(find.text(l10n.aboutTitle), findsOneWidget);
+    expect(find.text(l10n.settingsAbout), findsOneWidget);
+  });
+
+  testWidgets('a pinned settings leaves no bare App heading behind', (
+    WidgetTester tester,
+  ) async {
+    final AppLocalizations l10n = await pumpMore(
+      tester,
+      bar: <AppModule>[
+        AppModule.settings,
+        AppModule.news,
+        AppModule.community,
+        AppModule.mail,
+      ],
+    );
+
+    expect(find.bySemanticsLabel(ModuleCategory.app.label(l10n)), findsNothing);
+    expect(find.text(l10n.settingsAbout), findsOneWidget);
+  });
+
+  testWidgets('ends with the complete legal block of the settings', (
+    WidgetTester tester,
+  ) async {
+    final AppLocalizations l10n = await pumpMore(tester);
+
+    expect(find.bySemanticsLabel(l10n.settingsSectionLegal), findsWidgets);
+    expect(find.text(l10n.settingsImprint), findsOneWidget);
+    expect(find.text(l10n.settingsPrivacy), findsOneWidget);
+    // About is reached there, and not listed a second time under App.
+    expect(find.text(l10n.settingsAbout), findsOneWidget);
+    final double settingsRow = tester
+        .getTopLeft(find.text(l10n.moreSettings))
+        .dy;
+    expect(
+      tester.getTopLeft(find.text(l10n.settingsImprint)).dy,
+      greaterThan(settingsRow),
+    );
   });
 
   testWidgets('there is no Today entry any more', (WidgetTester tester) async {

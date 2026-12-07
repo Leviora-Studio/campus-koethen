@@ -1070,52 +1070,68 @@ class _AudioMessageState extends ConsumerState<_AudioMessage> {
                 ),
             ],
           ),
-          IconButton(
-            tooltip: _playing
-                ? (voice ? l10n.communityPauseVoice : l10n.communityPauseAudio)
-                : (voice ? l10n.communityPlayVoice : l10n.communityPlayAudio),
-            icon: _starting || audio == null
-                ? const SizedBox.square(
-                    dimension: AppSizes.iconSmall,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : Icon(
-                    _playing ? AppIcons.pause_outlined : AppIcons.play_outlined,
-                  ),
-            onPressed: audio == null ? null : () => _toggle(audio),
-          ),
+          // The button sits level with the track, the time below the track.
           Expanded(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Semantics(
-                  label: l10n.communityAudioPosition,
-                  child: Slider(
-                    // Neutral track: the bubble already carries the colour.
-                    activeColor: colors.primary,
-                    inactiveColor: colors.outline,
-                    thumbColor: colors.primary,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.sm,
-                      vertical: AppSpacing.md,
+                Row(
+                  children: <Widget>[
+                    IconButton(
+                      tooltip: _playing
+                          ? (voice
+                                ? l10n.communityPauseVoice
+                                : l10n.communityPauseAudio)
+                          : (voice
+                                ? l10n.communityPlayVoice
+                                : l10n.communityPlayAudio),
+                      icon: _starting || audio == null
+                          ? const SizedBox.square(
+                              dimension: AppSizes.iconSmall,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : Icon(
+                              _playing
+                                  ? AppIcons.pause_outlined
+                                  : AppIcons.play_outlined,
+                            ),
+                      onPressed: audio == null ? null : () => _toggle(audio),
                     ),
-                    value: max > 0 ? value : 0,
-                    max: max > 0 ? max : 1,
-                    semanticFormatterCallback: (double v) =>
-                        _clock(Duration(milliseconds: v.round())),
-                    onChanged: max > 0
-                        ? (double v) => setState(
-                            () => _at = Duration(milliseconds: v.round()),
-                          )
-                        : null,
-                    onChangeEnd: max > 0
-                        ? (double v) => _seek(Duration(milliseconds: v.round()))
-                        : null,
-                  ),
+                    Expanded(
+                      child: Semantics(
+                        label: l10n.communityAudioPosition,
+                        child: Slider(
+                          // Neutral track: the bubble already carries the colour.
+                          activeColor: colors.primary,
+                          inactiveColor: colors.outline,
+                          thumbColor: colors.primary,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.sm,
+                            vertical: AppSpacing.md,
+                          ),
+                          value: max > 0 ? value : 0,
+                          max: max > 0 ? max : 1,
+                          semanticFormatterCallback: (double v) =>
+                              _clock(Duration(milliseconds: v.round())),
+                          onChanged: max > 0
+                              ? (double v) => setState(
+                                  () => _at = Duration(milliseconds: v.round()),
+                                )
+                              : null,
+                          onChangeEnd: max > 0
+                              ? (double v) =>
+                                    _seek(Duration(milliseconds: v.round()))
+                              : null,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
                 Padding(
-                  padding: const EdgeInsets.only(left: AppSpacing.sm),
+                  padding: const EdgeInsetsDirectional.only(
+                    start: AppSizes.minTouchTarget + AppSpacing.sm,
+                  ),
                   child: Text(
                     audio == null
                         ? '–:––'

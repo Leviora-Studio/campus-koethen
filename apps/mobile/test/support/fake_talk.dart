@@ -80,6 +80,7 @@ class InMemoryTalkLocalStore implements TalkLocalStore {
   /// Sections of an earlier version, waiting to be moved to Talk.
   LocalChatSections? localSections;
   final Map<String, List<TalkMessage>> messages = <String, List<TalkMessage>>{};
+  final Map<String, int> commonRead = <String, int>{};
   List<int>? notified;
   int wipes = 0;
   Map<String, ChatLookOverride>? looks;
@@ -113,6 +114,11 @@ class InMemoryTalkLocalStore implements TalkLocalStore {
   Future<void> writeMessages(String token, List<TalkMessage> value) async =>
       messages[token] = value;
   @override
+  Future<int?> readCommonRead(String token) async => commonRead[token];
+  @override
+  Future<void> writeCommonRead(String token, int messageId) async =>
+      commonRead[token] = messageId;
+  @override
   Future<List<int>?> readNotifiedIds() async => notified;
   @override
   Future<void> writeNotifiedIds(List<int> ids) async => notified = ids;
@@ -123,6 +129,7 @@ class InMemoryTalkLocalStore implements TalkLocalStore {
     tags = null;
     localSections = null;
     messages.clear();
+    commonRead.clear();
     notified = null;
     looks = null;
     return true;
@@ -778,14 +785,26 @@ class FakeTalkApi implements TalkApi {
   Future<TalkUserStatus> setPresence(NextcloudCredential c, TalkPresence p) =>
       _do(
         'setPresence:${p.value}',
-        () => status = TalkUserStatus(
-          presence: p,
-          icon: status.icon,
-          message: status.message,
-          clearAt: status.clearAt,
-          predefinedId: status.predefinedId,
+        () => _asSetAnswer(
+          status = TalkUserStatus(
+            presence: p,
+            icon: status.icon,
+            message: status.message,
+            clearAt: status.clearAt,
+            predefinedId: status.predefinedId,
+          ),
         ),
       );
+
+  /// What Nextcloud answers on a change: a ready-made message comes back by
+  /// its id only, without its emoji and text (only a read fills them in).
+  TalkUserStatus _asSetAnswer(TalkUserStatus full) => full.predefinedId == null
+      ? full
+      : TalkUserStatus(
+          presence: full.presence,
+          clearAt: full.clearAt,
+          predefinedId: full.predefinedId,
+        );
   @override
   Future<TalkUserStatus> setStatusMessage(
     NextcloudCredential c, {
@@ -810,12 +829,14 @@ class FakeTalkApi implements TalkApi {
     final TalkPredefinedStatus p = predefined.firstWhere(
       (TalkPredefinedStatus x) => x.id == id,
     );
-    return status = TalkUserStatus(
-      presence: status.presence,
-      icon: p.icon,
-      message: p.message,
-      clearAt: clearAt,
-      predefinedId: id,
+    return _asSetAnswer(
+      status = TalkUserStatus(
+        presence: status.presence,
+        icon: p.icon,
+        message: p.message,
+        clearAt: clearAt,
+        predefinedId: id,
+      ),
     );
   });
   @override

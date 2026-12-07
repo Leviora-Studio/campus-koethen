@@ -21,12 +21,15 @@ describe('editorial calendar entries', () => {
       ),
     ).toBeNull();
   });
-  it('deduplicates by title AND full period, preferring editorial entries', () => {
+  it('keeps one entry per calendar and full period, whatever the titles say', () => {
     const editorial = parseEditorialEntry(raw, 'demo', 'cal')!;
-    const google = { ...editorial, id: 'google', source: 'google' as const };
-    const post = { ...editorial, id: 'post', source: 'post' as const };
-    expect(mergeCalendarEntries([google, post, editorial])).toEqual([editorial]);
-    expect(mergeCalendarEntries([google, { ...editorial, title: 'Other demo' }])).toHaveLength(2);
+    const google = { ...editorial, id: 'google', source: 'google' as const, title: 'Google demo' };
+    const post = { ...editorial, id: 'post', source: 'post' as const, title: 'Post demo' };
+    expect(mergeCalendarEntries([google, editorial, post])).toEqual([post]);
+    expect(mergeCalendarEntries([google, editorial])).toEqual([editorial]);
+    expect(mergeCalendarEntries([google, { ...editorial, title: 'Other demo' }])).toEqual([
+      { ...editorial, title: 'Other demo' },
+    ]);
     expect(
       mergeCalendarEntries([google, { ...editorial, end: '2026-11-16T12:00:00.000Z' }]),
     ).toHaveLength(2);
@@ -38,18 +41,14 @@ describe('editorial calendar entries', () => {
       'demo',
       'cal',
     )!;
-    expect(
-      mergeCalendarEntries([
-        {
-          ...editorial,
-          id: 'post',
-          source: 'post',
-          start: '2026-11-16T12:00:00Z',
-          end: '2026-11-16T12:00:00Z',
-        },
-        editorial,
-      ]),
-    ).toEqual([editorial]);
+    const post = {
+      ...editorial,
+      id: 'post',
+      source: 'post' as const,
+      start: '2026-11-16T12:00:00Z',
+      end: '2026-11-16T12:00:00Z',
+    };
+    expect(mergeCalendarEntries([editorial, post])).toEqual([post]);
   });
   it('maps media through the Campus API and never exposes Strapi internals', () => {
     const entry = parseEditorialEntry(

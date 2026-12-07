@@ -1,6 +1,7 @@
 // Campus Köthen App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
+import 'dart:async';
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -28,6 +29,7 @@ import '../domain/talk_permissions.dart';
 import '../domain/talk_room.dart';
 import '../domain/talk_tags.dart';
 import 'community_providers.dart';
+import 'talk_chat_memory.dart';
 
 /// What the instance supports; checked before any feature is offered.
 final FutureProvider<TalkCapabilities> talkCapabilitiesProvider =
@@ -145,6 +147,7 @@ class TalkRoomsController extends AsyncNotifier<TalkRoomsState> {
           .read(talkServiceProvider)
           .run((api, credential) => api.rooms(credential));
       await ref.read(talkLocalStoreProvider).writeRooms(rooms);
+      unawaited(keepTalkChatsReady(ref, rooms));
       return TalkRoomsState(rooms: List<TalkRoom>.unmodifiable(rooms));
     } catch (error) {
       final TalkFailure failure = talkFailureOf(error);

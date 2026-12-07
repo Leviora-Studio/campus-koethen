@@ -69,9 +69,6 @@ class FakeNextcloudGateway implements NextcloudGateway {
   final List<String> listedPaths = <String>[];
   final List<String> deletedPaths = <String>[];
   final List<String> uploadedDirectories = <String>[];
-  final List<String> sharedPaths = <String>[];
-  Uri shareLink = Uri.parse('https://cloud.hs-anhalt.de/s/test-share');
-
   @override
   Future<NextcloudLoginStart> startLogin() async => NextcloudLoginStart(
     loginUri: Uri.parse('https://cloud.hs-anhalt.de/login/v2/flow/test'),
@@ -131,14 +128,5 @@ class FakeNextcloudGateway implements NextcloudGateway {
     NextcloudEntry entry,
   ) async {
     deletedPaths.add(entry.path);
-  }
-
-  @override
-  Future<Uri> createPublicShare(
-    NextcloudCredential credential,
-    NextcloudEntry entry,
-  ) async {
-    sharedPaths.add(entry.path);
-    return shareLink;
   }
 }

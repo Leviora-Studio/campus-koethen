@@ -53,20 +53,54 @@ void main() {
       nextcloudVisibleEntries(
         source,
         query: '',
-        sort: NextcloudSort.modifiedNewest,
+        sort: NextcloudSort.modified,
         favouritePaths: const <String>{},
       ).map((NextcloudEntry entry) => entry.path),
-      <String>['/Unterlagen', '/beta.pdf', '/Alpha.pdf'],
+      <String>['/Unterlagen', '/Alpha.pdf', '/beta.pdf'],
     );
     expect(
       nextcloudVisibleEntries(
         source,
         query: '',
-        sort: NextcloudSort.sizeLargest,
+        sort: NextcloudSort.size,
         favouritePaths: const <String>{},
       ).map((NextcloudEntry entry) => entry.path),
-      <String>['/Unterlagen', '/Alpha.pdf', '/beta.pdf'],
+      <String>['/Unterlagen', '/beta.pdf', '/Alpha.pdf'],
     );
+  });
+
+  test('sorts either way, folders still first', () {
+    final List<NextcloudEntry> source = <NextcloudEntry>[older, newer, folder];
+    List<String> sorted(NextcloudSort sort, {required bool descending}) =>
+        nextcloudVisibleEntries(
+          source,
+          query: '',
+          sort: sort,
+          descending: descending,
+          favouritePaths: const <String>{},
+        ).map((NextcloudEntry entry) => entry.path).toList();
+
+    expect(sorted(NextcloudSort.name, descending: true), <String>[
+      '/Unterlagen',
+      '/beta.pdf',
+      '/Alpha.pdf',
+    ]);
+    expect(sorted(NextcloudSort.modified, descending: true), <String>[
+      '/Unterlagen',
+      '/beta.pdf',
+      '/Alpha.pdf',
+    ]);
+    expect(sorted(NextcloudSort.size, descending: true), <String>[
+      '/Unterlagen',
+      '/Alpha.pdf',
+      '/beta.pdf',
+    ]);
+  });
+
+  test('each order starts in its natural direction', () {
+    expect(NextcloudSort.name.descendingByDefault, isFalse);
+    expect(NextcloudSort.modified.descendingByDefault, isTrue);
+    expect(NextcloudSort.size.descendingByDefault, isTrue);
   });
 
   test('favourites-only is an independent local filter', () {

@@ -118,11 +118,15 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen>
                 lessonInfoFilter.hiddenCourses.isNotEmpty,
             icon: const Icon(AppIcons.tune),
           ),
-        IconButton(
-          tooltip: l10n.timetableGroupPickerTooltip,
-          onPressed: () => showTimetableGroupPickerSheet(context, ref),
-          icon: const Icon(AppIcons.school_outlined),
-        ),
+        // The course card under the masthead changes the course once the
+        // plan shows; only while it does not is the way in the bar needed.
+        // A third action pushed the title off the back arrow's line.
+        if (groupId != null && !_courseCardShown())
+          IconButton(
+            tooltip: l10n.timetableGroupPickerTooltip,
+            onPressed: () => showTimetableGroupPickerSheet(context, ref),
+            icon: const Icon(AppIcons.school_outlined),
+          ),
         IconButton(
           tooltip: l10n.actionRefresh,
           onPressed: _refresh,
@@ -134,6 +138,18 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen>
           : _buildTimetable(context, l10n),
     );
   }
+
+  /// Whether the plan, and with it the course card, is on screen.
+  bool _courseCardShown() => ref
+      .watch(
+        aggregatedTimetableWeekProvider(
+          AggregatedTimetableWeekRequest(
+            groupIds: ref.watch(selectedTimetableGroupIdsProvider),
+            weekStart: ref.watch(selectedTimetableDayProvider),
+          ),
+        ),
+      )
+      .hasValue;
 
   Widget _buildTimetable(BuildContext context, AppLocalizations l10n) {
     final DateTime selectedDay = ref.watch(selectedTimetableDayProvider);

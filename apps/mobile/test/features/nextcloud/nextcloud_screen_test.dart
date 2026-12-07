@@ -6,7 +6,6 @@ import 'dart:typed_data';
 import 'package:campus_koethen/core/documents/app_document.dart';
 import 'package:campus_koethen/core/documents/document_viewer_screen.dart';
 import 'package:campus_koethen/features/nextcloud/application/nextcloud_providers.dart';
-import 'package:campus_koethen/features/nextcloud/data/nextcloud_public_link_sharer.dart';
 import 'package:campus_koethen/features/nextcloud/data/nextcloud_upload_picker.dart';
 import 'package:campus_koethen/features/nextcloud/domain/nextcloud_account.dart';
 import 'package:campus_koethen/features/nextcloud/domain/nextcloud_entry.dart';
@@ -159,7 +158,36 @@ void main() {
     expect(find.text('upload.txt wurde hochgeladen.'), findsOneWidget);
   });
 
-  testWidgets('creates a public link only after explicit confirmation', (
+  testWidgets('turns the order around from the sort menu', (
+    WidgetTester tester,
+  ) async {
+    final InMemoryNextcloudCredentialStore store =
+        InMemoryNextcloudCredentialStore()..value = _credential;
+    final FakeNextcloudGateway gateway = FakeNextcloudGateway()
+      ..entries = const <NextcloudEntry>[
+        NextcloudEntry(path: '/a.txt', name: 'a.txt', isDirectory: false),
+        NextcloudEntry(path: '/b.txt', name: 'b.txt', isDirectory: false),
+      ];
+    await pumpScreen(
+      tester,
+      const NextcloudScreen(),
+      overrides: [
+        nextcloudCredentialStoreProvider.overrideWithValue(store),
+        nextcloudGatewayProvider.overrideWithValue(gateway),
+      ],
+    );
+    await tester.pumpAndSettle();
+    double top(String name) => tester.getTopLeft(find.text(name)).dy;
+    expect(top('a.txt'), lessThan(top('b.txt')));
+
+    await tester.tap(find.byTooltip('Sortierung'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Absteigend'));
+    await tester.pumpAndSettle();
+    expect(top('b.txt'), lessThan(top('a.txt')));
+  });
+
+  testWidgets('offers no public link for a file or folder', (
     WidgetTester tester,
   ) async {
     final InMemoryNextcloudCredentialStore store =
@@ -172,31 +200,20 @@ void main() {
           isDirectory: false,
         ),
       ];
-    final _LinkSharer sharer = _LinkSharer();
     await pumpScreen(
       tester,
       const NextcloudScreen(),
       overrides: [
         nextcloudCredentialStoreProvider.overrideWithValue(store),
         nextcloudGatewayProvider.overrideWithValue(gateway),
-        nextcloudPublicLinkSharerProvider.overrideWithValue(sharer),
       ],
     );
     await tester.pumpAndSettle();
 
     await tester.tap(find.byTooltip('Aktionen für notes.txt'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Öffentlichen Link teilen'));
-    await tester.pumpAndSettle();
-
-    expect(gateway.sharedPaths, isEmpty);
-    expect(find.textContaining('Jede Person mit dem Link'), findsOneWidget);
-
-    await tester.tap(find.text('Link erstellen und teilen'));
-    await tester.pumpAndSettle();
-
-    expect(gateway.sharedPaths, <String>['/notes.txt']);
-    expect(sharer.links, <Uri>[gateway.shareLink]);
+    expect(find.text('Löschen'), findsOneWidget);
+    expect(find.textContaining('Link'), findsNothing);
   });
 
   testWidgets('deletes a folder only after warning about recursive deletion', (
@@ -245,11 +262,4 @@ class _UploadPicker implements NextcloudUploadPicker {
 
   @override
   Future<NextcloudUploadFile?> pickFile() async => file;
-}
-
-class _LinkSharer implements NextcloudPublicLinkSharer {
-  final List<Uri> links = <Uri>[];
-
-  @override
-  Future<void> share(Uri link) async => links.add(link);
 }

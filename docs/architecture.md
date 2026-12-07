@@ -92,8 +92,8 @@ und optionalen persönlichen Exchange-Terminen (Pfad 2) im Kalender-Tab geschieh
 **ausschließlich lokal auf dem Gerät**. Kein Server sieht die kombinierte Ansicht. EWS wird nur
 nach ausdrücklichem Opt-in angesprochen; die Termine bleiben im Arbeitsspeicher und gelangen in
 keinen Inhaltscache. Weil Homescreen-Widgets und geplante Betriebssystem-Benachrichtigungen ihre
-Payloads persistieren, erhalten sie keine Exchange-Inhalte. Nur ein bewusst ausgelöster ICS-Export
-darf aktuell geladene Termine an das vom Nutzer gewählte Ziel übergeben.
+Payloads persistieren, erhalten sie keine Exchange-Inhalte. Einen ICS-Export oder ein Teilen der
+zusammengeführten Termine gibt es nicht.
 
 ## 2. Harte Systemgrenzen
 
@@ -222,8 +222,19 @@ lib/
 ```
 
 Navigation: **vier frei wählbare Module plus ein festes „Mehr"**, jedes mit eigenem
-Navigationsstack. Voreingestellt sind **News · Kalender · Mensa · E-Mail · Mehr**; die ersten vier
-sind in den Einstellungen austauschbar und per Drag-and-drop sortierbar.
+Navigationsstack. Bei einer Neuinstallation voreingestellt sind **Start · News · Chats · E-Mail ·
+Mehr**; die ersten vier sind in den Einstellungen austauschbar und per Drag-and-drop sortierbar.
+Installationen aus der Zeit vor „Start", die nie eine eigene Leiste gespeichert haben, behalten
+**News · Kalender · Mensa · E-Mail**; „Start" steht für sie unter „Mehr". Die App öffnet immer auf
+dem ersten Tab der Leiste.
+
+**Start** (`lib/features/start/`) ist eine Übersicht aus vier Bausteinen, die sich ein- und
+ausblenden und umsortieren lassen: Shortcuts in bis zu acht frei gewählte Bereiche, „Heute" (was
+heute im Kalender noch ansteht), „Mensa heute" (die heutigen Gerichte der gewählten Mensa nach den
+eigenen Filtern) und „Ungelesen & Aufgaben" (ungelesene E-Mails im lokalen Posteingangs-Cache,
+Chats mit Neuem, offene Aufgaben). Start liest ausschließlich, was die Bereiche selbst schon
+halten — dieselben Provider wie deren eigene Bildschirme; es lädt und speichert nichts eigenes außer
+der Anordnung (zwei kurze Listen in den Einstellungen).
 
 Woraus diese Navigation besteht, entscheidet **ein** typisierter Modulkatalog
 (`lib/app/app_modules.dart`): Storage-ID, Route, voller und kurzer Titel, Icons, Kategorie,
@@ -234,7 +245,8 @@ jemand eine davon vergisst.
 
 Die Mehr-Ansicht wird daraus abgeleitet: Was angeheftet ist, erscheint dort **nicht** zusätzlich;
 alles andere steht unter seiner kanonischen Kategorie (**Studium**, **Campus**, **App**).
-Einstellungen und „Über die App" sind nicht anheftbar und stehen immer unter **App**. Gespeichert
+Jeder Bereich ist anheftbar, auch Kontaktkarten und Einstellungen. Nur „Über die App" nicht: Es
+gehört zum Block „Rechtliches" am Ende von „Mehr" neben Impressum und Datenschutz. Gespeichert
 werden ausschließlich die vier stabilen Modul-IDs in ihrer Reihenfolge; unbekannte IDs, Duplikate
 oder eine falsche Anzahl werden beim Lesen repariert, sodass keine Konfiguration ein Modul
 unerreichbar machen kann.
@@ -295,7 +307,7 @@ Bedrohungsmodell, Sicherheitszusagen und manueller Testcheckliste.
 | Studenten-Mail   | `mail.hs-anhalt.de`                                                                                                                                                                                                                                                                                                                       | IMAPS 993, SMTP 587 mit Pflicht-STARTTLS; EWS HTTPS | Mail lesen, suchen, antworten, senden; Ordner/Anhänge; nach Opt-in persönlichen Standardkalender ausschließlich lesen                                                                                                                                                                                                                                                                                                                                                  | [student-mail.md](student-mail.md) |
 | Notenspiegel     | `sscportal.ssc.hs-anhalt.de`; für einen erzeugten HISinOne-Nachweis zusätzlich nur `sscportal.ssc.hs-anhalt.de/qisserver/rds?state=docdownload`, das per Redirect zweistufig auf die separate Origin `untrust-sscportal.ssc.hs-anhalt.de` desselben Pfads/Zustands weiterleitet (enge Pfad-/Parameter-Prüfung auf genau diese zwei Hosts) | HTTPS, HTML-/JSF-Parsing (keine offizielle API)     | Jedes Konto greift auf sein ausgewähltes Portal zu. HIS-QIS verwendet ausschließlich `service.ssc.hs-anhalt.de`. Auf HISinOne zusätzlich **nur lesend**: die drei festen Bescheinigungs-Druck-Buttons direkt auf der Notenübersichtsseite (volle Formularabgabe, kein AJAX) sowie eine eigene Seite „Studienservice" mit mehreren Tabs: Bescheinigungsübersicht/-abruf, Personendaten/Kontaktdaten, Studiengangsübersicht — dieselben Zugangsdaten, kein zweiter Login | [grades.md](grades.md)             |
 | Moodle           | `moodle.hs-anhalt.de`                                                                                                                                                                                                                                                                                                                     | HTTPS, Moodle-Webservice (REST)                     | Kurse, Materialien, Aufgaben, Ankündigungen, Deadlines; bewusst gesendete Forenantworten                                                                                                                                                                                                                                                                                                                                                                               | [moodle.md](moodle.md)             |
-| Nextcloud        | `cloud.hs-anhalt.de`                                                                                                                                                                                                                                                                                                                      | HTTPS, Login Flow v2, OCS und WebDAV                | Browser-Anmeldung mit widerrufbarem App-Passwort; Ordner/Download, gestreamter Upload ohne Überschreiben, bestätigtes Löschen und bestätigte nur lesbare öffentliche Links; kein persistenter Dateicache                                                                                                                                                                                                                                                               | [nextcloud.md](nextcloud.md)       |
+| Nextcloud        | `cloud.hs-anhalt.de`                                                                                                                                                                                                                                                                                                                      | HTTPS, Login Flow v2, OCS und WebDAV                | Browser-Anmeldung mit widerrufbarem App-Passwort; Ordner/Download, gestreamter Upload ohne Überschreiben, bestätigtes Löschen, keine Freigaben aus dem Dateiexplorer; kein persistenter Dateicache                                                                                                                                                                                                                                                                     | [nextcloud.md](nextcloud.md)       |
 | Anträge/Feedback | `REQUESTS_BASE_URL` (Build-Environment, **nie** Quellcode-Konstante, **muss** HTTPS sein)                                                                                                                                                                                                                                                 | HTTPS, öffentliche JSON-API                         | Feedback einreichen und Status bestehender Vorgänge per `POST` abrufen. Finanzanträge öffnen im Browser; Entwürfe und Statuslink bleiben auf dem Gerät                                                                                                                                                                                                                                                                                                                 | [requests.md](requests.md)         |
 
 Der Antragsdienst ist **nicht nutzerauthentifiziert**. Er steht hier trotzdem, weil die Begründung

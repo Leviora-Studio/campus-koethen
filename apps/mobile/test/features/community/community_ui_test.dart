@@ -1261,6 +1261,14 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
+    testWidgets('reporting a group is left to its overview, not the bar', (
+      WidgetTester tester,
+    ) async {
+      await pumpChat(tester);
+      expect(find.byTooltip('Gruppe melden'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    });
+
     testWidgets('send sits on the field centre and takes taps at its edge', (
       WidgetTester tester,
     ) async {
@@ -1271,6 +1279,8 @@ void main() {
       final Rect field = tester.getRect(find.byType(TextField));
       final Rect send = tester.getRect(find.byTooltip('Senden'));
       expect(send.height, greaterThanOrEqualTo(48));
+      // One line of text fills the field to the buttons' height by itself.
+      expect(field.height, moreOrLessEquals(48, epsilon: 0.5));
       expect(send.center.dy, moreOrLessEquals(field.center.dy, epsilon: 0.5));
 
       // Just inside the target's top edge, outside the drawn disc.

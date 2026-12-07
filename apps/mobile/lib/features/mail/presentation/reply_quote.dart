@@ -20,15 +20,25 @@ import 'compose_draft.dart' show quotedBody;
 /// reads HTML and as `> ` lines in the plain-text alternative beside it.
 @immutable
 class ReplyQuote {
-  const ReplyQuote({required this.attribution, required this.original});
+  const ReplyQuote({
+    required this.attribution,
+    required this.original,
+    this.forwarded = false,
+  });
 
-  /// "Am … schrieb …:", set above the quoted original.
+  /// "Am … schrieb …:", set above the quoted original — for a forward the
+  /// header block naming sender, date, subject and recipients.
   final String attribution;
   final MailMessageDetail original;
 
+  /// A forward passes the original on as it is: below its header, not
+  /// cited line by line.
+  final bool forwarded;
+
   /// The plain-text alternative: the answer, then the original line by line.
-  String plainText(String reply) =>
-      '${reply.trimRight()}${quotedBody(original.body, attribution)}';
+  String plainText(String reply) => forwarded
+      ? '${reply.trimRight()}\n\n$attribution\n\n${original.body}'
+      : '${reply.trimRight()}${quotedBody(original.body, attribution)}';
 
   /// The formatted message: the answer as text, then the original in a
   /// `blockquote` the way common mail clients mark quoted history.
@@ -36,7 +46,15 @@ class ReplyQuote {
     final StringBuffer out = StringBuffer()
       ..write('<!DOCTYPE html><html><head><meta charset="utf-8"></head>')
       ..write('<body>')
-      ..write('<div>${_textToHtml(reply.trimRight())}</div>')
+      ..write('<div>${_textToHtml(reply.trimRight())}</div>');
+    if (forwarded) {
+      return (out
+            ..write('<br><div>${_textToHtml(attribution)}</div><br>')
+            ..write(_prepared().html)
+            ..write('</body></html>'))
+          .toString();
+    }
+    out
       ..write('<br><div>${_escape.convert(attribution)}</div>')
       ..write(
         '<blockquote type="cite" style="margin:0 0 0 0.8ex;'

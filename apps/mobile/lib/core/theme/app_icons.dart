@@ -95,6 +95,8 @@ abstract final class AppIcons {
   static const IconData groups_outlined = TablerIcons.users_group;
   static const IconData health_and_safety_outlined = TablerIcons.first_aid_kit;
   static const IconData help_outline = TablerIcons.help_circle;
+  static const IconData home = TablerIcons.home;
+  static const IconData home_outlined = TablerIcons.home;
   static const IconData home_work_outlined = TablerIcons.building_community;
   static const IconData hourglass_empty_outlined = TablerIcons.hourglass_empty;
   static const IconData hourglass_top_outlined = TablerIcons.hourglass_high;
@@ -161,6 +163,7 @@ abstract final class AppIcons {
   static const IconData receipt_long_outlined = TablerIcons.receipt;
   static const IconData refresh = TablerIcons.refresh;
   static const IconData remove_circle_outline = TablerIcons.circle_minus;
+  static const IconData forward = TablerIcons.arrow_forward_up;
   static const IconData reply = TablerIcons.arrow_back_up;
   static const IconData reply_all = TablerIcons.arrow_back_up_double;
   static const IconData reply_outlined = TablerIcons.arrow_back_up;
@@ -200,6 +203,7 @@ abstract final class AppIcons {
   static const IconData star_outline = TablerIcons.star;
   static const IconData style_outlined = TablerIcons.cards;
   static const IconData sort_ascending = TablerIcons.sort_ascending;
+  static const IconData sort_descending = TablerIcons.sort_descending;
   static const IconData support_agent_outlined = TablerIcons.headset;
   static const IconData swap_horiz = TablerIcons.arrows_exchange;
   static const IconData sync = TablerIcons.refresh;

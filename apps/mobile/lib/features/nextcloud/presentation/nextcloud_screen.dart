@@ -37,6 +37,7 @@ class _NextcloudScreenState extends ConsumerState<NextcloudScreen> {
   String? _downloadingPath;
   final TextEditingController _searchController = TextEditingController();
   NextcloudSort _sort = NextcloudSort.name;
+  bool _descending = NextcloudSort.name.descendingByDefault;
   bool _favouritesOnly = false;
   Completer<void>? _downloadCancellation;
   int _downloadReceived = 0;
@@ -272,43 +273,6 @@ class _NextcloudScreenState extends ConsumerState<NextcloudScreen> {
     }
   }
 
-  Future<void> _share(NextcloudEntry entry) async {
-    if (_busy) return;
-    final AppLocalizations l10n = context.l10n;
-    final bool confirmed =
-        await showDialog<bool>(
-          context: context,
-          builder: (BuildContext context) => AlertDialog(
-            title: Text(l10n.nextcloudShareTitle),
-            content: Text(l10n.nextcloudShareBody(entry.name)),
-            actions: <Widget>[
-              TextButton(
-                onPressed: () => Navigator.of(context).pop(false),
-                child: Text(l10n.nextcloudActionCancel),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.of(context).pop(true),
-                child: Text(l10n.nextcloudShareConfirm),
-              ),
-            ],
-          ),
-        ) ??
-        false;
-    if (!confirmed || !mounted) return;
-    setState(() => _operationPath = entry.path);
-    try {
-      final Uri link = await ref
-          .read(nextcloudFileServiceProvider)
-          .createPublicShare(entry);
-      if (!mounted) return;
-      await ref.read(nextcloudPublicLinkSharerProvider).share(link);
-    } catch (error) {
-      if (mounted) _showError(error);
-    } finally {
-      if (mounted) setState(() => _operationPath = null);
-    }
-  }
-
   void _showError(Object error) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(nextcloudFailureMessage(context.l10n, error))),
@@ -317,8 +281,6 @@ class _NextcloudScreenState extends ConsumerState<NextcloudScreen> {
 
   void _handleEntryAction(_EntryAction action, NextcloudEntry entry) {
     switch (action) {
-      case _EntryAction.share:
-        unawaited(_share(entry));
       case _EntryAction.delete:
         unawaited(_delete(entry));
     }
@@ -481,27 +443,54 @@ class _NextcloudScreenState extends ConsumerState<NextcloudScreen> {
                       onSelected: (bool selected) =>
                           setState(() => _favouritesOnly = selected),
                     ),
-                    PopupMenuButton<NextcloudSort>(
+                    // The order and its direction; a new order starts in
+                    // its natural direction, which can then be turned.
+                    PopupMenuButton<_SortChoice>(
                       tooltip: l10n.nextcloudSort,
-                      initialValue: _sort,
-                      onSelected: (NextcloudSort value) =>
-                          setState(() => _sort = value),
+                      onSelected: (_SortChoice choice) => setState(() {
+                        switch (choice) {
+                          case _SortBy(:final NextcloudSort sort):
+                            if (sort != _sort) {
+                              _sort = sort;
+                              _descending = sort.descendingByDefault;
+                            }
+                          case _SortDirection(:final bool descending):
+                            _descending = descending;
+                        }
+                      }),
                       itemBuilder: (BuildContext context) =>
-                          <PopupMenuEntry<NextcloudSort>>[
-                            PopupMenuItem<NextcloudSort>(
-                              value: NextcloudSort.name,
-                              child: Text(l10n.nextcloudSortName),
+                          <PopupMenuEntry<_SortChoice>>[
+                            for (final (NextcloudSort sort, String label)
+                                in <(NextcloudSort, String)>[
+                                  (NextcloudSort.name, l10n.nextcloudSortName),
+                                  (
+                                    NextcloudSort.modified,
+                                    l10n.nextcloudSortModified,
+                                  ),
+                                  (NextcloudSort.size, l10n.nextcloudSortSize),
+                                ])
+                              CheckedPopupMenuItem<_SortChoice>(
+                                value: _SortBy(sort),
+                                checked: _sort == sort,
+                                child: Text(label),
+                              ),
+                            const PopupMenuDivider(),
+                            CheckedPopupMenuItem<_SortChoice>(
+                              value: const _SortDirection(descending: false),
+                              checked: !_descending,
+                              child: Text(l10n.nextcloudSortAscending),
                             ),
-                            PopupMenuItem<NextcloudSort>(
-                              value: NextcloudSort.modifiedNewest,
-                              child: Text(l10n.nextcloudSortModified),
-                            ),
-                            PopupMenuItem<NextcloudSort>(
-                              value: NextcloudSort.sizeLargest,
-                              child: Text(l10n.nextcloudSortSize),
+                            CheckedPopupMenuItem<_SortChoice>(
+                              value: const _SortDirection(descending: true),
+                              checked: _descending,
+                              child: Text(l10n.nextcloudSortDescending),
                             ),
                           ],
-                      icon: const Icon(AppIcons.sort_ascending),
+                      icon: Icon(
+                        _descending
+                            ? AppIcons.sort_descending
+                            : AppIcons.sort_ascending,
+                      ),
                     ),
                   ],
                 ),
@@ -526,6 +515,7 @@ class _NextcloudScreenState extends ConsumerState<NextcloudScreen> {
             entries,
             query: _searchController.text,
             sort: _sort,
+            descending: _descending,
             favouritePaths: favouritePaths,
             favouritesOnly: _favouritesOnly,
           );
@@ -803,13 +793,6 @@ class _EntryTile extends StatelessWidget {
                 itemBuilder: (BuildContext context) =>
                     <PopupMenuEntry<_EntryAction>>[
                       PopupMenuItem<_EntryAction>(
-                        value: _EntryAction.share,
-                        child: ListTile(
-                          leading: const Icon(AppIcons.ios_share),
-                          title: Text(l10n.nextcloudShare),
-                        ),
-                      ),
-                      PopupMenuItem<_EntryAction>(
                         value: _EntryAction.delete,
                         child: ListTile(
                           leading: const Icon(AppIcons.delete_outline),
@@ -827,10 +810,41 @@ class _EntryTile extends StatelessWidget {
   }
 }
 
-enum _EntryAction { share, delete }
+// Public links are not offered: files are shared from Nextcloud itself.
+enum _EntryAction { delete }
 
 String _parentPath(String path) {
   final List<String> segments = path.substring(1).split('/');
   if (segments.length <= 1) return '/';
   return '/${segments.take(segments.length - 1).join('/')}';
+}
+
+/// A pick in the sort menu: an order or a direction.
+sealed class _SortChoice {
+  const _SortChoice();
+}
+
+final class _SortBy extends _SortChoice {
+  const _SortBy(this.sort);
+
+  final NextcloudSort sort;
+
+  @override
+  bool operator ==(Object other) => other is _SortBy && other.sort == sort;
+
+  @override
+  int get hashCode => sort.hashCode;
+}
+
+final class _SortDirection extends _SortChoice {
+  const _SortDirection({required this.descending});
+
+  final bool descending;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _SortDirection && other.descending == descending;
+
+  @override
+  int get hashCode => descending.hashCode;
 }

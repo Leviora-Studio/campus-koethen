@@ -28,6 +28,11 @@ abstract interface class TalkLocalStore {
   Future<List<TalkMessage>?> readMessages(String token);
   Future<void> writeMessages(String token, List<TalkMessage> messages);
 
+  /// How far everyone has read in the chat, as last seen — kept with the
+  /// messages so their read ticks are there when the chat opens.
+  Future<int?> readCommonRead(String token);
+  Future<void> writeCommonRead(String token, int messageId);
+
   /// Notification ids already shown as a local notification, newest last.
   Future<List<int>?> readNotifiedIds();
   Future<void> writeNotifiedIds(List<int> ids);
