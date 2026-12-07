@@ -9,10 +9,15 @@
 #
 # Published only for linux/amd64. Runs as a non-root user.
 
+# Base images are pinned by the digest of their multi-platform index, not only
+# by tag: a tag can be re-pushed, a digest cannot. To move to a new Node patch,
+# change tag and digest together; the digest is the index digest
+# (`docker buildx imagetools inspect node:<tag>` → "Digest").
+
 # ---------------------------------------------------------------------------
 # Stage 1 — install workspace dependencies (cached on manifests alone)
 # ---------------------------------------------------------------------------
-FROM node:26.14.0-alpine AS deps
+FROM node:26.14.0-alpine@sha256:454d0b047f8c94058fee4e5c4c05c6ff84eb61989321c334cbb6f343f295a9eb AS deps
 
 RUN npm install --global --no-audit --no-fund pnpm@11.29.0
 WORKDIR /repo
@@ -57,7 +62,7 @@ RUN pnpm --filter @campus/backend deploy --prod --legacy /opt/deploy
 # ---------------------------------------------------------------------------
 # Stage 3 — runtime
 # ---------------------------------------------------------------------------
-FROM node:26.14.0-alpine AS runtime
+FROM node:26.14.0-alpine@sha256:454d0b047f8c94058fee4e5c4c05c6ff84eb61989321c334cbb6f343f295a9eb AS runtime
 
 # openssl is required by Prisma; tini gives us correct signal handling so the
 # worker's SIGTERM shutdown path actually runs.

@@ -10,10 +10,15 @@
 # ships prebuilt glibc binaries; on musl it tries to compile from source and
 # fails. Slim keeps the toolchain out of the runtime layer anyway.
 
+# Base images are pinned by the digest of their multi-platform index, not only
+# by tag: a tag can be re-pushed, a digest cannot. To move to a new Node patch,
+# change tag and digest together; the digest is the index digest
+# (`docker buildx imagetools inspect node:<tag>` → "Digest").
+
 # ---------------------------------------------------------------------------
 # Stage 1 — install workspace dependencies
 # ---------------------------------------------------------------------------
-FROM node:26.14.0-bookworm-slim AS deps
+FROM node:26.14.0-bookworm-slim@sha256:c54438ba7af5c051f986abcbd084d07111a0c442343f3c27941806a4dddcb57c AS deps
 
 RUN npm install --global --no-audit --no-fund pnpm@11.29.0
 WORKDIR /repo
@@ -66,7 +71,7 @@ RUN pnpm --filter @campus/cms deploy --prod --legacy /opt/deploy
 # ---------------------------------------------------------------------------
 # Stage 3 — runtime
 # ---------------------------------------------------------------------------
-FROM node:26.14.0-bookworm-slim AS runtime
+FROM node:26.14.0-bookworm-slim@sha256:c54438ba7af5c051f986abcbd084d07111a0c442343f3c27941806a4dddcb57c AS runtime
 
 # tini gives correct signal handling so Strapi shuts down cleanly.
 # Apply available security fixes to packages inherited from the pinned Node image.

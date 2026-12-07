@@ -647,10 +647,22 @@ beachtet `Retry-After`. `SportsSyncRun` speichert nur Zähler und einen Fehlerco
 | ----------------------------------------------- | -------------- | --------------------------------------- | -------- |
 | `ghcr.io/leviora-studio/campus-koethen/cms`     | `0.0.0.0:1337` | `GET /_health`                          | non-root |
 | `ghcr.io/leviora-studio/campus-koethen/backend` | `0.0.0.0:3000` | `GET /health/live`, `GET /health/ready` | non-root |
-| `postgres:16-alpine` (offiziell, gepinnt)       | intern         | `pg_isready`                            | —        |
+| `postgres:16.16-alpine` (offiziell, gepinnt)    | intern         | `pg_isready`                            | —        |
 
 Der Worker nutzt dasselbe Backend-Image mit abweichendem Startkommando. Zielplattform der
 veröffentlichten Images: **ausschließlich `linux/amd64`**.
+
+**Härtung:** Basis-Images (Node in beiden Dockerfiles, Postgres in Compose und CI) sind über den
+Digest ihres Multi-Plattform-Index gepinnt, nicht nur über den Tag; Tag und Digest werden nur
+gemeinsam geändert. Alle Dienste der Server-Compose-Dateien laufen mit `no-new-privileges`, ohne
+Linux-Capabilities (`cap_drop: [ALL]`) und auf einem schreibgeschützten Root-Dateisystem. Schreiben
+dürfen sie nur in ihre Volumes und in begrenzte `tmpfs`-Verzeichnisse: `/tmp` überall, zusätzlich
+`/opt/app/.tmp` im CMS und das Socket-Verzeichnis von Postgres. Allein der Postgres-Container
+erhält zurück, was sein Entrypoint braucht, um Daten- und Socket-Verzeichnis dem Benutzer
+`postgres` zu übergeben (`CHOWN`, `DAC_OVERRIDE`, `FOWNER`, `SETGID`, `SETUID`). Geprüft mit der
+Server-Compose-Datei und lokal gebauten Images: Erstinitialisierung und Neustart der Datenbank,
+`db-init`, Migration, API, Worker, CMS mit Bild-Upload samt Bildvarianten, `rooms-sync --dry-run`
+und der Testdaten-Dry-Run.
 
 **Wie diese Images entstehen:** `.github/workflows/ci.yml` ruft
 `.github/workflows/images.yml` erst auf, nachdem Backend, CMS, Flutter, Kartenpaket und

@@ -47,7 +47,7 @@ DOCS_ENABLED=true
 CMS_CORS_ALLOWED_ORIGINS=https://koethen-cms.sturahsa.de
 
 # --- PostgreSQL -------------------------------------------------------------
-POSTGRES_IMAGE=postgres:16.16-alpine
+POSTGRES_IMAGE=postgres:16.16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
 POSTGRES_CONTAINER_PORT=5432
 POSTGRES_ADMIN_USERNAME=campus_admin
 POSTGRES_ADMIN_DATABASE=postgres

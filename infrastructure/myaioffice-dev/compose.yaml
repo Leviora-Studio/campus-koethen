@@ -14,7 +14,7 @@ x-backend-image: &backend-image
 
 services:
   db:
-    image: postgres:16.16-alpine
+    image: postgres:16.16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
     restart: unless-stopped
     environment:
       # Bootstrap superuser used only for administration and backups. The two
@@ -35,6 +35,14 @@ services:
       start_period: 10s
     security_opt:
       - no-new-privileges:true
+    # Same hardening as infrastructure/vps/compose.yaml: the entrypoint needs
+    # exactly these capabilities to hand its directories to postgres.
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    read_only: true
+    tmpfs:
+      - /var/run/postgresql:size=1m
+      - /tmp:size=64m,mode=1777
     networks:
       - campus_internal
     logging: *default-logging
@@ -86,6 +94,11 @@ services:
       start_period: 90s
     security_opt:
       - no-new-privileges:true
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+      - /opt/app/.tmp:size=64m,uid=1000,gid=1000,mode=0700
     networks:
       - campus_internal
     logging: *default-logging
@@ -107,6 +120,10 @@ services:
       disable: true
     security_opt:
       - no-new-privileges:true
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
     networks:
       - campus_internal
     logging: *default-logging
@@ -153,6 +170,10 @@ services:
       start_period: 20s
     security_opt:
       - no-new-privileges:true
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
     networks:
       - campus_internal
     logging: *default-logging
@@ -198,6 +219,10 @@ services:
         condition: service_healthy
     security_opt:
       - no-new-privileges:true
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
     networks:
       - campus_internal
     logging: *default-logging

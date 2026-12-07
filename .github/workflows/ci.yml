@@ -33,7 +33,7 @@ jobs:
       # never deletes stored data") are assertions about database state, so the
       # integration tests need a real PostgreSQL, not a mock.
       postgres:
-        image: postgres:16.16-alpine
+        image: postgres:16.16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
         env:
           POSTGRES_USER: campus_app
           POSTGRES_PASSWORD: ci_only_not_a_secret
