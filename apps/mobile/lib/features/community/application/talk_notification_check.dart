@@ -54,7 +54,8 @@ int talkNotificationSystemId(int talkNotificationId) {
 ///   the remembered ids with the app password. [isCurrent] says whether the
 ///   account this run started with is still signed in. Without it nothing is
 ///   written or shown, and ids written just before a sign-out are removed
-///   again, so a logout never leaves the list behind.
+///   again, so a logout never leaves the list behind. A sign-out between two
+///   hints stops the rest of them.
 ///
 /// A failing fetch throws before anything is written.
 Future<int> checkTalkNotifications({
@@ -100,6 +101,8 @@ Future<int> checkTalkNotifications({
   }
   int count = 0;
   for (final TalkNotification n in shown) {
+    // A sign-out while the hints go out stops the ones not yet shown.
+    if (count > 0 && !await isCurrent()) break;
     final TalkRoom? room = rooms[n.roomToken];
     final bool generic =
         room == null || room.isSensitive || n.subject.trim().isEmpty;

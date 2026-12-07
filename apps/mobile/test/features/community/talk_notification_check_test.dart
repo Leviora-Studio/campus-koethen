@@ -206,6 +206,30 @@ void main() {
     expect(store.clears, 1);
   });
 
+  test('a sign-out between two hints stops the rest of them', () async {
+    store.notified = <int>[1];
+    bool signedIn = true;
+    final int count = await checkTalkNotifications(
+      fetch: () async => <TalkNotification>[
+        _n(2, 'demoopen'),
+        _n(3, 'demoopen'),
+        _n(4, 'demoopen'),
+      ],
+      fetchRooms: fetchRooms,
+      seen: store,
+      isCurrent: () async => signedIn,
+      notify: (TalkNotificationContent c) async {
+        shown.add(c);
+        // The person signs out while the first hint is being shown.
+        signedIn = false;
+      },
+      genericTitle: 'T',
+      genericBody: 'B',
+    );
+    expect(count, 1);
+    expect(shown, hasLength(1));
+  });
+
   test('notification ids are stable and in their own range', () {
     expect(talkNotificationSystemId(42), talkNotificationSystemId(42));
     expect(talkNotificationSystemId(42), isNot(talkNotificationSystemId(43)));

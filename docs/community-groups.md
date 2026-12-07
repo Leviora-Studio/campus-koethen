@@ -669,7 +669,9 @@ Push-Server, kein APNs und kein FCM.
 - **Abmelden während eines Laufs:** Der Hintergrundabruf liest das App-Passwort zu Beginn, die
   Person kann sich währenddessen in der App abmelden. Vor dem Merken der IDs und danach prüft er,
   ob noch dasselbe Konto angemeldet ist; sonst schreibt und meldet er nichts und entfernt IDs, die
-  er gerade geschrieben hat. Ein Abmelden hinterlässt die Liste so nicht wieder.
+  er gerade geschrieben hat. Ein Abmelden hinterlässt die Liste so nicht wieder. Vor jedem
+  weiteren Hinweis eines Laufs prüft er das erneut; ein Abmelden zwischen zwei Hinweisen beendet
+  die übrigen.
 
 | Plattform | Mechanismus            | Realistische Verzögerung                                                                            |
 | --------- | ---------------------- | --------------------------------------------------------------------------------------------------- |
