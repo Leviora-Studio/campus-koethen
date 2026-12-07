@@ -3,6 +3,7 @@
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../community/application/talk_account_controller.dart';
 import '../../grades/application/grade_account_controller.dart';
 import '../../mail/application/mail_account_controller.dart';
 import '../../moodle/application/moodle_account_controller.dart';
@@ -72,15 +73,18 @@ class SignOutEverywhereService {
         DirectServiceSignOutOutcome(service: service, success: success),
       );
     }
-    if (outcomes.any(
-      (DirectServiceSignOutOutcome outcome) => !outcome.success,
-    )) {
+    final bool talkSignedOut = await _signOutOfTalk();
+    if (!talkSignedOut ||
+        outcomes.any(
+          (DirectServiceSignOutOutcome outcome) => !outcome.success,
+        )) {
       // The central identity is deliberately last. Keeping it makes the failed
       // services retryable and prevents a partial wipe from stranding the user.
       return SignOutEverywhereResult(
         outcomes,
         identityDeleted: false,
         identityDeletionAttempted: false,
+        talkSignedOut: talkSignedOut,
       );
     }
 
@@ -99,6 +103,24 @@ class SignOutEverywhereService {
         identityDeleted: false,
         identityDeletionAttempted: true,
       );
+    }
+  }
+
+  /// Talk's own logout: revokes its app password and wipes its chats. It runs
+  /// whether or not Talk looks connected, like every other wipe here.
+  Future<bool> _signOutOfTalk() async {
+    try {
+      // Let a running build settle first, so its late result cannot put the
+      // account back after the logout.
+      await _ref.read(talkAccountControllerProvider.future);
+    } catch (_) {
+      // A read failure still allows the verified wipe below.
+    }
+    try {
+      await _ref.read(talkAccountControllerProvider.notifier).disconnect();
+      return true;
+    } catch (_) {
+      return false;
     }
   }
 

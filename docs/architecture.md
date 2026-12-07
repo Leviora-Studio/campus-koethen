@@ -341,7 +341,8 @@ Gemeinsame, nicht verhandelbare Zusagen (G10–G12):
   Erfolg erst nach bestätigter Abwesenheit der persistenten Artefakte gemeldet. Ein Teilfehler
   hält die Sitzung gesperrt und wird beim Retry oder nächsten Start fortgesetzt.
 - „Hochschulzugang vollständig löschen“ ruft für alle verbundenen Dienste genau diese kanonischen
-  Wipes auf. Erst wenn jeder erfolgreich war, wird die zentrale Identität zuletzt verifiziert
+  Wipes auf, zusätzlich das Abmelden von Nextcloud Talk (eigener Login Flow, aber ebenfalls ein
+  persönlicher Zugang). Erst wenn jeder erfolgreich war, wird die zentrale Identität zuletzt verifiziert
   gelöscht. Bei Teilfehlern bleiben erfolgreiche Dienst-Wipes bestehen, fehlgeschlagene Dienste
   werden benannt, und die zentrale Identität bleibt für den Retry erhalten.
 - „Passwort für alle Dienste ändern“ aktualisiert die bestehenden Anmeldungen für E-Mail,

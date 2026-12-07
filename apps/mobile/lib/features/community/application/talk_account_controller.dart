@@ -67,6 +67,8 @@ class TalkAccountController extends AsyncNotifier<NextcloudAccount?> {
     state = const AsyncLoading<NextcloudAccount?>();
     bool stale() => generation != _generation || cancellation.isCompleted;
     try {
+      await _wipeLeftovers();
+      if (stale()) return;
       final NextcloudGateway gateway = ref.read(talkLoginGatewayProvider);
       final NextcloudLoginStart start = await gateway.startLogin();
       if (stale()) return;
@@ -165,6 +167,23 @@ class TalkAccountController extends AsyncNotifier<NextcloudAccount?> {
     ref.read(talkSessionGenerationProvider.notifier).advance();
     state = const AsyncData<NextcloudAccount?>(null);
     if (failure != null) throw failure;
+  }
+
+  /// Without an account no local Talk datum belongs to anyone: what is there
+  /// was left by a logout whose wipe failed, or by a credential that was
+  /// discarded as unreadable. It is removed before a login, so the next
+  /// account — possibly another person's — never sees it, not even offline.
+  /// A wipe that cannot confirm stops the login: retrying is safe, signing in
+  /// over the old chats is not.
+  Future<void> _wipeLeftovers() async {
+    bool complete;
+    try {
+      complete = await ref.read(talkLocalStoreProvider).wipe();
+      complete = await ref.read(talkPhotoStoreProvider).wipe() && complete;
+    } catch (_) {
+      complete = false;
+    }
+    if (!complete) throw const TalkFailure(TalkFailureKind.cacheUnavailable);
   }
 
   Future<void> _revokeQuietly(NextcloudCredential credential) async {

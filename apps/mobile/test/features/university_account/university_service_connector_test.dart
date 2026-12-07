@@ -3,6 +3,7 @@
 
 import 'dart:async';
 
+import 'package:campus_koethen/features/community/application/community_providers.dart';
 import 'package:campus_koethen/features/settings/application/sign_out_everywhere_controller.dart';
 import 'package:campus_koethen/features/settings/domain/direct_service.dart';
 import 'package:campus_koethen/features/grades/application/grades_providers.dart';
@@ -19,6 +20,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/fake_grades.dart' as grades;
 import '../../support/fake_mail.dart';
+import '../../support/fake_nextcloud.dart';
+import '../../support/fake_talk.dart';
 import '../../support/fake_moodle.dart' as moodle;
 
 const UniversityIdentity _identity = UniversityIdentity(
@@ -116,6 +119,13 @@ ProviderContainer _container(
   List<Override> extraOverrides = const <Override>[],
 }) => ProviderContainer(
   overrides: <Override>[
+    // Complete deletion signs Talk out too; keep it off the real keychain.
+    talkCredentialStoreProvider.overrideWithValue(
+      InMemoryNextcloudCredentialStore(),
+    ),
+    talkLoginGatewayProvider.overrideWithValue(FakeNextcloudGateway()),
+    talkLocalStoreProvider.overrideWithValue(InMemoryTalkLocalStore()),
+    talkPhotoStoreProvider.overrideWithValue(InMemoryTalkPhotoStore()),
     ...extraOverrides,
     universityIdentityStoreProvider.overrideWithValue(store),
     if (snapshot != null)

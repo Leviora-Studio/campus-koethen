@@ -85,6 +85,10 @@ class InMemoryTalkLocalStore implements TalkLocalStore {
   int wipes = 0;
   Map<String, ChatLookOverride>? looks;
 
+  /// The wipe cannot confirm, as with an unavailable keystore. Nothing is
+  /// deleted then.
+  bool failWipe = false;
+
   /// The looks cannot be read, as with a broken cache.
   bool failLooks = false;
 
@@ -121,6 +125,7 @@ class InMemoryTalkLocalStore implements TalkLocalStore {
   @override
   Future<bool> wipe() async {
     wipes++;
+    if (failWipe) return false;
     rooms = null;
     tags = null;
     localSections = null;

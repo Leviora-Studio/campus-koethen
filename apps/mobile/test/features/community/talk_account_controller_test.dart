@@ -1,9 +1,12 @@
 // Campus Köthen App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
+import 'dart:typed_data';
+
 import 'package:campus_koethen/features/community/application/community_providers.dart';
 import 'package:campus_koethen/features/community/application/talk_account_controller.dart';
 import 'package:campus_koethen/features/community/domain/talk_failure.dart';
+import 'package:campus_koethen/features/community/domain/talk_room.dart';
 import 'package:campus_koethen/features/nextcloud/application/nextcloud_account_controller.dart';
 import 'package:campus_koethen/features/nextcloud/application/nextcloud_providers.dart';
 import 'package:campus_koethen/features/nextcloud/domain/nextcloud_account.dart';
@@ -182,5 +185,37 @@ void main() {
     await c.read(talkAccountControllerProvider.future);
     await c.read(talkAccountControllerProvider.notifier).disconnect();
     expect(filesStore.value, isNotNull);
+  });
+
+  test('a login first removes chats a failed logout left behind', () async {
+    // A logout whose wipe failed: the credential is gone, the chats are not.
+    local.rooms = <TalkRoom>[demoRoom('demoold1', 'Alt')];
+    photos.photos['/Talk/alt.jpg'] = Uint8List(1);
+    final ProviderContainer c = container();
+    await c.read(talkAccountControllerProvider.future);
+
+    await c.read(talkAccountControllerProvider.notifier).connect();
+
+    expect(local.wipes, 1);
+    expect(local.rooms, isNull);
+    expect(photos.photos, isEmpty);
+    expect(talkStore.value, demoTalkCredential);
+    expect(c.read(talkAccountControllerProvider).value, isNotNull);
+  });
+
+  test('a login whose leftover wipe cannot confirm does not start', () async {
+    local.rooms = <TalkRoom>[demoRoom('demoold1', 'Alt')];
+    local.failWipe = true;
+    final ProviderContainer c = container();
+    await c.read(talkAccountControllerProvider.future);
+
+    await c.read(talkAccountControllerProvider.notifier).connect();
+
+    expect(
+      c.read(talkAccountControllerProvider).error,
+      const TalkFailure(TalkFailureKind.cacheUnavailable),
+    );
+    expect(launcher.opened, isEmpty);
+    expect(talkStore.value, isNull);
   });
 }

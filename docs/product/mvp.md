@@ -366,10 +366,11 @@ Gemeinsame, nicht verhandelbare Regeln für E-Mail, Noten, Moodle, Nextcloud und
   bleibt bestehen. Beim Mailkonto wird Erfolg erst
   nach bestätigter Abwesenheit der persistenten Artefakte gemeldet; ein Teilfehler bleibt gesperrt
   und kann wiederholt werden. Dies ist keine forensische Secure-Erase-Zusage für Flash oder Backups.
-- „Hochschulzugang vollständig löschen“ trennt alle Dienste zuerst und entfernt die zentrale
-  Identität zuletzt. Scheitert ein Dienst oder der sichere Löschvorgang, wird kein voller Erfolg
-  gemeldet; die Identität bleibt für den Retry erhalten. Passwortänderungen werden über
-  „Zugangsdaten aktualisieren“ erneut gegen einen ausgewählten Dienst validiert.
+- „Hochschulzugang vollständig löschen“ trennt alle Dienste einschließlich der Talk-Chats zuerst
+  und entfernt die zentrale Identität zuletzt. Scheitert ein Dienst oder der sichere Löschvorgang,
+  wird kein voller Erfolg gemeldet; die Identität bleibt für den Retry erhalten.
+  Passwortänderungen werden über „Zugangsdaten aktualisieren“ erneut gegen einen ausgewählten
+  Dienst validiert.
 
 Dienstspezifisch:
 

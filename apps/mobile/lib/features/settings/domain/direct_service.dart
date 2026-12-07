@@ -41,15 +41,22 @@ class SignOutEverywhereResult {
     this.outcomes, {
     required this.identityDeleted,
     required this.identityDeletionAttempted,
+    this.talkSignedOut = true,
   });
 
   final List<DirectServiceSignOutOutcome> outcomes;
   final bool identityDeleted;
   final bool identityDeletionAttempted;
 
+  /// Whether the Talk chats were signed out too. Talk is not a
+  /// [DirectService]: it has its own Login Flow and never uses the university
+  /// identity, but a complete deletion must not leave it connected.
+  final bool talkSignedOut;
+
   bool get attemptedAny => outcomes.isNotEmpty || identityDeletionAttempted;
 
-  bool get isFullSuccess => outcomes.every((o) => o.success) && identityDeleted;
+  bool get isFullSuccess =>
+      outcomes.every((o) => o.success) && talkSignedOut && identityDeleted;
 
   List<DirectService> get failedServices => outcomes
       .where((DirectServiceSignOutOutcome o) => !o.success)

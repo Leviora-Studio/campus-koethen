@@ -206,7 +206,13 @@ Wie bei Moodle ([`moodle.md`](moodle.md) § 3), zentral und nicht umgehbar:
    sein.
 4. **Vor** dem Speichern prüft `GET /ocs/v2.php/cloud/user` die Zugangsdaten.
 5. **Abmelden:** `DELETE /ocs/v2.php/core/apppassword` widerruft das App-Passwort auf dem Server,
-   danach werden alle lokalen Talk-Daten gelöscht.
+   danach werden alle lokalen Talk-Daten gelöscht. „Hochschulzugang vollständig löschen“ meldet
+   Talk über denselben Weg mit ab, obwohl Talk die zentrale Identität nicht verwendet; scheitert
+   das, wird Talk benannt und die Identität bleibt für den Retry erhalten.
+6. **Reste vor dem Login:** Ohne verbundenes Konto gehören lokale Talk-Daten niemandem (etwa nach
+   einem Abmelden, dessen Löschen fehlschlug). Ein Login löscht sie daher zuerst; lässt sich das
+   nicht bestätigen, startet er nicht. So sieht ein späteres Konto nie fremde Chats, auch offline
+   nicht.
 
 ### 6.3 Verwendete Talk-Endpunkte
 

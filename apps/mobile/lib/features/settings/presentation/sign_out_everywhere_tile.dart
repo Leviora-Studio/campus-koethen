@@ -7,6 +7,7 @@ import "package:campus_koethen/core/theme/app_icons.dart";
 
 import '../../../core/theme/app_dimensions.dart';
 import '../../../l10n/l10n.dart';
+import '../../community/application/talk_account_controller.dart';
 import '../application/sign_out_everywhere_controller.dart';
 import '../domain/direct_service.dart';
 import '../../university_account/application/university_account_controller.dart';
@@ -46,6 +47,11 @@ class _SignOutEverywhereTileState extends ConsumerState<SignOutEverywhereTile> {
     final List<DirectService> connected = ref.watch(
       connectedDirectServicesProvider,
     );
+    final bool talkConnected = ref.watch(
+      talkAccountControllerProvider.select(
+        (AsyncValue<Object?> value) => value.value != null,
+      ),
+    );
     final bool hasIdentity = ref.watch(
       universityAccountControllerProvider.select(
         (AsyncValue<UniversityAccountState> value) =>
@@ -72,10 +78,14 @@ class _SignOutEverywhereTileState extends ConsumerState<SignOutEverywhereTile> {
       subtitle: Text(
         hasIdentity
             ? l10n.universityAccountDeleteSubtitle
-            : l10n.settingsSignOutEverywhereSubtitle(connected.length),
+            : l10n.settingsSignOutEverywhereSubtitle(
+                connected.length + (talkConnected ? 1 : 0),
+              ),
       ),
       enabled: !_busy,
-      onTap: !_busy ? () => _confirmAndSignOut(context, ref, connected) : null,
+      onTap: !_busy
+          ? () => _confirmAndSignOut(context, ref, connected, talkConnected)
+          : null,
     );
   }
 
@@ -83,11 +93,13 @@ class _SignOutEverywhereTileState extends ConsumerState<SignOutEverywhereTile> {
     BuildContext context,
     WidgetRef ref,
     List<DirectService> connected,
+    bool talkConnected,
   ) async {
     final AppLocalizations l10n = context.l10n;
-    final String serviceNames = connected
-        .map((DirectService s) => s.label(l10n))
-        .join(', ');
+    final String serviceNames = <String>[
+      for (final DirectService s in connected) s.label(l10n),
+      if (talkConnected) l10n.communityTitle,
+    ].join(', ');
 
     final bool confirmed =
         await showDialog<bool>(
@@ -99,7 +111,7 @@ class _SignOutEverywhereTileState extends ConsumerState<SignOutEverywhereTile> {
             ),
             title: Text(l10n.settingsSignOutEverywhereConfirmTitle),
             content: Text(
-              connected.isEmpty
+              serviceNames.isEmpty
                   ? l10n.universityAccountDeleteConfirmNoServices
                   : l10n.settingsSignOutEverywhereConfirmMessage(serviceNames),
             ),
@@ -149,7 +161,9 @@ class _SignOutEverywhereTileState extends ConsumerState<SignOutEverywhereTile> {
       return;
     }
 
-    if (result.failedServices.isEmpty && !result.identityDeleted) {
+    if (result.failedServices.isEmpty &&
+        result.talkSignedOut &&
+        !result.identityDeleted) {
       await showDialog<void>(
         context: context,
         builder: (BuildContext dialogContext) => AlertDialog(
@@ -172,9 +186,10 @@ class _SignOutEverywhereTileState extends ConsumerState<SignOutEverywhereTile> {
       return;
     }
 
-    final String failedNames = result.failedServices
-        .map((DirectService s) => s.label(l10n))
-        .join(', ');
+    final String failedNames = <String>[
+      for (final DirectService s in result.failedServices) s.label(l10n),
+      if (!result.talkSignedOut) l10n.communityTitle,
+    ].join(', ');
     final bool retry =
         await showDialog<bool>(
           context: context,

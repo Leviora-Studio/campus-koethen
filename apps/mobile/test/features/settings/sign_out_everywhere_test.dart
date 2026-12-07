@@ -4,6 +4,8 @@
 import 'dart:async';
 
 import 'package:campus_koethen/core/locale/locale_mode.dart';
+import 'package:campus_koethen/features/community/application/community_providers.dart';
+import 'package:campus_koethen/features/community/domain/talk_room.dart';
 import 'package:campus_koethen/features/grades/application/grade_account_controller.dart';
 import 'package:campus_koethen/features/grades/application/grades_providers.dart';
 import 'package:campus_koethen/features/grades/domain/grade_credentials.dart';
@@ -32,6 +34,7 @@ import '../../support/fake_grades.dart';
 import '../../support/fake_mail.dart';
 import '../../support/fake_moodle.dart';
 import '../../support/fake_nextcloud.dart';
+import '../../support/fake_talk.dart';
 import '../../support/pump_app.dart';
 
 const MailCredentials _mailCreds = MailCredentials(
@@ -113,6 +116,11 @@ class _Fixtures {
   final InMemoryGradeCacheStore gradeCache = InMemoryGradeCacheStore();
   final InMemoryGradePortalStore gradePortalStore = InMemoryGradePortalStore();
   final InMemoryMoodleCacheStore moodleCache = InMemoryMoodleCacheStore();
+  final InMemoryNextcloudCredentialStore talkStore =
+      InMemoryNextcloudCredentialStore();
+  final FakeNextcloudGateway talkGateway = FakeNextcloudGateway();
+  final InMemoryTalkLocalStore talkLocal = InMemoryTalkLocalStore();
+  final InMemoryTalkPhotoStore talkPhotos = InMemoryTalkPhotoStore();
 
   List<Override> get overrides => <Override>[
     mailCredentialStoreProvider.overrideWithValue(mailStore),
@@ -133,6 +141,10 @@ class _Fixtures {
     nextcloudCredentialStoreProvider.overrideWithValue(nextcloudStore),
     nextcloudFavouriteStoreProvider.overrideWithValue(nextcloudFavouriteStore),
     nextcloudGatewayProvider.overrideWithValue(nextcloudGateway),
+    talkCredentialStoreProvider.overrideWithValue(talkStore),
+    talkLoginGatewayProvider.overrideWithValue(talkGateway),
+    talkLocalStoreProvider.overrideWithValue(talkLocal),
+    talkPhotoStoreProvider.overrideWithValue(talkPhotos),
   ];
 
   Future<void> signInAll() async {
@@ -178,6 +190,7 @@ void main() {
       expect(fixtures.moodleStore.clears, 1);
       expect(fixtures.gradeStore.clears, 1);
       expect(fixtures.nextcloudStore.clears, 1);
+      expect(fixtures.talkStore.clears, 1);
       expect(fixtures.identityStore.clears, 1);
       expect(
         find.text('Hochschulzugang vollständig gelöscht.'),
@@ -253,6 +266,57 @@ void main() {
       expect(fixtures.gradeCache.clears, greaterThanOrEqualTo(1));
       expect(fixtures.moodleCache.clears, greaterThanOrEqualTo(1));
       expect(container.read(connectedDirectServicesProvider), isEmpty);
+    });
+  });
+
+  group('Talk', () {
+    testWidgets('is signed out too, although it has its own login', (
+      WidgetTester tester,
+    ) async {
+      final _Fixtures fixtures = _Fixtures();
+      await fixtures.signInAll();
+      fixtures.talkStore.value = demoTalkCredential;
+      fixtures.talkLocal.rooms = <TalkRoom>[demoRoom('demoold1', 'Alt')];
+      await _pump(tester, fixtures);
+      await tester.pump();
+
+      await tester.tap(find.byType(ListTile));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Chats'), findsWidgets);
+
+      await tester.tap(find.text('Vollständig löschen'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Hochschulzugang vollständig gelöscht.'),
+        findsOneWidget,
+      );
+      expect(fixtures.talkGateway.revokeCalls, 1);
+      expect(fixtures.talkStore.value, isNull);
+      expect(fixtures.talkLocal.rooms, isNull);
+      expect(await fixtures.identityStore.read(), isNull);
+    });
+
+    testWidgets('a failed Talk logout keeps the identity and names Talk', (
+      WidgetTester tester,
+    ) async {
+      final _Fixtures fixtures = _Fixtures();
+      await fixtures.signInAll();
+      fixtures.talkStore.value = demoTalkCredential;
+      fixtures.talkPhotos.failWipe = true;
+      await _pump(tester, fixtures);
+      await tester.pump();
+
+      await tester.tap(find.byType(ListTile));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Vollständig löschen'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Hochschulzugang vollständig gelöscht.'), findsNothing);
+      expect(find.textContaining('Chats'), findsWidgets);
+      expect(find.text('Erneut versuchen'), findsOneWidget);
+      expect(await fixtures.identityStore.read(), _identity);
+      expect(await fixtures.mailStore.read(), isNull);
     });
   });
 
