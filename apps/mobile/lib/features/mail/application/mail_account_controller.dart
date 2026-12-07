@@ -97,7 +97,11 @@ class MailAccountController extends AsyncNotifier<MailAccountState> {
         // Record the wipe and invalidate every in-memory holder before the new
         // account can become visible. This also clears artifacts left by an
         // interrupted/legacy account even when no credential is present.
-        await _withdrawExchangeCalendarConsent();
+        // The Exchange opt-in ends with the mailbox it was given for; one
+        // given while no mailbox was connected (onboarding asks before mail
+        // is set up) is for this one. Sign-out withdraws it before its wipe,
+        // so no opt-in outlives a mailbox that is gone.
+        if (previous != null) await _withdrawExchangeCalendarConsent();
         await coordinator.wipe(onIntentRecorded: _invalidateMailSession);
       } else {
         // A password refresh for the same mailbox may keep its encrypted
@@ -185,7 +189,8 @@ class MailAccountController extends AsyncNotifier<MailAccountState> {
   /// The opt-in to read Exchange appointments was given for one mailbox. It
   /// ends with that mailbox — on sign-out (also "sign out everywhere") and on
   /// a switch to another address — before any data is removed, so even an
-  /// interrupted wipe leaves it off. The next account is asked again.
+  /// interrupted wipe leaves it off. The next account is asked again; an
+  /// opt-in given before any mailbox was connected stays for the first one.
   Future<void> _withdrawExchangeCalendarConsent() async {
     if (!ref.read(settingsProvider).mailExchangeCalendarEnabled) return;
     await ref

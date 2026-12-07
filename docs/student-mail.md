@@ -221,6 +221,8 @@ Details stehen in [notifications.md](notifications.md).
 - Das Opt-in gilt für das Postfach, für das es gegeben wurde. Abmelden, „Überall abmelden“ und
   der Wechsel auf eine andere Adresse schalten es aus, bevor Daten gelöscht werden; ein
   Passwortwechsel desselben Postfachs lässt es bestehen. Das nächste Konto wird erneut gefragt.
+  Ein Opt-in, das vor der ersten Mailanmeldung gegeben wurde (etwa im Onboarding), gilt für das
+  Postfach, das danach verbunden wird.
 - Der Client liest den Standardkalender in begrenzten Zeitfenstern. Eine als unvollständig
   markierte EWS-Antwort wird als Fehler verworfen statt als vollständiger Kalender angezeigt.
 - Die App lädt den aktuellen Monat beim Start, sobald der Mailzugang bereitsteht. Im

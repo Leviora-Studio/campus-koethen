@@ -248,6 +248,28 @@ void main() {
       },
     );
 
+    test('a first sign-in keeps an Exchange consent given before it', () async {
+      // Onboarding offers the Exchange calendar before the mailbox is
+      // connected; the opt-in is for the mailbox that comes next.
+      final store = InMemoryMailCredentialStore();
+      final container = _container(gateway: FakeMailGateway(), store: store);
+      await container
+          .read(settingsProvider.notifier)
+          .setMailExchangeCalendarEnabled(true);
+      final controller = container.read(mailAccountControllerProvider.notifier);
+      await container.read(mailAccountControllerProvider.future);
+
+      await controller.signIn(
+        email: _creds.emailAddress,
+        password: _creds.password,
+      );
+
+      expect(
+        container.read(settingsProvider).mailExchangeCalendarEnabled,
+        isTrue,
+      );
+    });
+
     test(
       'a password change for the same mailbox keeps the Exchange consent',
       () async {
