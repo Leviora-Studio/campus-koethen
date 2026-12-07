@@ -18,9 +18,8 @@ void main() {
   setUp(() async {
     dir = await Directory.systemTemp.createTemp('hive_compat_');
     for (final String name in <String>['plain_cache', 'encrypted_cache']) {
-      await File(
-        'test/fixtures/hive_2_19/$name.hive',
-      ).copy('${dir.path}/$name.hive');
+      await File('test/fixtures/hive_2_19/$name.hive')
+          .copy('${dir.path}/$name.hive');
     }
     Hive.init(dir.path);
   });
