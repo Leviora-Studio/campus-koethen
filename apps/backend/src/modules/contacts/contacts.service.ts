@@ -4,7 +4,12 @@ import { blocksToPlainText, sanitizeBlocks } from '../../common/content/content-
 import { ApiError } from '../../common/errors/api-error';
 import { publicMediaUrl } from '../media/media.path';
 import { LocaleResolution } from '../../common/locale/locale';
-import { parseStrapiList, StrapiClient, StrapiRequestError } from '../strapi/strapi.client';
+import {
+  listAll,
+  parseStrapiList,
+  StrapiClient,
+  StrapiRequestError,
+} from '../strapi/strapi.client';
 import {
   ContactAreaDetailDto,
   ContactAreaListItemDto,
@@ -304,6 +309,18 @@ export class ContactsService {
     }
   }
 
+  /** Every active area, however many Strapi pages the catalogue spans. */
+  private async fetchAll(query: Record<string, unknown>): Promise<Raw[]> {
+    try {
+      return await listAll(this.strapi, '/api/contact-areas', query);
+    } catch (error) {
+      if (error instanceof StrapiRequestError) {
+        throw new ApiError(error.kind === 'timeout' ? 'UPSTREAM_TIMEOUT' : 'UPSTREAM_UNAVAILABLE');
+      }
+      throw error;
+    }
+  }
+
   private static bySlug(entries: Raw[]): Map<string, Raw> {
     const map = new Map<string, Raw>();
     for (const entry of entries) {
@@ -329,7 +346,6 @@ export class ContactsService {
     const baseQuery = {
       filters: { isActive: { $eq: true } },
       sort: ['sortOrder:asc', 'name:asc'],
-      pagination: { pageSize: 100 },
       // Persons are populated only to count the active ones; no personal data
       // beyond that reaches the list response.
       populate: {
@@ -340,9 +356,9 @@ export class ContactsService {
 
     const needsTranslation = locale.resolvedLocale !== CANONICAL_LOCALE;
     const [canonical, translatedRaw] = await Promise.all([
-      this.fetch({ ...baseQuery, locale: CANONICAL_LOCALE }),
+      this.fetchAll({ ...baseQuery, locale: CANONICAL_LOCALE }),
       needsTranslation
-        ? this.fetch({ ...baseQuery, locale: locale.resolvedLocale })
+        ? this.fetchAll({ ...baseQuery, locale: locale.resolvedLocale })
         : Promise.resolve<Raw[]>([]),
     ]);
     const translated = needsTranslation
@@ -395,15 +411,14 @@ export class ContactsService {
     const query = {
       filters: { isActive: { $eq: true } },
       sort: ['sortOrder:asc', 'name:asc'],
-      pagination: { pageSize: 100 },
       populate: SEARCH_POPULATE,
     };
 
     const needsTranslation = locale.resolvedLocale !== CANONICAL_LOCALE;
     const [canonical, translatedRaw] = await Promise.all([
-      this.fetch({ ...query, locale: CANONICAL_LOCALE }),
+      this.fetchAll({ ...query, locale: CANONICAL_LOCALE }),
       needsTranslation
-        ? this.fetch({ ...query, locale: locale.resolvedLocale })
+        ? this.fetchAll({ ...query, locale: locale.resolvedLocale })
         : Promise.resolve<Raw[]>([]),
     ]);
     const translated = needsTranslation

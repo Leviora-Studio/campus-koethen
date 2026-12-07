@@ -104,6 +104,26 @@ function strapiHolding(entries: Array<Record<string, unknown>>) {
   }));
 }
 
+/** A fake Strapi serving [entries] in pages of `pagination[pageSize]`, as Strapi 5 does. */
+function pagedStrapi(entries: Array<Record<string, unknown>>) {
+  return makeClient(({ query }) => {
+    const pagination = (query['pagination'] ?? {}) as { page?: number; pageSize?: number };
+    const page = pagination.page ?? 1;
+    const pageSize = Math.min(pagination.pageSize ?? 25, 100);
+    return {
+      data: entries.slice((page - 1) * pageSize, page * pageSize),
+      meta: {
+        pagination: {
+          page,
+          pageSize,
+          pageCount: Math.ceil(entries.length / pageSize),
+          total: entries.length,
+        },
+      },
+    };
+  });
+}
+
 describe('PostsService', () => {
   describe('getChannels', () => {
     it('sorts by sortOrder then name and maps to the public shape including publicCalendarSlug', async () => {
@@ -121,6 +141,19 @@ describe('PostsService', () => {
       expect(result.data.map((c) => c.slug)).toEqual(['a', 'c', 'b']);
       expect(result.data.find((c) => c.slug === 'b')?.publicCalendarSlug).toBe('cal-b');
       expect(result.data.find((c) => c.slug === 'a')?.publicCalendarSlug).toBeNull();
+    });
+
+    it('serves every channel of a catalogue larger than one Strapi page', async () => {
+      // Three locations bring the catalogue to about 300 channels; one page of
+      // 100 dropped the rest without any error.
+      const { client } = pagedStrapi(
+        Array.from({ length: 301 }, (_, index) => channel(`kanal-${index}`, { sortOrder: index })),
+      );
+
+      const result = await new PostsService(client).getChannels(de);
+
+      expect(result.data).toHaveLength(301);
+      expect(result.data.at(-1)?.slug).toBe('kanal-300');
     });
 
     it('asks Strapi only for active channels with publicCalendar populated', async () => {
@@ -180,6 +213,16 @@ describe('PostsService', () => {
       const result = await new PostsService(client).getTags(de);
 
       expect(result.data.map((t) => t.slug)).toEqual(['a', 'c', 'b']);
+    });
+
+    it('serves every tag of a catalogue larger than one Strapi page', async () => {
+      const { client } = pagedStrapi(
+        Array.from({ length: 150 }, (_, index) => tag(`tag-${String(index).padStart(3, '0')}`)),
+      );
+
+      const result = await new PostsService(client).getTags(de);
+
+      expect(result.data).toHaveLength(150);
     });
 
     it('starts the canonical and the translated fetch at the same time', async () => {

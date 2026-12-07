@@ -9,6 +9,7 @@ import { LocaleResolution } from '../../common/locale/locale';
 import { campusDayEnd, campusDayStart } from '../../common/time/campus-date';
 import { LOCATION_POPULATE } from '../locations/location';
 import {
+  listAll,
   parseStrapiList,
   StrapiClient,
   StrapiListResponse,
@@ -153,6 +154,15 @@ export class PostsService {
     }
   }
 
+  /** The whole catalogue at [path], however many Strapi pages it spans. */
+  private async fetchAll(path: string, query: Record<string, unknown>): Promise<Raw[]> {
+    try {
+      return await listAll(this.strapi, path, query);
+    } catch (error) {
+      throw PostsService.toApiError(error);
+    }
+  }
+
   private async fetchWithMeta(
     path: string,
     query: Record<string, unknown>,
@@ -213,14 +223,13 @@ export class PostsService {
       filters: { isActive: { $eq: true } },
       sort: ['sortOrder:asc', 'name:asc'],
       populate: { publicCalendar: { fields: ['slug'] }, location: LOCATION_POPULATE },
-      pagination: { pageSize: 100 },
     };
 
     const needsTranslation = locale.resolvedLocale !== CANONICAL_LOCALE;
     const [canonical, translatedRaw] = await Promise.all([
-      this.fetch('/api/channels', { ...baseQuery, locale: CANONICAL_LOCALE }),
+      this.fetchAll('/api/channels', { ...baseQuery, locale: CANONICAL_LOCALE }),
       needsTranslation
-        ? this.fetch('/api/channels', { ...baseQuery, locale: locale.resolvedLocale })
+        ? this.fetchAll('/api/channels', { ...baseQuery, locale: locale.resolvedLocale })
         : Promise.resolve<Raw[]>([]),
     ]);
 
@@ -277,7 +286,6 @@ export class PostsService {
     const baseQuery = {
       filters: { isActive: { $eq: true } },
       sort: ['name:asc', 'slug:asc'],
-      pagination: { pageSize: 100 },
     };
 
     // The translated catalogue does not depend on the canonical one, so waiting
@@ -285,9 +293,9 @@ export class PostsService {
     // getChannels() right above already does it this way.
     const needsTranslation = locale.resolvedLocale !== CANONICAL_LOCALE;
     const [canonical, translatedRaw] = await Promise.all([
-      this.fetch('/api/tags', { ...baseQuery, locale: CANONICAL_LOCALE }),
+      this.fetchAll('/api/tags', { ...baseQuery, locale: CANONICAL_LOCALE }),
       needsTranslation
-        ? this.fetch('/api/tags', { ...baseQuery, locale: locale.resolvedLocale })
+        ? this.fetchAll('/api/tags', { ...baseQuery, locale: locale.resolvedLocale })
         : Promise.resolve<Raw[]>([]),
     ]);
 

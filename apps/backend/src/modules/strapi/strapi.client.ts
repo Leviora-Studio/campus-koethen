@@ -317,3 +317,43 @@ export class StrapiClient {
     }
   }
 }
+
+/** Strapi's own page limit (`api.rest.maxLimit`); {@link listAll} reads in pages of it. */
+export const STRAPI_LIST_PAGE_SIZE = 100;
+
+/**
+ * Most pages {@link listAll} reads: 2,000 catalogue entries, several times
+ * what three locations need. A bound, not an expectation — beyond it the
+ * catalogue is cut rather than read without end.
+ */
+export const STRAPI_MAX_LIST_PAGES = 20;
+
+/**
+ * Reads every entry of an editor-maintained catalogue, page by page.
+ *
+ * A single request returns at most {@link STRAPI_LIST_PAGE_SIZE} entries; a
+ * catalogue that outgrew one page lost every entry after it without any
+ * error. Each page is validated (AGENTS.md §4); a failed page fails the whole
+ * read, so a partial catalogue is never cached as if it were complete.
+ */
+export async function listAll(
+  strapi: Pick<StrapiClient, 'get'>,
+  path: string,
+  query: StrapiQuery,
+): Promise<Record<string, unknown>[]> {
+  const rows: Record<string, unknown>[] = [];
+  for (let page = 1; page <= STRAPI_MAX_LIST_PAGES; page += 1) {
+    const response = parseStrapiList(
+      await strapi.get<unknown>(path, {
+        ...query,
+        pagination: { page, pageSize: STRAPI_LIST_PAGE_SIZE },
+      }),
+    );
+    rows.push(...response.data);
+    const pageCount = response.meta?.pagination?.pageCount;
+    if (typeof pageCount !== 'number' || !Number.isInteger(pageCount) || page >= pageCount) {
+      break;
+    }
+  }
+  return rows;
+}

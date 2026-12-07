@@ -21,7 +21,40 @@ const area = (slug: string, over: Record<string, unknown> = {}) => ({
 const de = { requestedLocale: 'de', resolvedLocale: 'de' } as const;
 const en = { requestedLocale: 'en', resolvedLocale: 'en' } as const;
 
+/** A fake Strapi serving [entries] in pages of `pagination[pageSize]`, as Strapi 5 does. */
+function pagedClient(entries: Array<Record<string, unknown>>) {
+  return makeClient((query) => {
+    const pagination = (query['pagination'] ?? {}) as { page?: number; pageSize?: number };
+    const page = pagination.page ?? 1;
+    const pageSize = Math.min(pagination.pageSize ?? 25, 100);
+    return {
+      data: entries.slice((page - 1) * pageSize, page * pageSize),
+      meta: {
+        pagination: {
+          page,
+          pageSize,
+          pageCount: Math.ceil(entries.length / pageSize),
+          total: entries.length,
+        },
+      },
+    };
+  });
+}
+
+const manyAreas = Array.from({ length: 130 }, (_, index) =>
+  area(`bereich-${String(index).padStart(3, '0')}`, { sortOrder: index }),
+);
+
 describe('ContactsService', () => {
+  it('lists and indexes every area of a catalogue larger than one Strapi page', async () => {
+    // Three locations together can pass 100 contact areas; one page of 100
+    // dropped the rest without any error.
+    const service = new ContactsService(pagedClient(manyAreas));
+
+    expect((await service.listAreas(de)).data).toHaveLength(130);
+    expect((await service.searchIndex(de)).data).toHaveLength(130);
+  });
+
   describe('listAreas', () => {
     it('sorts by sortOrder then name', async () => {
       const client = makeClient(() => ({
