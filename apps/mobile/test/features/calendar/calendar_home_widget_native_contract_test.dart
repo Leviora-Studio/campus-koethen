@@ -34,6 +34,16 @@ void main() {
     expect(manifest, contains('android.appwidget.action.APPWIDGET_UPDATE'));
     expect(manifest, contains('campuskoethen'));
     expect(manifest, contains('android:host="calendar"'));
+    // Any app can start the exported activity with a URI of its choosing.
+    // Flutter would hand its path to the router; the widget's launch is read
+    // by home_widget from the intent instead, so the router gets none.
+    expect(
+      manifest,
+      contains(
+        '<meta-data android:name="flutter_deeplinking_enabled" '
+        'android:value="false"',
+      ),
+    );
     expect(provider, contains('HomeWidgetProvider'));
     expect(provider, contains('calendar_widget_payload'));
     expect(provider, contains('campuskoethen://calendar?homeWidget=1'));

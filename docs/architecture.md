@@ -95,6 +95,13 @@ keinen Inhaltscache. Weil Homescreen-Widgets und geplante Betriebssystem-Benachr
 Payloads persistieren, erhalten sie keine Exchange-Inhalte. Einen ICS-Export oder ein Teilen der
 zusammengeführten Termine gibt es nicht.
 
+Das URL-Schema `campuskoethen://` existiert nur für den Kalender-Widget-Link
+`campuskoethen://calendar?homeWidget=1`. Jede Website (iOS) und jede App (Android) kann eine
+solche URL öffnen. Deshalb wählt nur dieser Link einen Screen: Jede andere URL von außen öffnet
+den eingestellten Startbereich statt eines Formulars, eines Chats oder der Einstellungen. Auf Android
+erhält der Router keine URL von außen (`flutter_deeplinking_enabled=false`); den Widget-Start
+liest `home_widget` aus dem Intent.
+
 ## 2. Harte Systemgrenzen
 
 Verstöße gegen diese Regeln sind Blocker, keine Stilfragen.

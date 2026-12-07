@@ -56,6 +56,11 @@
               android:name="io.flutter.embedding.android.NormalTheme"
               android:resource="@style/NormalTheme"
               />
+            <!-- The activity is exported, so any app can start it with a URI of its
+                 choosing, and Flutter would hand that URI's path to the router. The
+                 home-screen widget's launch is read from the intent by home_widget,
+                 so the router needs no URI from outside at all. -->
+            <meta-data android:name="flutter_deeplinking_enabled" android:value="false" />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>

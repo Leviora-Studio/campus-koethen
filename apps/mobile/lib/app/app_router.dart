@@ -96,7 +96,16 @@ GoRouter createAppRouter({
       final bool onOnboarding = state.matchedLocation == AppRoutes.onboarding;
       if (pending && !onOnboarding) return AppRoutes.onboarding;
       if (!pending && onOnboarding) return home();
-      if (isCalendarHomeWidgetLaunch(state.uri)) return AppRoutes.calendar;
+      // A location with a scheme came from outside the app: iOS hands every
+      // campuskoethen:// URL to the router, and any website can open one. In-
+      // app navigation never carries a scheme. Only the home-screen widget's
+      // calendar link chooses a screen; any other outside URL lands on the
+      // home screen instead of a compose form, a chat or settings.
+      if (state.uri.hasScheme) {
+        return isCalendarHomeWidgetLaunch(state.uri)
+            ? AppRoutes.calendar
+            : home();
+      }
       return null;
     },
     routes: <RouteBase>[
