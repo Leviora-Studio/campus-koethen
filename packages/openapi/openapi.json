@@ -2745,7 +2745,8 @@
         "properties": {
           "id": {
             "type": "string",
-            "example": "58033"
+            "example": "3f2c8a4e-9b1d-4c6e-8f0a-2d5b7e9c1a34",
+            "description": "Opaque, stable for as long as the dish stays on the plan."
           },
           "name": {
             "type": "string",

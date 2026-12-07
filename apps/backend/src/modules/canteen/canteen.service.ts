@@ -332,7 +332,6 @@ export class CanteenService {
         },
         select: {
           id: true,
-          sourcePlanId: true,
           date: true,
           counterId: true,
           isSprint: true,
@@ -432,7 +431,8 @@ export class CanteenService {
       }
 
       byDate.get(date)?.push({
-        id: String(meal.sourcePlanId),
+        // The row's own id: meine-mensa's plan id stays internal (AGENTS.md §7).
+        id: meal.id,
         name: meal.name,
         subtitle: meal.subtitle,
         // Honest signal: this text was not translated.

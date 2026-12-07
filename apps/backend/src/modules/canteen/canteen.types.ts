@@ -77,7 +77,11 @@ export class MealPriceDto {
 }
 
 export class MealDto {
-  @ApiProperty({ example: '58033' }) id!: string;
+  @ApiProperty({
+    example: '3f2c8a4e-9b1d-4c6e-8f0a-2d5b7e9c1a34',
+    description: 'Opaque, stable for as long as the dish stays on the plan.',
+  })
+  id!: string;
   @ApiProperty({ example: 'Bulgur-Pfanne' }) name!: string;
   @ApiProperty({ type: String, nullable: true }) subtitle!: string | null;
 
