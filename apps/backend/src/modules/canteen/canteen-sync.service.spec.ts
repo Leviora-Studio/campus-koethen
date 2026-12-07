@@ -3,6 +3,7 @@ import { Env } from '../../config/env.schema';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CanteenSyncService } from './canteen-sync.service';
 import { MeineMensaClient } from './meine-mensa.client';
+import * as schema from './meine-mensa.schema';
 import { foodPlanResponseSchema, NormalizedMeal } from './meine-mensa.schema';
 import { CANTEENS } from './canteens.config';
 
@@ -187,6 +188,45 @@ describe('CanteenSyncService persistence boundary', () => {
         { date: '2026-09-24', sourcePlanId: 125 },
         { date: '2026-10-05', sourcePlanId: 124 },
       ],
+    );
+  });
+
+  it('closes the run as failed when normalising the response throws', async () => {
+    const canteen = CANTEENS[0]!;
+    const update = jest.fn().mockResolvedValue({});
+    const prisma = {
+      canteen: { findUnique: jest.fn().mockResolvedValue({ id: 'canteen-id' }) },
+      syncRun: { create: jest.fn().mockResolvedValue({ id: 'run-id' }), update },
+    } as unknown as PrismaService;
+    const response = foodPlanResponseSchema.parse({
+      data: [
+        { id: 123, date: '2026-09-24', location_id: canteen.sourceLocationId, food: { name: 'X' } },
+      ],
+    });
+    const service = new CanteenSyncService(
+      prisma,
+      { fetchFoodPlans: jest.fn().mockResolvedValue(response) } as unknown as MeineMensaClient,
+      { CANTEEN_SYNC_DAYS_AHEAD: 14 } as Env,
+    );
+    const persist = jest.fn().mockResolvedValue(0);
+    (service as unknown as { persist: typeof persist }).persist = persist;
+    const normalize = jest.spyOn(schema, 'normalizeDefinitions').mockImplementation(() => {
+      throw new Error('unexpected shape');
+    });
+    jest.useFakeTimers().setSystemTime(new Date('2026-09-24T08:00:00.000Z'));
+
+    let outcome;
+    try {
+      outcome = await service.syncCanteen(canteen);
+    } finally {
+      jest.useRealTimers();
+      normalize.mockRestore();
+    }
+
+    expect(outcome.status).toBe('failed');
+    expect(persist).not.toHaveBeenCalled();
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ status: 'failed' }) }),
     );
   });
 

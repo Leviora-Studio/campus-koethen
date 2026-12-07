@@ -177,8 +177,15 @@ export class CanteenSyncService {
       };
     }
 
-    const meals = matching.map(normalizeEntry);
-    const definitions = normalizeDefinitions(response.meta);
+    // Inside the guard, like the write: a run must never be left 'running'.
+    let meals: NormalizedMeal[];
+    let definitions: ReturnType<typeof normalizeDefinitions>;
+    try {
+      meals = matching.map(normalizeEntry);
+      definitions = normalizeDefinitions(response.meta);
+    } catch {
+      return fail('normalisation failed');
+    }
 
     let removed = 0;
     try {

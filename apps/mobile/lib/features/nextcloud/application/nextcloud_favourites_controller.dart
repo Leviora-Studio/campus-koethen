@@ -10,7 +10,23 @@ import '../domain/nextcloud_favourite_store.dart';
 import 'nextcloud_account_controller.dart';
 import 'nextcloud_providers.dart';
 
+/// Favourites of the connected account.
+///
+/// Every change runs one after the other and plans against the set as it
+/// stands when its turn comes. Side by side, two writes would interleave in
+/// the store's write-and-verify step, each read back the other's value,
+/// delete the key and roll back to a stale set.
 class NextcloudFavouritesController extends AsyncNotifier<Set<String>> {
+  Future<void> _tail = Future<void>.value();
+
+  /// Queues [change] behind every earlier one. A failure is reported to its
+  /// caller and does not block the changes queued after it.
+  Future<void> _serialized(Future<void> Function() change) {
+    final Future<void> result = _tail.then((_) => change());
+    _tail = result.then<void>((_) {}, onError: (Object _) {});
+    return result;
+  }
+
   @override
   Future<Set<String>> build() async {
     final NextcloudAccount? account = await ref.watch(
@@ -20,7 +36,9 @@ class NextcloudFavouritesController extends AsyncNotifier<Set<String>> {
     return ref.read(nextcloudFavouriteStoreProvider).read(account);
   }
 
-  Future<void> toggle(String path) async {
+  Future<void> toggle(String path) => _serialized(() => _toggle(path));
+
+  Future<void> _toggle(String path) async {
     final NextcloudAccount? account = await ref.read(
       nextcloudAccountControllerProvider.future,
     );
@@ -49,7 +67,9 @@ class NextcloudFavouritesController extends AsyncNotifier<Set<String>> {
     }
   }
 
-  Future<void> removeTree(String path) async {
+  Future<void> removeTree(String path) => _serialized(() => _removeTree(path));
+
+  Future<void> _removeTree(String path) async {
     final NextcloudAccount? account = await ref.read(
       nextcloudAccountControllerProvider.future,
     );

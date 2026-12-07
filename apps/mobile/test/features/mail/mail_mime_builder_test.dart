@@ -209,6 +209,30 @@ void main() {
       expect(rendered, isNot(contains('\r\nX-Evil: 1')));
       expect(rendered, isNot(contains('\r\nX-Evil-Type: 1')));
     });
+
+    test('a line break in a quoted picture cannot add a header', () {
+      final OutgoingMessage message = OutgoingMessage(
+        to: const <String>['x@y.de'],
+        subject: 'Re',
+        text: 'Body',
+        html: '<p>Body</p><img src="cid:demo">',
+        inlineImages: <OutgoingInlineImage>[
+          OutgoingInlineImage(
+            contentId: 'demo\nX-Evil-Cid: 1',
+            mediaType: 'image/png\rX-Evil-Media: 1',
+            bytes: Uint8List.fromList(<int>[1, 2, 3]),
+          ),
+        ],
+      );
+
+      final String rendered = buildOutgoingMime(
+        _creds,
+        message,
+      ).renderMessage();
+
+      expect(rendered, isNot(contains('\nX-Evil-Cid: 1')));
+      expect(rendered, isNot(contains('\rX-Evil-Media: 1')));
+    });
   });
 
   group('buildOutgoingMime with a formatted reply', () {

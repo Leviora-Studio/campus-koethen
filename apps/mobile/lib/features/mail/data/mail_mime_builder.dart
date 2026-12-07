@@ -108,9 +108,10 @@ void _addFormattedBody(
     related
         .addBinary(
           image.bytes,
-          MediaType.fromText(image.mediaType),
+          MediaType.fromText(headerSafe(image.mediaType)),
           disposition: ContentDispositionHeader.from(ContentDisposition.inline),
         )
-        .setHeader('Content-ID', '<${image.contentId}>');
+        // The id comes from the quoted message's `cid:` reference.
+        .setHeader('Content-ID', '<${headerSafe(image.contentId)}>');
   }
 }

@@ -219,6 +219,22 @@ void main() {
     expect(await fresh.readTags(), isNull);
   });
 
+  test('a write that finishes after the wipe stores nothing', () async {
+    // A chat list request already in flight when the user disconnects
+    // answers late and writes through the store it started with.
+    final EncryptedTalkCache store = cache();
+    await store.writeRooms(<TalkRoom>[room]);
+    expect(await store.wipe(), isTrue);
+
+    await store.writeRooms(<TalkRoom>[room]);
+    await store.writeMessages('demo1234', <TalkMessage>[message]);
+
+    expect(await Hive.boxExists('campus_talk_cache_v1'), isFalse);
+    final EncryptedTalkCache fresh = cache();
+    expect(await fresh.readRooms(), isNull);
+    expect(await fresh.readMessages('demo1234'), isNull);
+  });
+
   test('reads the old local sections once, until they are deleted', () async {
     final EncryptedBox shared = box();
     await shared.write(

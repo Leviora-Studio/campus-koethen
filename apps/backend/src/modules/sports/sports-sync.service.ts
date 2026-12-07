@@ -94,9 +94,14 @@ export class SportsSyncService {
 
     const offers: SportsOfferRecord[] = [];
     const cards: SportsCardRecord[] = [];
-    for (const result of toEntries(catalog).map(classifyEntry)) {
-      if (result.type === 'card') cards.push(result.card);
-      else offers.push(result.offer);
+    try {
+      for (const result of toEntries(catalog).map(classifyEntry)) {
+        if (result.type === 'card') cards.push(result.card);
+        else offers.push(result.offer);
+      }
+    } catch {
+      // Recorded like every other failure; a run must never stay 'running'.
+      return unchanged('failed', 'mapping', catalog.resources.length);
     }
 
     let deactivated: number;

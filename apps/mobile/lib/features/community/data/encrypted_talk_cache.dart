@@ -159,10 +159,14 @@ class EncryptedTalkCache implements TalkLocalStore {
         : ids,
   );
 
+  /// Deletes everything and keeps this instance closed afterwards: a request
+  /// that was still running at logout and answers late must not recreate the
+  /// box and write chats back to disk. The next session gets a fresh store
+  /// (see `talkLocalStoreProvider`).
   @override
   Future<bool> wipe() async {
     try {
-      return (await _box.wipeChecked()).isComplete;
+      return (await _box.wipeAndSeal()).isComplete;
     } catch (_) {
       return false;
     }
