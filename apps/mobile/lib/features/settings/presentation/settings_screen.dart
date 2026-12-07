@@ -50,9 +50,10 @@ class SettingsScreen extends ConsumerWidget {
     );
     final List<NewsChannel> channels =
         ref.watch(newsChannelsProvider).value?.value ?? const <NewsChannel>[];
-    // Until the channel list has loaded, the stored selection is all there is.
-    final int selectedChannels = channels.isEmpty
-        ? subscriptions.selectedSlugs.length
+    // Only channels offered right now count. The stored selection keeps
+    // retired ones too, so without the list there is no honest number.
+    final int? selectedChannels = channels.isEmpty
+        ? null
         : subscriptions.selectedAmong(channels).length;
     final List<Canteen> canteens =
         ref.watch(canteensProvider).value?.value ?? const <Canteen>[];
@@ -117,7 +118,11 @@ class SettingsScreen extends ConsumerWidget {
           ListTile(
             leading: const Icon(AppIcons.rss_feed_outlined),
             title: Text(l10n.settingsChannels),
-            subtitle: Text(l10n.newsChannelCountLabel(selectedChannels)),
+            subtitle: Text(
+              selectedChannels == null
+                  ? l10n.settingsChannelsSubtitle
+                  : l10n.newsChannelCountLabel(selectedChannels),
+            ),
             trailing: const Icon(AppIcons.chevron_right),
             onTap: () => context.push(AppRoutes.channels),
           ),
