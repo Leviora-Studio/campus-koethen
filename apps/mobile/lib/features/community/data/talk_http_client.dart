@@ -66,8 +66,6 @@ Dio talkDio() => Dio(
 /// Paths below the instance origin the Talk integration may call
 /// (AGENTS.md §2). Everything else is refused before a request leaves.
 const List<String> _allowedPathPrefixes = <String>[
-  '/ocs/v2.php/cloud/capabilities',
-  '/ocs/v2.php/cloud/user',
   '/ocs/v2.php/apps/spreed/api/v1/',
   '/ocs/v2.php/apps/spreed/api/v4/',
   '/ocs/v2.php/core/autocomplete/get',
@@ -80,6 +78,10 @@ const List<String> _allowedPathPrefixes = <String>[
 /// exactly — never the list of everyone's statuses or another person's.
 const String _userStatus = '/ocs/v2.php/apps/user_status/api/v1';
 const Set<String> _allowedExactPaths = <String>{
+  // Exact, not prefixes: `cloud/user` would otherwise also admit
+  // `cloud/users/{anyone}`.
+  '/ocs/v2.php/cloud/capabilities',
+  '/ocs/v2.php/cloud/user',
   '$_userStatus/user_status',
   '$_userStatus/user_status/status',
   '$_userStatus/user_status/message',

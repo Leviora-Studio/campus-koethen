@@ -1001,6 +1001,10 @@ class EnoughMailGateway implements MailGateway {
 
         if (active.serverInfo.supportsIdle) {
           await active.idleStart().timeout(_commandTimeout);
+          // The listener may have left while IDLE was starting. Its cleanup
+          // has already run and found no timer to cancel — one created now
+          // would outlive the screen, holding the credentials in its closure.
+          if (closing) return;
           idle = true;
           controller.add(MailLiveSignal.connected);
           // RFC 2177 recommends ending IDLE before the common 30-minute

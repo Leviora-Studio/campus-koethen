@@ -58,7 +58,34 @@ describe('CanteenSyncService (integration)', () => {
   });
 
   beforeEach(async () => {
+    // The fixtures describe the week of 20 July 2026. The sync only accepts
+    // dishes inside the window it asked for, so the clock is pinned to that
+    // week. Only `Date` is faked: Prisma and the database driver keep their
+    // real timers.
+    jest.useFakeTimers({
+      now: new Date('2026-07-20T06:00:00.000Z'),
+      doNotFake: [
+        'hrtime',
+        'nextTick',
+        'performance',
+        'queueMicrotask',
+        'requestAnimationFrame',
+        'cancelAnimationFrame',
+        'requestIdleCallback',
+        'cancelIdleCallback',
+        'setImmediate',
+        'clearImmediate',
+        'setInterval',
+        'clearInterval',
+        'setTimeout',
+        'clearTimeout',
+      ],
+    });
     await resetDatabase(prisma);
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
   });
 
   describe('seeding', () => {
@@ -385,6 +412,32 @@ describe('CanteenSyncService (integration)', () => {
       await service.syncCanteen(FASANERIEALLEE);
       expect(await mealCount()).toBe(3);
     };
+
+    it('ignores a dish dated outside the requested window instead of widening the deletion range', async () => {
+      // A stored dish from before the window — e.g. last week's menu.
+      const earlier = structuredClone(fixture('success.json'));
+      earlier.data = [{ ...structuredClone(earlier.data[0]!), id: 900100, date: '2026-07-13' }];
+      const service = makeService(stubClient(() => earlier));
+      await service.seedCanteens();
+      jest.setSystemTime(new Date('2026-07-13T06:00:00.000Z'));
+      await service.syncCanteen(FASANERIEALLEE);
+      jest.setSystemTime(new Date('2026-07-20T06:00:00.000Z'));
+      expect(await prisma.meal.findUnique({ where: { sourcePlanId: 900100 } })).not.toBeNull();
+
+      // Today's plan arrives with one anomalous entry dated far in the past.
+      const anomalous = structuredClone(fixture('success.json'));
+      anomalous.data.push({
+        ...structuredClone(anomalous.data[0]!),
+        id: 900101,
+        date: '2026-01-01',
+      });
+
+      const outcome = await makeService(stubClient(() => anomalous)).syncCanteen(FASANERIEALLEE);
+
+      expect(outcome).toMatchObject({ status: 'success', recordsUpserted: 3, recordsRejected: 1 });
+      expect(await prisma.meal.findUnique({ where: { sourcePlanId: 900100 } })).not.toBeNull();
+      expect(await prisma.meal.findUnique({ where: { sourcePlanId: 900101 } })).toBeNull();
+    });
 
     it('keeps existing data when the source returns an EMPTY list', async () => {
       await seedGoodData();

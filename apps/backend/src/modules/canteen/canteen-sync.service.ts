@@ -138,18 +138,21 @@ export class CanteenSyncService {
     }
 
     // Entries for another canteen are a genuine upstream anomaly. Drop them
-    // rather than filing another canteen's menu under this one.
+    // rather than filing another canteen's menu under this one. The same goes
+    // for a date outside the window that was asked for: the deletion range is
+    // derived from the dates in the response, so a single stray date would
+    // otherwise withdraw every stored dish between it and the window.
     const received = response.data.length;
-    const placeholders = response.data
-      .filter(
-        (entry) =>
-          entry.location_id === canteen.sourceLocationId && entry.food.name.trim().length === 0,
-      )
-      .map((entry) => ({ date: entry.date, sourcePlanId: entry.id }));
-    const matching = response.data.filter(
+    const ours = response.data.filter(
       (entry) =>
-        entry.location_id === canteen.sourceLocationId && entry.food.name.trim().length > 0,
+        entry.location_id === canteen.sourceLocationId &&
+        entry.date >= window.from &&
+        entry.date <= window.to,
     );
+    const placeholders = ours
+      .filter((entry) => entry.food.name.trim().length === 0)
+      .map((entry) => ({ date: entry.date, sourcePlanId: entry.id }));
+    const matching = ours.filter((entry) => entry.food.name.trim().length > 0);
     const rejected = received - matching.length;
 
     if (matching.length === 0) {
@@ -160,7 +163,8 @@ export class CanteenSyncService {
           finishedAt: new Date(),
           recordsReceived: received,
           recordsRejected: rejected,
-          errorMessage: received > 0 ? 'no named entries matched the requested location' : null,
+          errorMessage:
+            received > 0 ? 'no named entries matched the requested location and window' : null,
         },
       });
       return {

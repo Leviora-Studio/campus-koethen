@@ -39,7 +39,7 @@ MimeMessage buildOutgoingMime(
     ..cc = message.cc
         .map((String address) => MailAddress('', address))
         .toList(growable: false)
-    ..subject = message.subject;
+    ..subject = headerSafe(message.subject);
 
   final String? html = message.html;
   if (html == null) {
@@ -54,13 +54,24 @@ MimeMessage buildOutgoingMime(
   for (final model.OutgoingAttachment attachment in message.attachments) {
     builder.addBinary(
       attachment.bytes,
-      MediaType.fromText(attachment.mediaType),
-      filename: attachment.filename,
+      MediaType.fromText(headerSafe(attachment.mediaType)),
+      filename: headerSafe(attachment.filename),
     );
   }
 
   return builder.buildMimeMessage();
 }
+
+/// [value] without the control characters that would end a header line.
+///
+/// A reply or forward carries text from the received message into headers:
+/// the subject, and the name and type of a forwarded file. An encoded word
+/// may decode to CR LF, and enough_mail writes a plain-ASCII value into the
+/// header unchanged, so a received subject could otherwise add a `Reply-To`
+/// (or a whole body) to the mail sent from the student's own account. Each
+/// run of control characters becomes one space; nothing else changes.
+String headerSafe(String value) =>
+    value.replaceAll(RegExp(r'[\x00-\x1f\x7f]+'), ' ');
 
 /// The text and the HTML as alternatives of one another; the HTML together
 /// with its pictures (`multipart/related`) when it shows any. Without files

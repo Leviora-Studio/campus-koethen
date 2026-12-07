@@ -174,4 +174,29 @@ void main() {
     await Hive.close();
     expect((await _store().readContacts()).single.savedAt, first);
   });
+
+  test('one unreadable saved card does not hide the others', () async {
+    final directory = await Directory.systemTemp.createTemp(
+      'contact-card-unreadable-test-',
+    );
+    addTearDown(() async {
+      await Hive.close();
+      await directory.delete(recursive: true);
+    });
+    Hive.init(directory.path);
+    FlutterSecureStorage.setMockInitialValues({});
+    final box = _box();
+    await box.writeChecked(
+      'contact/broken',
+      jsonEncode({'payload': 'not a contact card'}),
+    );
+    final store = ContactCardStore(box);
+    await store.saveContact(
+      'demo-readable',
+      ContactCard({ContactField.name: 'Demo · Lesbar'}),
+      null,
+    );
+
+    expect((await store.readContacts()).map((c) => c.id), ['demo-readable']);
+  });
 }

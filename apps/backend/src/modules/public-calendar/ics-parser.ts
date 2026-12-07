@@ -332,6 +332,10 @@ export function parseIcsFeed(raw: string, options: ParseOptions): ParsedFeed {
   for (const vevent of vevents) {
     const uid = vevent.getFirstPropertyValue('uid');
     if (typeof uid !== 'string' || uid.length === 0) continue;
+    // RFC 5545 requires DTSTART in a published VEVENT. Without it there is no
+    // occurrence to place, and ical.js hands back `null` as the start — one
+    // such component must not fail, and thereby freeze, the whole calendar.
+    if (!(vevent.getFirstPropertyValue('dtstart') instanceof ICAL.Time)) continue;
     sourceEventCount += 1;
     assertTimeZonesResolvable(vevent);
     if (vevent.getFirstProperty('recurrence-id')) {

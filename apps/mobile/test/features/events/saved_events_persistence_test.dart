@@ -1,6 +1,8 @@
 // Campus Köthen App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
+import 'dart:async';
+
 import 'package:campus_koethen/core/cache/cache_providers.dart';
 import 'package:campus_koethen/core/cache/content_cache.dart';
 import 'package:campus_koethen/core/locale/locale_providers.dart';
@@ -244,6 +246,52 @@ void main() {
         );
       },
     );
+  });
+
+  test('a save during a slow orphan reconcile is not overwritten', () async {
+    final _GatedSavedEventsStore store = _GatedSavedEventsStore();
+    await store.writeAll(<SavedEventSnapshot>[_snapshot()]);
+    final ProviderContainer container = _containerWith(
+      store,
+      now: DateTime.utc(2026, 8, 5),
+    );
+    await container.read(savedEventsControllerProvider.future);
+    final SavedEventsController controller = container.read(
+      savedEventsControllerProvider.notifier,
+    );
+
+    // The reconcile flags post:a and is stuck in its store write ...
+    final Completer<void> slowWrite = Completer<void>();
+    store.gate = slowWrite;
+    final Future<void> reconcile = controller.reconcileAfterSuccessfulLoad(
+      loadedEventRefs: const <String>[],
+      windowFrom: DateTime.utc(2026, 8, 1),
+      windowTo: DateTime.utc(2026, 8, 31),
+      belongsToThisSource: (_) => true,
+    );
+    await Future<void>.delayed(Duration.zero);
+    // ... while the user bookmarks another event.
+    final Future<bool> saved = controller.save(
+      UnifiedEvent(
+        eventRef: 'post:b',
+        kind: UnifiedEventKind.postEvent,
+        title: 'Während des Abgleichs gemerkt',
+        start: DateTime.utc(2026, 8, 20),
+      ),
+    );
+    await Future<void>.delayed(Duration.zero);
+    slowWrite.complete();
+    await reconcile;
+    expect(await saved, isTrue);
+
+    final List<SavedEventSnapshot> state = container
+        .read(savedEventsControllerProvider)
+        .requireValue;
+    expect(state.map((SavedEventSnapshot s) => s.eventRef), <String>[
+      'post:a',
+      'post:b',
+    ]);
+    expect(state.first.isOrphaned, isTrue);
   });
 
   test('a failed commit does not publish an event as saved', () async {
@@ -906,4 +954,17 @@ class _FailingSavedEventsStore implements SavedEventsStore {
     SavedEventsStoreOperation.write,
     StateError('failed'),
   );
+}
+
+/// Holds the next `upsertAll` until [gate] completes, like a slow disk.
+class _GatedSavedEventsStore extends MemorySavedEventsStore {
+  Completer<void>? gate;
+
+  @override
+  Future<void> upsertAll(Iterable<SavedEventSnapshot> snapshots) async {
+    final Completer<void>? pending = gate;
+    gate = null;
+    if (pending != null) await pending.future;
+    return super.upsertAll(snapshots);
+  }
 }

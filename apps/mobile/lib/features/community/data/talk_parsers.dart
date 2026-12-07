@@ -209,8 +209,11 @@ TalkStatusClear _clearAfter(Map<String, Object?>? raw) {
   };
 }
 
+/// Whether [folder] is the Talk folder or lies below it. The server's
+/// suggestion (a user setting) may point anywhere in the account, but uploads
+/// are only allowed under `/Talk` (AGENTS.md §2) — anything else falls back.
 bool _validFolder(String folder) {
-  if (!folder.startsWith('/') || folder.length < 2) return false;
+  if (folder != '/Talk' && !folder.startsWith('/Talk/')) return false;
   return folder
       .substring(1)
       .split('/')

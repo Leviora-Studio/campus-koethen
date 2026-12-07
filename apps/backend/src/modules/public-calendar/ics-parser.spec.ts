@@ -76,6 +76,31 @@ describe('parseIcsFeed — source event count', () => {
     const feed = parseIcsFeed(ics([...VCAL_OPEN, ...withoutUid, ...VCAL_CLOSE]), baseOptions());
     expect(feed.sourceEventCount).toBe(0);
   });
+
+  it('skips an event without DTSTART instead of failing the whole feed', () => {
+    const withoutStart = [
+      'BEGIN:VEVENT',
+      'UID:evt-no-start',
+      'DTSTAMP:20260301T120000Z',
+      'SUMMARY:Beispieltermin ohne Beginn',
+      'END:VEVENT',
+    ];
+    const usable = [
+      'BEGIN:VEVENT',
+      'UID:evt-usable',
+      'DTSTAMP:20260301T120000Z',
+      'DTSTART:20260610T080000Z',
+      'DTEND:20260610T093000Z',
+      'SUMMARY:Gültiger Beispieltermin',
+      'END:VEVENT',
+    ];
+    const feed = parseIcsFeed(
+      ics([...VCAL_OPEN, ...withoutStart, ...usable, ...VCAL_CLOSE]),
+      baseOptions(),
+    );
+    expect(feed.events.map((event) => event.uid)).toEqual(['evt-usable']);
+    expect(feed.sourceEventCount).toBe(1);
+  });
 });
 
 describe('parseIcs — single timed events', () => {

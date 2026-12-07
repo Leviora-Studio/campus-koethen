@@ -139,8 +139,42 @@ void main() {
         'https://cloud.hs-anhalt.de/ocs/v2.php/apps/files/api/v1/whatever',
         'https://cloud.hs-anhalt.de/index.php/apps/spreed',
         'https://cloud.hs-anhalt.de/ocs/v2.php/apps/spreed/api/v4/../../../../settings',
+        // Only the own account: never another user's provisioning record.
+        'https://cloud.hs-anhalt.de/ocs/v2.php/cloud/users/someone',
+        'https://cloud.hs-anhalt.de/ocs/v2.php/cloud/users',
+        'https://cloud.hs-anhalt.de/ocs/v2.php/cloud/capabilitiesx',
       ]) {
         expect(talkAllows(Uri.parse(bad)), isFalse, reason: bad);
+      }
+      for (final String ok in <String>[
+        'https://cloud.hs-anhalt.de/ocs/v2.php/cloud/user?format=json',
+        'https://cloud.hs-anhalt.de/ocs/v2.php/cloud/capabilities',
+      ]) {
+        expect(talkAllows(Uri.parse(ok)), isTrue, reason: ok);
+      }
+    });
+
+    test('uploads stay in the Talk folder whatever the server suggests', () {
+      String folderFor(Object? folder) => parseCapabilities(<String, Object?>{
+        'capabilities': <String, Object?>{
+          'spreed': <String, Object?>{
+            'features': <String>['chat-v2'],
+            'config': <String, Object?>{
+              'attachments': <String, Object?>{'folder': folder},
+            },
+          },
+        },
+      }).attachmentsFolder;
+
+      expect(folderFor('/Talk'), '/Talk');
+      expect(folderFor('/Talk/Demo-Uploads'), '/Talk/Demo-Uploads');
+      for (final String outside in <String>[
+        '/Documents',
+        '/',
+        '/Talkative',
+        '/Talk/../Documents',
+      ]) {
+        expect(folderFor(outside), '/Talk', reason: outside);
       }
     });
 

@@ -472,15 +472,23 @@ class _SubmissionDetailScreenState extends ConsumerState<SubmissionDetailScreen>
         ],
       ),
     );
-    if (!(yes ?? false)) return;
+    if (!(yes ?? false) || !mounted) return;
+    // Both read now: the encrypted write may outlast this screen, and the
+    // in-memory status must still be dropped once the case is gone.
+    final SubmissionsController submissions = ref.read(
+      submissionsProvider.notifier,
+    );
+    final CaseStatusController caseStatus = ref.read(
+      caseStatusProvider.notifier,
+    );
     try {
-      await ref.read(submissionsProvider.notifier).remove(item.id);
+      await submissions.remove(item.id);
     } catch (_) {
       // Still stored, so the screen stays on the case and says why.
       _message(l10n.requestsStoreWriteFailed);
       return;
     }
-    ref.read(caseStatusProvider.notifier).forget(item.id);
+    caseStatus.forget(item.id);
     if (mounted) Navigator.of(context).pop();
   }
 }

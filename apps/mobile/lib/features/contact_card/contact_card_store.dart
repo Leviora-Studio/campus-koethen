@@ -150,12 +150,20 @@ class ContactCardStore implements ContactImageJournal {
       if (!key.startsWith(_contactPrefix)) continue;
       final data = await _read(key);
       if (data?['payload'] case final String payload) {
+        final ContactCard card;
+        try {
+          card = ContactCard.decode(payload, allowEmptyLegacy: true);
+        } on FormatException {
+          // One card that no longer validates (stricter rules, a damaged
+          // entry) must not take every other saved contact down with it.
+          continue;
+        }
         final category = data?['category'];
         final savedAt = data?['savedAt'];
         result.add(
           SavedContact(
             id: key.substring(_contactPrefix.length),
-            card: ContactCard.decode(payload, allowEmptyLegacy: true),
+            card: card,
             category:
                 category is String &&
                     category.isNotEmpty &&

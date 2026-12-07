@@ -111,10 +111,13 @@ describe('/v1/canteens (integration)', () => {
       { locationId: 8, slug: 'bernburg-strenzfeld', displayName: 'Mensa Bernburg' },
       { locationId: 13, slug: 'dessau', displayName: 'Mensa Dessau' },
     ];
-    const date = new Date().toISOString().slice(0, 10);
+    // The first day the sync asked for: a UTC date would fall before the
+    // Berlin window shortly before midnight and be rejected as out of range.
+    let date = '';
     const source = jest
       .spyOn(app.get(MeineMensaClient), 'fetchFoodPlans')
-      .mockImplementation(async ({ locationId }) => {
+      .mockImplementation(async ({ locationId, from }) => {
+        date = from;
         const menu = menus.find((item) => item.locationId === locationId);
         return foodPlanResponseSchema.parse({
           data: menu

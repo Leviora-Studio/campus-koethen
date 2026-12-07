@@ -163,8 +163,15 @@ describe('CanteenSyncService persistence boundary', () => {
     const service = new CanteenSyncService(prisma, client, { CANTEEN_SYNC_DAYS_AHEAD: 14 } as Env);
     const persist = jest.fn().mockResolvedValue(0);
     (service as unknown as { persist: typeof persist }).persist = persist;
+    // Both dates lie inside the 14-day window that starts on 24 September.
+    jest.useFakeTimers().setSystemTime(new Date('2026-09-24T08:00:00.000Z'));
 
-    const outcome = await service.syncCanteen(canteen);
+    let outcome;
+    try {
+      outcome = await service.syncCanteen(canteen);
+    } finally {
+      jest.useRealTimers();
+    }
 
     expect(outcome).toMatchObject({
       status: 'success',

@@ -10,7 +10,14 @@ import '../domain/unified_event.dart';
 
 /// Riverpod front end of [SavedEventsStore], applying cap and orphan rules.
 /// State changes become visible only after the store confirms the commit.
+///
+/// Every write runs one after the other. Each plans against the list as it
+/// stands when its turn comes; run side by side, a reconcile waiting on its
+/// store write would publish its older list over a bookmark saved meanwhile,
+/// and two quick saves could both pass the cap.
 class SavedEventsController extends AsyncNotifier<List<SavedEventSnapshot>> {
+  Future<void> _tail = Future<void>.value();
+
   SavedEventsStore get _store => ref.read(savedEventsStoreProvider);
   DateTime Function() get _now => ref.read(savedEventsClockProvider);
 
@@ -19,7 +26,17 @@ class SavedEventsController extends AsyncNotifier<List<SavedEventSnapshot>> {
 
   bool get acceptsWrites => state.hasValue && !state.isLoading;
 
-  Future<bool> save(UnifiedEvent event) async {
+  /// Queues [mutation] behind every earlier one. A failure is reported to
+  /// its caller and does not block the writes queued after it.
+  Future<T> _serialized<T>(Future<T> Function() mutation) {
+    final Future<T> result = _tail.then((_) => mutation());
+    _tail = result.then<void>((_) {}, onError: (Object _) {});
+    return result;
+  }
+
+  Future<bool> save(UnifiedEvent event) => _serialized(() => _save(event));
+
+  Future<bool> _save(UnifiedEvent event) async {
     if (!acceptsWrites) return false;
     final List<SavedEventSnapshot> current = state.requireValue;
     if (current.any((SavedEventSnapshot s) => s.eventRef == event.eventRef)) {
@@ -41,7 +58,9 @@ class SavedEventsController extends AsyncNotifier<List<SavedEventSnapshot>> {
     return true;
   }
 
-  Future<void> remove(String eventRef) async {
+  Future<void> remove(String eventRef) => _serialized(() => _remove(eventRef));
+
+  Future<void> _remove(String eventRef) async {
     if (!acceptsWrites) return;
     final List<SavedEventSnapshot> current = state.requireValue;
     final List<SavedEventSnapshot> next = current
@@ -58,6 +77,20 @@ class SavedEventsController extends AsyncNotifier<List<SavedEventSnapshot>> {
       .any((SavedEventSnapshot s) => s.eventRef == eventRef);
 
   Future<void> reconcileAfterSuccessfulLoad({
+    required Iterable<String> loadedEventRefs,
+    required DateTime windowFrom,
+    required DateTime windowTo,
+    required bool Function(SavedEventSnapshot snapshot) belongsToThisSource,
+  }) => _serialized(
+    () => _reconcile(
+      loadedEventRefs: loadedEventRefs,
+      windowFrom: windowFrom,
+      windowTo: windowTo,
+      belongsToThisSource: belongsToThisSource,
+    ),
+  );
+
+  Future<void> _reconcile({
     required Iterable<String> loadedEventRefs,
     required DateTime windowFrom,
     required DateTime windowTo,
