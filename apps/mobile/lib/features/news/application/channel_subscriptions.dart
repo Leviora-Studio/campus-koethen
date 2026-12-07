@@ -15,8 +15,10 @@ import '../data/news_models.dart';
 /// * [seenSlugs] is an **append-only ledger** of every channel slug the app has
 ///   ever encountered. It is what makes `defaultSubscribed` apply *exactly
 ///   once* per slug — even if the channel later disappears and comes back.
-/// * [selectedSlugs] is the user's current subscription. It is pruned to the
-///   channels the API currently offers so a vanished slug is never sent.
+/// * [selectedSlugs] is the user's current subscription. A channel the API
+///   stops offering stays in it, so one switched off for a day comes back as
+///   the reader left it. Counts and queries therefore use [selectedAmong].
+///   (A real retirement leaves a dead slug behind; it is never sent.)
 class ChannelSubscriptionState {
   ChannelSubscriptionState({
     Set<String> seenSlugs = const <String>{},
@@ -30,6 +32,12 @@ class ChannelSubscriptionState {
   static final ChannelSubscriptionState empty = ChannelSubscriptionState();
 
   bool isSubscribed(String slug) => selectedSlugs.contains(slug);
+
+  /// The selected slugs among [channels], the ones offered right now.
+  Set<String> selectedAmong(Iterable<NewsChannel> channels) => <String>{
+    for (final NewsChannel channel in channels)
+      if (selectedSlugs.contains(channel.slug)) channel.slug,
+  };
 
   ChannelSubscriptionState copyWith({
     Set<String>? seenSlugs,
@@ -75,7 +83,8 @@ abstract final class ChannelSubscriptionRules {
   ///   is recorded as seen, so the default is never applied a second time.
   /// * A slug the user deselected stays deselected, no matter which other
   ///   channels appear later.
-  /// * Slugs that are no longer offered are pruned from the selection.
+  /// * A selected slug that is no longer offered stays selected for when it
+  ///   returns; it is simply not among the channels counted or sent.
   ///
   /// An **empty** [channels] list is treated as "nothing to reconcile" and
   /// leaves the state untouched: an empty API answer must never wipe the user's
@@ -86,10 +95,6 @@ abstract final class ChannelSubscriptionRules {
   ) {
     if (channels.isEmpty) return current;
 
-    final Set<String> available = channels
-        .map((NewsChannel channel) => channel.slug)
-        .toSet();
-
     final Set<String> seen = <String>{...current.seenSlugs};
     final Set<String> selected = <String>{...current.selectedSlugs};
 
@@ -99,8 +104,6 @@ abstract final class ChannelSubscriptionRules {
         selected.add(channel.slug);
       }
     }
-
-    selected.retainAll(available);
 
     return ChannelSubscriptionState(seenSlugs: seen, selectedSlugs: selected);
   }

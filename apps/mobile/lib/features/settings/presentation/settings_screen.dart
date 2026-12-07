@@ -25,6 +25,8 @@ import '../../canteen/presentation/canteen_picker_sheet.dart';
 import '../../campusmap/presentation/default_building_picker.dart';
 import 'campus_site_picker.dart';
 import '../../news/application/channel_subscriptions.dart';
+import '../../news/application/news_providers.dart';
+import '../../news/data/news_models.dart';
 import 'legal_section.dart';
 import '../../mail/presentation/mail_list_density_choice.dart';
 import '../../mail/application/mail_providers.dart';
@@ -43,10 +45,15 @@ class SettingsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final AppLocalizations l10n = context.l10n;
     final AppSettings settings = ref.watch(settingsProvider);
-    final int selectedChannels = ref
-        .watch(channelSubscriptionProvider)
-        .selectedSlugs
-        .length;
+    final ChannelSubscriptionState subscriptions = ref.watch(
+      channelSubscriptionProvider,
+    );
+    final List<NewsChannel> channels =
+        ref.watch(newsChannelsProvider).value?.value ?? const <NewsChannel>[];
+    // Until the channel list has loaded, the stored selection is all there is.
+    final int selectedChannels = channels.isEmpty
+        ? subscriptions.selectedSlugs.length
+        : subscriptions.selectedAmong(channels).length;
     final List<Canteen> canteens =
         ref.watch(canteensProvider).value?.value ?? const <Canteen>[];
     final String? canteenSlug = ref.watch(selectedCanteenSlugProvider);

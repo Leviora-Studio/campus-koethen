@@ -156,7 +156,9 @@ class ChannelPickerList extends ConsumerWidget {
             horizontal: context.metrics.screenPadding,
           ),
           child: Text(
-            l10n.newsChannelCountLabel(subscriptions.selectedSlugs.length),
+            l10n.newsChannelCountLabel(
+              subscriptions.selectedAmong(channels).length,
+            ),
             style: Theme.of(context).textTheme.bodySmall,
           ),
         ),

@@ -229,7 +229,9 @@ gebaut.
   Bewusst deaktivierte Kanäle bleiben deaktiviert, auch über App-Neustarts hinweg.
 - Sind **alle** Kanäle deaktiviert, zeigt die App einen klaren Empty State und lädt **nicht**
   stillschweigend „alle News“.
-- Inaktive Kanäle verschwinden aus der Auswahl, ohne gespeicherte Präferenzen zu beschädigen.
+- Inaktive Kanäle verschwinden aus der Auswahl, ohne gespeicherte Präferenzen zu beschädigen. Die
+  gespeicherte Auswahl behält einen gewählten Kanal oder Kalender, solange er fehlt; kehrt er zurück,
+  ist er wieder gewählt. Gezählt und angefragt werden nur aktuell angebotene Quellen.
 - Beendete Event-Beiträge blenden Feed und Kanalseiten standardmäßig aus — nach derselben
   Sichtbarkeitsregel wie die Event-Übersicht (`event_visibility.dart`), damit beide nie
   widersprechen. Normale Beiträge werden nie ausgeblendet. Am Ende der geladenen Liste (und im

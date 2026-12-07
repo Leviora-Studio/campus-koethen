@@ -140,7 +140,7 @@ class _FeedMasthead extends ConsumerWidget {
         ref.watch(newsLocationFilterProvider) != null ||
         ref.watch(newsTagFilterProvider) != null ||
         (channels.isNotEmpty &&
-            subscriptions.selectedSlugs.length < channels.length);
+            subscriptions.selectedAmong(channels).length < channels.length);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -362,7 +362,7 @@ class _EmptyFeed extends ConsumerWidget {
         title: l10n.newsNoChannelsAvailableTitle,
         message: l10n.newsNoChannelsAvailableMessage,
       );
-    } else if (subscriptions.selectedSlugs.isEmpty) {
+    } else if (subscriptions.selectedAmong(channels).isEmpty) {
       empty = EmptyView(
         icon: AppIcons.filter_list_off,
         title: l10n.newsNoChannelsSelectedTitle,
