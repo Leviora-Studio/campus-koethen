@@ -3,6 +3,7 @@
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show HttpException;
 import 'dart:typed_data';
 
 import 'package:campus_koethen/features/mail/data/ews_exchange_calendar_gateway.dart';
@@ -172,6 +173,48 @@ void main() {
     expect(atRefusal, lessThan(80));
     expect(chunksSent - atRefusal, lessThanOrEqualTo(1));
   });
+
+  test(
+    'a connection lost while the answer arrives is a typed failure',
+    () async {
+      // The body is read outside Dio, which hands such stream errors on raw.
+      Stream<Uint8List> broken() async* {
+        yield Uint8List.fromList(utf8.encode('<s:Envelope'));
+        throw const HttpException('Connection closed while receiving data');
+      }
+
+      final _Adapter adapter = _Adapter((_) => _Reply.stream(broken()));
+      final EwsSession session = EwsSession();
+      final EwsExchangeCalendarGateway calendar = EwsExchangeCalendarGateway(
+        dio: adapter.dio(),
+        session: session,
+      );
+      final ExchangeDirectoryGateway directory = ExchangeDirectoryGateway(
+        const HsaMailProfile(),
+        dio: adapter.dio(),
+        session: session,
+      );
+
+      expect(
+        await _failureOf(
+          calendar.fetchEvents(
+            _renewed,
+            from: DateTime.utc(2026, 12),
+            to: DateTime.utc(2027),
+          ),
+        ),
+        isA<ExchangeCalendarFailure>(),
+      );
+      expect(
+        await _failureOf(directory.search(_renewed, 'Demo')),
+        isA<MailFailure>().having(
+          (MailFailure f) => f.kind,
+          'kind',
+          MailFailureKind.network,
+        ),
+      );
+    },
+  );
 
   test('an answer that trickles in ends at the total time limit', () async {
     Stream<Uint8List> trickle() async* {

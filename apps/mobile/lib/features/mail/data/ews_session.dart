@@ -136,6 +136,17 @@ class EwsSession {
     } on EwsResponseTooLarge {
       cancelToken.cancel('too large');
       rethrow;
+    } on DioException {
+      rethrow;
+    } catch (error, stackTrace) {
+      // Dio hands errors of a body it streams on raw (a connection closed
+      // mid-answer is an HttpException); callers map Dio's errors, as they
+      // did while Dio read the body itself.
+      cancelToken.cancel('failed');
+      Error.throwWithStackTrace(
+        DioException(requestOptions: response.requestOptions, error: error),
+        stackTrace,
+      );
     }
     return utf8.decode(bytes.takeBytes(), allowMalformed: true);
   }
