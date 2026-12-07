@@ -34,6 +34,12 @@ overrides:
   # Inherited libvips/libheif CVEs (GHSA-rgj7-g3m4-5g8c) and GHSA-wq5f-xc86-pv6w (high), fixed in
   # 0.35.5. Reaches the CMS runtime via @strapi/upload.
   'sharp@<0.35.6': '0.35.6'
+  # esbuild before 0.27 ships a binary built with Go 1.23.12, whose standard library carries
+  # fixable HIGH/CRITICAL advisories (CVE-2025-68121 and others). Strapi's Vite 6 asks for
+  # ^0.25 and so put that binary into the CMS runtime image. Vite only uses esbuild's stable
+  # transform and build API; 0.27/0.28 changed the binary loader target, OS minimums and
+  # install integrity checks, none of which Vite relies on. One current release for all.
+  'esbuild@<0.28.2': '0.28.2'
   'dompurify@<3.5.0': '3.5.1' # GHSA-hrxw-jjj6-2g2j
   'ws@>=8.0.0 <8.23.0': '8.23.1' # GHSA-37g9-w4hg-h9qr
   'find-my-way@<9.7.0': '>=9.7.0' # DDoS with HTTP/2 (high); reaches the backend image via prisma
@@ -151,7 +157,8 @@ auditConfig:
 
 patchedDependencies:
   # Strapi requires React Router 6. Backport the upstream linear path handling
-  # for GHSA-x8j4-g9rr-8j87 into its @remix-run/router package:
+  # for GHSA-x8j4-g9rr-8j87 into its @remix-run/router package — matchPath,
+  # normalizePathname and, as in 7.18.3, resolvePathname:
   # https://github.com/remix-run/react-router/commit/308d206e9afe75f8ac20f1028fe93491302bbf8c
   '@remix-run/router@1.23.4': patches/remix-run__router@1.23.4.patch
   braces@3.0.3: patches/braces@3.0.3.patch

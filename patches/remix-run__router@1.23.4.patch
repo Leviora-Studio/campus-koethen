@@ -1,7 +1,155 @@
+diff --git a/dist/router.cjs.js b/dist/router.cjs.js
+index 1cfb9d830fe72439f057747cd0c6587550457087..07077dcf74511f7a7b67607f22ecaeb6b56e4b1d 100644
+--- a/dist/router.cjs.js
++++ b/dist/router.cjs.js
+@@ -1080,7 +1080,7 @@ function matchPath(pattern, pathname) {
+   let match = pathname.match(matcher);
+   if (!match) return null;
+   let matchedPathname = match[0];
+-  let pathnameBase = matchedPathname.replace(/(.)\/+$/, "$1");
++  let pathnameBase = removeTrailingSlash(matchedPathname, 1);
+   let captureGroups = match.slice(1);
+   let params = compiledParams.reduce((memo, _ref, index) => {
+     let {
+@@ -1091,7 +1091,7 @@ function matchPath(pattern, pathname) {
+     // instead of using params["*"] later because it will be decoded then
+     if (paramName === "*") {
+       let splatValue = captureGroups[index] || "";
+-      pathnameBase = matchedPathname.slice(0, matchedPathname.length - splatValue.length).replace(/(.)\/+$/, "$1");
++      pathnameBase = removeTrailingSlash(matchedPathname.slice(0, matchedPathname.length - splatValue.length), 1);
+     }
+     const value = captureGroups[index];
+     if (isOptional && !value) {
+@@ -1210,7 +1210,7 @@ function resolvePath(to, fromPathname) {
+   };
+ }
+ function resolvePathname(relativePath, fromPathname) {
+-  let segments = fromPathname.replace(/\/+$/, "").split("/");
++  let segments = removeTrailingSlash(fromPathname).split("/");
+   let relativeSegments = relativePath.split("/");
+   relativeSegments.forEach(segment => {
+     if (segment === "..") {
+@@ -1344,7 +1344,16 @@ const joinPaths = paths => removeDoubleSlashes(paths.join("/"));
+ /**
+  * @private
+  */
+-const normalizePathname = pathname => pathname.replace(/\/+$/, "").replace(/^\/*/, "/");
++// Scan from the end to avoid repeated RegExp work on long paths.
++function removeTrailingSlash(path, minLength = 0) {
++  let end = path.length;
++  while (end > minLength && path.charCodeAt(end - 1) === 47) {
++    end--;
++  }
++  return end === path.length ? path : path.slice(0, end);
++}
++
++const normalizePathname = pathname => removeTrailingSlash(pathname).replace(/^\/*/, "/");
+ 
+ /**
+  * @private
+diff --git a/dist/router.js b/dist/router.js
+index 086c347a5f130f1f349f10955bd869b4a6198e60..32fab996b986f7a8443471a2505910fc23fba4ee 100644
+--- a/dist/router.js
++++ b/dist/router.js
+@@ -786,7 +786,7 @@ function matchPath(pattern, pathname) {
+   let match = pathname.match(matcher);
+   if (!match) return null;
+   let matchedPathname = match[0];
+-  let pathnameBase = matchedPathname.replace(/(.)\/+$/, "$1");
++  let pathnameBase = removeTrailingSlash(matchedPathname, 1);
+   let captureGroups = match.slice(1);
+   let params = compiledParams.reduce((memo, _ref, index) => {
+     let {
+@@ -797,7 +797,7 @@ function matchPath(pattern, pathname) {
+     // instead of using params["*"] later because it will be decoded then
+     if (paramName === "*") {
+       let splatValue = captureGroups[index] || "";
+-      pathnameBase = matchedPathname.slice(0, matchedPathname.length - splatValue.length).replace(/(.)\/+$/, "$1");
++      pathnameBase = removeTrailingSlash(matchedPathname.slice(0, matchedPathname.length - splatValue.length), 1);
+     }
+     const value = captureGroups[index];
+     if (isOptional && !value) {
+@@ -913,7 +913,7 @@ function resolvePath(to, fromPathname) {
+   };
+ }
+ function resolvePathname(relativePath, fromPathname) {
+-  let segments = fromPathname.replace(/\/+$/, "").split("/");
++  let segments = removeTrailingSlash(fromPathname).split("/");
+   let relativeSegments = relativePath.split("/");
+   relativeSegments.forEach(segment => {
+     if (segment === "..") {
+@@ -1037,7 +1037,16 @@ const joinPaths = paths => removeDoubleSlashes(paths.join("/"));
+ /**
+  * @private
+  */
+-const normalizePathname = pathname => pathname.replace(/\/+$/, "").replace(/^\/*/, "/");
++// Scan from the end to avoid repeated RegExp work on long paths.
++function removeTrailingSlash(path, minLength = 0) {
++  let end = path.length;
++  while (end > minLength && path.charCodeAt(end - 1) === 47) {
++    end--;
++  }
++  return end === path.length ? path : path.slice(0, end);
++}
++
++const normalizePathname = pathname => removeTrailingSlash(pathname).replace(/^\/*/, "/");
+ /**
+  * @private
+  */
+diff --git a/dist/router.umd.js b/dist/router.umd.js
+index 8baecacaeeb7f38a858ae5ba30c83174171ce590..cc15e135f1be3214e5e60380208f4028c5dddf1e 100644
+--- a/dist/router.umd.js
++++ b/dist/router.umd.js
+@@ -1082,7 +1082,7 @@
+     let match = pathname.match(matcher);
+     if (!match) return null;
+     let matchedPathname = match[0];
+-    let pathnameBase = matchedPathname.replace(/(.)\/+$/, "$1");
++    let pathnameBase = removeTrailingSlash(matchedPathname, 1);
+     let captureGroups = match.slice(1);
+     let params = compiledParams.reduce((memo, _ref, index) => {
+       let {
+@@ -1093,7 +1093,7 @@
+       // instead of using params["*"] later because it will be decoded then
+       if (paramName === "*") {
+         let splatValue = captureGroups[index] || "";
+-        pathnameBase = matchedPathname.slice(0, matchedPathname.length - splatValue.length).replace(/(.)\/+$/, "$1");
++        pathnameBase = removeTrailingSlash(matchedPathname.slice(0, matchedPathname.length - splatValue.length), 1);
+       }
+       const value = captureGroups[index];
+       if (isOptional && !value) {
+@@ -1212,7 +1212,7 @@
+     };
+   }
+   function resolvePathname(relativePath, fromPathname) {
+-    let segments = fromPathname.replace(/\/+$/, "").split("/");
++    let segments = removeTrailingSlash(fromPathname).split("/");
+     let relativeSegments = relativePath.split("/");
+     relativeSegments.forEach(segment => {
+       if (segment === "..") {
+@@ -1346,7 +1346,16 @@
+   /**
+    * @private
+    */
+-  const normalizePathname = pathname => pathname.replace(/\/+$/, "").replace(/^\/*/, "/");
++  // Scan from the end to avoid repeated RegExp work on long paths.
++  function removeTrailingSlash(path, minLength = 0) {
++    let end = path.length;
++    while (end > minLength && path.charCodeAt(end - 1) === 47) {
++      end--;
++    }
++    return end === path.length ? path : path.slice(0, end);
++  }
++
++  const normalizePathname = pathname => removeTrailingSlash(pathname).replace(/^\/*/, "/");
+ 
+   /**
+    * @private
 diff --git a/utils.ts b/utils.ts
+index cdcfedcf81771858fec89d94a824b99b213dfe15..1c05a1bbce8daa68884964abc1b686b61873bc8f 100644
 --- a/utils.ts
 +++ b/utils.ts
-@@ -994,7 +994,7 @@
+@@ -994,7 +994,7 @@ export function matchPath<
    if (!match) return null;
  
    let matchedPathname = match[0];
@@ -10,7 +158,7 @@ diff --git a/utils.ts b/utils.ts
    let captureGroups = match.slice(1);
    let params: Params = compiledParams.reduce<Mutable<Params>>(
      (memo, { paramName, isOptional }, index) => {
-@@ -1002,9 +1002,7 @@
+@@ -1002,9 +1002,7 @@ export function matchPath<
        // instead of using params["*"] later because it will be decoded then
        if (paramName === "*") {
          let splatValue = captureGroups[index] || "";
@@ -21,7 +169,16 @@ diff --git a/utils.ts b/utils.ts
        }
  
        const value = captureGroups[index];
-@@ -1350,11 +1348,20 @@
+@@ -1163,7 +1161,7 @@ export function resolvePath(to: To, fromPathname = "/"): Path {
+ }
+ 
+ function resolvePathname(relativePath: string, fromPathname: string): string {
+-  let segments = fromPathname.replace(/\/+$/, "").split("/");
++  let segments = removeTrailingSlash(fromPathname).split("/");
+   let relativeSegments = relativePath.split("/");
+ 
+   relativeSegments.forEach((segment) => {
+@@ -1350,11 +1348,20 @@ export const removeDoubleSlashes = (path: string): string =>
  export const joinPaths = (paths: string[]): string =>
    removeDoubleSlashes(paths.join("/"));
  
@@ -43,120 +200,3 @@ diff --git a/utils.ts b/utils.ts
  
  /**
   * @private
-diff --git a/dist/router.js b/dist/router.js
---- a/dist/router.js
-+++ b/dist/router.js
-@@ -786,7 +786,7 @@
-   let match = pathname.match(matcher);
-   if (!match) return null;
-   let matchedPathname = match[0];
--  let pathnameBase = matchedPathname.replace(/(.)\/+$/, "$1");
-+  let pathnameBase = removeTrailingSlash(matchedPathname, 1);
-   let captureGroups = match.slice(1);
-   let params = compiledParams.reduce((memo, _ref, index) => {
-     let {
-@@ -797,7 +797,7 @@
-     // instead of using params["*"] later because it will be decoded then
-     if (paramName === "*") {
-       let splatValue = captureGroups[index] || "";
--      pathnameBase = matchedPathname.slice(0, matchedPathname.length - splatValue.length).replace(/(.)\/+$/, "$1");
-+      pathnameBase = removeTrailingSlash(matchedPathname.slice(0, matchedPathname.length - splatValue.length), 1);
-     }
-     const value = captureGroups[index];
-     if (isOptional && !value) {
-@@ -1037,7 +1037,16 @@
- /**
-  * @private
-  */
--const normalizePathname = pathname => pathname.replace(/\/+$/, "").replace(/^\/*/, "/");
-+// Scan from the end to avoid repeated RegExp work on long paths.
-+function removeTrailingSlash(path, minLength = 0) {
-+  let end = path.length;
-+  while (end > minLength && path.charCodeAt(end - 1) === 47) {
-+    end--;
-+  }
-+  return end === path.length ? path : path.slice(0, end);
-+}
-+
-+const normalizePathname = pathname => removeTrailingSlash(pathname).replace(/^\/*/, "/");
- /**
-  * @private
-  */
-diff --git a/dist/router.cjs.js b/dist/router.cjs.js
---- a/dist/router.cjs.js
-+++ b/dist/router.cjs.js
-@@ -1080,7 +1080,7 @@
-   let match = pathname.match(matcher);
-   if (!match) return null;
-   let matchedPathname = match[0];
--  let pathnameBase = matchedPathname.replace(/(.)\/+$/, "$1");
-+  let pathnameBase = removeTrailingSlash(matchedPathname, 1);
-   let captureGroups = match.slice(1);
-   let params = compiledParams.reduce((memo, _ref, index) => {
-     let {
-@@ -1091,7 +1091,7 @@
-     // instead of using params["*"] later because it will be decoded then
-     if (paramName === "*") {
-       let splatValue = captureGroups[index] || "";
--      pathnameBase = matchedPathname.slice(0, matchedPathname.length - splatValue.length).replace(/(.)\/+$/, "$1");
-+      pathnameBase = removeTrailingSlash(matchedPathname.slice(0, matchedPathname.length - splatValue.length), 1);
-     }
-     const value = captureGroups[index];
-     if (isOptional && !value) {
-@@ -1344,7 +1344,16 @@
- /**
-  * @private
-  */
--const normalizePathname = pathname => pathname.replace(/\/+$/, "").replace(/^\/*/, "/");
-+// Scan from the end to avoid repeated RegExp work on long paths.
-+function removeTrailingSlash(path, minLength = 0) {
-+  let end = path.length;
-+  while (end > minLength && path.charCodeAt(end - 1) === 47) {
-+    end--;
-+  }
-+  return end === path.length ? path : path.slice(0, end);
-+}
-+
-+const normalizePathname = pathname => removeTrailingSlash(pathname).replace(/^\/*/, "/");
- 
- /**
-  * @private
-diff --git a/dist/router.umd.js b/dist/router.umd.js
---- a/dist/router.umd.js
-+++ b/dist/router.umd.js
-@@ -1082,7 +1082,7 @@
-     let match = pathname.match(matcher);
-     if (!match) return null;
-     let matchedPathname = match[0];
--    let pathnameBase = matchedPathname.replace(/(.)\/+$/, "$1");
-+    let pathnameBase = removeTrailingSlash(matchedPathname, 1);
-     let captureGroups = match.slice(1);
-     let params = compiledParams.reduce((memo, _ref, index) => {
-       let {
-@@ -1093,7 +1093,7 @@
-       // instead of using params["*"] later because it will be decoded then
-       if (paramName === "*") {
-         let splatValue = captureGroups[index] || "";
--        pathnameBase = matchedPathname.slice(0, matchedPathname.length - splatValue.length).replace(/(.)\/+$/, "$1");
-+        pathnameBase = removeTrailingSlash(matchedPathname.slice(0, matchedPathname.length - splatValue.length), 1);
-       }
-       const value = captureGroups[index];
-       if (isOptional && !value) {
-@@ -1346,7 +1346,16 @@
-   /**
-    * @private
-    */
--  const normalizePathname = pathname => pathname.replace(/\/+$/, "").replace(/^\/*/, "/");
-+  // Scan from the end to avoid repeated RegExp work on long paths.
-+  function removeTrailingSlash(path, minLength = 0) {
-+    let end = path.length;
-+    while (end > minLength && path.charCodeAt(end - 1) === 47) {
-+      end--;
-+    }
-+    return end === path.length ? path : path.slice(0, end);
-+  }
-+
-+  const normalizePathname = pathname => removeTrailingSlash(pathname).replace(/^\/*/, "/");
- 
-   /**
-    * @private
