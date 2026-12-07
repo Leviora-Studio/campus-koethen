@@ -198,6 +198,21 @@ void main() {
     },
   );
 
+  test('a cache that cannot be opened has unknown looks, not none', () async {
+    // "None" would let the clean-up delete every chat's own picture.
+    final EncryptedTalkCache store = EncryptedTalkCache(
+      EncryptedBox(
+        boxName: 'campus_talk_cache_v1',
+        keyStorageKey: 'talk.cache.key.v1',
+        storage: _storage,
+        hive: Hive,
+        initializeHive: () async => throw StateError('unavailable'),
+      ),
+    );
+
+    expect(await store.readChatLooks(), isNull);
+  });
+
   test('wipe removes everything', () async {
     final EncryptedTalkCache store = cache();
     await store.writeRooms(<TalkRoom>[room]);

@@ -56,10 +56,12 @@ class EncryptedTalkCache implements TalkLocalStore {
     }
   }
 
+  /// Null when the cache cannot be read: only a readable cache without looks
+  /// means "none", which lets the clean-up remove unused pictures.
   @override
   Future<Map<String, ChatLookOverride>?> readChatLooks() async {
     try {
-      final String? raw = await _box.read(_looks);
+      final String? raw = await _box.readChecked(_looks);
       return raw == null
           ? <String, ChatLookOverride>{}
           : decodeChatLooks(jsonDecode(raw));

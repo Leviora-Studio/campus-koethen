@@ -600,7 +600,9 @@ Empfangene IDs gelten als unbestätigte Kontaktangaben und können verschlüssel
 auf dem Gerät gespeichert werden. Die App prüft die ID auf zulässige Länge und Zeichen sowie
 gegen die eigene Talk-Nutzer-ID. Erst der Tipp auf „In Campi Anhalt chatten“ startet
 `startDirectChat(userId)` gegen die feste Hochschul-Nextcloud und öffnet die bestehende
-Chat-Route. Talk gibt für einen vorhandenen Direktchat dessen Raum zurück. Ohne verbundenes
+Chat-Route. Talk gibt für einen vorhandenen Direktchat dessen Raum zurück. Ist die Chatliste
+noch nicht geladen, lädt die App sie neu, statt den Chat-Cache mit diesem einen Raum zu
+überschreiben. Ohne verbundenes
 Konto verweist die Aktion auf den bestehenden Login. Scannen und Speichern erstellen keine
 Unterhaltung und senden keine Nachricht. Campus API, Strapi, Telemetrie und Protokolle
 erhalten die ID nicht. Das Trennen von Talk entfernt den Talk-Cache. Bewusst gespeicherte

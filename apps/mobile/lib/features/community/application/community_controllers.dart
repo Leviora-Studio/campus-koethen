@@ -148,6 +148,32 @@ const Duration kTalkRoomsBackgroundInterval = Duration(seconds: 30);
 class TalkRoomsController extends AsyncNotifier<TalkRoomsState> {
   bool _syncing = false;
 
+  /// Whether chats are being got ready now, and the newest list to get ready
+  /// after that round: the list is asked for every few seconds, and on a
+  /// slow network rounds would otherwise pile up.
+  bool _preparing = false;
+  ({Ref ref, List<TalkRoom> rooms})? _nextPreparation;
+
+  void _keepChatsReady(List<TalkRoom> rooms) {
+    _nextPreparation = (ref: ref, rooms: rooms);
+    if (_preparing) return;
+    _preparing = true;
+    unawaited(() async {
+      try {
+        for (
+          ({Ref ref, List<TalkRoom> rooms})? next = _nextPreparation;
+          next != null;
+          next = _nextPreparation
+        ) {
+          _nextPreparation = null;
+          await keepTalkChatsReady(next.ref, next.rooms);
+        }
+      } finally {
+        _preparing = false;
+      }
+    }());
+  }
+
   @override
   Future<TalkRoomsState> build() async {
     ref.watch(talkSessionGenerationProvider);
@@ -156,7 +182,7 @@ class TalkRoomsController extends AsyncNotifier<TalkRoomsState> {
           .read(talkServiceProvider)
           .run((api, credential) => api.rooms(credential));
       await ref.read(talkLocalStoreProvider).writeRooms(rooms);
-      unawaited(keepTalkChatsReady(ref, rooms));
+      _keepChatsReady(rooms);
       return TalkRoomsState(rooms: List<TalkRoom>.unmodifiable(rooms));
     } catch (error) {
       final TalkFailure failure = talkFailureOf(error);
@@ -196,7 +222,7 @@ class TalkRoomsController extends AsyncNotifier<TalkRoomsState> {
         TalkRoomsState(rooms: List<TalkRoom>.unmodifiable(rooms)),
       );
       await ref.read(talkLocalStoreProvider).writeRooms(rooms);
-      unawaited(keepTalkChatsReady(ref, rooms));
+      _keepChatsReady(rooms);
     } catch (_) {
       // The next round tries again; a pull-to-refresh shows the failure.
     } finally {
@@ -243,13 +269,19 @@ class TalkRoomsController extends AsyncNotifier<TalkRoomsState> {
         .read(talkServiceProvider)
         .run((api, credential) => api.createOneToOne(credential, userId));
     final TalkRoomsState? current = state.value;
+    if (current == null) {
+      // No list yet: one room is not the list, and writing it would replace
+      // every cached chat. The list asked for now already holds this one.
+      ref.invalidateSelf();
+      return room;
+    }
     final List<TalkRoom> rooms = <TalkRoom>[
       room,
-      for (final TalkRoom r in current?.rooms ?? const <TalkRoom>[])
+      for (final TalkRoom r in current.rooms)
         if (r.token != room.token) r,
     ];
     state = AsyncData<TalkRoomsState>(
-      TalkRoomsState(rooms: rooms, fromCache: current?.fromCache ?? false),
+      TalkRoomsState(rooms: rooms, fromCache: current.fromCache),
     );
     await ref.read(talkLocalStoreProvider).writeRooms(rooms);
     return room;
@@ -271,13 +303,19 @@ class TalkRoomsController extends AsyncNotifier<TalkRoomsState> {
   }
 
   Future<void> _forget(String token) async {
+    ref.invalidate(communityDirectoryProvider);
+    final TalkRoomsState? current = state.value;
+    if (current == null) {
+      // As in [startDirectChat]: an empty list would replace the cache.
+      ref.invalidateSelf();
+      return;
+    }
     final List<TalkRoom> rooms = <TalkRoom>[
-      for (final TalkRoom r in state.value?.rooms ?? const <TalkRoom>[])
+      for (final TalkRoom r in current.rooms)
         if (r.token != token) r,
     ];
     state = AsyncData<TalkRoomsState>(TalkRoomsState(rooms: rooms));
     await ref.read(talkLocalStoreProvider).writeRooms(rooms);
-    ref.invalidate(communityDirectoryProvider);
   }
 
   Future<void> setFavorite(String token, bool favorite) async {

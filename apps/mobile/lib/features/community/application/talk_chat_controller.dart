@@ -259,10 +259,11 @@ class TalkChatController extends AsyncNotifier<TalkChatState> {
     final TalkChatPage page = await _talk.run(
       (api, c) => api.messages(c, token),
     );
-    final TalkChatState opened = await _accept(
+    final TalkChatState opened = _accept(
       page,
       const TalkChatState(messages: <TalkMessage>[]),
     );
+    await _store(opened.messages, opened.lastCommonRead);
     _follow(stop);
     return opened;
   }
@@ -296,24 +297,21 @@ class TalkChatController extends AsyncNotifier<TalkChatState> {
       return;
     }
     if (!_active) return;
-    final TalkChatState next = await _accept(
+    // Shown before it is stored: anything joined to the chat while the
+    // write runs joins this page and is written after it, so the cache
+    // ends as the chat is shown.
+    final TalkChatState next = _accept(
       page,
       state.value ?? const TalkChatState(messages: <TalkMessage>[]),
     );
+    state = AsyncData<TalkChatState>(next);
+    await _store(next.messages, next.lastCommonRead);
     if (!_active) return;
-    // Where the unread messages began may have been noted meanwhile.
-    final TalkChatState? latest = state.value;
-    state = AsyncData<TalkChatState>(
-      next.copyWith(
-        lastReadAtOpen: latest?.lastReadAtOpen,
-        unreadAtOpen: latest?.unreadAtOpen,
-      ),
-    );
     _follow(stop);
   }
 
-  /// Takes the newest page as the chat and stores it.
-  Future<TalkChatState> _accept(TalkChatPage page, TalkChatState shown) async {
+  /// The chat with the newest page taken as it; the caller stores it.
+  TalkChatState _accept(TalkChatPage page, TalkChatState shown) {
     // The newest page replaces the cache: older cached messages could have
     // been deleted meanwhile without an update reaching this device.
     final List<TalkMessage> fetched = mergeChatMessages(
@@ -324,7 +322,6 @@ class TalkChatController extends AsyncNotifier<TalkChatState> {
     final List<TalkMessage> messages = withoutExpired(fetched, DateTime.now());
     // Talk leaves it out where nothing changed; the last seen still holds.
     final int? read = page.lastCommonRead ?? shown.lastCommonRead;
-    await _store(messages, read);
     return TalkChatState(
       messages: messages,
       canLoadOlder: page.messages.length >= 100,
@@ -443,16 +440,33 @@ class TalkChatController extends AsyncNotifier<TalkChatState> {
   }
 
   Future<void> _poll(Completer<void> stop) async {
+    // One listener on [stop] for the whole loop. Each request and pause gets
+    // its own cancellation, ended from here: a callback added to [stop] every
+    // round would pile up for as long as the chat stays open.
+    Completer<void>? running;
+    unawaited(
+      stop.future.then((_) {
+        final Completer<void>? current = running;
+        if (current != null && !current.isCompleted) current.complete();
+      }),
+    );
+    Future<void> nextCancellation() {
+      final Completer<void> next = running = Completer<void>();
+      if (stop.isCompleted) next.complete();
+      return next.future;
+    }
+
     int failures = 0;
     while (_active && !stop.isCompleted) {
       try {
+        final Future<void> canceled = nextCancellation();
         final TalkChatPage page = await _talk.run(
           (api, c) => api.messages(
             c,
             token,
             lastKnownMessageId: _lastKnown,
             lookIntoFuture: true,
-            canceled: stop.future,
+            canceled: canceled,
           ),
         );
         if (!_active) return;
@@ -477,19 +491,22 @@ class TalkChatController extends AsyncNotifier<TalkChatState> {
           return;
         }
         failures++;
-        await _sleep(Duration(seconds: (5 * failures).clamp(5, 60)), stop);
+        await _sleep(
+          Duration(seconds: (5 * failures).clamp(5, 60)),
+          nextCancellation(),
+        );
       }
     }
   }
 
-  Future<void> _sleep(Duration duration, Completer<void> stop) {
+  Future<void> _sleep(Duration duration, Future<void> canceled) {
     final Completer<void> done = Completer<void>();
     _backoff?.cancel();
     _backoff = Timer(duration, () {
       if (!done.isCompleted) done.complete();
     });
     unawaited(
-      stop.future.then((_) {
+      canceled.then((_) {
         _backoff?.cancel();
         if (!done.isCompleted) done.complete();
       }),
