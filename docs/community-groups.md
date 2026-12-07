@@ -650,7 +650,10 @@ Push-Server, kein APNs und kein FCM.
   Neuladen erscheinen. Im Hintergrund läuft kein Timer.
 - **Im Hintergrund:** Abruf von `GET /ocs/v2.php/apps/notifications/api/v2/notifications`,
   gefiltert auf Talk. Die Einstellungen der Person pro Unterhaltung sind dort schon berücksichtigt.
-  Bereits gemeldete IDs merkt sich die App lokal.
+  Bereits gemeldete IDs merkt sich die App im Keychain/Keystore (nicht im Hive-Cache: der
+  Hintergrundabruf läuft in einem eigenen Isolate, und eine Hive-Box darf nicht in zwei Isolates
+  zugleich offen sein). Er öffnet keinen Hive-Cache; nur wenn es etwas zu melden gibt, fragt er
+  Talks Raumliste ab und hält sie im Arbeitsspeicher.
 - Unterhaltungen, die in Talk als „sensibel“ markiert sind, erzeugen nur einen allgemeinen Text
   ohne Inhalt.
 
@@ -730,8 +733,9 @@ Stand 05.12.2026. Code: `apps/cms/src/api/community-*`, `apps/backend/src/module
 - **Erster Hintergrundlauf ist nur eine Grundlinie:** Er merkt sich die vorhandenen
   Benachrichtigungs-IDs, ohne Hinweise zu zeigen, damit nach dem Einschalten keine Flut alter
   Meldungen erscheint. Höchstens fünf Hinweise pro Lauf; gemerkte IDs höchstens 500.
-- **Unbekannte Unterhaltungen gelten als sensibel:** Ist eine Unterhaltung nicht im lokalen Cache
-  oder als sensibel markiert, zeigt der Hinweis nur den allgemeinen Text.
+- **Unbekannte Unterhaltungen gelten als sensibel:** Ist eine Unterhaltung nicht in Talks
+  Raumliste, schlägt deren Abruf fehl oder ist sie als sensibel markiert, zeigt der Hinweis nur den
+  allgemeinen Text.
 
 **Entscheidungen innerhalb des Konzepts**
 

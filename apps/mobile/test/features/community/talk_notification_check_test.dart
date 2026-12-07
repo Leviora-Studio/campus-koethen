@@ -1,6 +1,8 @@
 // Campus Köthen App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
+import 'dart:io';
+
 import 'package:campus_koethen/features/community/application/talk_notification_check.dart';
 import 'package:campus_koethen/features/community/domain/talk_message.dart';
 import 'package:campus_koethen/features/community/domain/talk_room.dart';
@@ -18,27 +20,36 @@ TalkNotification _n(int id, String token) => TalkNotification(
 );
 
 void main() {
-  late InMemoryTalkLocalStore store;
+  late InMemoryTalkNotificationCursor store;
+  late List<TalkRoom> rooms;
+  late int roomFetches;
   late List<TalkNotificationContent> shown;
 
   setUp(() {
-    store = InMemoryTalkLocalStore()
-      ..rooms = <TalkRoom>[
-        demoRoom('demoopen', 'Offen'),
-        TalkRoom(
-          token: 'demosens',
-          type: TalkRoomType.group,
-          displayName: 'Sensibel',
-          isSensitive: true,
-        ),
-      ];
+    store = InMemoryTalkNotificationCursor();
+    rooms = <TalkRoom>[
+      demoRoom('demoopen', 'Offen'),
+      TalkRoom(
+        token: 'demosens',
+        type: TalkRoomType.group,
+        displayName: 'Sensibel',
+        isSensitive: true,
+      ),
+    ];
+    roomFetches = 0;
     shown = <TalkNotificationContent>[];
   });
+
+  Future<List<TalkRoom>> fetchRooms() async {
+    roomFetches++;
+    return rooms;
+  }
 
   Future<int> run(List<TalkNotification> pending, {int maxPerRun = 5}) =>
       checkTalkNotifications(
         fetch: () async => pending,
-        store: store,
+        fetchRooms: fetchRooms,
+        seen: store,
         notify: (TalkNotificationContent c) async => shown.add(c),
         genericTitle: 'GENERIC-TITLE',
         genericBody: 'GENERIC-BODY',
@@ -97,7 +108,8 @@ void main() {
     await expectLater(
       checkTalkNotifications(
         fetch: () async => throw StateError('offline'),
-        store: store,
+        fetchRooms: fetchRooms,
+        seen: store,
         notify: (TalkNotificationContent c) async => shown.add(c),
         genericTitle: 'T',
         genericBody: 'B',
@@ -108,9 +120,66 @@ void main() {
     expect(shown, isEmpty);
   });
 
+  test('the room list is asked for only when there is something new', () async {
+    store.notified = <int>[1];
+    await run(<TalkNotification>[_n(1, 'demoopen')]);
+    expect(roomFetches, 0);
+
+    store.notified = null;
+    await run(<TalkNotification>[_n(2, 'demoopen')]);
+    expect(roomFetches, 0, reason: 'a baseline run shows nothing');
+  });
+
+  test(
+    'a failed room list falls back to the generic text, never the content',
+    () async {
+      store.notified = <int>[];
+      await checkTalkNotifications(
+        fetch: () async => <TalkNotification>[_n(5, 'demoopen')],
+        fetchRooms: () async => throw StateError('offline'),
+        seen: store,
+        notify: (TalkNotificationContent c) async => shown.add(c),
+        genericTitle: 'GENERIC-TITLE',
+        genericBody: 'GENERIC-BODY',
+      );
+      expect(shown.single.title, 'GENERIC-TITLE');
+      expect(shown.single.body, 'GENERIC-BODY');
+      expect(store.notified, <int>[5]);
+    },
+  );
+
   test('notification ids are stable and in their own range', () {
     expect(talkNotificationSystemId(42), talkNotificationSystemId(42));
     expect(talkNotificationSystemId(42), isNot(talkNotificationSystemId(43)));
     expect(talkNotificationSystemId(42), greaterThanOrEqualTo(0));
+  });
+
+  // A source guard: Hive keeps one copy of a box per isolate and does not
+  // lock the file, so the headless background engine must never open the
+  // Talk cache the app itself may have open at the same time.
+  test('the background task opens no Hive box', () {
+    for (final String path in <String>[
+      'lib/features/community/data/talk_notification_runtime.dart',
+      'lib/features/community/application/talk_notification_check.dart',
+    ]) {
+      final List<String> imports = File(path)
+          .readAsLinesSync()
+          .where((String line) => line.trimLeft().startsWith('import '))
+          .map((String line) => line.toLowerCase())
+          .toList();
+      expect(imports, isNotEmpty, reason: path);
+      for (final String forbidden in <String>[
+        'encrypted_talk_cache',
+        'talk_local_store',
+        'encrypted_box',
+        'hive',
+      ]) {
+        expect(
+          imports.where((String line) => line.contains(forbidden)),
+          isEmpty,
+          reason: '$path imports $forbidden',
+        );
+      }
+    }
   });
 }

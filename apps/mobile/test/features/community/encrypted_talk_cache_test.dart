@@ -92,7 +92,7 @@ void main() {
     mentionsSelf: true,
   );
 
-  test('roundtrips rooms, tags, messages and notified ids', () async {
+  test('roundtrips rooms, tags and messages', () async {
     final EncryptedTalkCache store = cache();
     await store.writeRooms(<TalkRoom>[room]);
     await store.writeTags(const <TalkTag>[
@@ -100,7 +100,6 @@ void main() {
       TalkTag(id: '10', name: 'Demo Studium', sortOrder: 1, collapsed: true),
     ]);
     await store.writeMessages('demo1234', <TalkMessage>[message]);
-    await store.writeNotifiedIds(<int>[1, 2, 3]);
 
     final TalkRoom read = (await store.readRooms())!.single;
     expect(read.token, room.token);
@@ -136,8 +135,6 @@ void main() {
     expect(m.reactions, <String, int>{'👍': 2});
     expect(m.ownReactions, <String>{'👍'});
     expect(m.mentionsSelf, isTrue);
-
-    expect(await store.readNotifiedIds(), <int>[1, 2, 3]);
   });
 
   test('stores nothing readable in plain text on disk', () async {
@@ -151,7 +148,7 @@ void main() {
     expect(String.fromCharCodes(bytes), isNot(contains('Demo-Text')));
   });
 
-  test('keeps only the newest messages and notified ids', () async {
+  test('keeps only the newest messages', () async {
     final EncryptedTalkCache store = cache();
     await store.writeMessages('demo1234', <TalkMessage>[
       for (int i = 0; i < EncryptedTalkCache.maxCachedMessages + 5; i++)
@@ -166,13 +163,6 @@ void main() {
     final List<TalkMessage> read = (await store.readMessages('demo1234'))!;
     expect(read, hasLength(EncryptedTalkCache.maxCachedMessages));
     expect(read.first.id, 5);
-
-    await store.writeNotifiedIds(<int>[
-      for (int i = 0; i < EncryptedTalkCache.maxNotifiedIds + 1; i++) i,
-    ]);
-    final List<int> ids = (await store.readNotifiedIds())!;
-    expect(ids, hasLength(EncryptedTalkCache.maxNotifiedIds));
-    expect(ids.first, 1);
   });
 
   test('keeps how far everyone has read, per chat', () async {

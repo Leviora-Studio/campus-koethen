@@ -12,7 +12,7 @@ import '../../notifications/data/local_notification_gateway.dart';
 import '../../notifications/domain/notification_category.dart';
 import '../../notifications/domain/notification_gateway.dart';
 import '../application/talk_notification_check.dart';
-import 'encrypted_talk_cache.dart';
+import 'secure_talk_notification_cursor.dart';
 import 'talk_http_client.dart';
 
 NotificationChannelSpec talkChannel(AppLocalizations l10n) =>
@@ -27,7 +27,8 @@ NotificationChannelSpec talkChannel(AppLocalizations l10n) =>
 /// Runs on a headless engine: reads the opt-in from SharedPreferences, the
 /// Talk app password from the keychain/keystore (readable after first
 /// unlock), asks only `cloud.hs-anhalt.de` and shows local notifications.
-/// Nothing is sent anywhere else.
+/// Nothing is sent anywhere else. It opens no Hive box: the app may have the
+/// Talk cache open in its own isolate at the same time.
 Future<void> runTalkNotificationTask() async {
   final SharedPreferencesStore preferences = await SharedPreferencesStore.open(
     reload: true,
@@ -63,7 +64,8 @@ Future<void> runTalkNotificationTask() async {
   final TalkHttpClient talk = TalkHttpClient();
   await checkTalkNotifications(
     fetch: () => talk.notifications(credential),
-    store: EncryptedTalkCache(),
+    fetchRooms: () => talk.rooms(credential),
+    seen: SecureTalkNotificationCursor(appSecureStorage()),
     genericTitle: strings.notificationTalkGenericTitle,
     genericBody: strings.notificationTalkGenericBody,
     notify: (TalkNotificationContent content) => notifications.showTalkMessage(

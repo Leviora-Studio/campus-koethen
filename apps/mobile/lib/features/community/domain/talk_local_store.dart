@@ -33,10 +33,6 @@ abstract interface class TalkLocalStore {
   Future<int?> readCommonRead(String token);
   Future<void> writeCommonRead(String token, int messageId);
 
-  /// Notification ids already shown as a local notification, newest last.
-  Future<List<int>?> readNotifiedIds();
-  Future<void> writeNotifiedIds(List<int> ids);
-
   /// Each chat's own wallpaper and colour, keyed by token. `null` when the
   /// cache cannot be read (as opposed to empty), so nothing is cleaned up
   /// on a guess.

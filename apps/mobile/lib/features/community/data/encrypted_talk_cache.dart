@@ -30,15 +30,11 @@ class EncryptedTalkCache implements TalkLocalStore {
   /// Messages kept per chat; older ones are reloaded from Talk on demand.
   static const int maxCachedMessages = 100;
 
-  /// Notification ids remembered to avoid showing one twice.
-  static const int maxNotifiedIds = 500;
-
   static const String _rooms = 'rooms.v1';
   static const String _tags = 'tags.v1';
 
   /// The sections of earlier versions; read once for the move to Talk.
   static const String _localSections = 'folders.v1';
-  static const String _notified = 'notified.v1';
   static const String _looks = 'looks.v1';
   static String _chat(String token) => 'chat.v1.$token';
   static String _commonRead(String token) => 'chatread.v1.$token';
@@ -140,24 +136,6 @@ class EncryptedTalkCache implements TalkLocalStore {
     if (!isValidTalkToken(token)) return Future<void>.value();
     return _writeJson(_commonRead(token), messageId);
   }
-
-  @override
-  Future<List<int>?> readNotifiedIds() async {
-    final Object? json = await _readJson(_notified);
-    if (json is! List) return null;
-    return <int>[
-      for (final Object? id in json)
-        if (id is int) id,
-    ];
-  }
-
-  @override
-  Future<void> writeNotifiedIds(List<int> ids) => _writeJson(
-    _notified,
-    ids.length > maxNotifiedIds
-        ? ids.sublist(ids.length - maxNotifiedIds)
-        : ids,
-  );
 
   /// Deletes everything and keeps this instance closed afterwards: a request
   /// that was still running at logout and answers late must not recreate the

@@ -13,6 +13,7 @@ import 'package:campus_koethen/features/community/domain/talk_capabilities.dart'
 import 'package:campus_koethen/features/community/domain/talk_failure.dart';
 import 'package:campus_koethen/features/community/domain/talk_local_store.dart';
 import 'package:campus_koethen/features/community/domain/talk_message.dart';
+import 'package:campus_koethen/features/community/domain/talk_notification_cursor.dart';
 import 'package:campus_koethen/features/community/domain/talk_photo_store.dart';
 import 'package:campus_koethen/features/community/domain/talk_poll.dart';
 import 'package:campus_koethen/features/community/domain/talk_room.dart';
@@ -81,7 +82,6 @@ class InMemoryTalkLocalStore implements TalkLocalStore {
   LocalChatSections? localSections;
   final Map<String, List<TalkMessage>> messages = <String, List<TalkMessage>>{};
   final Map<String, int> commonRead = <String, int>{};
-  List<int>? notified;
   int wipes = 0;
   Map<String, ChatLookOverride>? looks;
 
@@ -119,10 +119,6 @@ class InMemoryTalkLocalStore implements TalkLocalStore {
   Future<void> writeCommonRead(String token, int messageId) async =>
       commonRead[token] = messageId;
   @override
-  Future<List<int>?> readNotifiedIds() async => notified;
-  @override
-  Future<void> writeNotifiedIds(List<int> ids) async => notified = ids;
-  @override
   Future<bool> wipe() async {
     wipes++;
     rooms = null;
@@ -130,10 +126,19 @@ class InMemoryTalkLocalStore implements TalkLocalStore {
     localSections = null;
     messages.clear();
     commonRead.clear();
-    notified = null;
     looks = null;
     return true;
   }
+}
+
+/// The ids of Talk hints already shown, in memory.
+class InMemoryTalkNotificationCursor implements TalkNotificationCursor {
+  List<int>? notified;
+
+  @override
+  Future<List<int>?> read() async => notified;
+  @override
+  Future<void> write(List<int> ids) async => notified = ids;
 }
 
 /// Kept chat photos in memory, by path.

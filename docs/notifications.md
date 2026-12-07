@@ -405,8 +405,11 @@ Neben dem Mailjob gibt es einen zweiten nativen Läufer, der nicht an einen Dien
   die Unterhaltung in Talk als sensibel markiert oder unbekannt, erscheint nur ein allgemeiner Text.
   Der erste Lauf nach dem Einschalten merkt sich nur die vorhandenen Kennungen (keine Hinweise);
   danach höchstens fünf Hinweise pro Lauf.
-  Bereits gemeldete Benachrichtigungskennungen merkt sich die App verschlüsselt lokal (höchstens
-  500).
+  Bereits gemeldete Benachrichtigungskennungen merkt sich die App im Keychain/Keystore neben dem
+  Talk-App-Passwort (höchstens 500); sie werden beim Trennen von Talk mitgelöscht. Der
+  Hintergrundabruf öffnet keinen Hive-Cache, weil die App denselben Cache gleichzeitig in ihrem
+  eigenen Isolate geöffnet haben kann. Ob eine Unterhaltung sensibel ist, erfährt er bei Bedarf
+  aus Talks Raumliste; sie bleibt nur im Arbeitsspeicher.
 - Die tatsächliche Verzögerung bestimmt das Betriebssystem: Android meist 15 bis 60 Minuten, im
   Energiesparmodus länger; iOS ohne festes Intervall und nach dem Wegwischen im App-Umschalter
   gar nicht. Die Einstellung sagt das offen und empfiehlt für sofortige Hinweise die offizielle

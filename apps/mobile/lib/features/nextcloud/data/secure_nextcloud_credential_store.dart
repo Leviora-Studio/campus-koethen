@@ -15,19 +15,24 @@ class SecureNextcloudCredentialStore implements NextcloudCredentialStore {
   /// The separate app password of the Talk community groups. It is issued by
   /// its own Login Flow, so signing out of one feature never revokes the
   /// other (`docs/community-groups.md` § 6.2).
+  ///
+  /// Clearing it also deletes the ids of the Talk hints already shown, so a
+  /// later account starts with a baseline again.
   SecureNextcloudCredentialStore.talk([FlutterSecureStorage? storage])
-    : this._prefixed(storage, 'talk');
+    : this._prefixed(storage, 'talk', const <String>[talkNotificationsSeenKey]);
 
   SecureNextcloudCredentialStore._prefixed(
     FlutterSecureStorage? storage,
-    String prefix,
-  ) : _storage = storage ?? appSecureStorage(),
-      _keys = <String>[
-        '$prefix.server',
-        '$prefix.loginName',
-        '$prefix.userId',
-        '$prefix.appPassword',
-      ];
+    String prefix, [
+    List<String> clearedWith = const <String>[],
+  ]) : _storage = storage ?? appSecureStorage(),
+       _keys = <String>[
+         '$prefix.server',
+         '$prefix.loginName',
+         '$prefix.userId',
+         '$prefix.appPassword',
+       ],
+       _clearedWith = clearedWith;
 
   final FlutterSecureStorage _storage;
 
@@ -39,7 +44,13 @@ class SecureNextcloudCredentialStore implements NextcloudCredentialStore {
   static const String talkLoginNameKey = 'talk.loginName';
   static const String talkAppPasswordKey = 'talk.appPassword';
 
+  /// The ids of the Talk hints already shown (`SecureTalkNotificationCursor`).
+  static const String talkNotificationsSeenKey = 'talk.notifications.seen.v1';
+
   final List<String> _keys;
+
+  /// Further values of the feature that go when its credential goes.
+  final List<String> _clearedWith;
 
   @override
   Future<NextcloudCredential?> read() async {
@@ -103,14 +114,15 @@ class SecureNextcloudCredentialStore implements NextcloudCredentialStore {
   @override
   Future<void> clear() async {
     Object? failure;
-    for (final String key in _keys) {
+    final List<String> keys = <String>[..._keys, ..._clearedWith];
+    for (final String key in keys) {
       try {
         await _storage.delete(key: key);
       } catch (error) {
         failure ??= error;
       }
     }
-    for (final String key in _keys) {
+    for (final String key in keys) {
       try {
         if (await _storage.read(key: key) != null) {
           failure ??= StateError('secure storage value survived deletion');
