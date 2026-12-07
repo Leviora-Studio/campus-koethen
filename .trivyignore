@@ -9,7 +9,33 @@
 # what was checked, why the finding does not apply, and what keeps it from
 # silently becoming real again.
 
-# There are currently NO active exceptions. The former entries for
+# ---------------------------------------------------------------------------
+# CVE-2026-139998 / GHSA-x8j4-g9rr-8j87 — react-router 6.30.6 (CMS image)
+# REVIEW-BY 2027-03-07 (the exp: below makes Trivy enforce it again then)
+#
+# What the advisory is: polynomial-time RegExp work in matchPath/matchRoutes
+# and relative path resolution when a path ends in many slashes. Fixed upstream
+# only in 7.18.3 / 8.3.1; there is no 6.x release with the fix.
+#
+# Why we cannot upgrade: Strapi 5 (5.65.0, the latest) requires
+# react-router-dom ^6.30.3 for its admin panel.
+#
+# Why the finding does not apply: in v6 the affected code lives in
+# @remix-run/router, not in react-router itself.
+# patches/remix-run__router@1.23.4.patch backports the upstream fix (308d206):
+# matchPath, normalizePathname and resolvePathname all use the linear
+# removeTrailingSlash scan. The CMS server never routes with react-router; it
+# only runs in the pre-built admin bundle, which is built from the patched
+# package. Trivy matches the version string, so it cannot see the backport.
+#
+# What keeps it from becoming real again: apps/cms/test/react-router-paths.test.ts
+# fails if a router bundle still contains the trailing-slash RegExps or if
+# resolving a path of 200 000 slashes is not linear, and pnpm refuses to
+# install if the patch no longer applies. Remove this entry when Strapi moves
+# to React Router 7.
+CVE-2026-139998 exp:2027-03-07
+
+# The former entries for
 # brace-expansion (CVE-2026-14257), deepmerge-ts (CVE-2026-40345), js-yaml
 # (GHSA-5p4m-2wfm-xmqj, CVE-2026-59870) and nanoid (CVE-2026-67213) were removed
 # on 2026-10-11: the overrides in pnpm-workspace.yaml force every affected line
