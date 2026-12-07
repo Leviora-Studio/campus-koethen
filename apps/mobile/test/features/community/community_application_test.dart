@@ -13,7 +13,6 @@ import 'package:campus_koethen/features/community/application/talk_chat_controll
 import 'package:campus_koethen/features/community/domain/community_directory.dart';
 import 'package:campus_koethen/features/community/domain/community_folders.dart';
 import 'package:campus_koethen/features/community/domain/community_tags.dart';
-import 'package:campus_koethen/features/community/domain/talk_api.dart';
 import 'package:campus_koethen/features/community/domain/talk_capabilities.dart';
 import 'package:campus_koethen/features/community/domain/talk_failure.dart';
 import 'package:campus_koethen/features/community/domain/talk_message.dart';
