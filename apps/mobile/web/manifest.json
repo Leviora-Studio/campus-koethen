@@ -1,11 +1,11 @@
 {
-    "name": "Campus Köthen",
-    "short_name": "Campus Köthen",
+    "name": "Campi Anhalt",
+    "short_name": "Campi Anhalt",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#FAF7F8",
     "theme_color": "#C2185B",
-    "description": "Die unabhängige, inoffizielle Campus-App für Köthen.",
+    "description": "Die unabhängige, inoffizielle Campus-App für Köthen, Bernburg und Dessau.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

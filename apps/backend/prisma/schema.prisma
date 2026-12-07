@@ -1,4 +1,4 @@
-// Campus Köthen — operational database (campus_app_<env>)
+// Campi Anhalt — operational database (campus_app_<env>)
 //
 // This database holds ONLY imported canteen data and synchronisation state.
 // Editorial content lives in Strapi and is never mirrored here.

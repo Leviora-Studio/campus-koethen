@@ -1,4 +1,4 @@
-// Campus Köthen App · AGPL-3.0-only
+// Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
 /// Contextual entry points C and D of the UX spec (§ 2.2).

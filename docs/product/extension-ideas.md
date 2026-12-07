@@ -1,6 +1,6 @@
 # Erweiterungsideen für Studierende der Hochschule Anhalt
 
-Campus Köthen App · `AGPL-3.0-only` · Copyright © 2026 Leviora Studio and Jona Loreen Sommer
+Campi Anhalt App · `AGPL-3.0-only` · Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
 Stand: 16. Oktober 2026. Eine **Ideensammlung, keine Zusage**: Nichts davon ist beschlossen oder
 geplant. Jede Idee ist gegen `AGENTS.md` §2 (Systemgrenzen) und `docs/product/mvp.md` (Nicht-Ziele)

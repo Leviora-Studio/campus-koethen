@@ -1,4 +1,4 @@
-# Campus Köthen — DEV deployment contract for myaioffice.de
+# Campi Anhalt — DEV deployment contract for myaioffice.de
 #
 # This file mirrors the manually operated server stack. CI builds immutable
 # images but never deploys them. A human updates the sha- tags, runs the

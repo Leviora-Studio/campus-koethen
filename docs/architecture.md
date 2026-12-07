@@ -1,6 +1,6 @@
 # Architektur
 
-Campus Köthen App · `AGPL-3.0-only` · Copyright © 2026 Leviora Studio and Jona Loreen Sommer
+Campi Anhalt App · `AGPL-3.0-only` · Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
 ---
 
@@ -313,7 +313,7 @@ Bedrohungsmodell, Sicherheitszusagen und manueller Testcheckliste.
 
 Der Antragsdienst ist **nicht nutzerauthentifiziert**. Er steht hier trotzdem, weil die Begründung
 dieselbe ist wie bei den übrigen Direktdiensten: die Einreichung trägt den Namen der antragstellenden Person
-und eine Kopie des Studierendenausweises, und genau solche Daten sollen kein Campus-Köthen-Backend
+und eine Kopie des Studierendenausweises, und genau solche Daten sollen kein Campi-Anhalt-Backend
 erreichen. Es gibt hier keine Sitzung zum Beenden — der entsprechende Weg heißt daher „lokale Daten
 löschen" und nicht „abmelden".
 

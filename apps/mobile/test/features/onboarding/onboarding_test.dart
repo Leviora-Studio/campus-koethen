@@ -1,4 +1,4 @@
-// Campus Köthen App · AGPL-3.0-only
+// Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
 import 'dart:async';
@@ -236,7 +236,7 @@ void main() {
     // A project rule, not a footnote: the app must never look official.
     expect(
       find.textContaining(
-        'Campus Köthen ist keine offizielle App der Hochschule Anhalt.',
+        'Campi Anhalt ist keine offizielle App der Hochschule Anhalt.',
       ),
       findsOneWidget,
     );

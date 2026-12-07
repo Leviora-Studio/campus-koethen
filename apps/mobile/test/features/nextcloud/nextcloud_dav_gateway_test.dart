@@ -1,4 +1,4 @@
-// Campus Köthen App · AGPL-3.0-only
+// Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
 import 'dart:async';
@@ -34,7 +34,7 @@ void main() {
         dio.options.headers[HttpHeaders.userAgentHeader],
         kNextcloudUserAgent,
       );
-      expect(kNextcloudUserAgent, startsWith('Campus Koethen'));
+      expect(kNextcloudUserAgent, startsWith('Campi Anhalt'));
     });
 
     test('is printable ASCII only', () {

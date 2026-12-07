@@ -1,4 +1,4 @@
-# Campus Köthen DEV deployment — myaioffice.de
+# Campi Anhalt DEV deployment — myaioffice.de
 
 This directory is the versioned contract for the manually operated DEV stack.
 GitHub Actions builds and scans immutable images; it never connects to the

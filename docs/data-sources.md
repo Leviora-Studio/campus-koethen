@@ -1,6 +1,6 @@
 # Datenquellen
 
-Campus Köthen App · `AGPL-3.0-only`
+Campi Anhalt App · `AGPL-3.0-only`
 
 ---
 
@@ -46,7 +46,7 @@ Inhalte erhalten (siehe [`../AGENTS.md`](../AGENTS.md) §2).
 Mail, Prüfungsportale, Moodle und Nextcloud sind nutzerauthentifiziert. Der Antragsdienst ist es
 **nicht** — ausschlaggebend ist der
 Inhalt: Eine Einreichung trägt den Namen der antragstellenden Person und eine Kopie des
-Studierendenausweises. Genau solche Daten sollen kein Campus-Köthen-Backend erreichen.
+Studierendenausweises. Genau solche Daten sollen kein Campi-Anhalt-Backend erreichen.
 
 Details in §7. Für sie gilt umgekehrt: **kein** Backend darf sie jemals abrufen.
 
@@ -433,7 +433,7 @@ Vollständige Beschreibung inklusive Redaktionshandbuch: [public-calendars.md](p
 Der Hochschulsport der Hochschule Anhalt veröffentlicht seine Kurse auf
 [anny](https://anny.co/b/hochschulsport). Der Worker liest die öffentliche Liste, ordnet sie zu und
 speichert sie in PostgreSQL; die App liest sie über `GET /v1/sports` ([api.md](api.md) §11b). Die
-App ruft anny **nie** direkt ab. Gebucht wird ausschließlich auf anny im Browser; Campus Köthen
+App ruft anny **nie** direkt ab. Gebucht wird ausschließlich auf anny im Browser; Campi Anhalt
 kennt kein anny-Konto, kein Login und keine Buchung. Vollständige Konzeption:
 [sports.md](sports.md).
 

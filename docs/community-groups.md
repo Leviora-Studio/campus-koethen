@@ -1,11 +1,11 @@
-<!-- Campus Köthen App · AGPL-3.0-only · Copyright © 2026 Leviora Studio and Jona Loreen Sommer -->
+<!-- Campi Anhalt App · AGPL-3.0-only · Copyright © 2026 Leviora Studio and Jona Loreen Sommer -->
 
 # Chats und Community-Gruppen über Nextcloud Talk
 
 **Status:** umgesetzt (05.12.2026). Entscheidungen und Abweichungen der Umsetzung stehen in
 [§ 13](#13-umsetzung-entscheidungen-und-abweichungen).
 
-Campus Köthen bekommt ein Verzeichnis von Gruppen-Chats, das auf Nextcloud Talk der Hochschule
+Campi Anhalt bekommt ein Verzeichnis von Gruppen-Chats, das auf Nextcloud Talk der Hochschule
 (`https://cloud.hs-anhalt.de`) aufsetzt. Studierende finden Gruppen nach Standort und Kategorie,
 treten mit einem Tipp bei und chatten direkt in der App. Das Campus-Backend erfährt dabei nie, wer
 eine Gruppe erstellt oder welcher Gruppe jemand beitritt. Im selben Bereich „Chats“ lassen sich
@@ -186,7 +186,7 @@ Wie bei Moodle ([`moodle.md`](moodle.md) § 3), zentral und nicht umgehbar:
 - **Nur HTTPS, nur Host `cloud.hs-anhalt.de`**, vor jedem Request geprüft.
 - **Redirects werden nie mit Zugangsdaten verfolgt**; ein `3xx` wird abgelehnt.
 - Header `OCS-APIRequest: true`, `Accept: application/json`, Basic-Auth mit Login-Name und
-  App-Passwort. Ein aussagekräftiger User-Agent (`Campus Koethen (Community-Gruppen)`), damit
+  App-Passwort. Ein aussagekräftiger User-Agent (`Campi Anhalt (Community-Gruppen)`), damit
   das Gerät in Nextcloud unter „Geräte & Sitzungen“ erkennbar ist. Der User-Agent besteht nur
   aus druckbarem ASCII: `dart:io` sendet ein „ö“ als einzelnes Latin-1-Byte, und die
   Hochschul-Nextcloud beantwortet den Start von Login Flow v2 darauf mit `500`.
@@ -596,7 +596,7 @@ werden.
 
 Empfangene IDs gelten als unbestätigte Kontaktangaben und können verschlüsselt mit der Karte
 auf dem Gerät gespeichert werden. Die App prüft die ID auf zulässige Länge und Zeichen sowie
-gegen die eigene Talk-Nutzer-ID. Erst der Tipp auf „In Campus Köthen chatten“ startet
+gegen die eigene Talk-Nutzer-ID. Erst der Tipp auf „In Campi Anhalt chatten“ startet
 `startDirectChat(userId)` gegen die feste Hochschul-Nextcloud und öffnet die bestehende
 Chat-Route. Talk gibt für einen vorhandenen Direktchat dessen Raum zurück. Ohne verbundenes
 Konto verweist die Aktion auf den bestehenden Login. Scannen und Speichern erstellen keine

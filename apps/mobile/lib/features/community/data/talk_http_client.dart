@@ -1,4 +1,4 @@
-// Campus Köthen App · AGPL-3.0-only
+// Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
 import 'dart:async';
@@ -34,7 +34,7 @@ import 'talk_parsers.dart';
 ///
 /// ASCII only, hence "Koethen": dart:io sends a header's code units as raw
 /// bytes, and the university's Nextcloud answers a Latin-1 "ö" with 500.
-const String kTalkUserAgent = 'Campus Koethen (Community-Gruppen)';
+const String kTalkUserAgent = 'Campi Anhalt (Community-Gruppen)';
 
 const Duration kTalkConnectTimeout = Duration(seconds: 15);
 const Duration kTalkReceiveTimeout = Duration(seconds: 30);

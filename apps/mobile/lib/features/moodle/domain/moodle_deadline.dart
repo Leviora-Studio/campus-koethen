@@ -1,4 +1,4 @@
-// Campus Köthen App · AGPL-3.0-only
+// Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
 import 'package:meta/meta.dart';
@@ -7,7 +7,7 @@ import 'package:meta/meta.dart';
 ///
 /// This is the value the cross-source calendar consumes as its second source.
 /// It is produced purely locally from a direct Moodle call and is never mirrored
-/// to any Campus-Köthen backend.
+/// to any Campi-Anhalt backend.
 @immutable
 class MoodleDeadline {
   const MoodleDeadline({

@@ -1,6 +1,6 @@
 # AGENTS.md — Verbindliche Regeln für die Arbeit an diesem Repository
 
-Projekt: **Campus Köthen App** · Lizenz: **AGPL-3.0-only** · `Copyright © 2026 Leviora Studio and Jona Loreen Sommer`
+Projekt: **Campi Anhalt App** · Lizenz: **AGPL-3.0-only** · `Copyright © 2026 Leviora Studio and Jona Loreen Sommer`
 
 Diese Datei ist für automatisierte und menschliche Beiträge gleichermaßen verbindlich.
 
@@ -8,7 +8,7 @@ Diese Datei ist für automatisierte und menschliche Beiträge gleichermaßen ver
 
 ## 1. Projektidentität — nicht verhandelbar
 
-- Sichtbarer App-Name: **Campus Köthen**. Technische Kennungen: Android-`applicationId`
+- Sichtbarer App-Name: **Campi Anhalt**. Technische Kennungen: Android-`applicationId`
   `erikengler.campuskoethen` (Kotlin-Namespace `dev.erikengler.campuskoethen`), iOS-Bundle-ID
   `campus-koethen` (Widget `campus-koethen.CampusCalendarWidget`). Diese Store-Kennungen werden
   nicht geändert — eine neue Kennung wäre im Store eine neue App ohne Update-Pfad.
@@ -25,7 +25,7 @@ Diese Datei ist für automatisierte und menschliche Beiträge gleichermaßen ver
   Stores bereitgestellt. Betreiberin des Campus-Backends und Herausgeberin der redaktionellen
   Inhalte ist die **Studierendenschaft der Hochschule Anhalt**, Körperschaft des öffentlichen
   Rechts, vertreten durch den Sprecherrat des Studierendenrates. Die Hochschule Anhalt selbst
-  bleibt von beiden Rollen getrennt; Campus Köthen ist keine offizielle Hochschul-App.
+  bleibt von beiden Rollen getrennt; Campi Anhalt ist keine offizielle Hochschul-App.
 
 ## 2. Systemgrenzen — Architekturverstöße sind Blocker
 
@@ -64,7 +64,7 @@ Diese Datei ist für automatisierte und menschliche Beiträge gleichermaßen ver
      klassifizierten Fehler. Änderungen am Hochschul-Datensatz sind ausgeschlossen;
    - die **Moodle-Integration** (Kurse, Materialien, Aufgaben, Ankündigungen, Deadlines) →
      direkt und **nur** zu `https://moodle.hs-anhalt.de`. Kein Moodle-Token, keine Kurs-,
-     Aufgaben-, Abgabe-, Ankündigungs- oder Deadline-Daten dürfen ein Campus-Köthen-Backend
+     Aufgaben-, Abgabe-, Ankündigungs- oder Deadline-Daten dürfen ein Campi-Anhalt-Backend
      erreichen. Die Integration ist lesend; der **einzige** Schreibaufruf ist
      `mod_forum_add_discussion_post` für eine vom Nutzer bewusst gesendete Forenantwort
      (Klartext, nur wenn Moodle die Antwortberechtigung meldet; Details `docs/moodle.md`). Der quellenübergreifende Kalender führt Stundenplan (Campus API),
@@ -72,7 +72,7 @@ Diese Datei ist für automatisierte und menschliche Beiträge gleichermaßen ver
      zusammen.
    - der **Nextcloud-Dateiexplorer** → direkt und **nur** zur exakten Origin
      `https://cloud.hs-anhalt.de`. Die Anmeldung erfolgt ausschließlich über Nextcloud Login Flow
-     v2 im Systembrowser; Campus Köthen erhält und übermittelt dabei nie das zentrale
+     v2 im Systembrowser; Campi Anhalt erhält und übermittelt dabei nie das zentrale
      Hochschulpasswort. Das ausgegebene App-Passwort, `loginName` und die für WebDAV ermittelte
      Nutzer-ID liegen ausschließlich im gerätegebundenen Keychain/Keystore. Verzeichnislisten und
      geladene Dateien bleiben flüchtig im Arbeitsspeicher und werden nicht in Hive,
@@ -132,7 +132,7 @@ Diese Datei ist für automatisierte und menschliche Beiträge gleichermaßen ver
      liegen beim Konto auf der Instanz. Chat-Inhalte, Unterhaltungslisten und Schlagworte liegen
      auf dem Gerät nur im verschlüsselten `hive_ce`-Cache.
      **Kein Talk-Inhalt, keine Mitgliedschaft, keine Talk-Kennung außer dem redaktionellen
-     `joinUrl` und keine Talk-Zugangsdaten erreichen ein Campus-Köthen-Backend oder Strapi.**
+     `joinUrl` und keine Talk-Zugangsdaten erreichen ein Campi-Anhalt-Backend oder Strapi.**
      Benachrichtigungen entstehen nur nach ausdrücklichem Opt-in durch einen lokalen
      Hintergrundabruf ohne Push-Dienst (ADR-0001, Nachtrag vom 05.12.2026). `−` widerruft das
      App-Passwort serverseitig und löscht die lokalen Daten der Talk-Integration. Für

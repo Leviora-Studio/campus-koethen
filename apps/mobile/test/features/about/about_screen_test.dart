@@ -1,4 +1,4 @@
-// Campus Köthen App · AGPL-3.0-only
+// Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
 import 'package:campus_koethen/core/links/safe_link_launcher.dart';
@@ -85,7 +85,7 @@ void main() {
     expect((image.image as ResizeImage).width, 192);
   });
 
-  testWidgets('the source code section opens the Campus Köthen repository', (
+  testWidgets('the source code section opens the Campi Anhalt repository', (
     WidgetTester tester,
   ) async {
     final _RecordingLauncher launcher = _RecordingLauncher();
@@ -102,7 +102,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final Finder original = find.text('Campus Köthen auf GitHub');
+    final Finder original = find.text('Campi Anhalt auf GitHub');
     await tester.scrollUntilVisible(original, 200);
     await tester.tap(original);
     await tester.pumpAndSettle();

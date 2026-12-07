@@ -1,6 +1,6 @@
 # Campus API — Vertrag
 
-Campus Köthen App · `AGPL-3.0-only` · Basis-Pfad `/v1`
+Campi Anhalt App · `AGPL-3.0-only` · Basis-Pfad `/v1`
 
 Dies ist der **verbindliche Vertrag** zwischen Campus API und Flutter-Client. Die maschinenlesbare
 Fassung liegt in [`packages/openapi/openapi.json`](../packages/openapi/openapi.json) und wird aus

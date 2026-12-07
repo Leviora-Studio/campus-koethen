@@ -1,4 +1,4 @@
-# Campus Köthen — local development stack
+# Campi Anhalt — local development stack
 #
 # Mirrors the server topology: ONE PostgreSQL 16 instance holding TWO separate
 # databases with TWO separate roles. Neither role can read the other database.

@@ -1,4 +1,4 @@
-// Campus Köthen App · AGPL-3.0-only
+// Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
 import 'dart:async';
@@ -192,7 +192,7 @@ class EnoughMailGateway implements MailGateway {
   }
 
   /// A neutral EHLO identifier. Never a personal or campus hostname.
-  static const String _hostnameForEhlo = 'campus-koethen.localhost';
+  static const String _hostnameForEhlo = 'campi-anhalt.localhost';
 
   /// Selects [mailboxPath], taking the cheap INBOX shortcut when possible.
   ///

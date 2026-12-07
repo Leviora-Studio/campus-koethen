@@ -1,5 +1,5 @@
 import calendarEntry from '../src/api/calendar-entry/content-types/calendar-entry/schema.json';
-// Campus Köthen App · AGPL-3.0-only
+// Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
 import assert from 'node:assert/strict';

@@ -1,4 +1,4 @@
-// Campus Köthen App · AGPL-3.0-only
+// Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
 import 'package:cookie_jar/cookie_jar.dart';
@@ -80,7 +80,7 @@ class HisInOneSession {
         responseType: ResponseType.plain,
         followRedirects: false, // redirects are validated by hand
         validateStatus: (_) => true, // status handled explicitly below
-        headers: const <String, String>{'User-Agent': 'CampusKoethen/grades'},
+        headers: const <String, String>{'User-Agent': 'CampiAnhalt/grades'},
       ),
     );
     _dio.interceptors.add(CookieManager(_jar));

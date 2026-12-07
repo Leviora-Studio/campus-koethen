@@ -1,6 +1,6 @@
 # Bibliothek
 
-Campus Köthen App · `AGPL-3.0-only` · Copyright © 2026 Leviora Studio and Jona Loreen Sommer
+Campi Anhalt App · `AGPL-3.0-only` · Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
 Der Bereich „Bibliothek“ (Mehr → Campus) ist eine **reine Linkliste**. Die App öffnet öffentliche
 Einstiegsseiten der Hochschulbibliothek im Systembrowser und liest dabei **keine** Daten aus ihnen,

@@ -1,4 +1,4 @@
-# Campus Köthen — build, scan and publish release images
+# Campi Anhalt — build, scan and publish release images
 #
 # Called by CI only after every verification job passed. A manual dispatch is
 # available for an explicit rebuild, but this workflow never deploys or reaches
@@ -48,7 +48,7 @@ jobs:
             type=ref,event=tag
           labels: |
             org.opencontainers.image.title=campus-koethen-${{ matrix.component }}
-            org.opencontainers.image.description=Campus Köthen — independent, unofficial campus app
+            org.opencontainers.image.description=Campi Anhalt — independent, unofficial campus app
             org.opencontainers.image.licenses=AGPL-3.0-only
 
       # Build into the runner first. A vulnerable image must not be published

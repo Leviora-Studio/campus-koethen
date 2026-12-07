@@ -1,4 +1,4 @@
-<!-- Campus Köthen App · AGPL-3.0-only · Copyright © 2026 Leviora Studio and Jona Loreen Sommer -->
+<!-- Campi Anhalt App · AGPL-3.0-only · Copyright © 2026 Leviora Studio and Jona Loreen Sommer -->
 
 # Lageplan, Raumkatalog und CMS-Raumsync
 

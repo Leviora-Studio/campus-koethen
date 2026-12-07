@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Campus Köthen — end-to-end smoke test against a running local stack.
+# Campi Anhalt — end-to-end smoke test against a running local stack.
 #
 #   docker compose -f infrastructure/local/compose.yaml --profile full up -d
 #   ./scripts/smoke-test.sh

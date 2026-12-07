@@ -1,4 +1,4 @@
-# Campus Köthen — Strapi 5 CMS image
+# Campi Anhalt — Strapi 5 CMS image
 #
 # Build context is the REPOSITORY ROOT (pnpm workspace):
 #   docker build -f apps/cms/Dockerfile -t campus-app-cms:local .

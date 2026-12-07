@@ -1,6 +1,6 @@
 # Redaktionsleitfaden
 
-Campus Köthen App · für Redaktion und Herausgeber:innen im Strapi-Admin
+Campi Anhalt App · für Redaktion und Herausgeber:innen im Strapi-Admin
 
 ---
 
@@ -16,7 +16,7 @@ Diese Punkte sind nicht verhandelbar — sie schützen das Projekt rechtlich.
 | Personenbezogene Daten und Fotos nur **mit Einwilligung** der Person.                                        | DSGVO            |
 | Die App ist **unabhängig und inoffiziell**. Nie im Namen der Hochschule sprechen.                            | Projektidentität |
 
-> Campus Köthen ist eine unabhängige, inoffizielle Campus-App. Sie wird weder von
+> Campi Anhalt ist eine unabhängige, inoffizielle Campus-App. Sie wird weder von
 > der Hochschule Anhalt entwickelt oder betrieben noch von ihr offiziell
 > unterstützt.
 

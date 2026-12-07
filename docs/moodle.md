@@ -1,4 +1,4 @@
-<!-- Campus Köthen App · AGPL-3.0-only · Copyright © 2026 Leviora Studio and Jona Loreen Sommer -->
+<!-- Campi Anhalt App · AGPL-3.0-only · Copyright © 2026 Leviora Studio and Jona Loreen Sommer -->
 
 # Moodle-Integration & quellenübergreifender Kalender
 
@@ -21,7 +21,7 @@ Flutter-App  ──HTTPS──▶  https://moodle.hs-anhalt.de
      └── verschlüsselter lokaler Cache · Token nur im Keychain/Keystore
 ```
 
-**Nie** über ein Campus-Köthen-Backend: Es gibt **keine** Campus-API-Route, **keine**
+**Nie** über ein Campi-Anhalt-Backend: Es gibt **keine** Campus-API-Route, **keine**
 Strapi-Collection, **keinen** Worker-Job, **keine** DB-Tabelle und **keinen** Proxy für persönliche
 Moodle-Daten. Weder Moodle-Benutzername, Passwort, Web-Service-Token, Nutzer-ID, Kursnamen,
 Mitgliedschaften, Materialien, Aufgaben, Abgabestatus, Noten, Ankündigungen noch Deadlines
@@ -141,7 +141,7 @@ Aktion in den Einstellungen.
   werden ohne doppelte Zeitzonen-Konvertierung umgerechnet.
 - Die Moodle-Quelle wird über das Quellen-Control „Moodle" ein- und ausgeblendet. Ohne Anmeldung
   erklärt dessen Sheet das und führt zum Moodle-Login; es werden **keine** Moodle-Daten an ein
-  Campus-Köthen-Backend gesendet.
+  Campi-Anhalt-Backend gesendet.
 
 ## 6a. Kurssuche und Kursansicht
 
@@ -151,7 +151,7 @@ vom Nutzer dort ausgeblendete Kurse erscheinen deshalb auch in der App nicht.
 
 Die Kursübersicht hat einen **lokalen** Suchknopf. Er filtert ausschließlich die bereits
 geladenen beziehungsweise im verschlüsselten Cache liegenden Kurse — **kein Tastendruck
-erzeugt eine Anfrage**, weder an Moodle noch an ein Campus-Köthen-Backend, das Moodle-Daten
+erzeugt eine Anfrage**, weder an Moodle noch an ein Campi-Anhalt-Backend, das Moodle-Daten
 ohnehin nie sehen darf.
 
 Durchsucht werden `fullName`, `shortName` und `summary`. Die Normalisierung

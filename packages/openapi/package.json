@@ -2,7 +2,7 @@
   "name": "@campus/openapi",
   "version": "1.3.1",
   "private": true,
-  "description": "Published OpenAPI contract for the Campus Köthen API (/v1)",
+  "description": "Published OpenAPI contract for the Campi Anhalt API (/v1)",
   "license": "AGPL-3.0-only",
   "author": "Leviora Studio and Jona Loreen Sommer",
   "main": "openapi.json",

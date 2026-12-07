@@ -1,4 +1,4 @@
-// Campus Köthen App · AGPL-3.0-only
+// Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
 import 'package:campus_koethen/app/app_routes.dart';
@@ -55,8 +55,8 @@ void main() {
     expect(store.saved?.imageLink, card.imageLink);
     expect(store.picture, isNull);
     expect(calls, 0);
-    await tester.ensureVisible(find.text('Chat in Campus Köthen'));
-    await tester.tap(find.text('Chat in Campus Köthen'));
+    await tester.ensureVisible(find.text('Chat in Campi Anhalt'));
+    await tester.tap(find.text('Chat in Campi Anhalt'));
     await tester.pumpAndSettle();
     expect(calls, 1);
     expect(find.text('Connect Nextcloud Talk'), findsOneWidget);
@@ -176,7 +176,7 @@ void main() {
     final actions = [
       for (final label in [
         'Write email',
-        'Chat in Campus Köthen',
+        'Chat in Campi Anhalt',
         'Open in Webex',
       ])
         find.ancestor(

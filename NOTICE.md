@@ -1,9 +1,9 @@
 # NOTICE
 
-## Campus Köthen App
+## Campi Anhalt App
 
 ```text
-Campus Köthen App
+Campi Anhalt App
 Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
 This program is free software: you can redistribute it and/or modify it under
@@ -24,12 +24,12 @@ SPDX-Bezeichner des Projektcodes: `AGPL-3.0-only`. Vollständiger Lizenztext: [L
 
 ## 1. Unabhängigkeitshinweis / Independence notice
 
-**Deutsch** — Campus Köthen ist eine unabhängige, inoffizielle Campus-App. Sie wird weder von der
+**Deutsch** — Campi Anhalt ist eine unabhängige, inoffizielle Campus-App. Sie wird weder von der
 Hochschule Anhalt entwickelt oder betrieben noch von ihr offiziell unterstützt. Die Nennung der
 Hochschule und ihrer Einrichtungen dient ausschließlich der sachlichen Zuordnung öffentlich
 zugänglicher Informationen.
 
-**English** — Campus Köthen is an independent, unofficial campus app. It is neither developed nor
+**English** — Campi Anhalt is an independent, unofficial campus app. It is neither developed nor
 operated by Hochschule Anhalt, nor is it officially endorsed by the university. The university and
 its institutions are named solely for the factual attribution of publicly available information.
 

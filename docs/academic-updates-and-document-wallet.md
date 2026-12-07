@@ -1,6 +1,6 @@
 # Akademische Änderungen und Offline-Dokumenten-Wallet
 
-Campus Köthen App · `AGPL-3.0-only` · Copyright © 2026 Leviora Studio and Jona Loreen Sommer
+Campi Anhalt App · `AGPL-3.0-only` · Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
 **Stand:** 06.10.2026 · **Status:** implementiert im Feature-Branch
 `codex/academic-updates-wallet`

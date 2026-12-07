@@ -1,4 +1,4 @@
-// Campus Koethen App - AGPL-3.0-only
+// Campi Anhalt App - AGPL-3.0-only
 // Copyright (c) 2026 Leviora Studio and Jona Loreen Sommer
 
 import SwiftUI

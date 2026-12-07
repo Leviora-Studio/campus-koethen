@@ -18,7 +18,7 @@ const CONFIG: IcsClientConfig = {
   retryAttempts: 2,
   requestSpacingMs: 0,
   maxBytes: 1024,
-  userAgent: 'CampusKoethen/test',
+  userAgent: 'CampiAnhalt/test',
 };
 
 const VALID_ICS = 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nEND:VCALENDAR\r\n';

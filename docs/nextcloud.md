@@ -1,6 +1,6 @@
 # Nextcloud-Dateiexplorer
 
-Campus Köthen App · `AGPL-3.0-only` · Copyright © 2026 Leviora Studio and Jona Loreen Sommer
+Campi Anhalt App · `AGPL-3.0-only` · Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
 ---
 
@@ -32,10 +32,10 @@ frei konfigurierbare Server. Freigaben erstellt die Person in Nextcloud selbst.
 
 ## 2. Anmeldung
 
-Campus Köthen verwendet [Nextcloud Login Flow v2](https://docs.nextcloud.com/server/stable/developer_manual/client_apis/LoginFlow/index.html):
+Campi Anhalt verwendet [Nextcloud Login Flow v2](https://docs.nextcloud.com/server/stable/developer_manual/client_apis/LoginFlow/index.html):
 
 1. Die App sendet einen anonymen `POST` an `/index.php/login/v2`. Ihr User-Agent
-   `Campus Koethen (Dateien)` wird zum Namen des App-Passworts unter „Geräte & Sitzungen“.
+   `Campi Anhalt (Dateien)` wird zum Namen des App-Passworts unter „Geräte & Sitzungen“.
    Er besteht nur aus druckbarem ASCII, weil `dart:io` ein „ö“ als einzelnes Latin-1-Byte sendet
    und die Hochschul-Nextcloud darauf mit `500` antwortet.
 2. Login- und Poll-URL werden vollständig validiert und müssen auf der exakten erlaubten Origin
@@ -91,7 +91,7 @@ zugehörige Navigationsvorgang lebt. Eine Weitergabe erfolgt ausschließlich nac
 Teilen-/Speichern-Aktion der nutzenden Person.
 
 Der System-Dateipicker liefert für einen Upload nur Name, MIME-Typ, Größe und einen lesenden
-Stream. Campus Köthen kopiert die Datei nicht in einen eigenen persistenten Cache.
+Stream. Campi Anhalt kopiert die Datei nicht in einen eigenen persistenten Cache.
 
 `−` und „Hochschulzugang vollständig löschen“ versuchen zuerst
 `DELETE /ocs/v2.php/core/apppassword` mit dem aktuellen App-Passwort. Auch wenn Nextcloud offline

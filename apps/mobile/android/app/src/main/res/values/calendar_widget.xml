@@ -35,7 +35,7 @@
 
     <string name="calendar_widget_title">Campus-Kalender</string>
     <string name="calendar_widget_description">Die nächsten lokalen Kalendertermine</string>
-    <string name="calendar_widget_disabled">In Campus Köthen aktivieren</string>
+    <string name="calendar_widget_disabled">In Campi Anhalt aktivieren</string>
     <string name="calendar_widget_empty">Keine anstehenden Termine</string>
     <string name="calendar_widget_private_event">Termin</string>
     <string name="calendar_widget_today">Heute</string>

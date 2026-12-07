@@ -1,6 +1,6 @@
 # UX- und Content-Spezifikation: Lokale Benachrichtigungen
 
-**Campus Köthen App** · `AGPL-3.0-only` · Copyright © 2026 Leviora Studio and Jona Loreen Sommer  
+**Campi Anhalt App** · `AGPL-3.0-only` · Copyright © 2026 Leviora Studio and Jona Loreen Sommer  
 **Autorin:** Mira (UX- / Product-Design) · **Stand:** 24.08.2026 · **Status:** Verbindliche Spezifikation (Freigegeben nach [LEVIORA-159](mention://issue/5e3e877a-f4ee-484a-8d71-0bdfa4c088a4)) · **Basis:** [ADR-0001](../adr/0001-push-benachrichtigungen.md)
 
 **Änderung vom 24.09.2026:** Die Tagesübersicht kann im Onboarding und in den Einstellungen zu
@@ -26,7 +26,7 @@ die Regel geerbt, überschrieben oder für genau diesen Termin abgeschaltet werd
 
 ### 1.1 Kontext und Architektur-Entscheidung
 
-Gemäß der verbindlichen Produktentscheidung ([LEVIORA-159](mention://issue/5e3e877a-f4ee-484a-8d71-0bdfa4c088a4)) und [ADR-0001](../adr/0001-push-benachrichtigungen.md) nutzt die Campus Köthen App **ausschließlich geräteseitig vorausgeplante lokale Benachrichtigungen** (`flutter_local_notifications`).
+Gemäß der verbindlichen Produktentscheidung ([LEVIORA-159](mention://issue/5e3e877a-f4ee-484a-8d71-0bdfa4c088a4)) und [ADR-0001](../adr/0001-push-benachrichtigungen.md) nutzt die Campi Anhalt App **ausschließlich geräteseitig vorausgeplante lokale Benachrichtigungen** (`flutter_local_notifications`).
 
 - **Kein Push-Server & kein Drittanbieter**: Es gibt keine Anbindung an Firebase Cloud Messaging (FCM), Apple Push Notification service (APNs-Server) oder externe Relays.
 - Der optionale Mail-Abgleich läuft direkt auf dem Gerät. Andere Quellen bleiben bei der lokalen Vorschauplanung und Datenabrufen im Vordergrund.

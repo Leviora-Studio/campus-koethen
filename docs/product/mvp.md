@@ -1,4 +1,4 @@
-# Campus Köthen — MVP-Definition
+# Campi Anhalt — MVP-Definition
 
 Stand: 25.08.2026 · Status: **in Entwicklung, nicht veröffentlicht**
 
@@ -8,7 +8,7 @@ Stand: 25.08.2026 · Status: **in Entwicklung, nicht veröffentlicht**
 
 **Deutsch**
 
-> Campus Köthen ist keine offizielle App der Hochschule Anhalt. Die App wird von Erik Engler über
+> Campi Anhalt ist keine offizielle App der Hochschule Anhalt. Die App wird von Erik Engler über
 > die App Stores bereitgestellt. Das Campus-Backend und die redaktionellen Inhalte
 > werden von der rechtlich selbstständigen
 > Studierendenschaft der Hochschule Anhalt betrieben. Die Hochschule Anhalt selbst ist weder
@@ -16,7 +16,7 @@ Stand: 25.08.2026 · Status: **in Entwicklung, nicht veröffentlicht**
 
 **English**
 
-> Campus Köthen is not an official Hochschule Anhalt app. The app is distributed
+> Campi Anhalt is not an official Hochschule Anhalt app. The app is distributed
 > through app stores by Erik Engler. The Campus backend and editorial content are operated by the
 > legally independent student body of Hochschule Anhalt.
 > Hochschule Anhalt itself neither develops nor operates the app.
@@ -30,8 +30,8 @@ Seiten der App.
 
 |                            |                                                                                                   |
 | -------------------------- | ------------------------------------------------------------------------------------------------- |
-| Projektname                | Campus Köthen App                                                                                 |
-| Sichtbarer App-Name        | Campus Köthen                                                                                     |
+| Projektname                | Campi Anhalt App                                                                                  |
+| Sichtbarer App-Name        | Campi Anhalt                                                                                      |
 | Bundle-ID / Application ID | Android `erikengler.campuskoethen`, iOS `campus-koethen` (Store-Kennungen, nicht ändern)          |
 | PROD-Domains               | API `campus-koethen-api.sturahsa.de`, CMS `koethen-cms.sturahsa.de`, Anträge `antrag.sturahsa.de` |
 | Lizenz                     | `AGPL-3.0-only`                                                                                   |

@@ -1,4 +1,4 @@
-// Campus Köthen App · AGPL-3.0-only
+// Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
 import 'dart:async';
@@ -44,7 +44,7 @@ class _LoopbackMailProfile extends HsaMailProfile {
 /// authentication exchange are skipped here. Everything else — EHLO, the
 /// envelope, DATA and QUIT — runs over a real socket.
 class _PlainSmtpClient extends SmtpClient {
-  _PlainSmtpClient() : super('campus-koethen.localhost');
+  _PlainSmtpClient() : super('campi-anhalt.localhost');
 
   @override
   Future<SmtpResponse> startTls() async =>

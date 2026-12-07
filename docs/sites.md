@@ -1,6 +1,6 @@
 # Campus-Standorte
 
-Campus Köthen App · `AGPL-3.0-only` · Copyright © 2026 Leviora Studio and Jona Loreen Sommer
+Campi Anhalt App · `AGPL-3.0-only` · Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
 Die Hochschule Anhalt hat drei Standorte, die diese App abdeckt: **Köthen**, **Bernburg** und
 **Dessau**. Ein Standort entscheidet, was **zuerst** erscheint. Er blendet nichts aus: Wer in Köthen

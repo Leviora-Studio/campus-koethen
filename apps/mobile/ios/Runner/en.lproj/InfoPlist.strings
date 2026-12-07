@@ -1,5 +1,5 @@
-/* Campus Köthen App · AGPL-3.0-only */
-"NFCReaderUsageDescription" = "Campus Köthen reads the balance when you start a scan and keeps the last balance encrypted on the device. The card identifier is not stored.";
-"NSCameraUsageDescription" = "Campus Köthen uses the camera to scan contact-card QR codes on your device or to take a photo for a chat. Chat photos are sent only when you tap send.";
-"NSMicrophoneUsageDescription" = "Campus Köthen uses the microphone only while you record a voice message for a chat. The recording is sent only when you tap send.";
-"NSPhotoLibraryUsageDescription" = "Campus Köthen uses selected photos or videos for chats, group pictures, or your contact card.";
+/* Campi Anhalt App · AGPL-3.0-only */
+"NFCReaderUsageDescription" = "Campi Anhalt reads the balance when you start a scan and keeps the last balance encrypted on the device. The card identifier is not stored.";
+"NSCameraUsageDescription" = "Campi Anhalt uses the camera to scan contact-card QR codes on your device or to take a photo for a chat. Chat photos are sent only when you tap send.";
+"NSMicrophoneUsageDescription" = "Campi Anhalt uses the microphone only while you record a voice message for a chat. The recording is sent only when you tap send.";
+"NSPhotoLibraryUsageDescription" = "Campi Anhalt uses selected photos or videos for chats, group pictures, or your contact card.";

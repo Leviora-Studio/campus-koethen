@@ -1,4 +1,4 @@
-// Campus Köthen App · AGPL-3.0-only
+// Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
 import 'dart:io';
@@ -17,7 +17,7 @@ import 'requests_api_config.dart';
 ///
 /// Direct on purpose: an application carries the applicant's name and a copy of
 /// their student card, and AGENTS.md §2 lists this among the integrations that
-/// must not pass through a Campus Köthen backend. Nothing about the request or
+/// must not pass through a Campi Anhalt backend. Nothing about the request or
 /// its answer is proxied, cached server-side or logged.
 ///
 /// **The status link in the answer is a secret.** It is put into the returned

@@ -27,12 +27,12 @@ describe('validateEnv', () => {
 
   it('sends a neutral public-calendar User-Agent without a made-up contact URL', () => {
     const agent = validateEnv({ ...BASE }).PUBLIC_CALENDAR_USER_AGENT;
-    expect(agent).toBe('CampusKoethen');
+    expect(agent).toBe('CampiAnhalt');
     expect(agent).not.toMatch(/https?:|\d+\.\d+/);
     expect(
-      validateEnv({ ...BASE, PUBLIC_CALENDAR_USER_AGENT: 'CampusKoethen (+https://example.org)' })
+      validateEnv({ ...BASE, PUBLIC_CALENDAR_USER_AGENT: 'CampiAnhalt (+https://example.org)' })
         .PUBLIC_CALENDAR_USER_AGENT,
-    ).toBe('CampusKoethen (+https://example.org)');
+    ).toBe('CampiAnhalt (+https://example.org)');
   });
 
   it('accepts a 210-day WebUntis horizon for a full semester', () => {

@@ -1,4 +1,4 @@
-# Campus Koethen - portable VPS deployment
+# Campi Anhalt - portable VPS deployment
 #
 # This stack pulls immutable images from a container registry. It deliberately
 # has no build section and no bind mounts into a source checkout: compose.yaml

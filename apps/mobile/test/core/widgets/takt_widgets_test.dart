@@ -1,4 +1,4 @@
-// Campus Köthen App · AGPL-3.0-only
+// Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
 import 'package:campus_koethen/app/takt_navigation_bar.dart';
@@ -546,7 +546,7 @@ void main() {
         const Scaffold(body: Center(child: BrandWordmark())),
       );
 
-      expect(find.bySemanticsLabel('Campus Köthen'), findsOneWidget);
+      expect(find.bySemanticsLabel('Campi Anhalt'), findsOneWidget);
       final Image image = tester.widget<Image>(
         find.descendant(
           of: find.byType(BrandWordmark),
@@ -555,8 +555,8 @@ void main() {
       );
       final ResizeImage provider = image.image as ResizeImage;
       expect(provider.imageProvider, const AssetImage(BrandAssets.logo));
-      expect(find.text('CAMPUS'), findsNothing);
-      expect(find.text('Köthen'), findsNothing);
+      expect(find.text('Campi'), findsNothing);
+      expect(find.text('Anhalt'), findsNothing);
     });
   });
 

@@ -8,12 +8,12 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
  */
 export function buildOpenApiConfig(builder: DocumentBuilder) {
   return builder
-    .setTitle('Campus Köthen API')
+    .setTitle('Campi Anhalt API')
     .setDescription(
       [
-        'Public read-only API of the Campus Köthen app.',
+        'Public read-only API of the Campi Anhalt app.',
         '',
-        'Campus Köthen is an independent, unofficial campus app. It is neither developed',
+        'Campi Anhalt is an independent, unofficial campus app. It is neither developed',
         'nor operated by Hochschule Anhalt, nor is it officially endorsed by the university.',
         '',
         'All content endpoints accept `locale=de|en` (default `de`) and report',
@@ -23,7 +23,7 @@ export function buildOpenApiConfig(builder: DocumentBuilder) {
     )
     .setVersion('1.3.1')
     .setLicense('AGPL-3.0-only', 'https://www.gnu.org/licenses/agpl-3.0.html')
-    .setContact('Campus Köthen App', 'https://github.com/Leviora-Studio/campus-koethen', '')
+    .setContact('Campi Anhalt App', 'https://github.com/Leviora-Studio/campus-koethen', '')
     .addTag('health', 'Liveness and readiness probes')
     .addTag('environment', 'Public deployment disclosure flags')
     .addTag('posts', 'Posts (news and events), channels, and tags')

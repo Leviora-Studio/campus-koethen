@@ -1,6 +1,6 @@
 # Notenspiegel in HISinOne und HIS-QIS
 
-Die Hochschule Anhalt betreibt zwei getrennte Portale. Campus Köthen unterstützt
+Die Hochschule Anhalt betreibt zwei getrennte Portale. Campi Anhalt unterstützt
 HISinOne unter `sscportal.ssc.hs-anhalt.de` und HIS-QIS unter `service.ssc.hs-anhalt.de`.
 
 ## Direkter Datenfluss — nicht verhandelbar

@@ -1,4 +1,4 @@
-// Campus Koethen App - AGPL-3.0-only
+// Campi Anhalt App - AGPL-3.0-only
 // Copyright (c) 2026 Leviora Studio and Jona Loreen Sommer
 
 import 'dart:io';
@@ -79,20 +79,20 @@ void main() {
     expect(widget, isNot(contains('Network')));
   });
 
-  test('iOS widget shows the localized app name, never a transliteration', () {
+  test('iOS widget shows the localized app name, never a hard-coded one', () {
     final String widget = _source(
       'ios/CampusCalendarWidget/CampusCalendarWidget.swift',
     );
     expect(widget, contains('.configurationDisplayName("widget.name")'));
-    expect(widget, isNot(contains('"Campus Koethen"')));
+    expect(widget, isNot(contains('"Campi Anhalt"')));
     for (final String language in <String>['de', 'en']) {
       final String strings = _source(
         'ios/CampusCalendarWidget/$language.lproj/Localizable.strings',
       );
       expect(
         strings,
-        contains(r'"widget.name" = "Campus K\U00F6then";'),
-        reason: '$language must name the app "Campus Köthen"',
+        contains(r'"widget.name" = "Campi Anhalt";'),
+        reason: '$language must name the app "Campi Anhalt"',
       );
     }
   });

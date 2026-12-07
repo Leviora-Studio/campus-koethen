@@ -32,7 +32,7 @@
          Entscheidung auf Android (AGENTS.md §2). Der Preis ist der dokumentierte:
          Auf einem neuen Gerät müssen die Konten erneut eingerichtet werden. -->
     <application
-        android:label="Campus Köthen"
+        android:label="Campi Anhalt"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"

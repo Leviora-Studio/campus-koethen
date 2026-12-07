@@ -1,4 +1,4 @@
-// Campus Köthen App · AGPL-3.0-only
+// Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
 import 'moodle_course.dart';
@@ -79,7 +79,7 @@ _IndexedMoodleCourse _indexed(MoodleCourse course) =>
 ///
 /// **Purely local.** The list comes from the encrypted on-device cache, and no
 /// keystroke may turn into a request — neither to Moodle nor, obviously, to a
-/// Campus Köthen backend, which must never see Moodle data at all.
+/// Campi Anhalt backend, which must never see Moodle data at all.
 ///
 /// An empty or whitespace-only term returns the list unchanged rather than
 /// nothing: an empty search field is not a filter.

@@ -1,4 +1,4 @@
-# Campus Köthen — gitleaks configuration
+# Campi Anhalt — gitleaks configuration
 #
 # Extends the upstream default ruleset; this file only records deliberate,
 # justified exceptions. Every entry names WHY it is not a secret, so the

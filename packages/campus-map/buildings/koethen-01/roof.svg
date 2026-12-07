@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Campus Köthen App · AGPL-3.0-only · Copyright © 2026 Leviora Studio and Jona Loreen Sommer -->
+<!-- Campi Anhalt App · AGPL-3.0-only · Copyright © 2026 Leviora Studio and Jona Loreen Sommer -->
 <!-- Approved schematic transcription. Plan source: Hochschule Anhalt. SVG implementation: original project work. -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" role="img" aria-labelledby="title desc"><title id="title">Gebäude 01 – Dachgeschoss</title><desc id="desc">Schematischer U-förmiger Gebäudeplan mit Büros, Laboren, Bibliothek, Fluren und Treppen.</desc>
   <style>.map-text{font-family:Arial,sans-serif;font-size:22px;font-weight:600;fill:#383244;stroke:none}.room{fill:#E5DEF5;stroke:#4E4761;stroke-width:4;text-anchor:middle;dominant-baseline:middle}.library{fill:#DEDDF4}.service{fill:#D8EAF5}.corridor{fill:#EDEAF4;stroke:#4E4761;stroke-width:4}.core{fill:#F8E3BF;stroke:#4E4761;stroke-width:4}.court{fill:#FDFBFC;stroke:#AAA3B4;stroke-width:3;stroke-dasharray:12 10}.label{font-size:20px;fill:#625B70}.title{font-size:46px;font-weight:700;fill:#292432;text-anchor:start}.subtitle{font-size:24px;font-weight:500;fill:#625B70;text-anchor:start}.note{font-size:18px;font-weight:500;fill:#706879;text-anchor:start}.outline{fill:none;stroke:#4E4761;stroke-width:7;stroke-linejoin:round}</style>

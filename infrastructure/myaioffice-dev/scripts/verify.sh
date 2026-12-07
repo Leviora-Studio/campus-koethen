@@ -27,4 +27,4 @@ test "$cms_status" = '204'
 curl -fsS --max-time 15 https://api-dev.myaioffice.de/health/live >/dev/null
 curl -fsS --max-time 15 https://api-dev.myaioffice.de/health/ready >/dev/null
 
-printf '%s\n' 'Campus Köthen DEV verification passed.'
+printf '%s\n' 'Campi Anhalt DEV verification passed.'

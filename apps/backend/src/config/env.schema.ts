@@ -200,7 +200,7 @@ export const envSchema = z.object({
    * only: a version would go stale with the next release and a contact URL
    * belongs to the deployment, so operators append their own via the env.
    */
-  PUBLIC_CALENDAR_USER_AGENT: z.string().min(1).default('CampusKoethen'),
+  PUBLIC_CALENDAR_USER_AGENT: z.string().min(1).default('CampiAnhalt'),
   /** API bounds: max calendars per aggregated/combined request, max date range. */
   PUBLIC_CALENDAR_API_MAX_CALENDARS: z.coerce.number().int().min(1).max(100).default(50),
   PUBLIC_CALENDAR_API_MAX_RANGE_DAYS: z.coerce.number().int().min(1).max(400).default(400),

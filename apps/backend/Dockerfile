@@ -1,4 +1,4 @@
-# Campus Köthen — Campus API and worker image
+# Campi Anhalt — Campus API and worker image
 #
 # Build context is the REPOSITORY ROOT, because this is a pnpm workspace:
 #   docker build -f apps/backend/Dockerfile -t campus-app-backend:local .

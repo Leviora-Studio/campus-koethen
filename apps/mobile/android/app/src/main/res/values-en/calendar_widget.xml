@@ -2,7 +2,7 @@
 <resources>
     <string name="calendar_widget_title">Campus Calendar</string>
     <string name="calendar_widget_description">Your next local calendar events</string>
-    <string name="calendar_widget_disabled">Enable in Campus Köthen</string>
+    <string name="calendar_widget_disabled">Enable in Campi Anhalt</string>
     <string name="calendar_widget_empty">No upcoming events</string>
     <string name="calendar_widget_private_event">Event</string>
     <string name="calendar_widget_today">Today</string>

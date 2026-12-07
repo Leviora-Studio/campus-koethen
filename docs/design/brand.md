@@ -1,4 +1,4 @@
-# Campus Köthen Designsystem
+# Campi Anhalt Designsystem
 
 Dieses Dokument beschreibt das verbindliche Erscheinungsbild der App. Der
 Aufbau und die Informationsarchitektur bleiben bestehen; Farben, Typografie,
@@ -116,6 +116,15 @@ Wahl. Ein gespeicherter Systemmodus bleibt erhalten und wird als echter
 `ThemeMode.system` an Flutter weitergegeben. Bestehende Hell-/Dunkel-Werte
 werden unverändert übernommen; fehlt die neue Akzenteinstellung, wird Rosa
 verwendet.
+
+## Logo
+
+Das Logo von Campi Anhalt ist ein eigenständig konstruierter 3D-Campus (Gebäude, Kuppel,
+Diagrammbalken) auf einer Berry-Kachel `#97114A`, kombiniert mit der zweizeiligen Wortmarke
+„Campi“ / „Anhalt“ (`#221A1E` und Akzent `#97114A`). Es verwendet keine Logos, Wappen oder
+Gestaltungselemente der Hochschule Anhalt. Quelle ist das Developer-Kit; welche Datei wohin
+gehört, beschreibt `apps/mobile/README.md` („Branding“). Die App zeigt `BrandMark` (Squircle-Icon)
+und `BrandWordmark` (Icon mit Wortmarke auf heller Kachel).
 
 ## Zentrale Implementierung
 

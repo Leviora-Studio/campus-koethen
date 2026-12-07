@@ -1,8 +1,8 @@
-# Campus Köthen App
+# Campi Anhalt App
 
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
 
-Monorepo für die **Campus Köthen** App — News, Kalender, Mensapläne, Kontakte sowie direkt
+Monorepo für die **Campi Anhalt** App — News, Kalender, Mensapläne, Kontakte sowie direkt
 angebundene persönliche Dienste (Studenten-E-Mail, Notenspiegel, Moodle, Nextcloud, Community-Gruppen über Nextcloud Talk) für den Campus Köthen.
 
 ---
@@ -11,11 +11,11 @@ angebundene persönliche Dienste (Studenten-E-Mail, Notenspiegel, Moodle, Nextcl
 
 > **Deutsch**
 >
-> Campus Köthen ist keine offizielle App der Hochschule Anhalt. Die App wird von Erik Engler über die App Stores bereitgestellt. Das Campus-Backend und die redaktionellen Inhalte werden von der rechtlich selbstständigen Studierendenschaft der Hochschule Anhalt betrieben. Die Hochschule Anhalt selbst ist weder Entwicklerin noch Betreiberin der App.
+> Campi Anhalt ist keine offizielle App der Hochschule Anhalt. Die App wird von Erik Engler über die App Stores bereitgestellt. Das Campus-Backend und die redaktionellen Inhalte werden von der rechtlich selbstständigen Studierendenschaft der Hochschule Anhalt betrieben. Die Hochschule Anhalt selbst ist weder Entwicklerin noch Betreiberin der App.
 
 > **English**
 >
-> Campus Köthen is not an official Hochschule Anhalt app. The app is distributed through app stores by Erik Engler. The Campus backend and editorial content are operated by the legally independent student body of Hochschule Anhalt. Hochschule Anhalt itself neither develops nor operates the app.
+> Campi Anhalt is not an official Hochschule Anhalt app. The app is distributed through app stores by Erik Engler. The Campus backend and editorial content are operated by the legally independent student body of Hochschule Anhalt. Hochschule Anhalt itself neither develops nor operates the app.
 
 Dieses Projekt verwendet **keine** Logos, Wappen, Markenassets oder Designsysteme der Hochschule Anhalt.
 

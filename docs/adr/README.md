@@ -1,6 +1,6 @@
 # Architecture Decision Records
 
-Campus Köthen App · `AGPL-3.0-only` · Copyright © 2026 Leviora Studio and Jona Loreen Sommer
+Campi Anhalt App · `AGPL-3.0-only` · Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
 Hier liegen langlebige oder schwer umkehrbare Architekturentscheidungen. Alles, was sich ohne
 Migration wieder ändern lässt, gehört **nicht** hierher, sondern in

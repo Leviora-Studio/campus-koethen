@@ -1,4 +1,4 @@
-# Campus Köthen — assessed vulnerability exceptions for the published images.
+# Campi Anhalt — assessed vulnerability exceptions for the published images.
 #
 # GitHub Actions builds each image locally, applies these narrowly documented
 # exceptions, and fails on every other fixable HIGH/CRITICAL vulnerability

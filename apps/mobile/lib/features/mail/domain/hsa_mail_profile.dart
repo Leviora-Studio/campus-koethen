@@ -1,10 +1,10 @@
-// Campus Köthen App · AGPL-3.0-only
+// Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
 /// Immutable, verified connection profile for the Hochschule Anhalt mail server.
 ///
 /// These values are the security contract of the whole feature: the app
-/// connects DIRECTLY to this server and to no Campus Köthen service. There is
+/// connects DIRECTLY to this server and to no Campi Anhalt service. There is
 /// deliberately no plaintext port, no port 143 / 25 / 465, and no toggle that
 /// could weaken transport security — a profile that could describe an insecure
 /// connection would itself be the vulnerability.

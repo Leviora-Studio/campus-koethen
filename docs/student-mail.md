@@ -26,7 +26,7 @@ Hochschule Anhalt verbindet. Es gibt bewusst **keinen** serverseitigen Mail-Prox
   Nachricht nicht rechtzeitig, meldet die App „Ausgang unklar“ mit dem Hinweis, vor einem erneuten
   Senden den Ordner „Gesendet“ zu prüfen, schließt die Verbindung ohne weiteres Protokollkommando
   und sendet **nicht** automatisch erneut; der Entwurf bleibt erhalten.
-- Die Campus-Köthen-API, Strapi und der Worker sind **nie** an Mail beteiligt. Sie
+- Die Campi-Anhalt-API, Strapi und der Worker sind **nie** an Mail beteiligt. Sie
   erhalten **weder Zugangsdaten noch E-Mails**.
 - Genau **zwei** Eingaben: E-Mail-Adresse + Passwort. Die Adresse ist zugleich
   IMAP-Benutzername, SMTP-Benutzername und Absender. Es gibt **kein** separates Feld

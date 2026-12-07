@@ -1,7 +1,7 @@
 {
   "name": "@campus/backend",
   "version": "1.3.1",
-  "description": "Campus K\u00f6then API and canteen synchronization worker",
+  "description": "Campi Anhalt API and canteen synchronization worker",
   "private": true,
   "license": "AGPL-3.0-only",
   "author": "Leviora Studio and Jona Loreen Sommer",

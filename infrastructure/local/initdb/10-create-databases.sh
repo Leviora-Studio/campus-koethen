@@ -1,5 +1,5 @@
 #!/bin/sh
-# Campus Köthen — create BOTH application databases with their OWN non-superuser roles.
+# Campi Anhalt — create BOTH application databases with their OWN non-superuser roles.
 #
 #   campus_app_local  owned by campus_app  — Campus API + worker only
 #   campus_cms_local  owned by campus_cms  — Strapi only

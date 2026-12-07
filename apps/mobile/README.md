@@ -1,19 +1,38 @@
-# Campus Köthen
+# Campi Anhalt
 
-Campus Köthen — an independent, unofficial campus app.
+Campi Anhalt — an independent, unofficial campus app.
 
 ## Branding
 
-The binding logo sources live in `assets/branding/`. Platform launcher, splash
-and web icons are generated from the icon source with:
+The binding brand assets come from the Campi Anhalt developer kit
+(`campi-anhalt-assets/`). They are copied unchanged:
+
+| Kit file                                                    | Destination in `apps/mobile`                                   |
+| ----------------------------------------------------------- | -------------------------------------------------------------- |
+| `01-master/campi-anhalt-icon-1024-squircle.png`             | `assets/branding/campi-anhalt-icon.png` (`BrandMark`)          |
+| `02-banners/zweizeilig/campi-anhalt-banner-2zeilig-hell-akzent.png` | `assets/branding/campi-anhalt-logo.png` (`BrandWordmark`) |
+| `03-ios/AppIcon.appiconset/` (1024 px, Dark, Tinted)        | `ios/Runner/Assets.xcassets/AppIcon.appiconset/`               |
+| `04-android/res/mipmap-*/`, `mipmap-anydpi-v26/`            | `android/app/src/main/res/` (same folders)                     |
+| `04-android/res/drawable/ic_launcher_monochrome.xml`        | `android/app/src/main/res/drawable/` (Android 13 themed icon)  |
+| `05-web-pwa/icon-192.png`, `icon-512.png`, `icon-512-maskable.png`, `apple-touch-icon.png` | `web/icons/` (`Icon-192.png`, `Icon-512.png`, `Icon-maskable-512.png`, `apple-touch-icon.png`) |
+
+The kit's icon tile colour `#97114A` is `ic_launcher_background` in
+`android/app/src/main/res/values*/brand_colors.xml`. `web/icons/Icon-maskable-192.png`
+and `web/favicon.png` (64 px) are scaled from the kit files with `sips`. The
+launch logos for iOS and for Android before 12 are rendered from
+`assets/branding/campi-anhalt-icon.png` with:
 
 ```sh
 swift tool/generate_brand_assets.swift
 ```
 
-Do not replace individual generated size variants. The visible product name is
-always `Campus Köthen`; `campus_koethen` remains only the internal Dart package
-name.
+The kit's status-bar icon `ic_stat_campi.xml` is deliberately not used: its
+overlapping shapes merge at 24 dp. Notifications keep the bell
+`drawable/ic_notification.xml` (`docs/notifications.md`).
+
+The visible product name is always `Campi Anhalt`; `campus_koethen` remains only
+the internal Dart package name, and the store identifiers stay unchanged
+(`AGENTS.md`).
 
 ## Campus API configuration
 

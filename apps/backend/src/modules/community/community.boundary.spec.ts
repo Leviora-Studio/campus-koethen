@@ -1,4 +1,4 @@
-// Campus Köthen App · AGPL-3.0-only
+// Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
 import { readdirSync, readFileSync, statSync } from 'node:fs';
@@ -7,7 +7,7 @@ import path from 'node:path';
 /**
  * AGENTS.md § 2.1, Nextcloud Talk: no Talk content, no membership, no Talk
  * identifier except the editorial `joinUrl` and no Talk credentials reach a
- * Campus Köthen backend or Strapi (`docs/community-groups.md`).
+ * Campi Anhalt backend or Strapi (`docs/community-groups.md`).
  *
  * The Campus API only *serves* editorial data (categories, flags,
  * guidelines); it never receives anything from the app. This static check

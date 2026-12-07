@@ -1,4 +1,4 @@
-# Campus Köthen — continuous integration
+# Campi Anhalt — continuous integration
 #
 # Tests code on every branch push and pull request. After every gate passes,
 # main and version tags call images.yml. Nothing in CI performs a deployment.

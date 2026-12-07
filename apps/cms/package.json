@@ -2,7 +2,7 @@
   "name": "@campus/cms",
   "version": "1.3.1",
   "private": true,
-  "description": "Campus K\u00f6then editorial CMS (Strapi 5 Community)",
+  "description": "Campi Anhalt editorial CMS (Strapi 5 Community)",
   "license": "AGPL-3.0-only",
   "author": "Leviora Studio and Jona Loreen Sommer",
   "scripts": {
