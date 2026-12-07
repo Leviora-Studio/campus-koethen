@@ -230,34 +230,29 @@ void main() {
       },
     );
 
-    test(
-      'a failed account-switch cache wipe never leaves the old grades account shown as connected',
-      () async {
-        final gateway = FakeGradesGateway(report: sampleReport('New account'));
-        final store = InMemoryGradeCredentialStore()..write(_creds);
-        final cache = InMemoryGradeCacheStore();
-        await cache.writeReport(sampleReport('Old account'));
-        final c = _container(
-          gateway: gateway,
-          store: store,
-          cache: cache,
-          clock: MutableClock(t0),
-        );
-        await c.read(gradeAccountControllerProvider.future);
-        cache.clearError = const GradeFailure(
-          GradeFailureKind.cacheUnavailable,
-        );
+    test('a failed account-switch cache wipe never leaves the old grades account shown as connected', () async {
+      final gateway = FakeGradesGateway(report: sampleReport('New account'));
+      final store = InMemoryGradeCredentialStore()..write(_creds);
+      final cache = InMemoryGradeCacheStore();
+      await cache.writeReport(sampleReport('Old account'));
+      final c = _container(
+        gateway: gateway,
+        store: store,
+        cache: cache,
+        clock: MutableClock(t0),
+      );
+      await c.read(gradeAccountControllerProvider.future);
+      cache.clearError = const GradeFailure(GradeFailureKind.cacheUnavailable);
 
-        await expectLater(
-          c
-              .read(gradeAccountControllerProvider.notifier)
-              .signIn(username: 'other-user', password: 'new-password'),
-          throwsA(const GradeFailure(GradeFailureKind.cacheUnavailable)),
-        );
+      await expectLater(
+        c
+            .read(gradeAccountControllerProvider.notifier)
+            .signIn(username: 'other-user', password: 'new-password'),
+        throwsA(const GradeFailure(GradeFailureKind.cacheUnavailable)),
+      );
 
-        expect(c.read(gradeAccountControllerProvider).hasError, isTrue);
-      },
-    );
+      expect(c.read(gradeAccountControllerProvider).hasError, isTrue);
+    });
 
     test('does NOT store credentials when the portal rejects them', () async {
       final gateway = FakeGradesGateway(

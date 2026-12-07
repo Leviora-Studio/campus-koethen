@@ -4,7 +4,7 @@ import 'package:campus_koethen/core/network/network_providers.dart';
 import 'package:campus_koethen/features/news/application/post_engagement_controller.dart';
 import 'package:campus_koethen/features/news/data/post_engagement.dart';
 import 'package:campus_koethen/features/news/presentation/post_engagement_panel.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/fake_http_adapter.dart';

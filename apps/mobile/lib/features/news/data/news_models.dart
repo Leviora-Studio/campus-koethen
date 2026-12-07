@@ -302,9 +302,11 @@ class NewsArticle {
     );
   }
 
-  static List<NewsArticle> listFromJson(Object? json) => asList(
-    json,
-  ).map(NewsArticle.fromJson).whereType<NewsArticle>().toList(growable: false);
+  static List<NewsArticle> listFromJson(Object? json) =>
+      asList(json)
+          .map(NewsArticle.fromJson)
+          .whereType<NewsArticle>()
+          .toList(growable: false);
 }
 
 /// One page of the post list plus the pagination metadata.

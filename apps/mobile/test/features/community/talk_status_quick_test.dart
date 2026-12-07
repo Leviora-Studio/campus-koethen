@@ -6,7 +6,7 @@ import 'package:campus_koethen/features/community/domain/talk_capabilities.dart'
 import 'package:campus_koethen/features/community/domain/talk_user_status.dart';
 import 'package:campus_koethen/features/community/presentation/talk_status_quick.dart';
 import 'package:campus_koethen/features/community/presentation/talk_status_widgets.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 

@@ -117,13 +117,14 @@ void main() {
           settingsProvider.notifier,
         );
         await controller.setTimetableGroup('primary');
-        await controller
-            .setAdditionalTimetableModules(<TimetableModuleSubscription>[
-              const TimetableModuleSubscription(
-                groupId: 'other-group',
-                moduleKey: 'code:WPF|AI',
-              ),
-            ]);
+        await controller.setAdditionalTimetableModules(
+          <TimetableModuleSubscription>[
+            const TimetableModuleSubscription(
+              groupId: 'other-group',
+              moduleKey: 'code:WPF|AI',
+            ),
+          ],
+        );
 
         final ProviderContainer restarted = containerWith(store);
         expect(restarted.read(selectedTimetableGroupIdsProvider), <String>[
@@ -149,13 +150,14 @@ void main() {
           settingsProvider.notifier,
         );
         await controller.setTimetableGroup('primary');
-        await controller
-            .setAdditionalTimetableModules(<TimetableModuleSubscription>[
-              const TimetableModuleSubscription(
-                groupId: 'other-group',
-                moduleKey: 'code:MATH2',
-              ),
-            ]);
+        await controller.setAdditionalTimetableModules(
+          <TimetableModuleSubscription>[
+            const TimetableModuleSubscription(
+              groupId: 'other-group',
+              moduleKey: 'code:MATH2',
+            ),
+          ],
+        );
         await controller.setAdditionalTimetableGroups(<String>['other-group']);
 
         expect(

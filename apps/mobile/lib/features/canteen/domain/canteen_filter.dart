@@ -143,9 +143,8 @@ class CanteenFilter {
       final Set<MealAllergen> next = excludedAllergens.toSet()
         ..remove(parent)
         ..addAll(
-          subtypesOf(
-            parent,
-          ).where((MealAllergen subtype) => subtype != allergen),
+          subtypesOf(parent)
+              .where((MealAllergen subtype) => subtype != allergen),
         );
       return copyWith(excludedAllergens: next);
     }

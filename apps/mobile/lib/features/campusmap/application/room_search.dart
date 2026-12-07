@@ -195,9 +195,10 @@ class _IndexedRoom {
     : numbers = roomNumberAliases(room.roomNumber),
       // Typing just the digits is the everyday case — a timetable says "202",
       // the sign on the door says "B.202".
-      bareNumbers = roomNumberAliases(
-        room.roomNumber,
-      ).map(bareRoomNumber).where((number) => number.isNotEmpty).toSet(),
+      bareNumbers = roomNumberAliases(room.roomNumber)
+          .map(bareRoomNumber)
+          .where((number) => number.isNotEmpty)
+          .toSet(),
       displayName = normalizeRoomQuery(room.displayName ?? ''),
       location = normalizeRoomQuery(
         '${room.buildingNumber} ${room.buildingName} ${room.floorName}',

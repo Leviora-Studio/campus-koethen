@@ -43,9 +43,8 @@ void main() {
   });
 
   test('Android release and profile builds depend on the validator', () {
-    final String gradle = File(
-      'android/app/build.gradle.kts',
-    ).readAsStringSync();
+    final String gradle = File('android/app/build.gradle.kts')
+        .readAsStringSync();
 
     expect(gradle, contains('validateDistributableApiConfiguration'));
     expect(gradle, contains('preReleaseBuild'));
@@ -54,9 +53,8 @@ void main() {
   });
 
   test('iOS release and profile builds run the same validator first', () {
-    final String project = File(
-      'ios/Runner.xcodeproj/project.pbxproj',
-    ).readAsStringSync();
+    final String project = File('ios/Runner.xcodeproj/project.pbxproj')
+        .readAsStringSync();
 
     expect(project, contains('Validate API configuration'));
     expect(project, contains('tool/validate_release_api.dart'));

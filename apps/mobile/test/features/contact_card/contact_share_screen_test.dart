@@ -13,7 +13,7 @@ import 'package:campus_koethen/features/nextcloud/domain/nextcloud_account.dart'
 import 'package:campus_koethen/features/nextcloud/domain/nextcloud_contact_image.dart';
 import 'package:campus_koethen/features/nextcloud/domain/nextcloud_failure.dart';
 import 'package:campus_koethen/l10n/l10n.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_zxing/rendering.dart';

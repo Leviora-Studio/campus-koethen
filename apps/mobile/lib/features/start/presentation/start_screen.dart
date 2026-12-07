@@ -1,7 +1,7 @@
 // Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/app_modules.dart';
@@ -135,9 +135,8 @@ class _Note extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Text(
     text,
-    style: Theme.of(
-      context,
-    ).textTheme.bodyMedium?.copyWith(color: context.colors.textSecondary),
+    style: Theme.of(context).textTheme.bodyMedium
+        ?.copyWith(color: context.colors.textSecondary),
   );
 }
 
@@ -265,9 +264,8 @@ class _Today extends ConsumerWidget {
           if (lead != null) ...<Widget>[
             Text(
               today.leadIsNow ? l10n.startTodayNow : l10n.startTodayNext,
-              style: Theme.of(
-                context,
-              ).textTheme.labelMedium?.copyWith(color: context.colors.primary),
+              style: Theme.of(context).textTheme.labelMedium
+                  ?.copyWith(color: context.colors.primary),
             ),
             const SizedBox(height: AppSpacing.xxs),
             _EntryLine(entry: lead, lead: true),

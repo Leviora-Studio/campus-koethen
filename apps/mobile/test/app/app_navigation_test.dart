@@ -30,7 +30,7 @@ import 'package:campus_koethen/features/notifications/data/device_time_zone.dart
 import 'package:campus_koethen/features/settings/presentation/settings_screen.dart';
 import 'package:campus_koethen/l10n/l10n.dart';
 import 'package:dio/dio.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:go_router/go_router.dart';
@@ -309,9 +309,9 @@ void main() {
       Brightness.dark,
     );
     expect(
-      Theme.of(
-        tester.element(find.byType(TaktNavigationBar)),
-      ).extension<AppColors>()!.highContrast,
+      Theme.of(tester.element(find.byType(TaktNavigationBar)))
+          .extension<AppColors>()!
+          .highContrast,
       isTrue,
     );
 
@@ -323,9 +323,9 @@ void main() {
       Brightness.light,
     );
     expect(
-      Theme.of(
-        tester.element(find.byType(TaktNavigationBar)),
-      ).extension<AppColors>()!.highContrast,
+      Theme.of(tester.element(find.byType(TaktNavigationBar)))
+          .extension<AppColors>()!
+          .highContrast,
       isTrue,
     );
   });

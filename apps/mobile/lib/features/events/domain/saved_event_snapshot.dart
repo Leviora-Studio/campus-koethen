@@ -176,9 +176,11 @@ class SavedEventSnapshot {
     'isOrphaned': isOrphaned,
   };
 
-  static List<SavedEventSnapshot> listFromJson(Object? json) => asList(
-    json,
-  ).map(SavedEventSnapshot.fromJson).whereType<SavedEventSnapshot>().toList();
+  static List<SavedEventSnapshot> listFromJson(Object? json) =>
+      asList(json)
+          .map(SavedEventSnapshot.fromJson)
+          .whereType<SavedEventSnapshot>()
+          .toList();
 
   static String _kindToStorage(UnifiedEventKind kind) => switch (kind) {
     UnifiedEventKind.postEvent => 'post-event',

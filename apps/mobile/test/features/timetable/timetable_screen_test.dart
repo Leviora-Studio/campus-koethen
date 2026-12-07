@@ -17,7 +17,7 @@ import 'package:campus_koethen/features/timetable/application/timetable_week.dar
 import 'package:campus_koethen/features/timetable/data/timetable_models.dart';
 import 'package:campus_koethen/features/timetable/presentation/timetable_screen.dart';
 import 'package:dio/dio.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
@@ -86,9 +86,8 @@ FakeHttpResponse Function(RequestOptions) _withTimetableScaffolding(
         }),
       );
     }
-    final RegExpMatch? groupId = RegExp(
-      r'/timetable/groups/([^/]+)$',
-    ).firstMatch(options.path);
+    final RegExpMatch? groupId = RegExp(r'/timetable/groups/([^/]+)$')
+        .firstMatch(options.path);
     if (groupId != null) {
       final String id = groupId.group(1)!;
       final Map<String, dynamic> group = timetableGroupsFixture.firstWhere(

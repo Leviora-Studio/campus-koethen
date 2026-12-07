@@ -247,9 +247,9 @@ List<MoodleForumPost> parseForumPosts(
           // unexpected format must not make the whole thread unreadable.
           html: _forumInt(post['messageformat']) == 1
               ? message
-              : const HtmlEscape(
-                  HtmlEscapeMode.element,
-                ).convert(message).replaceAll('\n', '<br>'),
+              : const HtmlEscape(HtmlEscapeMode.element)
+                    .convert(message)
+                    .replaceAll('\n', '<br>'),
           author: name is String ? htmlToSafeText(name) : null,
           created: _dateFromUnix(post['timecreated']),
           attachments: attachments

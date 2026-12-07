@@ -37,9 +37,9 @@ void main() {
 
   test('the choice survives a restart', () async {
     final InMemoryKeyValueStore store = InMemoryKeyValueStore();
-    await _container(
-      store,
-    ).read(calendarShowWeekendProvider.notifier).set(true);
+    await _container(store)
+        .read(calendarShowWeekendProvider.notifier)
+        .set(true);
 
     expect(store.getInt(PreferenceKeys.calendarShowWeekend), 1);
     expect(_container(store).read(calendarShowWeekendProvider), isTrue);

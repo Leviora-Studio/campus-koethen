@@ -685,15 +685,16 @@ final FutureProvider<CommunityDirectoryData> communityDirectoryProvider =
         communityCatalogRepositoryProvider,
       );
       try {
-        final List<Object?> results =
-            await Future.wait<Object?>(<Future<Object?>>[
-              ref
-                  .read(talkServiceProvider)
-                  .run((api, credential) => api.listedRooms(credential)),
-              ref.read(talkRoomsControllerProvider.future),
-              catalog.flags(),
-              catalog.directoryVocabulary(),
-            ]);
+        final List<Object?> results = await Future.wait<Object?>(
+          <Future<Object?>>[
+            ref
+                .read(talkServiceProvider)
+                .run((api, credential) => api.listedRooms(credential)),
+            ref.read(talkRoomsControllerProvider.future),
+            catalog.flags(),
+            catalog.directoryVocabulary(),
+          ],
+        );
         final List<TalkRoom> listed = results[0]! as List<TalkRoom>;
         final TalkRoomsState own = results[1]! as TalkRoomsState;
         final CommunityGroupFlags flags = results[2]! as CommunityGroupFlags;

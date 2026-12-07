@@ -11,12 +11,13 @@ import 'package:campus_koethen/core/theme/app_icons.dart';
 import 'package:campus_koethen/features/news/data/news_models.dart';
 import 'package:campus_koethen/features/news/presentation/article_block.dart';
 import 'package:campus_koethen/features/news/presentation/post_image_preview.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/news_harness.dart';
 import '../../support/pump_app.dart';
+import '../../support/tooltip_finder.dart';
 
 NewsArticle article({int? width, int? height}) =>
     NewsArticle.fromJson(<String, dynamic>{
@@ -59,9 +60,9 @@ Finder blurredBackdrop() => find.descendant(
 );
 
 /// The sharp picture in its own format, never cropped.
-CachedNetworkImage foreground(WidgetTester tester) => previewImages(
-  tester,
-).singleWhere((CachedNetworkImage image) => image.fit == BoxFit.contain);
+CachedNetworkImage foreground(WidgetTester tester) =>
+    previewImages(tester)
+        .singleWhere((CachedNetworkImage image) => image.fit == BoxFit.contain);
 
 Future<void> pumpCard(WidgetTester tester, NewsArticle value) async {
   tester.view.physicalSize = const Size(390, 1600);
@@ -132,9 +133,8 @@ void main() {
     expect(foreground(tester).memCacheHeight, 358);
     expect(foreground(tester).memCacheWidth, isNull);
     expect(blurredBackdrop(), findsOneWidget);
-    final CachedNetworkImage fill = previewImages(
-      tester,
-    ).singleWhere((CachedNetworkImage image) => image.fit == BoxFit.cover);
+    final CachedNetworkImage fill = previewImages(tester)
+        .singleWhere((CachedNetworkImage image) => image.fit == BoxFit.cover);
     expect(fill.imageUrl, foreground(tester).imageUrl);
     // Only a blur: a tiny decode is enough.
     expect(fill.memCacheWidth, lessThanOrEqualTo(64));
@@ -199,11 +199,11 @@ void main() {
   ) async {
     await pumpCard(tester, article(width: 1600, height: 900));
 
-    await tester.tap(find.byTooltip('Bild im Vollbild öffnen'));
+    await tester.tap(findTooltip('Bild im Vollbild öffnen'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
-    expect(find.byTooltip('Bildansicht schließen'), findsOneWidget);
+    expect(findTooltip('Bildansicht schließen'), findsOneWidget);
     final List<CachedNetworkImage> images = tester
         .widgetList<CachedNetworkImage>(find.byType(CachedNetworkImage))
         .toList();
@@ -216,26 +216,26 @@ void main() {
     expect(images.last.memCacheWidth, isNull);
     expect(images.last.memCacheHeight, isNull);
 
-    await tester.tap(find.byTooltip('Bildansicht schließen'));
+    await tester.tap(findTooltip('Bildansicht schließen'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    expect(find.byTooltip('Bildansicht schließen'), findsNothing);
+    expect(findTooltip('Bildansicht schließen'), findsNothing);
 
-    await tester.tap(find.byTooltip('Bild im Vollbild öffnen'));
+    await tester.tap(findTooltip('Bild im Vollbild öffnen'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    expect(find.byTooltip('Bildansicht schließen'), findsOneWidget);
+    expect(findTooltip('Bildansicht schließen'), findsOneWidget);
 
     await tester.tapAt(const Offset(10, 100));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    expect(find.byTooltip('Bildansicht schließen'), findsNothing);
+    expect(findTooltip('Bildansicht schließen'), findsNothing);
   });
 
   group('full view zoom', () {
     Future<void> openFullView(WidgetTester tester) async {
       await pumpCard(tester, article(width: 1600, height: 900));
-      await tester.tap(find.byTooltip('Bild im Vollbild öffnen'));
+      await tester.tap(findTooltip('Bild im Vollbild öffnen'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
     }
@@ -295,7 +295,7 @@ void main() {
         isNot(equals(zoomed.getTranslation())),
       );
       expect(
-        find.byTooltip('Bildansicht schließen'),
+        findTooltip('Bildansicht schließen'),
         findsOneWidget,
         reason: 'zooming and panning keep the full view open',
       );
@@ -313,7 +313,7 @@ void main() {
       await settle(tester);
 
       expect(transform(tester).getMaxScaleOnAxis(), greaterThan(1.5));
-      expect(find.byTooltip('Bildansicht schließen'), findsOneWidget);
+      expect(findTooltip('Bildansicht schließen'), findsOneWidget);
 
       await tester.tapAt(center);
       await tester.pump(const Duration(milliseconds: 50));

@@ -47,9 +47,11 @@ class Canteen {
     );
   }
 
-  static List<Canteen> listFromJson(Object? json) => asList(
-    json,
-  ).map(Canteen.fromJson).whereType<Canteen>().toList(growable: false);
+  static List<Canteen> listFromJson(Object? json) =>
+      asList(json)
+          .map(Canteen.fromJson)
+          .whereType<Canteen>()
+          .toList(growable: false);
 }
 
 /// Ingredient or marker label. Both namespaces arrive in one list and are told
@@ -207,9 +209,10 @@ class Meal {
           .map(MealAllergen.fromKey)
           .whereType<MealAllergen>()
           .toSet(),
-      prices: asList(
-        map['prices'],
-      ).map(MealPrice.fromJson).whereType<MealPrice>().toList(growable: false),
+      prices: asList(map['prices'])
+          .map(MealPrice.fromJson)
+          .whereType<MealPrice>()
+          .toList(growable: false),
     );
   }
 
@@ -243,9 +246,10 @@ class MenuDay {
     if (date == null) return null;
     return MenuDay(
       date: date,
-      meals: asList(
-        map['meals'],
-      ).map(Meal.fromJson).whereType<Meal>().toList(growable: false),
+      meals: asList(map['meals'])
+          .map(Meal.fromJson)
+          .whereType<Meal>()
+          .toList(growable: false),
     );
   }
 }

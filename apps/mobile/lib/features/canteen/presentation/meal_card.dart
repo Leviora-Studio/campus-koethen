@@ -1,7 +1,7 @@
 // Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import "package:campus_koethen/core/theme/app_icons.dart";
 
 import '../../../core/locale/formatters.dart';
@@ -296,9 +296,8 @@ class _Price extends StatelessWidget {
         child: Text(
           l10n.canteenPriceForGroupMissing,
           textAlign: TextAlign.end,
-          style: Theme.of(
-            context,
-          ).textTheme.bodySmall?.copyWith(color: colors.textSecondary),
+          style: Theme.of(context).textTheme.bodySmall
+              ?.copyWith(color: colors.textSecondary),
         ),
       );
     } else {

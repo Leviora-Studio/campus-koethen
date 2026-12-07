@@ -1,7 +1,7 @@
 // Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_colors.dart';
@@ -102,9 +102,8 @@ class _TagListState extends ConsumerState<_TagList> {
   Widget build(BuildContext context) {
     final AppLocalizations l10n = context.l10n;
     final List<ChatFolder> shown = _shown;
-    final TextStyle? note = Theme.of(
-      context,
-    ).textTheme.bodySmall?.copyWith(color: context.colors.textSecondary);
+    final TextStyle? note = Theme.of(context).textTheme.bodySmall
+        ?.copyWith(color: context.colors.textSecondary);
     return ReorderableListView.builder(
       buildDefaultDragHandles: false,
       padding: const EdgeInsets.only(bottom: AppSpacing.xl),

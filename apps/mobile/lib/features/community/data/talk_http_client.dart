@@ -874,9 +874,9 @@ class TalkHttpClient implements TalkApi {
         'limit': 10,
       }),
     );
-    return parseSuggestions(
-      r.data,
-    ).where((TalkUserSuggestion s) => s.id != credential.userId).toList();
+    return parseSuggestions(r.data)
+        .where((TalkUserSuggestion s) => s.id != credential.userId)
+        .toList();
   }
 
   static TalkPoll _pollOf(Object? data, NextcloudCredential credential) =>

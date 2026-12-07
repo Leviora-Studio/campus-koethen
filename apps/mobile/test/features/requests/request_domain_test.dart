@@ -256,9 +256,8 @@ void main() {
         isTrue,
       );
       expect(
-        RequestValidation.validate(
-          _application(title: emoji * 201),
-        ).errorFor(RequestField.title),
+        RequestValidation.validate(_application(title: emoji * 201))
+            .errorFor(RequestField.title),
         RequestFieldError.titleTooLong,
       );
     });

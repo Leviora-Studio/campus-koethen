@@ -26,7 +26,7 @@ import 'package:campus_koethen/features/university_account/domain/university_ide
 import 'package:campus_koethen/core/theme/app_colors.dart';
 import 'package:campus_koethen/core/theme/app_icons.dart';
 import 'package:dio/dio.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -710,8 +710,7 @@ void _courseContentTests() {
           attachments: [
             MoodleFile(
               fileName: 'Demo.pdf',
-              fileUrl:
-                  'https://moodle.hs-anhalt.de/webservice/pluginfile.php/42/mod_forum/attachment/13/Demo.pdf',
+              fileUrl: 'https://moodle.hs-anhalt.de/webservice/pluginfile.php/42/mod_forum/attachment/13/Demo.pdf',
             ),
           ],
         ),
@@ -854,8 +853,7 @@ void _courseContentTests() {
             files: [
               MoodleFile(
                 fileName: 'index.html',
-                fileUrl:
-                    'https://moodle.hs-anhalt.de/webservice/pluginfile.php/99/mod_book/chapter/13/index.html',
+                fileUrl: 'https://moodle.hs-anhalt.de/webservice/pluginfile.php/99/mod_book/chapter/13/index.html',
                 bookChapterId: 13,
                 bookChapterTitle: 'Demo-Kapitel',
               ),
@@ -1190,8 +1188,7 @@ void _openInBrowserTests() {
           attachments: <MoodleFile>[
             MoodleFile(
               fileName: 'Skript.pdf',
-              fileUrl:
-                  'https://moodle.hs-anhalt.de/webservice/pluginfile.php/42/mod_assign/introattachment/0/Skript.pdf',
+              fileUrl: 'https://moodle.hs-anhalt.de/webservice/pluginfile.php/42/mod_assign/introattachment/0/Skript.pdf',
             ),
           ],
         ),

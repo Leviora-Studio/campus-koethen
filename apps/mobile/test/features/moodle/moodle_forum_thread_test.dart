@@ -15,20 +15,17 @@ MoodleForumPost post(int id, [int? parent]) => MoodleForumPost(
 );
 
 void main() {
-  test(
-    'groups replies under their parents and preserves inaccessible-parent posts',
-    () {
-      final result = buildForumThread([
-        post(1),
-        post(2, 1),
-        post(3, 2),
-        post(4, 1),
-        post(5, 999),
-      ]);
-      expect(result.map((e) => e.post.id), [1, 2, 3, 4, 5]);
-      expect(result.map((e) => e.depth), [0, 1, 2, 1, 0]);
-    },
-  );
+  test('groups replies under their parents and preserves inaccessible-parent posts', () {
+    final result = buildForumThread([
+      post(1),
+      post(2, 1),
+      post(3, 2),
+      post(4, 1),
+      post(5, 999),
+    ]);
+    expect(result.map((e) => e.post.id), [1, 2, 3, 4, 5]);
+    expect(result.map((e) => e.depth), [0, 1, 2, 1, 0]);
+  });
 
   test('rejects cyclic parent references', () {
     expect(

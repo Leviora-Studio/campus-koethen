@@ -13,7 +13,7 @@ import 'package:campus_koethen/features/campusmap/domain/map_catalog.dart';
 import 'package:campus_koethen/core/locale/locale_mode.dart';
 import 'package:campus_koethen/features/campusmap/presentation/floor_map_view.dart';
 import 'package:campus_koethen/l10n/l10n.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const MapFloor _floor = MapFloor(

@@ -1,7 +1,7 @@
 // Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/documents/app_document.dart';
@@ -338,9 +338,8 @@ class _SubmissionDetailScreenState extends ConsumerState<SubmissionDetailScreen>
             padding: const EdgeInsets.only(top: AppSpacing.xs),
             child: Text(
               l10n.requestsNoDocuments,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: context.colors.textSecondary,
-              ),
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: context.colors.textSecondary),
             ),
           )
         else
@@ -383,9 +382,8 @@ class _SubmissionDetailScreenState extends ConsumerState<SubmissionDetailScreen>
       const SizedBox(height: AppSpacing.lg),
       Text(
         l10n.requestsSecretLinkNotice,
-        style: Theme.of(
-          context,
-        ).textTheme.bodySmall?.copyWith(color: context.colors.textSecondary),
+        style: Theme.of(context).textTheme.bodySmall
+            ?.copyWith(color: context.colors.textSecondary),
       ),
       const SizedBox(height: AppSpacing.md),
       OutlinedButton.icon(
@@ -518,9 +516,8 @@ class _Headline extends StatelessWidget {
           (number ?? '').trim().isEmpty
               ? l10n.requestsNoNumber
               : l10n.requestsNumberLabel(number!),
-          style: Theme.of(
-            context,
-          ).textTheme.bodyMedium?.copyWith(color: context.colors.textSecondary),
+          style: Theme.of(context).textTheme.bodyMedium
+              ?.copyWith(color: context.colors.textSecondary),
         ),
       ],
     );

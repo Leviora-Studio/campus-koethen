@@ -45,9 +45,11 @@ class SearchRoom {
     );
   }
 
-  static List<SearchRoom> listFromJson(Object? json) => asList(
-    json,
-  ).map(SearchRoom.fromJson).whereType<SearchRoom>().toList(growable: false);
+  static List<SearchRoom> listFromJson(Object? json) =>
+      asList(json)
+          .map(SearchRoom.fromJson)
+          .whereType<SearchRoom>()
+          .toList(growable: false);
 }
 
 class ContactSearchPerson {
@@ -153,8 +155,9 @@ class ContactSearchArea {
     );
   }
 
-  static List<ContactSearchArea> listFromJson(Object? json) => asList(json)
-      .map(ContactSearchArea.fromJson)
-      .whereType<ContactSearchArea>()
-      .toList(growable: false);
+  static List<ContactSearchArea> listFromJson(Object? json) =>
+      asList(json)
+          .map(ContactSearchArea.fromJson)
+          .whereType<ContactSearchArea>()
+          .toList(growable: false);
 }

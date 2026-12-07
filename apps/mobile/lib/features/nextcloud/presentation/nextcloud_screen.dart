@@ -3,7 +3,7 @@
 
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
@@ -739,9 +739,9 @@ class _EntryTile extends StatelessWidget {
           locale: Localizations.localeOf(context).toLanguageTag(),
         ),
       if (entry.modifiedAt case final DateTime modified)
-        DateFormat.yMd(
-          Localizations.localeOf(context).toLanguageTag(),
-        ).add_Hm().format(modified.toLocal()),
+        DateFormat.yMd(Localizations.localeOf(context).toLanguageTag())
+            .add_Hm()
+            .format(modified.toLocal()),
     ];
     final int? percent =
         progressReceived != null && progressTotal != null && progressTotal! > 0

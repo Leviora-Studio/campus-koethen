@@ -1,7 +1,7 @@
 // Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import "package:campus_koethen/core/theme/app_icons.dart";
@@ -217,9 +217,8 @@ class _EmptyLine extends StatelessWidget {
     padding: const EdgeInsets.only(bottom: AppSpacing.sm),
     child: Text(
       text,
-      style: Theme.of(
-        context,
-      ).textTheme.bodyMedium?.copyWith(color: context.colors.textSecondary),
+      style: Theme.of(context).textTheme.bodyMedium
+          ?.copyWith(color: context.colors.textSecondary),
     ),
   );
 }
@@ -316,9 +315,8 @@ class _StatusLine extends ConsumerWidget {
     if (state.isLoading && !state.hasStatus) {
       return Text(
         l10n.requestsStatusLoading,
-        style: Theme.of(
-          context,
-        ).textTheme.bodyMedium?.copyWith(color: colors.textSecondary),
+        style: Theme.of(context).textTheme.bodyMedium
+            ?.copyWith(color: colors.textSecondary),
       );
     }
 
@@ -351,9 +349,8 @@ class _StatusLine extends ConsumerWidget {
         : RequestLabels.statusProblem(l10n, state.error!);
     return Text(
       problem ?? l10n.requestsStatusLoading,
-      style: Theme.of(
-        context,
-      ).textTheme.bodyMedium?.copyWith(color: colors.textSecondary),
+      style: Theme.of(context).textTheme.bodyMedium
+          ?.copyWith(color: colors.textSecondary),
     );
   }
 }

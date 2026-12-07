@@ -6,7 +6,7 @@ import 'dart:typed_data';
 import 'package:campus_koethen/core/documents/document_viewer_screen.dart';
 import 'package:campus_koethen/features/mail/domain/mail_message.dart';
 import 'package:campus_koethen/features/mail/presentation/mail_attachment_view.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import "package:campus_koethen/core/theme/app_dimensions.dart";
 import "package:campus_koethen/core/theme/app_icons.dart";

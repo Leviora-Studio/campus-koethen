@@ -1,7 +1,7 @@
 // Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../core/locale/formatters.dart';
 import '../../../core/theme/app_dimensions.dart';
@@ -94,15 +94,14 @@ class _GradeDetailSheet extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
                         SizedBox(
-                          width: MediaQuery.textScalerOf(
-                            context,
-                          ).scale(_labelWidth),
+                          width: MediaQuery.textScalerOf(context)
+                              .scale(_labelWidth),
                           child: Text(
                             row.label,
                             style: text.bodyMedium?.copyWith(
-                              color: Theme.of(
-                                context,
-                              ).colorScheme.onSurfaceVariant,
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onSurfaceVariant,
                             ),
                           ),
                         ),

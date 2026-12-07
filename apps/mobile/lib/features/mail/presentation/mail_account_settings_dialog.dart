@@ -1,7 +1,7 @@
 // Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_colors.dart';
@@ -105,9 +105,8 @@ class _MailAccountSettingsState
               const SizedBox(height: AppSpacing.xs),
               Text(
                 l10n.mailAccountPasswordHint,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: context.colors.textSecondary,
-                ),
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: context.colors.textSecondary),
               ),
               if (_error case final String error) ...[
                 const SizedBox(height: AppSpacing.md),

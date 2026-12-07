@@ -51,9 +51,8 @@ void main() {
 
   test('checked writes report unavailable secure storage', () async {
     expect(
-      await box(
-        storage: const _UnavailableStorage(),
-      ).writeChecked('case', 'payload'),
+      await box(storage: const _UnavailableStorage())
+          .writeChecked('case', 'payload'),
       isFalse,
     );
   });

@@ -1,7 +1,7 @@
 // Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import "package:campus_koethen/core/theme/app_icons.dart";
@@ -363,9 +363,8 @@ class _ChannelLink extends StatelessWidget {
             Flexible(
               child: Text(
                 label,
-                style: Theme.of(
-                  context,
-                ).textTheme.labelMedium?.copyWith(color: colors.primary),
+                style: Theme.of(context).textTheme.labelMedium
+                    ?.copyWith(color: colors.primary),
               ),
             ),
           ],
@@ -403,9 +402,8 @@ class _TagsRow extends StatelessWidget {
               // A theme-matched, always-contrast pill — never the article's or
               // channel's own colour hint, which carries no contrast guarantee.
               label: Text(tag.name),
-              labelStyle: Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: scheme.onSecondaryContainer,
-              ),
+              labelStyle: Theme.of(context).textTheme.labelSmall
+                  ?.copyWith(color: scheme.onSecondaryContainer),
               backgroundColor: scheme.secondaryContainer,
               side: BorderSide.none,
               visualDensity: VisualDensity.compact,

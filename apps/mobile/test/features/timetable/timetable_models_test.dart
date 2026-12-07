@@ -156,9 +156,11 @@ void main() {
       first['lessonInfo'] = ' P1 ';
       first['note'] = 'Getrennte Notiz';
 
-      final TimetableEntry parsed = Timetable.fromJson(
-        json,
-      )!.days.first.entries.first;
+      final TimetableEntry parsed = Timetable.fromJson(json)!
+          .days
+          .first
+          .entries
+          .first;
       expect(parsed.lessonInfo, ' P1 ');
       expect(parsed.note, 'Getrennte Notiz');
     });

@@ -82,9 +82,8 @@ void main() {
     test('reads the group list and sends the locale', () async {
       final FakeHttpAdapter adapter = workingApi();
 
-      final Loaded<List<TimetableGroup>> loaded = await buildRepository(
-        adapter,
-      ).fetchGroups(locale: 'en');
+      final Loaded<List<TimetableGroup>> loaded = await buildRepository(adapter)
+          .fetchGroups(locale: 'en');
 
       expect(loaded.value, hasLength(3));
       expect(loaded.fromCache, isFalse);
@@ -98,9 +97,8 @@ void main() {
     test('sends server-side search and pagination parameters', () async {
       final FakeHttpAdapter adapter = workingApi();
 
-      await buildRepository(
-        adapter,
-      ).fetchGroups(locale: 'de', query: ' informatik ', page: 4);
+      await buildRepository(adapter)
+          .fetchGroups(locale: 'de', query: ' informatik ', page: 4);
 
       expect(adapter.queries.single, contains('query=informatik'));
       expect(adapter.queries.single, contains('page=4'));
@@ -110,9 +108,8 @@ void main() {
     test('resolves one saved group through its Campus UUID', () async {
       final FakeHttpAdapter adapter = workingApi();
 
-      final Loaded<TimetableGroup> loaded = await buildRepository(
-        adapter,
-      ).fetchGroup(locale: 'de', groupId: timetableGroupIdFixture);
+      final Loaded<TimetableGroup> loaded = await buildRepository(adapter)
+          .fetchGroup(locale: 'de', groupId: timetableGroupIdFixture);
 
       expect(loaded.value.id, timetableGroupIdFixture);
       expect(
@@ -223,9 +220,8 @@ void main() {
 
     test('an unknown group is still an error, not an empty list', () async {
       await expectLater(
-        buildRepository(
-          oldBackend(code: 'TIMETABLE_GROUP_NOT_FOUND'),
-        ).fetchModules(locale: 'de', groupId: timetableGroupIdFixture),
+        buildRepository(oldBackend(code: 'TIMETABLE_GROUP_NOT_FOUND'))
+            .fetchModules(locale: 'de', groupId: timetableGroupIdFixture),
         throwsA(isA<ApiFailure>()),
       );
     });

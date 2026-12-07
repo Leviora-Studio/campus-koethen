@@ -97,9 +97,8 @@ abstract final class MailCacheCodec {
         richBodyChecked:
             (json['richBodyChecked'] == true || json['html'] is String) &&
             !_hasUnresolvedInlineImages(json),
-        inlineImages: _map(
-          json['inlineImages'],
-        ).map((key, value) => MapEntry(key, base64Decode(value as String))),
+        inlineImages: _map(json['inlineImages'])
+            .map((key, value) => MapEntry(key, base64Decode(value as String))),
         attachments: _list(json['attachments']).map(attachmentFrom).toList(),
       );
 

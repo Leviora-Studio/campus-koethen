@@ -1,7 +1,7 @@
 // Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import "package:campus_koethen/core/theme/app_icons.dart";
 
 import '../../../core/locale/formatters.dart';
@@ -419,9 +419,8 @@ class _DayHeader extends StatelessWidget {
               child: Text(
                 '${AppDateFormats.shortWeekday(day, locale)} '
                 '${AppDateFormats.dayOfMonth(day, locale)}',
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  fontWeight: isSelected ? FontWeight.w700 : null,
-                ),
+                style: Theme.of(context).textTheme.labelSmall
+                    ?.copyWith(fontWeight: isSelected ? FontWeight.w700 : null),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
@@ -503,9 +502,8 @@ class _DayColumn extends StatelessWidget {
     final int gridStart = range.startHour * 60;
     // No tracking: a column is narrow, and letter spacing only pushes
     // whole words past its edge.
-    final TextStyle? titleStyle = Theme.of(
-      context,
-    ).textTheme.labelSmall?.copyWith(letterSpacing: 0);
+    final TextStyle? titleStyle = Theme.of(context).textTheme.labelSmall
+        ?.copyWith(letterSpacing: 0);
     final TextScaler scaler = MediaQuery.textScalerOf(context);
     final TextDirection direction = Directionality.of(context);
     final double gridExtent = range.hourCount * hourHeight + hourHeight / 2;
@@ -622,68 +620,74 @@ class _DayColumn extends StatelessWidget {
                           child: Padding(
                             padding: const EdgeInsets.all(AppSpacing.xxs),
                             child: LayoutBuilder(
-                              builder: (BuildContext context, BoxConstraints constraints) {
-                                // A box is only as tall as its entry is long, and
-                                // the shortest is barely one line. Work out how
-                                // many whole lines fit and ellipsise the rest —
-                                // stacking the icon above the title would leave
-                                // the text a few pixels and cut the glyphs in
-                                // half, which reads as a rendering fault rather
-                                // than as a short appointment.
-                                final int lines = lineHeight <= 0
-                                    ? 1
-                                    : (constraints.maxHeight / lineHeight)
-                                          .floor()
-                                          .clamp(1, 4);
-                                final bool withIcon =
-                                    constraints.maxWidth >= _iconMinWidth;
-                                final double textWidth = withIcon
-                                    ? constraints.maxWidth -
-                                          _iconSize -
-                                          AppSpacing.xxs
-                                    : constraints.maxWidth;
-                                final double fit = _wordFit(
-                                  item.entry.title,
-                                  titleStyle,
-                                  scaler,
-                                  direction,
-                                  textWidth,
-                                );
-                                return Row(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: <Widget>[
-                                    if (withIcon) ...[
-                                      Icon(
-                                        _iconFor(item.entry.source),
-                                        size: _iconSize,
-                                        color: foreground,
-                                      ),
-                                      const SizedBox(width: AppSpacing.xxs),
-                                    ],
-                                    Expanded(
-                                      child: Text(
-                                        item.entry.title,
-                                        // Struck through exactly as in every
-                                        // other view — a shape, so it survives
-                                        // greyscale and colour blindness.
-                                        style: titleStyle?.copyWith(
-                                          fontSize: titleStyle.fontSize == null
-                                              ? null
-                                              : titleStyle.fontSize! * fit,
-                                          color: calendarColor == null
-                                              ? null
-                                              : foreground,
-                                          decoration: item.entry.isCancelled
-                                              ? TextDecoration.lineThrough
-                                              : null,
+                              builder:
+                                  (
+                                    BuildContext context,
+                                    BoxConstraints constraints,
+                                  ) {
+                                    // A box is only as tall as its entry is long, and
+                                    // the shortest is barely one line. Work out how
+                                    // many whole lines fit and ellipsise the rest —
+                                    // stacking the icon above the title would leave
+                                    // the text a few pixels and cut the glyphs in
+                                    // half, which reads as a rendering fault rather
+                                    // than as a short appointment.
+                                    final int lines = lineHeight <= 0
+                                        ? 1
+                                        : (constraints.maxHeight / lineHeight)
+                                              .floor()
+                                              .clamp(1, 4);
+                                    final bool withIcon =
+                                        constraints.maxWidth >= _iconMinWidth;
+                                    final double textWidth = withIcon
+                                        ? constraints.maxWidth -
+                                              _iconSize -
+                                              AppSpacing.xxs
+                                        : constraints.maxWidth;
+                                    final double fit = _wordFit(
+                                      item.entry.title,
+                                      titleStyle,
+                                      scaler,
+                                      direction,
+                                      textWidth,
+                                    );
+                                    return Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: <Widget>[
+                                        if (withIcon) ...[
+                                          Icon(
+                                            _iconFor(item.entry.source),
+                                            size: _iconSize,
+                                            color: foreground,
+                                          ),
+                                          const SizedBox(width: AppSpacing.xxs),
+                                        ],
+                                        Expanded(
+                                          child: Text(
+                                            item.entry.title,
+                                            // Struck through exactly as in every
+                                            // other view — a shape, so it survives
+                                            // greyscale and colour blindness.
+                                            style: titleStyle?.copyWith(
+                                              fontSize:
+                                                  titleStyle.fontSize == null
+                                                  ? null
+                                                  : titleStyle.fontSize! * fit,
+                                              color: calendarColor == null
+                                                  ? null
+                                                  : foreground,
+                                              decoration: item.entry.isCancelled
+                                                  ? TextDecoration.lineThrough
+                                                  : null,
+                                            ),
+                                            maxLines: lines,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
                                         ),
-                                        maxLines: lines,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                  ],
-                                );
-                              },
+                                      ],
+                                    );
+                                  },
                             ),
                           ),
                         ),
@@ -708,9 +712,8 @@ class _OverlapCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final ColorScheme colors = Theme.of(context).colorScheme;
     final countLabel = context.l10n.calendarWeekOverlapCount(entries.length);
-    final count = MaterialLocalizations.of(
-      context,
-    ).formatDecimal(entries.length);
+    final count = MaterialLocalizations.of(context)
+        .formatDecimal(entries.length);
 
     return Card(
       margin: EdgeInsets.zero,
@@ -727,9 +730,8 @@ class _OverlapCard extends StatelessWidget {
               semanticsLabel: countLabel,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: colors.onSecondaryContainer,
-              ),
+              style: Theme.of(context).textTheme.labelSmall
+                  ?.copyWith(color: colors.onSecondaryContainer),
             ),
           ),
         ),

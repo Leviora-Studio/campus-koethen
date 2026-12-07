@@ -232,12 +232,12 @@ void main() {
       final InMemoryKeyValueStore store = InMemoryKeyValueStore();
 
       final ProviderContainer first = containerWith(store);
-      await first
-          .read(channelSubscriptionProvider.notifier)
-          .reconcile(<NewsChannel>[
-            channel('campus-news', defaultSubscribed: true),
-            channel('fb5-news', defaultSubscribed: true),
-          ]);
+      await first.read(channelSubscriptionProvider.notifier).reconcile(
+        <NewsChannel>[
+          channel('campus-news', defaultSubscribed: true),
+          channel('fb5-news', defaultSubscribed: true),
+        ],
+      );
       await first
           .read(channelSubscriptionProvider.notifier)
           .setSubscribed('fb5-news', subscribed: false);
@@ -250,12 +250,12 @@ void main() {
       });
 
       // A later fetch must not bring the deselected channel back.
-      await second
-          .read(channelSubscriptionProvider.notifier)
-          .reconcile(<NewsChannel>[
-            channel('campus-news', defaultSubscribed: true),
-            channel('fb5-news', defaultSubscribed: true),
-          ]);
+      await second.read(channelSubscriptionProvider.notifier).reconcile(
+        <NewsChannel>[
+          channel('campus-news', defaultSubscribed: true),
+          channel('fb5-news', defaultSubscribed: true),
+        ],
+      );
       expect(second.read(channelSubscriptionProvider).selectedSlugs, <String>{
         'campus-news',
       });

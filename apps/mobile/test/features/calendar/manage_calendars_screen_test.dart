@@ -6,7 +6,7 @@ import 'package:campus_koethen/core/network/network_providers.dart';
 import 'package:campus_koethen/features/calendar/presentation/manage_calendars_screen.dart';
 import 'package:campus_koethen/features/events/application/event_source_filter.dart';
 import 'package:dio/dio.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
@@ -105,11 +105,9 @@ void main() {
     final ProviderContainer container = ProviderScope.containerOf(
       tester.element(find.byType(ManageCalendarsScreen)),
     );
-    expect(
-      container.read(eventSourceFilterProvider).selectedKeys,
-      <String>{'fsr'},
-      reason: 'the Events tab reads this very selection',
-    );
+    expect(container.read(eventSourceFilterProvider).selectedKeys, <String>{
+      'fsr',
+    }, reason: 'the Events tab reads this very selection');
     expect(find.text('Ausgeblendet'), findsOneWidget);
   });
 

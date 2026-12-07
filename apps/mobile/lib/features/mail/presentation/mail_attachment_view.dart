@@ -4,7 +4,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import "package:campus_koethen/core/theme/app_icons.dart";
 
 import '../../../core/documents/app_document.dart';
@@ -81,9 +81,8 @@ class _MailAttachmentViewState extends State<MailAttachmentView> {
         final String message = error is MailFailure
             ? mailFailureMessage(l10n, error)
             : l10n.mailAttachmentDownloadFailed;
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(message)));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(message)));
         return;
       } finally {
         if (mounted) setState(() => _downloading = false);
@@ -199,12 +198,11 @@ class _FileBadge extends StatelessWidget {
                     bytes,
                     fit: BoxFit.cover,
                     cacheWidth: _thumbnailPixels(context),
-                    errorBuilder:
-                        (
-                          BuildContext context,
-                          Object error,
-                          StackTrace? stackTrace,
-                        ) => icon(AppIcons.broken_image_outlined),
+                    errorBuilder: (
+                      BuildContext context,
+                      Object error,
+                      StackTrace? stackTrace,
+                    ) => icon(AppIcons.broken_image_outlined),
                   )
                 : icon(
                     attachment.isImage

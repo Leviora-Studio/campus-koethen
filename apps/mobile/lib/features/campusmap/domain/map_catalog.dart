@@ -319,26 +319,30 @@ class MapCatalog {
     final Map<String, dynamic>? map = asJsonMap(json);
     if (map == null) return null;
 
-    final List<MapRoomGeometry> rooms = asList(
-      map['rooms'],
-    ).map(MapRoomGeometry.fromJson).whereType<MapRoomGeometry>().toList();
+    final List<MapRoomGeometry> rooms = asList(map['rooms'])
+        .map(MapRoomGeometry.fromJson)
+        .whereType<MapRoomGeometry>()
+        .toList();
     if (rooms.isEmpty) return null;
 
-    final List<MapFloor> floors = asList(
-      map['floors'],
-    ).map(MapFloor.fromJson).whereType<MapFloor>().toList();
+    final List<MapFloor> floors = asList(map['floors'])
+        .map(MapFloor.fromJson)
+        .whereType<MapFloor>()
+        .toList();
     if (floors.isEmpty) return null;
 
     return MapCatalog(
       schemaVersion: asInt(map['schemaVersion']) ?? supportedSchemaVersion,
       mapVersion: asString(map['mapVersion']) ?? '',
       buildings:
-          asList(
-            map['buildings'],
-          ).map(MapBuilding.fromJson).whereType<MapBuilding>().toList()..sort(
-            (MapBuilding a, MapBuilding b) =>
-                a.sortOrder.compareTo(b.sortOrder),
-          ),
+          asList(map['buildings'])
+              .map(MapBuilding.fromJson)
+              .whereType<MapBuilding>()
+              .toList()
+            ..sort(
+              (MapBuilding a, MapBuilding b) =>
+                  a.sortOrder.compareTo(b.sortOrder),
+            ),
       floors: floors
         ..sort((MapFloor a, MapFloor b) => a.sortOrder.compareTo(b.sortOrder)),
       rooms: rooms,

@@ -18,7 +18,9 @@ import '../domain/mail_message.dart' as model;
 import '../domain/mail_notification_check.dart';
 import 'html_to_text.dart';
 import 'mime_content_id.dart';
+
 import 'package:html/parser.dart' as html_parser;
+
 import '../domain/mail_image_source.dart';
 import 'mail_mime_builder.dart';
 
@@ -199,12 +201,17 @@ class EnoughMailGateway implements MailGateway {
           throw const MailFailure(MailFailureKind.tls);
         }
         // enough_mail performs the mandatory second EHLO inside startTls().
-        final SmtpResponse upgrade = await client.startTls().timeout(
-          _commandTimeout,
-        );
-        // Only a 2xx reply upgrades the socket. enough_mail lets a 1xx reply
-        // through without an error, and the password would then follow in
-        // the clear to whoever sent it.
+        // Only a 2xx reply upgrades the socket; enough_mail 3 refuses any
+        // other reply with an SmtpException, which here means TLS never
+        // started.
+        final SmtpResponse upgrade;
+        try {
+          upgrade = await client.startTls().timeout(_commandTimeout);
+        } on SmtpException {
+          throw const MailFailure(MailFailureKind.tls);
+        }
+        // Kept as a second line: the password must never follow an upgrade
+        // that did not happen, whatever a later library version returns.
         if (!upgrade.isOkStatus) throw const MailFailure(MailFailureKind.tls);
         await stopIfSettled();
         await client
@@ -1041,22 +1048,30 @@ class EnoughMailGateway implements MailGateway {
         await active.selectInbox();
         if (await abandonIfClosing(active)) return;
 
-        subscriptions.addAll(<StreamSubscription<dynamic>>[
-          active.eventBus.on<ImapMessagesExistEvent>().listen((event) {
-            if (event.newMessagesExists > event.oldMessagesExists) changed();
+        subscriptions.add(
+          active.eventStream.listen((ImapEvent event) {
+            switch (event) {
+              case ImapMessagesExistEvent():
+                if (event.newMessagesExists > event.oldMessagesExists) {
+                  changed();
+                }
+              case ImapMessagesRecentEvent():
+                if (event.newMessagesRecent > event.oldMessagesRecent) {
+                  changed();
+                }
+              case ImapExpungeEvent() ||
+                  ImapVanishedEvent() ||
+                  ImapFetchEvent():
+                changed();
+              case ImapConnectionLostEvent():
+                unawaited(
+                  fail(const MailFailure(MailFailureKind.serverUnreachable)),
+                );
+              default:
+                break;
+            }
           }),
-          active.eventBus.on<ImapMessagesRecentEvent>().listen((event) {
-            if (event.newMessagesRecent > event.oldMessagesRecent) changed();
-          }),
-          active.eventBus.on<ImapExpungeEvent>().listen((_) => changed()),
-          active.eventBus.on<ImapVanishedEvent>().listen((_) => changed()),
-          active.eventBus.on<ImapFetchEvent>().listen((_) => changed()),
-          active.eventBus.on<ImapConnectionLostEvent>().listen(
-            (_) => unawaited(
-              fail(const MailFailure(MailFailureKind.serverUnreachable)),
-            ),
-          ),
-        ]);
+        );
 
         if (active.serverInfo.supportsIdle) {
           await active.idleStart().timeout(_commandTimeout);
@@ -1223,9 +1238,8 @@ class EnoughMailGateway implements MailGateway {
       isSeen: m.isSeen,
       // A picture the HTML embeds (a signature logo, a banner) is part of the
       // text, not a file: alone it does not earn the paperclip.
-      hasAttachments: _attachmentParts(
-        m,
-      ).any((_MimeLeaf leaf) => !leaf.isEmbeddedResource),
+      hasAttachments: _attachmentParts(m)
+          .any((_MimeLeaf leaf) => !leaf.isEmbeddedResource),
     );
   }
 

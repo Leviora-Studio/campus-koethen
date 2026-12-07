@@ -117,65 +117,59 @@ void main() {
       },
     );
 
-    test(
-      'at most two login attempts: invalid on hisInOne lets legacy try ONCE, then aborts',
-      () async {
-        final hisInOne = FakeGradesGateway(
-          error: const GradeFailure(GradeFailureKind.invalidCredentials),
-        );
-        final legacy = FakeGradesGateway(
-          error: const GradeFailure(GradeFailureKind.invalidCredentials),
-        );
-        final c = _container(hisInOne: hisInOne, legacy: legacy);
-        await c.read(gradeAccountControllerProvider.future);
+    test('at most two login attempts: invalid on hisInOne lets legacy try ONCE, then aborts', () async {
+      final hisInOne = FakeGradesGateway(
+        error: const GradeFailure(GradeFailureKind.invalidCredentials),
+      );
+      final legacy = FakeGradesGateway(
+        error: const GradeFailure(GradeFailureKind.invalidCredentials),
+      );
+      final c = _container(hisInOne: hisInOne, legacy: legacy);
+      await c.read(gradeAccountControllerProvider.future);
 
-        await expectLater(
-          c
-              .read(gradeAccountControllerProvider.notifier)
-              .signIn(username: 'u', password: 'wrong'),
-          throwsA(
-            isA<GradeFailure>().having(
-              (GradeFailure e) => e.kind,
-              'kind',
-              GradeFailureKind.invalidCredentials,
-            ),
+      await expectLater(
+        c
+            .read(gradeAccountControllerProvider.notifier)
+            .signIn(username: 'u', password: 'wrong'),
+        throwsA(
+          isA<GradeFailure>().having(
+            (GradeFailure e) => e.kind,
+            'kind',
+            GradeFailureKind.invalidCredentials,
           ),
-        );
-        expect(hisInOne.fetchCalls, 1);
-        expect(legacy.fetchCalls, 1);
-        expect(
-          c.read(gradeAccountControllerProvider).requireValue.isSignedIn,
-          isFalse,
-        );
-      },
-    );
+        ),
+      );
+      expect(hisInOne.fetchCalls, 1);
+      expect(legacy.fetchCalls, 1);
+      expect(
+        c.read(gradeAccountControllerProvider).requireValue.isSignedIn,
+        isFalse,
+      );
+    });
 
-    test(
-      'a device-side failure on the first portal aborts immediately (no second attempt)',
-      () async {
-        final hisInOne = FakeGradesGateway(
-          error: const GradeFailure(GradeFailureKind.networkUnavailable),
-        );
-        final legacy = FakeGradesGateway(report: sampleReport());
-        final c = _container(hisInOne: hisInOne, legacy: legacy);
-        await c.read(gradeAccountControllerProvider.future);
+    test('a device-side failure on the first portal aborts immediately (no second attempt)', () async {
+      final hisInOne = FakeGradesGateway(
+        error: const GradeFailure(GradeFailureKind.networkUnavailable),
+      );
+      final legacy = FakeGradesGateway(report: sampleReport());
+      final c = _container(hisInOne: hisInOne, legacy: legacy);
+      await c.read(gradeAccountControllerProvider.future);
 
-        await expectLater(
-          c
-              .read(gradeAccountControllerProvider.notifier)
-              .signIn(username: 'u', password: 'p'),
-          throwsA(
-            isA<GradeFailure>().having(
-              (GradeFailure e) => e.kind,
-              'kind',
-              GradeFailureKind.networkUnavailable,
-            ),
+      await expectLater(
+        c
+            .read(gradeAccountControllerProvider.notifier)
+            .signIn(username: 'u', password: 'p'),
+        throwsA(
+          isA<GradeFailure>().having(
+            (GradeFailure e) => e.kind,
+            'kind',
+            GradeFailureKind.networkUnavailable,
           ),
-        );
-        expect(hisInOne.fetchCalls, 1);
-        expect(legacy.fetchCalls, 0);
-      },
-    );
+        ),
+      );
+      expect(hisInOne.fetchCalls, 1);
+      expect(legacy.fetchCalls, 0);
+    });
   });
 
   // Regression group for LEVIORA-154, reproduced against the live portal on
@@ -352,26 +346,21 @@ void main() {
       expect(await portalStore.read(), isNull);
     });
 
-    test(
-      'an account set up before the portal choice existed defaults to the legacy portal',
-      () async {
-        final store = InMemoryGradeCredentialStore()
-          ..write(
-            const GradeCredentials(username: 'legacyUser', password: 'pw'),
-          );
-        final c = _container(
-          hisInOne: FakeGradesGateway(),
-          legacy: FakeGradesGateway(),
-          store: store,
-          portalStore: InMemoryGradePortalStore(), // no portal written
-        );
+    test('an account set up before the portal choice existed defaults to the legacy portal', () async {
+      final store = InMemoryGradeCredentialStore()
+        ..write(const GradeCredentials(username: 'legacyUser', password: 'pw'));
+      final c = _container(
+        hisInOne: FakeGradesGateway(),
+        legacy: FakeGradesGateway(),
+        store: store,
+        portalStore: InMemoryGradePortalStore(), // no portal written
+      );
 
-        final GradeAccountState s = await c.read(
-          gradeAccountControllerProvider.future,
-        );
+      final GradeAccountState s = await c.read(
+        gradeAccountControllerProvider.future,
+      );
 
-        expect(s.activePortal, GradePortal.hisQisLegacy);
-      },
-    );
+      expect(s.activePortal, GradePortal.hisQisLegacy);
+    });
   });
 }

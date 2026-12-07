@@ -12,7 +12,7 @@ import 'package:campus_koethen/features/contact_card/contact_card_store.dart';
 import 'package:campus_koethen/features/contact_card/contact_image_service.dart';
 import 'package:campus_koethen/features/nextcloud/domain/nextcloud_contact_image.dart';
 import 'package:campus_koethen/l10n/l10n.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -441,9 +441,8 @@ Future<void> _openOverview(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(
-            context,
-          ).copyWith(textScaler: TextScaler.linear(textScale)),
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: TextScaler.linear(textScale)),
           child: child!,
         ),
         home: const ContactCardScreen(),

@@ -139,9 +139,9 @@ class RoomResolver {
       // Building and normalized room number must both match. Ambiguous aliases
       // are removed just like ambiguous plain room numbers.
       if (_campusBuildingNumber.hasMatch(room.buildingNumber)) {
-        final String building = int.parse(
-          room.buildingNumber,
-        ).toString().padLeft(3, '0');
+        final String building = int.parse(room.buildingNumber)
+            .toString()
+            .padLeft(3, '0');
         add(
           byWebUntisExact,
           ambiguousWebUntisExact,

@@ -11,7 +11,7 @@ import 'package:campus_koethen/features/nextcloud/domain/nextcloud_account.dart'
 import 'package:campus_koethen/features/nextcloud/domain/nextcloud_entry.dart';
 import 'package:campus_koethen/features/nextcloud/domain/nextcloud_gateway.dart';
 import 'package:campus_koethen/features/nextcloud/presentation/nextcloud_screen.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/fake_nextcloud.dart';

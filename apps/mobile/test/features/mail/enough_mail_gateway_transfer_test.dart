@@ -177,74 +177,60 @@ void main() {
     late FakeImapServer server;
     tearDown(() => server.close());
 
-    test(
-      'a stalled UID MOVE surfaces a typed timeout',
-      () async {
-        server = await FakeImapServer.start(
-          _imapStallingOn('UID MOVE'),
-          greeting:
-              '* OK [CAPABILITY IMAP4rev1 UIDPLUS MOVE SPECIAL-USE] ready',
-        );
+    test('a stalled UID MOVE surfaces a typed timeout', () async {
+      server = await FakeImapServer.start(
+        _imapStallingOn('UID MOVE'),
+        greeting: '* OK [CAPABILITY IMAP4rev1 UIDPLUS MOVE SPECIAL-USE] ready',
+      );
 
-        await expectLater(
-          _fastImapGateway(server).deleteMessage(_credentials, id: '7'),
-          throwsA(
-            isA<MailFailure>().having(
-              (MailFailure f) => f.kind,
-              'kind',
-              MailFailureKind.timeout,
-            ),
+      await expectLater(
+        _fastImapGateway(server).deleteMessage(_credentials, id: '7'),
+        throwsA(
+          isA<MailFailure>().having(
+            (MailFailure f) => f.kind,
+            'kind',
+            MailFailureKind.timeout,
           ),
-        );
-      },
-      timeout: const Timeout(Duration(seconds: 10)),
-    );
+        ),
+      );
+    }, timeout: const Timeout(Duration(seconds: 10)));
 
-    test(
-      'a stalled UID COPY surfaces a typed timeout',
-      () async {
-        server = await FakeImapServer.start(
-          _imapStallingOn('UID COPY'),
-          greeting: '* OK [CAPABILITY IMAP4rev1 UIDPLUS SPECIAL-USE] ready',
-        );
+    test('a stalled UID COPY surfaces a typed timeout', () async {
+      server = await FakeImapServer.start(
+        _imapStallingOn('UID COPY'),
+        greeting: '* OK [CAPABILITY IMAP4rev1 UIDPLUS SPECIAL-USE] ready',
+      );
 
-        await expectLater(
-          _fastImapGateway(server).deleteMessage(_credentials, id: '7'),
-          throwsA(
-            isA<MailFailure>().having(
-              (MailFailure f) => f.kind,
-              'kind',
-              MailFailureKind.timeout,
-            ),
+      await expectLater(
+        _fastImapGateway(server).deleteMessage(_credentials, id: '7'),
+        throwsA(
+          isA<MailFailure>().having(
+            (MailFailure f) => f.kind,
+            'kind',
+            MailFailureKind.timeout,
           ),
-        );
-      },
-      timeout: const Timeout(Duration(seconds: 10)),
-    );
+        ),
+      );
+    }, timeout: const Timeout(Duration(seconds: 10)));
 
-    test(
-      'a stalled APPEND of the Sent copy is reported, not hung',
-      () async {
-        server = await FakeImapServer.start(
-          _imapStallingOn('APPEND'),
-          greeting: '* OK [CAPABILITY IMAP4rev1 SPECIAL-USE] ready',
-        );
+    test('a stalled APPEND of the Sent copy is reported, not hung', () async {
+      server = await FakeImapServer.start(
+        _imapStallingOn('APPEND'),
+        greeting: '* OK [CAPABILITY IMAP4rev1 SPECIAL-USE] ready',
+      );
 
-        final SentCopyResult result = await _fastImapGateway(server)
-            .appendToSent(
-              _credentials,
-              const OutgoingMessage(
-                to: <String>['empfang@hs-anhalt.de'],
-                subject: 'Demo',
-                text: 'Demo-Inhalt',
-              ),
-            );
+      final SentCopyResult result = await _fastImapGateway(server).appendToSent(
+        _credentials,
+        const OutgoingMessage(
+          to: <String>['empfang@hs-anhalt.de'],
+          subject: 'Demo',
+          text: 'Demo-Inhalt',
+        ),
+      );
 
-        expect(result, SentCopyResult.appendFailed);
-        expect(server.receivedCommands, contains(contains('APPEND')));
-      },
-      timeout: const Timeout(Duration(seconds: 10)),
-    );
+      expect(result, SentCopyResult.appendFailed);
+      expect(server.receivedCommands, contains(contains('APPEND')));
+    }, timeout: const Timeout(Duration(seconds: 10)));
   });
 
   group('EnoughMailGateway.send', () {

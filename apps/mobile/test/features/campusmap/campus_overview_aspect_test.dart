@@ -14,9 +14,8 @@ void main() {
     // or the drawing floats in an empty band again.
     final RegExp viewBox = RegExp(r'viewBox="0 0 ([\d.]+) ([\d.]+)"');
     for (final CampusSite campus in CampusSite.values) {
-      final String svg = File(
-        'assets/maps/campus/${campus.storageValue}.svg',
-      ).readAsStringSync();
+      final String svg = File('assets/maps/campus/${campus.storageValue}.svg')
+          .readAsStringSync();
       final RegExpMatch match = viewBox.firstMatch(svg)!;
       final double width = double.parse(match.group(1)!);
       final double height = double.parse(match.group(2)!);

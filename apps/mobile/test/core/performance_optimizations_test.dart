@@ -132,31 +132,28 @@ void main() {
       expect(b1, DateTime(2026, 9, 1, 12, 0));
     });
 
-    test(
-      'normaliseContactTerm and normaliseMoodleTerm fold case and umlauts without intermediate lowercasing',
-      () {
-        expect(normaliseContactTerm('PRÜFUNGSAMT'), 'pruefungsamt');
-        expect(
-          normaliseContactTerm('Prüfungsamt', expandUmlauts: false),
-          'prufungsamt',
-        );
-        expect(
-          normaliseContactTerm('MÜLLER-LÜDENSCHEIDT'),
-          'mueller-luedenscheidt',
-        );
-        expect(normaliseContactTerm('Éléonore Çetin'), 'eleonore cetin');
+    test('normaliseContactTerm and normaliseMoodleTerm fold case and umlauts without intermediate lowercasing', () {
+      expect(normaliseContactTerm('PRÜFUNGSAMT'), 'pruefungsamt');
+      expect(
+        normaliseContactTerm('Prüfungsamt', expandUmlauts: false),
+        'prufungsamt',
+      );
+      expect(
+        normaliseContactTerm('MÜLLER-LÜDENSCHEIDT'),
+        'mueller-luedenscheidt',
+      );
+      expect(normaliseContactTerm('Éléonore Çetin'), 'eleonore cetin');
 
-        expect(normaliseMoodleTerm('MATHEMATIK I (FB5)'), 'mathematik i (fb5)');
-        expect(
-          normaliseMoodleTerm('Einführung in die Informatik'),
-          'einfuehrung in die informatik',
-        );
-        expect(
-          normaliseMoodleTerm('Straßenbau & Vermessung'),
-          'strassenbau & vermessung',
-        );
-      },
-    );
+      expect(normaliseMoodleTerm('MATHEMATIK I (FB5)'), 'mathematik i (fb5)');
+      expect(
+        normaliseMoodleTerm('Einführung in die Informatik'),
+        'einfuehrung in die informatik',
+      );
+      expect(
+        normaliseMoodleTerm('Straßenbau & Vermessung'),
+        'strassenbau & vermessung',
+      );
+    });
 
     test('TimetableGroup caches lowercased fields for search matching', () {
       const TimetableGroup group = TimetableGroup(

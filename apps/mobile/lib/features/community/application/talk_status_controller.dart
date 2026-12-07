@@ -40,9 +40,9 @@ class TalkOwnStatusController extends AsyncNotifier<TalkUserStatus?> {
     TalkPredefinedStatus? match = chosen?.id == id ? chosen : null;
     if (match == null) {
       try {
-        match = (await ref.read(
-          talkPredefinedStatusesProvider.future,
-        )).where((TalkPredefinedStatus p) => p.id == id).firstOrNull;
+        match = (await ref.read(talkPredefinedStatusesProvider.future))
+            .where((TalkPredefinedStatus p) => p.id == id)
+            .firstOrNull;
       } catch (_) {
         // Without the list the state is still right; only the emoji lacks.
       }

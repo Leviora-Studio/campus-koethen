@@ -3,7 +3,7 @@
 
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:pdfrx/pdfrx.dart';
 import "package:campus_koethen/core/theme/app_icons.dart";
 

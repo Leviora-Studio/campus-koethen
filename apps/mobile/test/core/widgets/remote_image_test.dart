@@ -3,7 +3,7 @@
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:campus_koethen/core/widgets/remote_image.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// One image, kept as the very same widget instance across pumps, so a

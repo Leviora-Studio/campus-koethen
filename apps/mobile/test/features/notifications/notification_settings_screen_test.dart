@@ -11,7 +11,7 @@ import 'package:campus_koethen/features/notifications/domain/notification_prefer
 import 'package:campus_koethen/features/notifications/presentation/notification_settings_screen.dart';
 import 'package:campus_koethen/core/locale/locale_mode.dart';
 import 'package:campus_koethen/l10n/l10n.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';

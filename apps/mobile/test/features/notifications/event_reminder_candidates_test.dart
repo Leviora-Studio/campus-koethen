@@ -157,15 +157,18 @@ void main() {
     test('an event post of a selected channel is reminded about too', () {
       final tz.TZDateTime start = at(berlin, 2026, 7, 22, 16);
 
-      final List<PlannedNotification> out =
-          planned(berlin, at(berlin, 2026, 7, 1, 12), <CalendarEntry>[
-            CalendarEntry(
-              id: 'postEvent:sommerfest-demo',
-              source: CalendarSource.postEvent,
-              title: 'Sommerfest (Demo)',
-              start: start,
-            ),
-          ]);
+      final List<PlannedNotification> out = planned(
+        berlin,
+        at(berlin, 2026, 7, 1, 12),
+        <CalendarEntry>[
+          CalendarEntry(
+            id: 'postEvent:sommerfest-demo',
+            source: CalendarSource.postEvent,
+            title: 'Sommerfest (Demo)',
+            start: start,
+          ),
+        ],
+      );
 
       expect(out, hasLength(1));
       expect(out.single.scheduledAt, at(berlin, 2026, 7, 21, 16));
@@ -348,15 +351,18 @@ void main() {
     test('no payload of this category can ever carry a Moodle identifier', () {
       // The structural half of the same rule: even if a Moodle entry were
       // somehow handed in, nothing about it reaches the operating system.
-      final List<NotificationRequest> out =
-          requestsIn(berlin, at(berlin, 2026, 7, 1), <CalendarEntry>[
-            CalendarEntry(
-              id: 'moodle:1234',
-              source: CalendarSource.moodle,
-              title: 'Übungsblatt 4',
-              start: future(),
-            ),
-          ]);
+      final List<NotificationRequest> out = requestsIn(
+        berlin,
+        at(berlin, 2026, 7, 1),
+        <CalendarEntry>[
+          CalendarEntry(
+            id: 'moodle:1234',
+            source: CalendarSource.moodle,
+            title: 'Übungsblatt 4',
+            start: future(),
+          ),
+        ],
+      );
       expect(out, isEmpty);
     });
 
@@ -563,28 +569,34 @@ void main() {
     });
 
     test('two entries carrying the same id yield exactly one reminder', () {
-      final List<PlannedNotification> out =
-          planned(berlin, at(berlin, 2026, 7, 1), <CalendarEntry>[
-            publicEvent(start: at(berlin, 2026, 7, 22, 16)),
-            publicEvent(start: at(berlin, 2026, 7, 22, 16)),
-          ]);
+      final List<PlannedNotification> out = planned(
+        berlin,
+        at(berlin, 2026, 7, 1),
+        <CalendarEntry>[
+          publicEvent(start: at(berlin, 2026, 7, 22, 16)),
+          publicEvent(start: at(berlin, 2026, 7, 22, 16)),
+        ],
+      );
 
       expect(out, hasLength(1));
     });
 
     test('two different events at the same moment stay two reminders', () {
       // P8: simultaneous hints are never merged into one message.
-      final List<PlannedNotification> out =
-          planned(berlin, at(berlin, 2026, 7, 1), <CalendarEntry>[
-            publicEvent(
-              id: 'publicCalendar:hsa:1',
-              start: at(berlin, 2026, 7, 22, 16),
-            ),
-            publicEvent(
-              id: 'publicCalendar:hsa:2',
-              start: at(berlin, 2026, 7, 22, 16),
-            ),
-          ]);
+      final List<PlannedNotification> out = planned(
+        berlin,
+        at(berlin, 2026, 7, 1),
+        <CalendarEntry>[
+          publicEvent(
+            id: 'publicCalendar:hsa:1',
+            start: at(berlin, 2026, 7, 22, 16),
+          ),
+          publicEvent(
+            id: 'publicCalendar:hsa:2',
+            start: at(berlin, 2026, 7, 22, 16),
+          ),
+        ],
+      );
 
       expect(out, hasLength(2));
       expect(out.first.scheduledAt, out.last.scheduledAt);

@@ -2,6 +2,7 @@
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
 import 'moodle_profile.dart';
+
 import 'package:xml/xml.dart';
 
 final _xmlDeclaration = RegExp(

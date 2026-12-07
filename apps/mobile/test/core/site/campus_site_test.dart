@@ -67,9 +67,9 @@ void main() {
 
     test('is stored and read back', () async {
       final InMemoryKeyValueStore store = InMemoryKeyValueStore();
-      await containerFor(
-        store,
-      ).read(settingsProvider.notifier).setCampusSite(CampusSite.bernburg);
+      await containerFor(store)
+          .read(settingsProvider.notifier)
+          .setCampusSite(CampusSite.bernburg);
 
       expect(store.getString(PreferenceKeys.campusSite), 'bernburg');
       expect(

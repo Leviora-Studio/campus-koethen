@@ -51,7 +51,7 @@ void main() {
     final XmlElement version = envelope
         .findAllElements(
           'RequestServerVersion',
-          namespace:
+          namespaceUri:
               'http://schemas.microsoft.com/exchange/services/2006/types',
         )
         .single;
@@ -59,7 +59,7 @@ void main() {
     final XmlElement lookup = envelope
         .findAllElements(
           'ResolveNames',
-          namespace:
+          namespaceUri:
               'http://schemas.microsoft.com/exchange/services/2006/messages',
         )
         .single;

@@ -471,9 +471,8 @@ class _Footer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final TextStyle? style = Theme.of(
-      context,
-    ).textTheme.labelSmall?.copyWith(color: color);
+    final TextStyle? style = Theme.of(context).textTheme.labelSmall
+        ?.copyWith(color: color);
     return ExcludeSemantics(
       child: Row(
         mainAxisSize: MainAxisSize.min,

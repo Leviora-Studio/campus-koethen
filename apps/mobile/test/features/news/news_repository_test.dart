@@ -79,9 +79,9 @@ void main() {
 
       expect(
         Uri.decodeQueryComponent(
-          RegExp(
-            r'channels=([^&]*)',
-          ).firstMatch(adapter.queries.single)!.group(1)!,
+          RegExp(r'channels=([^&]*)')
+              .firstMatch(adapter.queries.single)!
+              .group(1)!,
         ),
         'campus-news,fb5-news',
       );

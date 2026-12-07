@@ -131,9 +131,8 @@ class GradeAccountController extends AsyncNotifier<GradeAccountState> {
 
     for (final GradePortal portal in kGradePortalTryOrder) {
       try {
-        final GradeReport report = await _gatewayFor(
-          portal,
-        ).fetchGrades(credentials);
+        final GradeReport report = await _gatewayFor(portal)
+            .fetchGrades(credentials);
         if (!report.isEmpty) {
           return await _persist(portal, credentials, report, deletions);
         }

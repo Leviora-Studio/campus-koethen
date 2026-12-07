@@ -63,9 +63,8 @@ void main() {
       );
       final DateTime local = entry.start.toLocal();
 
-      final PlacedEntry placed = WeekLayout.placeDay(<CalendarEntry>[
-        entry,
-      ]).single;
+      final PlacedEntry placed = WeekLayout.placeDay(<CalendarEntry>[entry])
+          .single;
 
       expect(placed.startMinute, local.hour * 60 + local.minute);
       expect(placed.endMinute, placed.startMinute + 90);
@@ -220,9 +219,8 @@ void main() {
         end: DateTime(2026, 5, 13, 2),
       );
 
-      final PlacedEntry only = WeekLayout.placeDay(<CalendarEntry>[
-        party,
-      ]).single;
+      final PlacedEntry only = WeekLayout.placeDay(<CalendarEntry>[party])
+          .single;
 
       expect(only.startMinute, 22 * 60);
       expect(only.endMinute, WeekLayout.minutesPerDay);

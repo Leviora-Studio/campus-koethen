@@ -450,9 +450,9 @@ void main() {
     // Both must place entries in the same lanes, or the probe is measuring a
     // different algorithm and its number means nothing.
     for (final List<CalendarEntry> day in week) {
-      final List<int> reference = WeekLayout.placeDay(
-        day,
-      ).map((PlacedEntry p) => p.lane).toList();
+      final List<int> reference = WeekLayout.placeDay(day)
+          .map((PlacedEntry p) => p.lane)
+          .toList();
       expect(_placeDayPrecomputed(day), reference);
     }
   });

@@ -27,12 +27,14 @@ class CanteenFilterController extends Notifier<CanteenFilter> {
     return CanteenFilter(
       // A stored key this build no longer knows is dropped rather than kept as
       // a filter nothing can match.
-      requiredTraits: list(
-        PreferenceKeys.canteenTraits,
-      ).map(MealTrait.fromKey).whereType<MealTrait>().toSet(),
-      excludedAllergens: list(
-        PreferenceKeys.canteenAllergens,
-      ).map(MealAllergen.fromKey).whereType<MealAllergen>().toSet(),
+      requiredTraits: list(PreferenceKeys.canteenTraits)
+          .map(MealTrait.fromKey)
+          .whereType<MealTrait>()
+          .toSet(),
+      excludedAllergens: list(PreferenceKeys.canteenAllergens)
+          .map(MealAllergen.fromKey)
+          .whereType<MealAllergen>()
+          .toSet(),
       priceGroup:
           store.getString(PreferenceKeys.canteenPriceGroup) ??
           MealPrice.studentGroup,

@@ -199,21 +199,18 @@ void main() {
     expect((post.details! as PostEventDetails).article.slug, 'stura-sitzung');
   });
 
-  test(
-    'a channel-catalogue failure does not hide successfully loaded event sources',
-    () async {
-      final c = container(failChannels: true);
-      final entries = await month(c);
-      expect(
-        entries.where((entry) => entry.source == CalendarSource.postEvent),
-        isNotEmpty,
-      );
-      expect(
-        entries.where((entry) => entry.source == CalendarSource.publicCalendar),
-        isNotEmpty,
-      );
-    },
-  );
+  test('a channel-catalogue failure does not hide successfully loaded event sources', () async {
+    final c = container(failChannels: true);
+    final entries = await month(c);
+    expect(
+      entries.where((entry) => entry.source == CalendarSource.postEvent),
+      isNotEmpty,
+    );
+    expect(
+      entries.where((entry) => entry.source == CalendarSource.publicCalendar),
+      isNotEmpty,
+    );
+  });
 
   test('a channel deselected in the event filter disappears from the '
       'calendar too', () async {

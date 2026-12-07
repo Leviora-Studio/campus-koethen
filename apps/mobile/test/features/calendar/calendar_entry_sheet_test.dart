@@ -26,7 +26,7 @@ import 'package:campus_koethen/features/events/data/event_posts_repository.dart'
 import 'package:campus_koethen/features/news/data/news_models.dart';
 import 'package:campus_koethen/features/timetable/data/timetable_models.dart';
 import 'package:dio/dio.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
@@ -335,9 +335,8 @@ void main() {
       "event overview's window", (WidgetTester tester) async {
     await pumpPopup(
       tester,
-      eventPostsToCalendarEntries(<NewsArticle>[
-        eventPost(extraParagraphs: 48),
-      ]).single,
+      eventPostsToCalendarEntries(<NewsArticle>[eventPost(extraParagraphs: 48)])
+          .single,
     );
 
     expect(find.text('Der vollständige Beitrag.'), findsOneWidget);

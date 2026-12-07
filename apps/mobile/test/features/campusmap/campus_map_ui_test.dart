@@ -26,7 +26,7 @@ import 'package:campus_koethen/features/contacts/data/contact_models.dart';
 import 'package:campus_koethen/features/more/presentation/more_screen.dart';
 import 'package:campus_koethen/l10n/l10n.dart';
 import 'package:dio/dio.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
@@ -954,9 +954,8 @@ void main() {
         await tester.tap(find.byTooltip(back));
         await tester.pumpAndSettle();
         expect(find.byType(CampusOverviewScreen), findsOneWidget);
-        GoRouter.of(
-          tester.element(find.byType(CampusOverviewScreen)),
-        ).push(AppRoutes.campusMapForRoom('ratke-gebaeude-first-floor-216'));
+        GoRouter.of(tester.element(find.byType(CampusOverviewScreen)))
+            .push(AppRoutes.campusMapForRoom('ratke-gebaeude-first-floor-216'));
         await tester.pumpAndSettle();
         expect(find.text('Ausgewählt: Hörsaal'), findsOneWidget);
       },

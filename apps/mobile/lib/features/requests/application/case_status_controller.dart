@@ -160,9 +160,8 @@ class CaseStatusController extends Notifier<Map<String, CaseStatusState>> {
         }
         _set(
           submitted.id,
-          stateFor(
-            submitted.id,
-          ).copyWith(isLoading: false, error: result, blockedUntil: until),
+          stateFor(submitted.id)
+              .copyWith(isLoading: false, error: result, blockedUntil: until),
         );
       case StatusNotConnected():
       case StatusLinkInvalid():

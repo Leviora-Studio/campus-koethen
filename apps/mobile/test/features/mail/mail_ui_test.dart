@@ -29,7 +29,7 @@ import 'package:campus_koethen/features/university_account/domain/university_ide
 import 'package:campus_koethen/features/university_account/domain/university_identity_store.dart';
 import 'package:campus_koethen/core/widgets/screen_scaffold.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart' show FontLoader, rootBundle;
 import 'package:flutter_riverpod/misc.dart' show Override;
@@ -39,6 +39,7 @@ import "package:campus_koethen/core/theme/app_icons.dart";
 import '../../support/fake_mail.dart';
 import '../../support/pump_app.dart';
 import '../../support/layout_audit.dart';
+import '../../support/tooltip_finder.dart';
 
 const MailCredentials _creds = MailCredentials(
   emailAddress: 'stud@hs-anhalt.de',
@@ -571,7 +572,7 @@ void main() {
         tester
             .widget<IconButton>(
               find.ancestor(
-                of: find.byTooltip('Passwort anzeigen'),
+                of: findTooltip('Passwort anzeigen'),
                 matching: find.byType(IconButton),
               ),
             )
@@ -959,7 +960,7 @@ void main() {
       expect(find.text('Antworten'), findsOneWidget);
       expect(find.text('Allen antworten'), findsNothing);
       // Forwarding is always offered, as an icon beside the answers.
-      expect(find.byTooltip('Weiterleiten'), findsOneWidget);
+      expect(findTooltip('Weiterleiten'), findsOneWidget);
       // Quoted history of a plain-text reply is collapsed too.
       expect(find.textContaining('Demo alt'), findsNothing);
       await tester.tap(find.text('Verlauf anzeigen'));
@@ -986,7 +987,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byTooltip('E-Mail löschen'));
+      await tester.tap(findTooltip('E-Mail löschen'));
       await tester.pumpAndSettle();
       expect(gateway.deletedMessages, isEmpty);
       await tester.tap(find.widgetWithText(FilledButton, 'Löschen'));
@@ -1188,9 +1189,16 @@ void main() {
     testWidgets('keeps Posteingang on the same header row as the actions', (
       WidgetTester tester,
     ) async {
-      await (FontLoader('AlbertSans')
-            ..addFont(rootBundle.load('assets/fonts/AlbertSans-Variable.ttf')))
-          .load();
+      await tester.runAsync(() async {
+        await (FontLoader(
+              'AlbertSans',
+            )..addFont(rootBundle.load('assets/fonts/AlbertSans-Variable.ttf')))
+            .load();
+        // The engine announces a new font on the system channel. Let that
+        // message arrive now: delivered after the test, the relayout it
+        // schedules outlives the widget tree and fails the test.
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      });
       tester.view.physicalSize = const Size(390, 900);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
@@ -1214,7 +1222,7 @@ void main() {
         isFalse,
       );
       expect(
-        (tester.getCenter(find.byTooltip('Ordner wählen')).dy -
+        (tester.getCenter(findTooltip('Ordner wählen')).dy -
                 tester.getCenter(title).dy)
             .abs(),
         lessThan(30),
@@ -1248,7 +1256,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byTooltip('Ordner wählen'));
+      await tester.tap(findTooltip('Ordner wählen'));
       await tester.pumpAndSettle();
       final Text pickerName = tester.widget<Text>(find.text(longName));
       expect(pickerName.maxLines, 1);
@@ -1263,7 +1271,7 @@ void main() {
       final Text titleText = tester.widget<Text>(title);
       expect(titleText.maxLines, 1);
       expect(titleText.overflow, TextOverflow.ellipsis);
-      expect(find.byTooltip(longName), findsOneWidget);
+      expect(findTooltip(longName), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
@@ -1786,7 +1794,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byTooltip('Anhang entfernen'));
+      await tester.tap(findTooltip('Anhang entfernen'));
       await tester.pumpAndSettle();
       expect(find.text('demo-plan.pdf'), findsNothing);
 
@@ -2018,58 +2026,59 @@ void main() {
       expect(tester.testTextInput.isVisible, isFalse);
     });
 
-    testWidgets('a read failure at send time keeps the screen and draft intact', (
-      WidgetTester tester,
-    ) async {
-      final store = InMemoryMailCredentialStore()..write(_creds);
-      final gateway = FakeMailGateway();
-      final picker = FakeMailAttachmentPicker(
-        results: <MailFilePickResult>[
-          MailFilesPicked(<PickedMailFile>[
-            FakePickedMailFile(
-              filename: 'foto.png',
-              mediaType: 'image/png',
-              bytes: Uint8List.fromList(_pngBytes),
-              readError: Exception('vanished'),
-            ),
-          ]),
-        ],
-      );
-      await pumpScreen(
-        tester,
-        const MailComposeScreen(),
-        overrides: <Override>[
-          ..._mail(gateway, store),
-          mailAttachmentPickerProvider.overrideWithValue(picker),
-        ],
-      );
-      await tester.pumpAndSettle();
-      await fillRecipientAndSubject(tester);
-      await tester.tap(find.byIcon(AppIcons.attach_file));
-      await tester.pumpAndSettle();
+    testWidgets(
+      'a read failure at send time keeps the screen and draft intact',
+      (WidgetTester tester) async {
+        final store = InMemoryMailCredentialStore()..write(_creds);
+        final gateway = FakeMailGateway();
+        final picker = FakeMailAttachmentPicker(
+          results: <MailFilePickResult>[
+            MailFilesPicked(<PickedMailFile>[
+              FakePickedMailFile(
+                filename: 'foto.png',
+                mediaType: 'image/png',
+                bytes: Uint8List.fromList(_pngBytes),
+                readError: Exception('vanished'),
+              ),
+            ]),
+          ],
+        );
+        await pumpScreen(
+          tester,
+          const MailComposeScreen(),
+          overrides: <Override>[
+            ..._mail(gateway, store),
+            mailAttachmentPickerProvider.overrideWithValue(picker),
+          ],
+        );
+        await tester.pumpAndSettle();
+        await fillRecipientAndSubject(tester);
+        await tester.tap(find.byIcon(AppIcons.attach_file));
+        await tester.pumpAndSettle();
 
-      await tester.tap(find.byIcon(AppIcons.send_outlined));
-      await tester.pumpAndSettle();
+        await tester.tap(find.byIcon(AppIcons.send_outlined));
+        await tester.pumpAndSettle();
 
-      expect(
-        find.text(
-          'Eine ausgewählte Datei konnte nicht gelesen werden. Bitte prüfe sie und versuche es erneut.',
-        ),
-        findsOneWidget,
-      );
-      expect(gateway.sendCalls, 0, reason: 'no automatic retry, no send');
-      expect(find.byType(MailComposeScreen), findsOneWidget);
-      expect(
-        find.text('foto.png'),
-        findsOneWidget,
-        reason: 'attachment stays listed',
-      );
-      expect(
-        find.text('x@y.de'),
-        findsOneWidget,
-        reason: 'recipient stays intact',
-      );
-    });
+        expect(
+          find.text(
+            'Eine ausgewählte Datei konnte nicht gelesen werden. Bitte prüfe sie und versuche es erneut.',
+          ),
+          findsOneWidget,
+        );
+        expect(gateway.sendCalls, 0, reason: 'no automatic retry, no send');
+        expect(find.byType(MailComposeScreen), findsOneWidget);
+        expect(
+          find.text('foto.png'),
+          findsOneWidget,
+          reason: 'attachment stays listed',
+        );
+        expect(
+          find.text('x@y.de'),
+          findsOneWidget,
+          reason: 'recipient stays intact',
+        );
+      },
+    );
 
     testWidgets('sending disables attach and remove controls', (
       WidgetTester tester,

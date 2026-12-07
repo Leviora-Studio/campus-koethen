@@ -132,52 +132,47 @@ ProviderContainer _container(
       universityServiceConnectionSnapshotProvider.overrideWithValue(snapshot),
     for (final MapEntry<DirectService, _RecordingAdapter> entry
         in adapters.entries)
-      universityServiceAdapterProvider(
-        entry.key,
-      ).overrideWithValue(entry.value),
+      universityServiceAdapterProvider(entry.key)
+          .overrideWithValue(entry.value),
   ],
 );
 
 void main() {
-  test(
-    'password update saves only verified credentials and reports a partial failure',
-    () async {
-      final store = _MemoryIdentityStore()..value = _identity;
-      final mail = _RecordingAdapter()..passwordIdentifier = _identity.email;
-      final grades = _RecordingAdapter()
-        ..passwordIdentifier = _identity.username;
-      final moodle = _RecordingAdapter()
-        ..connectError = StateError('unavailable');
-      final nextcloud = _RecordingAdapter();
-      final container = _container(
-        store,
-        {
-          DirectService.mail: mail,
-          DirectService.grades: grades,
-          DirectService.moodle: moodle,
-          DirectService.nextcloud: nextcloud,
-        },
-        snapshot: UniversityServiceConnectionSnapshot(
-          connected: DirectService.values.toSet(),
-        ),
-      );
-      addTearDown(container.dispose);
-      final connector = container.read(universityServiceConnectorProvider);
+  test('password update saves only verified credentials and reports a partial failure', () async {
+    final store = _MemoryIdentityStore()..value = _identity;
+    final mail = _RecordingAdapter()..passwordIdentifier = _identity.email;
+    final grades = _RecordingAdapter()..passwordIdentifier = _identity.username;
+    final moodle = _RecordingAdapter()
+      ..connectError = StateError('unavailable');
+    final nextcloud = _RecordingAdapter();
+    final container = _container(
+      store,
+      {
+        DirectService.mail: mail,
+        DirectService.grades: grades,
+        DirectService.moodle: moodle,
+        DirectService.nextcloud: nextcloud,
+      },
+      snapshot: UniversityServiceConnectionSnapshot(
+        connected: DirectService.values.toSet(),
+      ),
+    );
+    addTearDown(container.dispose);
+    final connector = container.read(universityServiceConnectorProvider);
 
-      final result = await connector.updatePassword('new-demo-password');
+    final result = await connector.updatePassword('new-demo-password');
 
-      expect(result.updated, {DirectService.mail, DirectService.grades});
-      expect(result.failed, {DirectService.moodle});
-      expect(nextcloud.passwordUpdates, isEmpty);
-      expect(store.value?.password, 'new-demo-password');
+    expect(result.updated, {DirectService.mail, DirectService.grades});
+    expect(result.failed, {DirectService.moodle});
+    expect(nextcloud.passwordUpdates, isEmpty);
+    expect(store.value?.password, 'new-demo-password');
 
-      mail.connectError = grades.connectError = StateError('rejected');
-      final rejected = await connector.updatePassword('rejected-demo-password');
-      expect(rejected.updated, isEmpty);
-      expect(store.value?.password, 'new-demo-password');
-      expect(store.writes, 1);
-    },
-  );
+    mail.connectError = grades.connectError = StateError('rejected');
+    final rejected = await connector.updatePassword('rejected-demo-password');
+    expect(rejected.updated, isEmpty);
+    expect(store.value?.password, 'new-demo-password');
+    expect(store.writes, 1);
+  });
 
   test(
     'operation gate deterministically drains work and blocks the deletion race',
@@ -604,128 +599,117 @@ void main() {
     });
   });
 
-  test(
-    'rejected replacement credentials leave the old identity and services untouched',
-    () async {
-      final _MemoryIdentityStore store = _MemoryIdentityStore()
-        ..value = _identity;
-      final Map<DirectService, _RecordingAdapter> adapters =
-          <DirectService, _RecordingAdapter>{
-            for (final DirectService service in DirectService.values)
-              service: _RecordingAdapter(),
-          };
-      adapters[DirectService.grades]!.rejectedIdentifiers.add(
-        _replacementIdentity.username,
-      );
-      final ProviderContainer container = _container(
-        store,
-        adapters,
-        snapshot: const UniversityServiceConnectionSnapshot(
-          connected: <DirectService>{DirectService.mail, DirectService.moodle},
-        ),
-      );
-      addTearDown(container.dispose);
+  test('rejected replacement credentials leave the old identity and services untouched', () async {
+    final _MemoryIdentityStore store = _MemoryIdentityStore()
+      ..value = _identity;
+    final Map<DirectService, _RecordingAdapter> adapters =
+        <DirectService, _RecordingAdapter>{
+          for (final DirectService service in DirectService.values)
+            service: _RecordingAdapter(),
+        };
+    adapters[DirectService.grades]!.rejectedIdentifiers.add(
+      _replacementIdentity.username,
+    );
+    final ProviderContainer container = _container(
+      store,
+      adapters,
+      snapshot: const UniversityServiceConnectionSnapshot(
+        connected: <DirectService>{DirectService.mail, DirectService.moodle},
+      ),
+    );
+    addTearDown(container.dispose);
 
-      await expectLater(
-        container
-            .read(universityServiceConnectorProvider)
-            .replaceIdentityAndReconnect(
-              DirectService.grades,
-              _replacementIdentity,
-            ),
-        throwsStateError,
-      );
-
-      expect(store.value, _identity);
-      expect(store.writes, 0);
-      for (final _RecordingAdapter adapter in adapters.values) {
-        expect(adapter.disconnects, 0);
-      }
-    },
-  );
-
-  test(
-    'a cleanup failure restores the old service snapshot and keeps the old identity',
-    () async {
-      final _MemoryIdentityStore store = _MemoryIdentityStore()
-        ..value = _identity;
-      final Map<DirectService, _RecordingAdapter> adapters =
-          <DirectService, _RecordingAdapter>{
-            for (final DirectService service in DirectService.values)
-              service: _RecordingAdapter(),
-          };
-      adapters[DirectService.moodle]!.disconnectError = StateError(
-        'wipe failed',
-      );
-      final ProviderContainer container = _container(
-        store,
-        adapters,
-        snapshot: const UniversityServiceConnectionSnapshot(
-          connected: <DirectService>{DirectService.mail, DirectService.moodle},
-        ),
-      );
-      addTearDown(container.dispose);
-
-      await expectLater(
-        container
-            .read(universityServiceConnectorProvider)
-            .replaceIdentityAndReconnect(
-              DirectService.grades,
-              _replacementIdentity,
-            ),
-        throwsA(
-          isA<UniversityAccountFailure>().having(
-            (UniversityAccountFailure failure) => failure.kind,
-            'kind',
-            UniversityAccountFailureKind.accountChangeCleanupIncomplete,
+    await expectLater(
+      container
+          .read(universityServiceConnectorProvider)
+          .replaceIdentityAndReconnect(
+            DirectService.grades,
+            _replacementIdentity,
           ),
+      throwsStateError,
+    );
+
+    expect(store.value, _identity);
+    expect(store.writes, 0);
+    for (final _RecordingAdapter adapter in adapters.values) {
+      expect(adapter.disconnects, 0);
+    }
+  });
+
+  test('a cleanup failure restores the old service snapshot and keeps the old identity', () async {
+    final _MemoryIdentityStore store = _MemoryIdentityStore()
+      ..value = _identity;
+    final Map<DirectService, _RecordingAdapter> adapters =
+        <DirectService, _RecordingAdapter>{
+          for (final DirectService service in DirectService.values)
+            service: _RecordingAdapter(),
+        };
+    adapters[DirectService.moodle]!.disconnectError = StateError('wipe failed');
+    final ProviderContainer container = _container(
+      store,
+      adapters,
+      snapshot: const UniversityServiceConnectionSnapshot(
+        connected: <DirectService>{DirectService.mail, DirectService.moodle},
+      ),
+    );
+    addTearDown(container.dispose);
+
+    await expectLater(
+      container
+          .read(universityServiceConnectorProvider)
+          .replaceIdentityAndReconnect(
+            DirectService.grades,
+            _replacementIdentity,
+          ),
+      throwsA(
+        isA<UniversityAccountFailure>().having(
+          (UniversityAccountFailure failure) => failure.kind,
+          'kind',
+          UniversityAccountFailureKind.accountChangeCleanupIncomplete,
         ),
-      );
+      ),
+    );
 
-      expect(store.value, _identity);
-      expect(adapters[DirectService.grades]!.disconnects, 1);
-      expect(adapters[DirectService.mail]!.connectedWith, _identity);
-      expect(adapters[DirectService.moodle]!.connectedWith, _identity);
-    },
-  );
+    expect(store.value, _identity);
+    expect(adapters[DirectService.grades]!.disconnects, 1);
+    expect(adapters[DirectService.mail]!.connectedWith, _identity);
+    expect(adapters[DirectService.moodle]!.connectedWith, _identity);
+  });
 
-  test(
-    'a failed central replacement restores both central identity and old services',
-    () async {
-      final StateError retentionError = StateError('transient write failure');
-      final _MemoryIdentityStore store = _MemoryIdentityStore()
-        ..value = _identity
-        ..nextWriteError = retentionError;
-      final Map<DirectService, _RecordingAdapter> adapters =
-          <DirectService, _RecordingAdapter>{
-            for (final DirectService service in DirectService.values)
-              service: _RecordingAdapter(),
-          };
-      final ProviderContainer container = _container(
-        store,
-        adapters,
-        snapshot: const UniversityServiceConnectionSnapshot(
-          connected: <DirectService>{DirectService.mail},
-        ),
-      );
-      addTearDown(container.dispose);
+  test('a failed central replacement restores both central identity and old services', () async {
+    final StateError retentionError = StateError('transient write failure');
+    final _MemoryIdentityStore store = _MemoryIdentityStore()
+      ..value = _identity
+      ..nextWriteError = retentionError;
+    final Map<DirectService, _RecordingAdapter> adapters =
+        <DirectService, _RecordingAdapter>{
+          for (final DirectService service in DirectService.values)
+            service: _RecordingAdapter(),
+        };
+    final ProviderContainer container = _container(
+      store,
+      adapters,
+      snapshot: const UniversityServiceConnectionSnapshot(
+        connected: <DirectService>{DirectService.mail},
+      ),
+    );
+    addTearDown(container.dispose);
 
-      await expectLater(
-        container
-            .read(universityServiceConnectorProvider)
-            .replaceIdentityAndReconnect(
-              DirectService.grades,
-              _replacementIdentity,
-            ),
-        throwsA(same(retentionError)),
-      );
+    await expectLater(
+      container
+          .read(universityServiceConnectorProvider)
+          .replaceIdentityAndReconnect(
+            DirectService.grades,
+            _replacementIdentity,
+          ),
+      throwsA(same(retentionError)),
+    );
 
-      expect(store.value, _identity);
-      expect(store.writes, 2, reason: 'failed replacement plus old restore');
-      expect(adapters[DirectService.grades]!.disconnects, 1);
-      expect(adapters[DirectService.mail]!.connectedWith, _identity);
-    },
-  );
+    expect(store.value, _identity);
+    expect(store.writes, 2, reason: 'failed replacement plus old restore');
+    expect(adapters[DirectService.grades]!.disconnects, 1);
+    expect(adapters[DirectService.mail]!.connectedWith, _identity);
+  });
 
   test(
     'failed central retention compensates through the canonical disconnect',
@@ -1002,28 +986,24 @@ void main() {
     },
   );
 
-  test(
-    'the mail adapter passes a supplied display name through to its own sign-in',
-    () async {
-      final _MemoryIdentityStore identityStore = _MemoryIdentityStore()
-        ..value = _identity;
-      final InMemoryMailCredentialStore mailStore =
-          InMemoryMailCredentialStore();
-      final FakeMailGateway mailGateway = FakeMailGateway();
-      final ProviderContainer container = ProviderContainer(
-        overrides: <Override>[
-          universityIdentityStoreProvider.overrideWithValue(identityStore),
-          mailCredentialStoreProvider.overrideWithValue(mailStore),
-          mailGatewayProvider.overrideWithValue(mailGateway),
-        ],
-      );
-      addTearDown(container.dispose);
+  test('the mail adapter passes a supplied display name through to its own sign-in', () async {
+    final _MemoryIdentityStore identityStore = _MemoryIdentityStore()
+      ..value = _identity;
+    final InMemoryMailCredentialStore mailStore = InMemoryMailCredentialStore();
+    final FakeMailGateway mailGateway = FakeMailGateway();
+    final ProviderContainer container = ProviderContainer(
+      overrides: <Override>[
+        universityIdentityStoreProvider.overrideWithValue(identityStore),
+        mailCredentialStoreProvider.overrideWithValue(mailStore),
+        mailGatewayProvider.overrideWithValue(mailGateway),
+      ],
+    );
+    addTearDown(container.dispose);
 
-      await container
-          .read(universityServiceConnectorProvider)
-          .connect(DirectService.mail, displayName: 'Max Mustermensch');
+    await container
+        .read(universityServiceConnectorProvider)
+        .connect(DirectService.mail, displayName: 'Max Mustermensch');
 
-      expect(mailStore.lastWritten?.displayName, 'Max Mustermensch');
-    },
-  );
+    expect(mailStore.lastWritten?.displayName, 'Max Mustermensch');
+  });
 }

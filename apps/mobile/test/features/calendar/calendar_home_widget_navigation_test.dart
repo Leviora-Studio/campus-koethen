@@ -8,7 +8,7 @@ import 'package:campus_koethen/app/app_routes.dart';
 import 'package:campus_koethen/features/calendar/home_widget/calendar_home_widget_gateway.dart';
 import 'package:campus_koethen/features/calendar/home_widget/calendar_home_widget_host.dart';
 import 'package:campus_koethen/features/calendar/home_widget/calendar_home_widget_payload.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 

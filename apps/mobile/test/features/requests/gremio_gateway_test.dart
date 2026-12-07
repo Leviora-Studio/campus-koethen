@@ -161,9 +161,8 @@ void main() {
 
     test('refuses to send an incomplete draft at all', () async {
       final (gateway, adapter, store) = await _build((_) => _created);
-      final FinanceApplicationDraft draft = (await _application(
-        store,
-      )).copyWith(title: '');
+      final FinanceApplicationDraft draft = (await _application(store))
+          .copyWith(title: '');
 
       final SubmissionResult result = await gateway.submitApplication(draft);
 

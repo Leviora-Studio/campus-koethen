@@ -4,7 +4,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import "package:campus_koethen/core/theme/app_icons.dart";
 
@@ -497,9 +497,8 @@ class _MailComposeScreenState extends ConsumerState<MailComposeScreen> {
                         email,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: context.colors.textSecondary,
-                        ),
+                        style: Theme.of(context).textTheme.bodyMedium
+                            ?.copyWith(color: context.colors.textSecondary),
                       ),
                     ),
                   ),
@@ -534,9 +533,8 @@ class _MailComposeScreenState extends ConsumerState<MailComposeScreen> {
                     enabled: !sending,
                     textInputAction: TextInputAction.next,
                     textCapitalization: TextCapitalization.sentences,
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
+                    style: Theme.of(context).textTheme.titleMedium
+                        ?.copyWith(fontWeight: FontWeight.w600),
                     decoration: _lineDecoration(
                       context,
                       hint: l10n.mailComposeSubject,
@@ -572,15 +570,13 @@ class _MailComposeScreenState extends ConsumerState<MailComposeScreen> {
                             l10n.mailComposeAttachmentTotal(
                               humanFileSize(
                                 _attachmentTotalBytes,
-                                locale: Localizations.localeOf(
-                                  context,
-                                ).languageCode,
+                                locale: Localizations.localeOf(context)
+                                    .languageCode,
                               ),
                               humanFileSize(
                                 MailAttachmentLimits.maxTotalBytes,
-                                locale: Localizations.localeOf(
-                                  context,
-                                ).languageCode,
+                                locale: Localizations.localeOf(context)
+                                    .languageCode,
                               ),
                             ),
                             style: Theme.of(context).textTheme.bodySmall
@@ -648,9 +644,8 @@ class _QuotedOriginal extends StatelessWidget {
         children: <Widget>[
           Text(
             quote.attribution,
-            style: Theme.of(
-              context,
-            ).textTheme.bodySmall?.copyWith(color: colors.textSecondary),
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: colors.textSecondary),
           ),
           const SizedBox(height: AppSpacing.sm),
           DecoratedBox(
@@ -726,9 +721,8 @@ class _HeaderLine extends StatelessWidget {
               child: ExcludeSemantics(
                 child: Text(
                   name,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodyMedium?.copyWith(color: colors.textSecondary),
+                  style: Theme.of(context).textTheme.bodyMedium
+                      ?.copyWith(color: colors.textSecondary),
                 ),
               ),
             ),

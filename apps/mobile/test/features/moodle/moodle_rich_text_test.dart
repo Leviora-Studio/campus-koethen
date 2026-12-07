@@ -2,6 +2,7 @@
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
 import 'package:campus_koethen/core/links/safe_link_launcher.dart';
+
 import 'dart:convert';
 
 import 'package:campus_koethen/core/documents/app_document.dart';
@@ -9,7 +10,7 @@ import 'package:campus_koethen/features/moodle/application/moodle_providers.dart
 import 'package:campus_koethen/features/moodle/domain/moodle_account.dart';
 import 'package:campus_koethen/features/moodle/domain/moodle_downloader.dart';
 import 'package:campus_koethen/features/moodle/presentation/moodle_rich_text.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -70,8 +71,7 @@ void main() {
         const Scaffold(
           body: MoodleRichText(
             fallback: '',
-            htmlSource:
-                '<iframe src="https://example.org/embed/demo"></iframe><video src="https://example.org/video.mp4"></video>',
+            htmlSource: '<iframe src="https://example.org/embed/demo"></iframe><video src="https://example.org/video.mp4"></video>',
           ),
         ),
       );
@@ -116,8 +116,7 @@ void main() {
       const Scaffold(
         body: MoodleRichText(
           fallback: '',
-          htmlSource:
-              '<img alt="Demo SVG" src="/pluginfile.php/42/mod_page/content/1/demo.svg">',
+          htmlSource: '<img alt="Demo SVG" src="/pluginfile.php/42/mod_page/content/1/demo.svg">',
         ),
       ),
       overrides: [
@@ -170,8 +169,7 @@ void main() {
       const Scaffold(
         body: MoodleRichText(
           fallback: '',
-          htmlSource:
-              '<audio controls src="/pluginfile.php/42/mod_page/content/1/demo.mp3"></audio>',
+          htmlSource: '<audio controls src="/pluginfile.php/42/mod_page/content/1/demo.mp3"></audio>',
         ),
       ),
       overrides: [
@@ -192,29 +190,30 @@ void main() {
     await tester.pumpAndSettle();
     expect(calls.where((call) => call.method == 'pause'), hasLength(1));
   });
-  testWidgets('renders MathML semantics, limits and matrices as readable text', (
-    tester,
-  ) async {
-    await pumpScreen(
-      tester,
-      const Scaffold(
-        body: MoodleRichText(
-          fallback: '',
-          htmlSource:
-              '<math><semantics><munder><mo>∑</mo><mi>i</mi></munder><annotation>ignored</annotation></semantics>'
-              '<mtable><mtr><mtd><mn>1</mn></mtd><mtd><mn>2</mn></mtd></mtr></mtable></math>',
+  testWidgets(
+    'renders MathML semantics, limits and matrices as readable text',
+    (tester) async {
+      await pumpScreen(
+        tester,
+        const Scaffold(
+          body: MoodleRichText(
+            fallback: '',
+            htmlSource:
+                '<math><semantics><munder><mo>∑</mo><mi>i</mi></munder><annotation>ignored</annotation></semantics>'
+                '<mtable><mtr><mtd><mn>1</mn></mtd><mtd><mn>2</mn></mtd></mtr></mtable></math>',
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    final text = tester
-        .widgetList<RichText>(find.byType(RichText))
-        .map((e) => e.text.toPlainText())
-        .join();
-    expect(text, contains('(∑)_(i)'));
-    expect(text, contains('[1, 2]'));
-    expect(text, isNot(contains('ignored')));
-  });
+      );
+      await tester.pumpAndSettle();
+      final text = tester
+          .widgetList<RichText>(find.byType(RichText))
+          .map((e) => e.text.toPlainText())
+          .join();
+      expect(text, contains('(∑)_(i)'));
+      expect(text, contains('[1, 2]'));
+      expect(text, isNot(contains('ignored')));
+    },
+  );
   testWidgets(
     'renders combined indices and nth roots without losing operands',
     (tester) async {
@@ -248,8 +247,7 @@ void main() {
         body: SingleChildScrollView(
           child: MoodleRichText(
             fallback: '',
-            htmlSource:
-                '<p>Vorher<img src="/pluginfile.php/42/mod_page/content/1/demo.png" alt="Demo-Bild">Nachher</p><img src="https://example.org/image.png" alt="Fremdbild">',
+            htmlSource: '<p>Vorher<img src="/pluginfile.php/42/mod_page/content/1/demo.png" alt="Demo-Bild">Nachher</p><img src="https://example.org/image.png" alt="Fremdbild">',
           ),
         ),
       ),
@@ -334,8 +332,7 @@ void main() {
         body: SingleChildScrollView(
           child: MoodleRichText(
             fallback: '',
-            htmlSource:
-                '<p><a href="https://example.org/a-very-long-example-path-for-a-learning-resource">Demo</a></p>',
+            htmlSource: '<p><a href="https://example.org/a-very-long-example-path-for-a-learning-resource">Demo</a></p>',
           ),
         ),
       ),

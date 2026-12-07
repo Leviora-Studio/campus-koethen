@@ -8,7 +8,7 @@ library;
 import 'package:campus_koethen/core/widgets/sheet_body.dart';
 import 'package:campus_koethen/features/canteen/data/canteen_models.dart';
 import 'package:campus_koethen/features/canteen/presentation/meal_card.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/pump_app.dart';

@@ -16,11 +16,12 @@ import 'package:flutter_test/flutter_test.dart';
 
 const String _featureDir = 'lib/features/notifications';
 
-List<File> _dartFiles(String path) => Directory(path)
-    .listSync(recursive: true)
-    .whereType<File>()
-    .where((File file) => file.path.endsWith('.dart'))
-    .toList(growable: false);
+List<File> _dartFiles(String path) =>
+    Directory(path)
+        .listSync(recursive: true)
+        .whereType<File>()
+        .where((File file) => file.path.endsWith('.dart'))
+        .toList(growable: false);
 
 String _sourceOf(String path) => File(path).readAsStringSync();
 
@@ -30,9 +31,9 @@ String _posixPath(File file) => file.path.replaceAll('\\', '/');
 
 /// The manifest without its comments — a rule that explains why a permission
 /// is absent must not itself count as asking for it.
-String _manifestDeclarations() => _sourceOf(
-  'android/app/src/main/AndroidManifest.xml',
-).replaceAll(RegExp(r'<!--.*?-->', dotAll: true), '');
+String _manifestDeclarations() =>
+    _sourceOf('android/app/src/main/AndroidManifest.xml')
+        .replaceAll(RegExp(r'<!--.*?-->', dotAll: true), '');
 
 void main() {
   group('planning scope (ADR-0001 § 7.2)', () {
@@ -235,9 +236,9 @@ void main() {
       ).firstMatch(plist);
       expect(identifiers, isNotNull);
       expect(
-        RegExp(
-          r'<string>(.*?)</string>',
-        ).allMatches(identifiers!.group(1)!).map((RegExpMatch m) => m[1]),
+        RegExp(r'<string>(.*?)</string>')
+            .allMatches(identifiers!.group(1)!)
+            .map((RegExpMatch m) => m[1]),
         <String>[
           r'$(PRODUCT_BUNDLE_IDENTIFIER).mail-refresh',
           r'$(PRODUCT_BUNDLE_IDENTIFIER).background-refresh',

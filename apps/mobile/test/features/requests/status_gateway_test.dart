@@ -307,13 +307,12 @@ void main() {
 
     test('never puts the URL in a failure reason', () async {
       final DocumentResult result =
-          await downloader(
-            (_) => const FakeGremioResponse.transportError(),
-          ).fetch(
-            url: '$kFakeBaseUrl/status/testtoken/pdf',
-            filename: 'x.pdf',
-            mimeType: 'application/pdf',
-          );
+          await downloader((_) => const FakeGremioResponse.transportError())
+              .fetch(
+                url: '$kFakeBaseUrl/status/testtoken/pdf',
+                filename: 'x.pdf',
+                mimeType: 'application/pdf',
+              );
 
       expect(
         (result as DocumentUnavailable).reason,

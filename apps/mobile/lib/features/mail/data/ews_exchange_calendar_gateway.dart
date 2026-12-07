@@ -69,8 +69,7 @@ class EwsExchangeCalendarGateway implements ExchangeCalendarGateway {
           validateStatus: (_) => true,
           headers: <String, String>{
             'Authorization': 'Basic $authorization',
-            'SOAPAction':
-                'http://schemas.microsoft.com/exchange/services/2006/messages/FindItem',
+            'SOAPAction': 'http://schemas.microsoft.com/exchange/services/2006/messages/FindItem',
           },
         ),
       );

@@ -98,9 +98,8 @@ List<String> Function(String, String) _mailbox(
     }
     if (command.startsWith('UID FETCH ')) {
       log.add(command);
-      final RegExpMatch match = RegExp(
-        r'^UID FETCH ([\d,:]+) \((.*)\)$',
-      ).firstMatch(command)!;
+      final RegExpMatch match = RegExp(r'^UID FETCH ([\d,:]+) \((.*)\)$')
+          .firstMatch(command)!;
       final String criteria = match.group(2)!;
       final bool content = criteria.contains('BODY.PEEK[');
       final List<int> requested = <int>[

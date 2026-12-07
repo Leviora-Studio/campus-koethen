@@ -3,7 +3,7 @@
 
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_colors.dart';
@@ -53,9 +53,8 @@ class CommunityRecommendedBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppColors colors = context.colors;
-    final TextStyle? style = Theme.of(
-      context,
-    ).textTheme.labelMedium?.copyWith(color: colors.onPrimaryContainer);
+    final TextStyle? style = Theme.of(context).textTheme.labelMedium
+        ?.copyWith(color: colors.onPrimaryContainer);
     return Semantics(
       label: context.l10n.communityRecommendedSemantics,
       excludeSemantics: true,
@@ -106,9 +105,8 @@ class CommunityMemberLabel extends StatelessWidget {
         Flexible(
           child: Text(
             context.l10n.communityAlreadyMember,
-            style: Theme.of(
-              context,
-            ).textTheme.labelMedium?.copyWith(color: colors.textSecondary),
+            style: Theme.of(context).textTheme.labelMedium
+                ?.copyWith(color: colors.textSecondary),
           ),
         ),
       ],

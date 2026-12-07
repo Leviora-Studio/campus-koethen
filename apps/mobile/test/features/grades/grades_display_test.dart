@@ -82,11 +82,8 @@ void main() {
       );
 
       expect(
-        orderGradesForDisplay(<GradeEntry>[
-          undated,
-          older,
-          newer,
-        ]).map((GradeEntry e) => e.title),
+        orderGradesForDisplay(<GradeEntry>[undated, older, newer])
+            .map((GradeEntry e) => e.title),
         <String>['Neuer', 'Aelter', 'Ohne Datum'],
       );
     });

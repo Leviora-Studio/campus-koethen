@@ -22,8 +22,7 @@ void main() {
             MoodleFile(
               fileName: 'Demo.pdf',
               fileSize: 42,
-              fileUrl:
-                  'https://moodle.hs-anhalt.de/webservice/pluginfile.php/99/mod_forum/attachment/13/Demo.pdf',
+              fileUrl: 'https://moodle.hs-anhalt.de/webservice/pluginfile.php/99/mod_forum/attachment/13/Demo.pdf',
             ),
           ],
         ),

@@ -151,32 +151,29 @@ void main() {
     );
   });
 
-  test(
-    'detects invalid credentials via the Location fail signal (hisinoneStartPage.faces)',
-    () async {
-      final adapter = FakeHtmlAdapter((RequestOptions o) {
-        if (o.uri.toString().contains('auth.login')) {
-          return const FakeHtmlResponse.redirect(
-            'https://sscportal.ssc.hs-anhalt.de/hisinoneStartPage.faces',
-          );
-        }
-        return const FakeHtmlResponse('bye');
-      });
-      await expectLater(
-        HisInOneGradesGateway(
-          const HisInOneProfile(),
-          adapter,
-        ).fetchGrades(_creds),
-        throwsA(
-          isA<GradeFailure>().having(
-            (GradeFailure e) => e.kind,
-            'kind',
-            GradeFailureKind.invalidCredentials,
-          ),
+  test('detects invalid credentials via the Location fail signal (hisinoneStartPage.faces)', () async {
+    final adapter = FakeHtmlAdapter((RequestOptions o) {
+      if (o.uri.toString().contains('auth.login')) {
+        return const FakeHtmlResponse.redirect(
+          'https://sscportal.ssc.hs-anhalt.de/hisinoneStartPage.faces',
+        );
+      }
+      return const FakeHtmlResponse('bye');
+    });
+    await expectLater(
+      HisInOneGradesGateway(
+        const HisInOneProfile(),
+        adapter,
+      ).fetchGrades(_creds),
+      throwsA(
+        isA<GradeFailure>().having(
+          (GradeFailure e) => e.kind,
+          'kind',
+          GradeFailureKind.invalidCredentials,
         ),
-      );
-    },
-  );
+      ),
+    );
+  });
 
   test('a success Location whose landing page has no logout link (still the '
       'plain login page) is treated as invalid', () async {

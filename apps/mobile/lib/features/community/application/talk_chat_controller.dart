@@ -406,9 +406,9 @@ class TalkChatController extends AsyncNotifier<TalkChatState> {
     _openingNoted = true;
     final TalkRoom? room;
     try {
-      room = (await ref.read(
-        talkRoomsControllerProvider.future,
-      )).rooms.where((TalkRoom r) => r.token == token).firstOrNull;
+      room = (await ref.read(talkRoomsControllerProvider.future)).rooms
+          .where((TalkRoom r) => r.token == token)
+          .firstOrNull;
     } catch (_) {
       return;
     }

@@ -134,9 +134,8 @@ Map<String, String> _parseLockfile(List<String> lines) {
       isHosted = true;
       continue;
     }
-    final RegExpMatch? version = RegExp(
-      r'^    version: "?([^"]+)"?$',
-    ).firstMatch(line);
+    final RegExpMatch? version = RegExp(r'^    version: "?([^"]+)"?$')
+        .firstMatch(line);
     if (version != null && isHosted) {
       packages[current] = version.group(1)!;
       current = null;

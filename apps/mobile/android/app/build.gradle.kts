@@ -58,7 +58,9 @@ if (releaseSigningPartiallyConfigured && !releaseSigningConfigured) {
 
 android {
     namespace = "dev.erikengler.campuskoethen"
-    compileSdk = flutter.compileSdkVersion
+    // flutter_local_notifications 23 and androidx.core 1.19 require Android 17
+    // (API 37) to compile against; Flutter 3.50 still defaults to 36.
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {

@@ -121,9 +121,8 @@ class MailInlineCss {
 /// units, percentages and anything unparseable.
 double? cssPixels(String? value) {
   if (value == null) return null;
-  final RegExpMatch? match = RegExp(
-    r'^\s*(-?\d+(?:\.\d+)?)\s*(px|pt)?\s*$',
-  ).firstMatch(value.toLowerCase());
+  final RegExpMatch? match = RegExp(r'^\s*(-?\d+(?:\.\d+)?)\s*(px|pt)?\s*$')
+      .firstMatch(value.toLowerCase());
   if (match == null) return null;
   final double number = double.parse(match.group(1)!);
   return match.group(2) == 'pt' ? number * 4 / 3 : number;

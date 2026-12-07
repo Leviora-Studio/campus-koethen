@@ -6,7 +6,7 @@ import 'package:campus_koethen/core/network/loaded.dart';
 import 'package:campus_koethen/features/contacts/application/contacts_providers.dart';
 import 'package:campus_koethen/features/contacts/data/contact_models.dart';
 import 'package:campus_koethen/features/contacts/presentation/contact_area_screen.dart';
-import 'package:flutter/material.dart' show BottomSheet, Material, Size;
+import 'package:material_ui/material_ui.dart' show BottomSheet, Material, Size;
 import 'package:flutter_riverpod/flutter_riverpod.dart' show Ref;
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';

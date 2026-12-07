@@ -113,8 +113,7 @@ void main() {
         attachments: <MoodleFile>[
           MoodleFile(
             fileName: 'Skript.pdf',
-            fileUrl:
-                'https://moodle.hs-anhalt.de/webservice/pluginfile.php/42/mod_assign/introattachment/0/Skript.pdf',
+            fileUrl: 'https://moodle.hs-anhalt.de/webservice/pluginfile.php/42/mod_assign/introattachment/0/Skript.pdf',
             mimeType: 'application/pdf',
             fileSize: 2048,
           ),

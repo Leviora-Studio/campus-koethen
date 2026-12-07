@@ -22,7 +22,7 @@ import 'package:campus_koethen/features/events/domain/saved_event_snapshot.dart'
 import 'package:campus_koethen/features/events/domain/unified_event.dart';
 import 'package:campus_koethen/features/events/presentation/event_overview_screen.dart';
 import 'package:campus_koethen/features/news/data/news_models.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';

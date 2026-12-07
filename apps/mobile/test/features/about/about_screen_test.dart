@@ -4,7 +4,7 @@
 import 'package:campus_koethen/core/links/safe_link_launcher.dart';
 import 'package:campus_koethen/core/widgets/brand_mark.dart';
 import 'package:campus_koethen/features/about/presentation/about_screen.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 

@@ -40,9 +40,8 @@ void main() {
         (_) => FakeBytes.single(bytes(1), statusCode: status),
       );
       await expectLater(
-        downloaderWith(
-          adapter,
-        ).download(token: 'tok', fileUrl: _moodleFile, fileName: 'a.png'),
+        downloaderWith(adapter)
+            .download(token: 'tok', fileUrl: _moodleFile, fileName: 'a.png'),
         throwsA(MoodleFailure(kind)),
       );
     });
@@ -145,9 +144,8 @@ void main() {
       ], contentLength: 10),
     );
     await expectLater(
-      downloaderWith(
-        adapter,
-      ).download(token: 'tok', fileUrl: _moodleFile, fileName: 'liar.bin'),
+      downloaderWith(adapter)
+          .download(token: 'tok', fileUrl: _moodleFile, fileName: 'liar.bin'),
       throwsA(const MoodleFailure(MoodleFailureKind.fileTooLarge)),
     );
   });
@@ -157,9 +155,8 @@ void main() {
       (RequestOptions o) => FakeBytes.redirect('https://evil.example.com/x'),
     );
     await expectLater(
-      downloaderWith(
-        adapter,
-      ).download(token: 'tok', fileUrl: _moodleFile, fileName: 'r.bin'),
+      downloaderWith(adapter)
+          .download(token: 'tok', fileUrl: _moodleFile, fileName: 'r.bin'),
       throwsA(const MoodleFailure(MoodleFailureKind.tlsOrHostRejected)),
     );
     expect(adapter.requests, hasLength(1));
@@ -190,9 +187,8 @@ void main() {
     final FakeBytesAdapter adapter = FakeBytesAdapter(
       (RequestOptions o) => FakeBytes.single(bytes(8)),
     );
-    await downloaderWith(
-      adapter,
-    ).download(token: 'tok', fileUrl: _moodleFile, fileName: 't.bin');
+    await downloaderWith(adapter)
+        .download(token: 'tok', fileUrl: _moodleFile, fileName: 't.bin');
 
     final RequestOptions req = adapter.requests.single;
     expect(req.connectTimeout, kMoodleConnectTimeout);

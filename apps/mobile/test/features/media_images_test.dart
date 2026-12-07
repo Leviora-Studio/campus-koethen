@@ -16,7 +16,7 @@ import 'package:campus_koethen/core/network/api_config.dart';
 import 'package:campus_koethen/core/widgets/content_blocks_view.dart';
 import 'package:campus_koethen/features/contacts/data/contact_models.dart';
 import 'package:campus_koethen/features/news/data/news_models.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/pump_app.dart';
@@ -92,9 +92,8 @@ void main() {
     test('has no banner when the article has none', () {
       expect(NewsArticle.fromJson(article())!.heroImage, isNull);
       expect(
-        NewsArticle.fromJson(
-          article(heroImage: <String, dynamic>{'url': ''}),
-        )!.heroImage,
+        NewsArticle.fromJson(article(heroImage: <String, dynamic>{'url': ''}))!
+            .heroImage,
         isNull,
       );
     });

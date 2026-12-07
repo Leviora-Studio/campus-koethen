@@ -28,7 +28,7 @@ import 'package:campus_koethen/features/requests/presentation/feedback_form_scre
 import 'package:campus_koethen/features/requests/presentation/request_form_parts.dart';
 import 'package:campus_koethen/features/requests/presentation/requests_screen.dart';
 import 'package:campus_koethen/features/requests/presentation/submission_detail_screen.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';

@@ -11,7 +11,7 @@ import 'package:campus_koethen/core/widgets/panel.dart';
 import 'package:campus_koethen/core/widgets/screen_scaffold.dart';
 import 'package:campus_koethen/core/widgets/section_header.dart';
 import 'package:campus_koethen/core/widgets/time_rail.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import "package:campus_koethen/core/theme/app_icons.dart";
 

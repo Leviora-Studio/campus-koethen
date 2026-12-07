@@ -39,9 +39,8 @@ void main() {
           .read(newsShowEndedEventsProvider(NewsFeedScopeKey.mainFeed).notifier)
           .toggle();
       expect(
-        containerWith(
-          store,
-        ).read(newsShowEndedEventsProvider(NewsFeedScopeKey.mainFeed)),
+        containerWith(store)
+            .read(newsShowEndedEventsProvider(NewsFeedScopeKey.mainFeed)),
         isFalse,
       );
     });

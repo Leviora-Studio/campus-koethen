@@ -2,6 +2,7 @@
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
 import '../../tool/audit_dependencies.dart';
+
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

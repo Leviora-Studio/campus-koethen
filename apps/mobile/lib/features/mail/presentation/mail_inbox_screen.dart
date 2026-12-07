@@ -1,7 +1,7 @@
 // Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import "package:campus_koethen/core/theme/app_icons.dart";
@@ -167,9 +167,8 @@ class MailInboxScreen extends ConsumerWidget {
                 header: true,
                 child: Text(
                   l10n.settingsMailListDensity,
-                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                    color: context.colors.textSecondary,
-                  ),
+                  style: Theme.of(context).textTheme.labelMedium
+                      ?.copyWith(color: context.colors.textSecondary),
                 ),
               ),
             ),

@@ -235,29 +235,24 @@ void main() {
       expect(await cache.readHeaders(), hasLength(1));
     });
 
-    test(
-      'a failed account-switch wipe never leaves the old mailbox shown as connected',
-      () async {
-        final store = InMemoryMailCredentialStore(clearAvailable: false)
-          ..write(_creds);
-        final container = _container(
-          gateway: FakeMailGateway(),
-          store: store,
-          cache: MemoryMailCache(now: _testClock),
-        );
-        final controller = container.read(
-          mailAccountControllerProvider.notifier,
-        );
-        await container.read(mailAccountControllerProvider.future);
+    test('a failed account-switch wipe never leaves the old mailbox shown as connected', () async {
+      final store = InMemoryMailCredentialStore(clearAvailable: false)
+        ..write(_creds);
+      final container = _container(
+        gateway: FakeMailGateway(),
+        store: store,
+        cache: MemoryMailCache(now: _testClock),
+      );
+      final controller = container.read(mailAccountControllerProvider.notifier);
+      await container.read(mailAccountControllerProvider.future);
 
-        await expectLater(
-          controller.signIn(email: 'other@hs-anhalt.de', password: 'new-pw'),
-          throwsA(isA<MailFailure>()),
-        );
+      await expectLater(
+        controller.signIn(email: 'other@hs-anhalt.de', password: 'new-pw'),
+        throwsA(isA<MailFailure>()),
+      );
 
-        expect(container.read(mailAccountControllerProvider).hasError, isTrue);
-      },
-    );
+      expect(container.read(mailAccountControllerProvider).hasError, isTrue);
+    });
 
     test('rejects an invalid email without ever calling the server', () async {
       final gateway = FakeMailGateway();
@@ -796,38 +791,35 @@ void main() {
       },
     );
 
-    test(
-      'a failed server \\Seen mark still leaves the message readable and seen locally',
-      () async {
-        final store = InMemoryMailCredentialStore()..write(_creds);
-        final cache = MemoryMailCache(now: _testClock);
-        await cache.saveHeaders(<MailMessageHeader>[_hdr('3')]);
-        await cache.saveMessage(_dtl('3'));
-        final gateway = FakeMailGateway(
-          markSeenError: const MailFailure(MailFailureKind.network),
-        );
-        final container = _container(
-          gateway: gateway,
-          store: store,
-          cache: cache,
-        );
-        await container.read(mailAccountControllerProvider.future);
+    test('a failed server \\Seen mark still leaves the message readable and seen locally', () async {
+      final store = InMemoryMailCredentialStore()..write(_creds);
+      final cache = MemoryMailCache(now: _testClock);
+      await cache.saveHeaders(<MailMessageHeader>[_hdr('3')]);
+      await cache.saveMessage(_dtl('3'));
+      final gateway = FakeMailGateway(
+        markSeenError: const MailFailure(MailFailureKind.network),
+      );
+      final container = _container(
+        gateway: gateway,
+        store: store,
+        cache: cache,
+      );
+      await container.read(mailAccountControllerProvider.future);
 
-        final MailMessageDetail detail = await container.read(
-          mailMessageProvider((mailboxPath: kInboxPath, id: '3')).future,
-        );
-        expect(detail.id, '3');
+      final MailMessageDetail detail = await container.read(
+        mailMessageProvider((mailboxPath: kInboxPath, id: '3')).future,
+      );
+      expect(detail.id, '3');
 
-        // Let the best-effort, unawaited server call settle.
-        await Future<void>.delayed(Duration.zero);
+      // Let the best-effort, unawaited server call settle.
+      await Future<void>.delayed(Duration.zero);
 
-        final List<MailMessageHeader> after = await container.read(
-          mailInboxControllerProvider.future,
-        );
-        expect(after.single.isSeen, isTrue);
-        expect(gateway.markedSeen, isEmpty);
-      },
-    );
+      final List<MailMessageHeader> after = await container.read(
+        mailInboxControllerProvider.future,
+      );
+      expect(after.single.isSeen, isTrue);
+      expect(gateway.markedSeen, isEmpty);
+    });
 
     test('a non-INBOX message open never touches the INBOX cache', () async {
       final store = InMemoryMailCredentialStore()..write(_creds);
@@ -937,9 +929,8 @@ void main() {
         ..inbox = <MailMessageHeader>[_hdr('8')];
       await container.read(mailSyncControllerProvider.notifier).syncNow();
       expect(
-        (await container.read(
-          mailInboxControllerProvider.future,
-        )).map((MailMessageHeader h) => h.id),
+        (await container.read(mailInboxControllerProvider.future))
+            .map((MailMessageHeader h) => h.id),
         <String>['8'],
       );
     });
@@ -974,47 +965,42 @@ void main() {
       expect(await cache.cachedMessageIds(), isEmpty);
     });
 
-    test(
-      'caches headers and prefetches new bodies, accumulating over time',
-      () async {
-        final store = InMemoryMailCredentialStore()..write(_creds);
-        final cache = MemoryMailCache(now: _testClock);
-        final gateway = FakeMailGateway(
-          inbox: <MailMessageHeader>[_hdr('1')],
-          detailsById: <String, MailMessageDetail>{'1': _dtl('1')},
-        );
-        final container = _container(
-          gateway: gateway,
-          store: store,
-          cache: cache,
-        );
-        await container.read(mailAccountControllerProvider.future);
+    test('caches headers and prefetches new bodies, accumulating over time', () async {
+      final store = InMemoryMailCredentialStore()..write(_creds);
+      final cache = MemoryMailCache(now: _testClock);
+      final gateway = FakeMailGateway(
+        inbox: <MailMessageHeader>[_hdr('1')],
+        detailsById: <String, MailMessageDetail>{'1': _dtl('1')},
+      );
+      final container = _container(
+        gateway: gateway,
+        store: store,
+        cache: cache,
+      );
+      await container.read(mailAccountControllerProvider.future);
 
-        await container.read(mailSyncControllerProvider.notifier).syncNow();
-        expect(
-          (await cache.readHeaders()).map((MailMessageHeader h) => h.id),
-          <String>['1'],
-        );
-        expect(await cache.cachedMessageIds(), <String>{'1'});
+      await container.read(mailSyncControllerProvider.notifier).syncNow();
+      expect(
+        (await cache.readHeaders()).map((MailMessageHeader h) => h.id),
+        <String>['1'],
+      );
+      expect(await cache.cachedMessageIds(), <String>{'1'});
 
-        // The server now shows a newer message and message 1 has scrolled off
-        // the fetched window of a mailbox larger than that window.
-        gateway
-          ..inbox = <MailMessageHeader>[_hdr('2')]
-          ..messagesExists = 120;
-        gateway.detailsById = <String, MailMessageDetail>{'2': _dtl('2')};
-        await container.read(mailSyncControllerProvider.notifier).syncNow();
+      // The server now shows a newer message and message 1 has scrolled off
+      // the fetched window of a mailbox larger than that window.
+      gateway
+        ..inbox = <MailMessageHeader>[_hdr('2')]
+        ..messagesExists = 120;
+      gateway.detailsById = <String, MailMessageDetail>{'2': _dtl('2')};
+      await container.read(mailSyncControllerProvider.notifier).syncNow();
 
-        // Accumulated: the previously cached message stays, the new one is added.
-        expect(
-          (await cache.readHeaders())
-              .map((MailMessageHeader h) => h.id)
-              .toSet(),
-          <String>{'1', '2'},
-        );
-        expect(await cache.cachedMessageIds(), <String>{'1', '2'});
-      },
-    );
+      // Accumulated: the previously cached message stays, the new one is added.
+      expect(
+        (await cache.readHeaders()).map((MailMessageHeader h) => h.id).toSet(),
+        <String>{'1', '2'},
+      );
+      expect(await cache.cachedMessageIds(), <String>{'1', '2'});
+    });
 
     test('removes mails deleted elsewhere when the window is the whole mailbox '
         '(C-06)', () async {

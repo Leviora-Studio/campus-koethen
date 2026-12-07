@@ -12,13 +12,14 @@ import 'package:campus_koethen/features/community/application/community_provider
 import 'package:campus_koethen/features/community/domain/chat_look.dart';
 import 'package:campus_koethen/features/community/presentation/chat_appearance_screen.dart';
 import 'package:campus_koethen/l10n/l10n.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/fake_talk.dart';
 import '../../support/pump_app.dart';
+import '../../support/tooltip_finder.dart';
 
 void main() {
   late InMemoryKeyValueStore prefs;
@@ -70,7 +71,7 @@ void main() {
 
   /// Whether the background tile [label] is marked chosen.
   bool tileSelected(WidgetTester tester, String label) => tester
-      .getSemantics(find.byTooltip(label))
+      .getSemantics(findTooltip(label))
       .flagsCollection
       .isSelected
       .toBoolOrNull()!;
@@ -85,7 +86,7 @@ void main() {
     await tapVisible(tester, find.text('Großzügig').last);
     await tapVisible(tester, find.bySemanticsLabel('Grün'));
     expect(selected(tester, 'Grün'), isTrue);
-    await tapVisible(tester, find.byTooltip('Wellen'));
+    await tapVisible(tester, findTooltip('Wellen'));
 
     final ChatAppearance a = c.read(chatAppearanceProvider);
     expect(a.listDensity, ChatDensity.compact);
@@ -106,7 +107,7 @@ void main() {
     expect(find.text('Kompakt'), findsNothing);
     expect(selected(tester, 'Wie alle Chats'), isTrue);
 
-    await tapVisible(tester, find.byTooltip('Koiteich'));
+    await tapVisible(tester, findTooltip('Koiteich'));
     expect(
       c.read(chatLookOverrideProvider('demober1')),
       ChatLookOverride(wallpaper: PresetWallpaper(chatWallpaperPresets[18])),
@@ -116,7 +117,7 @@ void main() {
     expect(c.read(chatAppearanceProvider).look, const ChatLook());
 
     expect(tileSelected(tester, 'Koiteich'), isTrue);
-    await tapVisible(tester, find.byTooltip('Wie alle Chats'));
+    await tapVisible(tester, findTooltip('Wie alle Chats'));
     expect(tileSelected(tester, 'Wie alle Chats'), isTrue);
     expect(c.read(chatLookOverrideProvider('demober1')), isNull);
     expect(talk.looks, isNot(contains('demober1')));
@@ -127,12 +128,12 @@ void main() {
   ) async {
     final ProviderContainer c = await pump(tester);
 
-    await tapVisible(tester, find.byTooltip('Eigenes Bild'));
+    await tapVisible(tester, findTooltip('Eigenes Bild'));
     expect(c.read(chatAppearanceProvider).look.wallpaper, const NoWallpaper());
     expect(files.saved, isEmpty);
 
     picker.next = Uint8List.fromList(<int>[1, 2, 3]);
-    await tapVisible(tester, find.byTooltip('Eigenes Bild'));
+    await tapVisible(tester, findTooltip('Eigenes Bild'));
     final ChatWallpaper chosen = c.read(chatAppearanceProvider).look.wallpaper;
     expect(chosen, isA<CustomWallpaper>());
     expect(files.saved.keys, <String>[(chosen as CustomWallpaper).fileId]);

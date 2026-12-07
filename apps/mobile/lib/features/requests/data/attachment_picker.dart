@@ -54,8 +54,9 @@ abstract interface class AttachmentPicker {
   });
 }
 
-typedef AttachmentFileOpener =
-    Future<XFile?> Function(List<XTypeGroup> acceptedTypeGroups);
+typedef AttachmentFileOpener = Future<XFile?> Function(
+  List<XTypeGroup> acceptedTypeGroups,
+);
 
 Future<XFile?> _openAttachmentFile(List<XTypeGroup> acceptedTypeGroups) =>
     openFile(acceptedTypeGroups: acceptedTypeGroups);

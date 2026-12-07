@@ -98,9 +98,8 @@ Future<void> _check(String generation) async {
     return;
   }
   final AppLocalizations strings = await AppLocalizations.delegate.load(
-    LocaleMode.fromStorage(
-      preferences.getString(PreferenceKeys.localeMode),
-    ).locale,
+    LocaleMode.fromStorage(preferences.getString(PreferenceKeys.localeMode))
+        .locale,
   );
   await notifications.ensureChannels(<NotificationChannelSpec>[
     newMailChannel(strings),

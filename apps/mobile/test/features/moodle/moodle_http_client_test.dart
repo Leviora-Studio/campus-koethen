@@ -49,24 +49,27 @@ void main() {
     expect(body['message'], '<b>Text</b>');
   });
 
-  test('forum reply rejects a success response for another discussion', () async {
-    final adapter = FakeHtmlAdapter(
-      (_) => const FakeHtmlResponse(
-        '{"postid":91,"post":{"id":91,"parentid":12,"discussionid":8},"warnings":[]}',
-      ),
-    );
-    await expectLater(
-      clientWith(adapter).replyToForumPost(
-        token: 'demo',
-        postId: 12,
-        discussionId: 7,
-        subject: 'Demo',
-        message: 'Demo',
-      ),
-      throwsA(const MoodleFailure(MoodleFailureKind.invalidResponse)),
-    );
-    expect(adapter.requests, hasLength(1));
-  });
+  test(
+    'forum reply rejects a success response for another discussion',
+    () async {
+      final adapter = FakeHtmlAdapter(
+        (_) => const FakeHtmlResponse(
+          '{"postid":91,"post":{"id":91,"parentid":12,"discussionid":8},"warnings":[]}',
+        ),
+      );
+      await expectLater(
+        clientWith(adapter).replyToForumPost(
+          token: 'demo',
+          postId: 12,
+          discussionId: 7,
+          subject: 'Demo',
+          message: 'Demo',
+        ),
+        throwsA(const MoodleFailure(MoodleFailureKind.invalidResponse)),
+      );
+      expect(adapter.requests, hasLength(1));
+    },
+  );
   test(
     'requestToken posts form fields to token.php and returns the token',
     () async {

@@ -1,7 +1,7 @@
 // Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import "package:campus_koethen/core/theme/app_icons.dart";
 
@@ -90,9 +90,8 @@ class RequiredLabel extends StatelessWidget {
             if (isRequired)
               Text(
                 ' *',
-                style: Theme.of(
-                  context,
-                ).textTheme.labelLarge?.copyWith(color: context.colors.primary),
+                style: Theme.of(context).textTheme.labelLarge
+                    ?.copyWith(color: context.colors.primary),
               ),
           ],
         ),
@@ -207,9 +206,8 @@ class _Retryable extends StatelessWidget {
     children: <Widget>[
       Text(
         message,
-        style: Theme.of(
-          context,
-        ).textTheme.bodyMedium?.copyWith(color: context.colors.textSecondary),
+        style: Theme.of(context).textTheme.bodyMedium
+            ?.copyWith(color: context.colors.textSecondary),
       ),
       const SizedBox(height: AppSpacing.xs),
       OutlinedButton.icon(
@@ -262,9 +260,8 @@ class FileSlotField extends StatelessWidget {
               l10n.requestsSlotFormats(
                 slot.extensions.map((String e) => e.toUpperCase()).join(', '),
               ),
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(color: colors.textSecondary),
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: colors.textSecondary),
             ),
             if (slot == ApplicationFileSlot.studentCard) ...<Widget>[
               const SizedBox(height: AppSpacing.xs),
@@ -307,9 +304,8 @@ class FileSlotField extends StatelessWidget {
                           Text(
                             humanFileSize(
                               file.sizeBytes!,
-                              locale: Localizations.localeOf(
-                                context,
-                              ).languageCode,
+                              locale: Localizations.localeOf(context)
+                                  .languageCode,
                             ),
                             style: Theme.of(context).textTheme.bodySmall,
                           ),
@@ -334,9 +330,8 @@ class FileSlotField extends StatelessWidget {
               const SizedBox(height: AppSpacing.xs),
               Text(
                 errorText!,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Theme.of(context).colorScheme.error,
-                ),
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: Theme.of(context).colorScheme.error),
               ),
             ],
           ],

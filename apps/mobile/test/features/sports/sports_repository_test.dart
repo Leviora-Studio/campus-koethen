@@ -32,9 +32,8 @@ void main() {
       ),
     );
 
-    final Loaded<SportsCatalog> loaded = await repository(
-      adapter,
-    ).fetchCatalog(locale: 'de');
+    final Loaded<SportsCatalog> loaded = await repository(adapter)
+        .fetchCatalog(locale: 'de');
 
     expect(adapter.requests.single.uri.path, '/v1/sports');
     expect(adapter.requests.single.uri.queryParameters, <String, String>{

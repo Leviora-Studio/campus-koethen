@@ -1,7 +1,7 @@
 // Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_zxing/rendering.dart';
 import 'package:go_router/go_router.dart';
@@ -252,9 +252,8 @@ class _ContactShareScreenState extends ConsumerState<ContactShareScreen> {
           if (share != null && payload != null)
             ContactStatus(
               l10n.contactImageExpiry(
-                MaterialLocalizations.of(
-                  context,
-                ).formatMediumDate(share.expiry.date),
+                MaterialLocalizations.of(context)
+                    .formatMediumDate(share.expiry.date),
               ),
             ),
         ],

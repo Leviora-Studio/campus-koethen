@@ -58,52 +58,49 @@ ProviderContainer _containerWith(SavedEventsStore store, {DateTime? now}) {
 }
 
 void main() {
-  test(
-    'a truncated live post response cannot orphan a saved event missing from the first pages',
-    () async {
-      final store = MemorySavedEventsStore();
-      await store.writeAll([_snapshot()]);
-      final adapter = FakeHttpAdapter(
-        (_) => FakeHttpResponse(
-          envelope(
-            [],
-            meta: {
-              'from': '2026-08-01',
-              'to': '2026-08-31',
-              'pagination': {
-                'page': 1,
-                'pageSize': 50,
-                'total': 550,
-                'totalPages': 11,
-              },
+  test('a truncated live post response cannot orphan a saved event missing from the first pages', () async {
+    final store = MemorySavedEventsStore();
+    await store.writeAll([_snapshot()]);
+    final adapter = FakeHttpAdapter(
+      (_) => FakeHttpResponse(
+        envelope(
+          [],
+          meta: {
+            'from': '2026-08-01',
+            'to': '2026-08-31',
+            'pagination': {
+              'page': 1,
+              'pageSize': 50,
+              'total': 550,
+              'totalPages': 11,
             },
-          ),
+          },
         ),
-      );
-      final container = ProviderContainer(
-        overrides: [
-          savedEventsStoreProvider.overrideWithValue(store),
-          localeCodeProvider.overrideWithValue('de'),
-          contentCacheProvider.overrideWithValue(
-            SafeContentCache(MemoryContentCache()),
-          ),
-          apiClientProvider.overrideWithValue(fakeApiClient(adapter)),
-        ],
-      );
-      addTearDown(container.dispose);
-      await container.read(savedEventsControllerProvider.future);
-      final result = await container.read(eventPostsOverviewProvider.future);
-      expect(result.isTruncated, isTrue);
-      expect(
-        container
-            .read(savedEventsControllerProvider)
-            .requireValue
-            .single
-            .isOrphaned,
-        isFalse,
-      );
-    },
-  );
+      ),
+    );
+    final container = ProviderContainer(
+      overrides: [
+        savedEventsStoreProvider.overrideWithValue(store),
+        localeCodeProvider.overrideWithValue('de'),
+        contentCacheProvider.overrideWithValue(
+          SafeContentCache(MemoryContentCache()),
+        ),
+        apiClientProvider.overrideWithValue(fakeApiClient(adapter)),
+      ],
+    );
+    addTearDown(container.dispose);
+    await container.read(savedEventsControllerProvider.future);
+    final result = await container.read(eventPostsOverviewProvider.future);
+    expect(result.isTruncated, isTrue);
+    expect(
+      container
+          .read(savedEventsControllerProvider)
+          .requireValue
+          .single
+          .isOrphaned,
+      isFalse,
+    );
+  });
 
   group('snapshot completeness', () {
     // Regression for LEVIORA-115 F2: a snapshot has to be self-contained,
@@ -153,20 +150,21 @@ void main() {
 
     test('an entry written before these fields existed still reads', () {
       // Stored shape prior to this change — the new keys are simply absent.
-      final SavedEventSnapshot? decoded =
-          SavedEventSnapshot.fromJson(<String, dynamic>{
-            'eventRef': 'calendar:abc',
-            'kind': 'calendar-event',
-            'title': 'StuRa-Sitzung',
-            'start': '2026-09-01T16:00:00.000Z',
-            'end': '2026-09-01T18:00:00.000Z',
-            'allDay': false,
-            'channelSlug': 'campus-events',
-            'calendarSlug': 'stura-termine',
-            'sourceLabel': 'StuRa-Termine',
-            'savedAt': '2026-08-01T00:00:00.000Z',
-            'isOrphaned': false,
-          });
+      final SavedEventSnapshot? decoded = SavedEventSnapshot.fromJson(
+        <String, dynamic>{
+          'eventRef': 'calendar:abc',
+          'kind': 'calendar-event',
+          'title': 'StuRa-Sitzung',
+          'start': '2026-09-01T16:00:00.000Z',
+          'end': '2026-09-01T18:00:00.000Z',
+          'allDay': false,
+          'channelSlug': 'campus-events',
+          'calendarSlug': 'stura-termine',
+          'sourceLabel': 'StuRa-Termine',
+          'savedAt': '2026-08-01T00:00:00.000Z',
+          'isOrphaned': false,
+        },
+      );
 
       expect(decoded, isNotNull);
       expect(decoded?.title, 'StuRa-Sitzung');

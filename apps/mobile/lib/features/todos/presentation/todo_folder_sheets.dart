@@ -1,7 +1,7 @@
 // Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import "package:campus_koethen/core/theme/app_icons.dart";
 
@@ -323,15 +323,15 @@ Future<void> _confirmAndDeleteTodoFolder(
               ),
             ),
             TextButton(
-              onPressed: () => Navigator.of(
-                dialogContext,
-              ).pop(TodoFolderDeleteAction.deleteTasks),
+              onPressed: () =>
+                  Navigator.of(dialogContext)
+                      .pop(TodoFolderDeleteAction.deleteTasks),
               child: Text(l10n.todoFolderDeleteRemoveTasksAction),
             ),
             FilledButton(
-              onPressed: () => Navigator.of(
-                dialogContext,
-              ).pop(TodoFolderDeleteAction.moveToUnfiled),
+              onPressed: () =>
+                  Navigator.of(dialogContext)
+                      .pop(TodoFolderDeleteAction.moveToUnfiled),
               child: Text(l10n.todoFolderDeleteMoveAction),
             ),
           ],

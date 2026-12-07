@@ -26,7 +26,7 @@ import 'package:campus_koethen/features/events/application/event_source_filter.d
 import 'package:campus_koethen/features/timetable/application/timetable_week.dart';
 import 'package:campus_koethen/features/timetable/data/timetable_models.dart';
 import 'package:dio/dio.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
@@ -48,9 +48,8 @@ ApiClient _emptyApi() => fakeApiClient(
         envelope(<String, Object?>{'featureEnabled': true, 'groupCount': 1}),
       );
     }
-    final RegExpMatch? groupId = RegExp(
-      r'/timetable/groups/([^/]+)$',
-    ).firstMatch(options.path);
+    final RegExpMatch? groupId = RegExp(r'/timetable/groups/([^/]+)$')
+        .firstMatch(options.path);
     if (groupId != null) {
       return FakeHttpResponse(
         envelope(<String, Object?>{

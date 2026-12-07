@@ -69,44 +69,45 @@ void main() {
       expect(posts.single.html, '&lt;b&gt;Text&lt;/b&gt;<br>Zeile');
     },
   );
-  test('recognizes book chapters only from matching Moodle export metadata', () {
-    final sections = parseSections([
-      {
-        'name': 'Demo',
-        'modules': [
-          {
-            'id': 42,
-            'name': 'Buch',
-            'modname': 'book',
-            'contents': [
-              {
-                'type': 'file',
-                'filename': 'index.html',
-                'filepath': '/13/',
-                'content': 'Demo Kapitel',
-                'fileurl':
-                    'https://moodle.hs-anhalt.de/webservice/pluginfile.php/99/mod_book/chapter/13/index.html',
-              },
-              {
-                'type': 'file',
-                'filename': 'index.html',
-                'filepath': '/14/',
-                'content': 'Falsch',
-                'fileurl':
-                    'https://example.org/webservice/pluginfile.php/99/mod_book/chapter/14/index.html',
-              },
-            ],
-          },
-        ],
-      },
-    ]);
-    expect(sections.single.modules.single.files.first.bookChapterId, 13);
-    expect(
-      sections.single.modules.single.files.first.bookChapterTitle,
-      'Demo Kapitel',
-    );
-    expect(sections.single.modules.single.files.last.bookChapterId, isNull);
-  });
+  test(
+    'recognizes book chapters only from matching Moodle export metadata',
+    () {
+      final sections = parseSections([
+        {
+          'name': 'Demo',
+          'modules': [
+            {
+              'id': 42,
+              'name': 'Buch',
+              'modname': 'book',
+              'contents': [
+                {
+                  'type': 'file',
+                  'filename': 'index.html',
+                  'filepath': '/13/',
+                  'content': 'Demo Kapitel',
+                  'fileurl': 'https://moodle.hs-anhalt.de/webservice/pluginfile.php/99/mod_book/chapter/13/index.html',
+                },
+                {
+                  'type': 'file',
+                  'filename': 'index.html',
+                  'filepath': '/14/',
+                  'content': 'Falsch',
+                  'fileurl': 'https://example.org/webservice/pluginfile.php/99/mod_book/chapter/14/index.html',
+                },
+              ],
+            },
+          ],
+        },
+      ]);
+      expect(sections.single.modules.single.files.first.bookChapterId, 13);
+      expect(
+        sections.single.modules.single.files.first.bookChapterTitle,
+        'Demo Kapitel',
+      );
+      expect(sections.single.modules.single.files.last.bookChapterId, isNull);
+    },
+  );
   group('forum response validation', () {
     test(
       'validates attachment metadata and constructs a Moodle-only download',
@@ -569,17 +570,17 @@ void main() {
     });
 
     test('exposes the assignment instance id', () {
-      final MoodleModule assign = parseSections(
-        decode(fixture),
-      ).first.modules[2];
+      final MoodleModule assign = parseSections(decode(fixture))
+          .first
+          .modules[2];
       expect(assign.type, MoodleModuleType.assign);
       expect(assign.instanceId, 9001);
     });
 
     test('degrades an unknown module type to unknown, not dropped', () {
-      final MoodleModule unknown = parseSections(
-        decode(fixture),
-      ).first.modules[3];
+      final MoodleModule unknown = parseSections(decode(fixture))
+          .first
+          .modules[3];
       expect(unknown.type, MoodleModuleType.unknown);
       expect(unknown.rawType, 'h5pactivity');
       expect(unknown.name, 'Etwas Neues');

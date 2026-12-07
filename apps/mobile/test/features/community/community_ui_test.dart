@@ -46,7 +46,7 @@ import 'package:campus_koethen/features/requests/domain/feedback_area.dart';
 import 'package:campus_koethen/features/requests/domain/gremio_origin.dart';
 import 'package:campus_koethen/features/requests/presentation/feedback_form_screen.dart';
 import 'package:dio/dio.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart' show SemanticsNode;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;

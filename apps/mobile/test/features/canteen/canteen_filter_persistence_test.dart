@@ -22,9 +22,8 @@ ProviderContainer _container(KeyValueStore store) {
 
 void main() {
   test('a fresh install has no filter at all', () {
-    final CanteenFilter filter = _container(
-      InMemoryKeyValueStore(),
-    ).read(canteenFilterProvider);
+    final CanteenFilter filter = _container(InMemoryKeyValueStore())
+        .read(canteenFilterProvider);
     expect(filter, CanteenFilter.none);
     expect(filter.isActive, isFalse);
     expect(filter.priceGroup, MealPrice.studentGroup);
@@ -32,18 +31,16 @@ void main() {
 
   test('every part of the filter survives a restart', () async {
     final InMemoryKeyValueStore store = InMemoryKeyValueStore();
-    final CanteenFilterController controller = _container(
-      store,
-    ).read(canteenFilterProvider.notifier);
+    final CanteenFilterController controller = _container(store)
+        .read(canteenFilterProvider.notifier);
 
     await controller.toggleTrait(MealTrait.vegan);
     await controller.toggleAllergen(MealAllergen.nutsAlmond);
     await controller.setPriceGroup('employee');
     await controller.toggleFavourite(const Meal(id: 'x', name: 'Gemüsepfanne'));
 
-    final CanteenFilter reloaded = _container(
-      store,
-    ).read(canteenFilterProvider);
+    final CanteenFilter reloaded = _container(store)
+        .read(canteenFilterProvider);
     expect(reloaded.requiredTraits, <MealTrait>{MealTrait.vegan});
     expect(reloaded.excludedAllergens, <MealAllergen>{MealAllergen.nutsAlmond});
     expect(reloaded.priceGroup, 'employee');
@@ -53,9 +50,8 @@ void main() {
   test('stable keys are stored, not localised labels', () async {
     // The store has to survive a language change and an app update.
     final InMemoryKeyValueStore store = InMemoryKeyValueStore();
-    final CanteenFilterController controller = _container(
-      store,
-    ).read(canteenFilterProvider.notifier);
+    final CanteenFilterController controller = _container(store)
+        .read(canteenFilterProvider.notifier);
 
     await controller.toggleTrait(MealTrait.vegan);
     await controller.toggleAllergen(MealAllergen.glutenWheat);
@@ -105,9 +101,8 @@ void main() {
     // Otherwise an unchanged selection would rewrite the store in a new order
     // on every launch.
     final InMemoryKeyValueStore store = InMemoryKeyValueStore();
-    final CanteenFilterController controller = _container(
-      store,
-    ).read(canteenFilterProvider.notifier);
+    final CanteenFilterController controller = _container(store)
+        .read(canteenFilterProvider.notifier);
 
     await controller.toggleAllergen(MealAllergen.soy);
     await controller.toggleAllergen(MealAllergen.egg);
@@ -122,9 +117,8 @@ void main() {
 
   test('clearing keeps favourites and the price group on disk', () async {
     final InMemoryKeyValueStore store = InMemoryKeyValueStore();
-    final CanteenFilterController controller = _container(
-      store,
-    ).read(canteenFilterProvider.notifier);
+    final CanteenFilterController controller = _container(store)
+        .read(canteenFilterProvider.notifier);
 
     await controller.toggleTrait(MealTrait.vegan);
     await controller.setPriceGroup('guest');

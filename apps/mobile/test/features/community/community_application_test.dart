@@ -248,10 +248,8 @@ void main() {
       expect(room.isCustomAvatar, isTrue);
       expect(
         await c.read(
-          talkAvatarProvider((
-            token: room.token,
-            version: room.avatarVersion!,
-          )).future,
+          talkAvatarProvider((token: room.token, version: room.avatarVersion!))
+              .future,
         ),
         picture,
       );

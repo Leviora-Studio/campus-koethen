@@ -121,9 +121,8 @@ void main() {
     });
 
     test('shows the original in full, not as a cited quote', () {
-      final String html = forward(
-        html: '<body><p>Original</p></body>',
-      ).html('Zur Info');
+      final String html = forward(html: '<body><p>Original</p></body>')
+          .html('Zur Info');
 
       expect(html, isNot(contains('<blockquote')));
       expect(

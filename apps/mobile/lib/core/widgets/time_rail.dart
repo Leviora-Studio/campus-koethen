@@ -29,7 +29,7 @@
 /// list stays a plain `ListView` that builds only what is on screen.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_colors.dart';
 import '../theme/app_dimensions.dart';

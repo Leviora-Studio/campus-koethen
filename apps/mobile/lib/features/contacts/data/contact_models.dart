@@ -42,10 +42,11 @@ class RoomReference {
     );
   }
 
-  static List<RoomReference> listFromJson(Object? json) => asList(json)
-      .map(RoomReference.fromJson)
-      .whereType<RoomReference>()
-      .toList(growable: false);
+  static List<RoomReference> listFromJson(Object? json) =>
+      asList(json)
+          .map(RoomReference.fromJson)
+          .whereType<RoomReference>()
+          .toList(growable: false);
 }
 
 /// A contact person inside an area.

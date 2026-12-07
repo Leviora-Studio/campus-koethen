@@ -59,8 +59,7 @@ class ExchangeDirectoryGateway implements MailDirectoryGateway {
           headers: <String, String>{
             'authorization':
                 'Basic ${base64Encode(utf8.encode('${credentials.emailAddress}:${credentials.password}'))}',
-            'SOAPAction':
-                'http://schemas.microsoft.com/exchange/services/2006/messages/ResolveNames',
+            'SOAPAction': 'http://schemas.microsoft.com/exchange/services/2006/messages/ResolveNames',
           },
         ),
       );
@@ -99,10 +98,10 @@ class ExchangeDirectoryGateway implements MailDirectoryGateway {
     builder.processing('xml', 'version="1.0" encoding="utf-8"');
     builder.element(
       'soap:Envelope',
-      namespaces: <String, String>{
-        'http://schemas.xmlsoap.org/soap/envelope/': 'soap',
-        'http://schemas.microsoft.com/exchange/services/2006/types': 't',
-        'http://schemas.microsoft.com/exchange/services/2006/messages': 'm',
+      namespaceUris: <String, String>{
+        'soap': 'http://schemas.xmlsoap.org/soap/envelope/',
+        't': 'http://schemas.microsoft.com/exchange/services/2006/types',
+        'm': 'http://schemas.microsoft.com/exchange/services/2006/messages',
       },
       nest: () {
         builder.element(

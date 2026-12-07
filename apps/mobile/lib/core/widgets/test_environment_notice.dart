@@ -1,7 +1,7 @@
 // Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import "package:campus_koethen/core/theme/app_icons.dart";
 
 import '../../l10n/l10n.dart';
@@ -47,9 +47,8 @@ class TestEnvironmentNotice extends StatelessWidget {
                 Flexible(
                   child: Text(
                     label,
-                    style: Theme.of(
-                      context,
-                    ).textTheme.labelMedium?.copyWith(color: colors.onAccent),
+                    style: Theme.of(context).textTheme.labelMedium
+                        ?.copyWith(color: colors.onAccent),
                     textAlign: TextAlign.center,
                   ),
                 ),

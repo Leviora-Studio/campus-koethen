@@ -3,7 +3,7 @@
 
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -476,9 +476,8 @@ class _Heading extends StatelessWidget {
       header: true,
       child: Text(
         label,
-        style: Theme.of(
-          context,
-        ).textTheme.titleSmall?.copyWith(color: context.colors.textSecondary),
+        style: Theme.of(context).textTheme.titleSmall
+            ?.copyWith(color: context.colors.textSecondary),
       ),
     ),
   );

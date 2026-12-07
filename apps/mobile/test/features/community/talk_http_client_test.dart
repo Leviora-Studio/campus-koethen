@@ -639,115 +639,109 @@ void main() {
       );
     });
 
-    test(
-      'long poll: 304 is "nothing new"; messages are parsed with mentions and files',
-      () async {
-        var call = 0;
-        final (TalkHttpClient client, _Adapter adapter) = _client((
-          RequestOptions r,
-        ) {
-          call++;
-          if (call == 1) return _Reply('', status: 304);
-          return _Reply(
-            _ocs(<Object?>[
-              <String, Object?>{
-                'id': 12,
-                'actorType': 'users',
-                'actorId': 'demo-other',
-                'actorDisplayName': 'Demo Person',
-                'timestamp': 1764936000,
-                'message': 'Hallo {mention-user1}, siehe {file}',
-                'messageType': 'comment',
-                'systemMessage': '',
-                'isReplyable': true,
-                'messageParameters': <String, Object?>{
-                  'mention-user1': <String, Object?>{
-                    'type': 'user',
-                    'id': 'demo-student',
-                    'name': 'Demo Student',
-                  },
-                  'file': <String, Object?>{
-                    'type': 'file',
-                    'id': '9',
-                    'name': 'plan.pdf',
-                    'path': 'Talk/plan.pdf',
-                    'mimetype': 'application/pdf',
-                    'size': 1024,
-                  },
+    test('long poll: 304 is "nothing new"; messages are parsed with mentions and files', () async {
+      var call = 0;
+      final (TalkHttpClient client, _Adapter adapter) = _client((
+        RequestOptions r,
+      ) {
+        call++;
+        if (call == 1) return _Reply('', status: 304);
+        return _Reply(
+          _ocs(<Object?>[
+            <String, Object?>{
+              'id': 12,
+              'actorType': 'users',
+              'actorId': 'demo-other',
+              'actorDisplayName': 'Demo Person',
+              'timestamp': 1764936000,
+              'message': 'Hallo {mention-user1}, siehe {file}',
+              'messageType': 'comment',
+              'systemMessage': '',
+              'isReplyable': true,
+              'messageParameters': <String, Object?>{
+                'mention-user1': <String, Object?>{
+                  'type': 'user',
+                  'id': 'demo-student',
+                  'name': 'Demo Student',
                 },
-                'reactions': <String, Object?>{'👍': 2},
-                'reactionsSelf': <Object?>['👍'],
-                'lastEditTimestamp': 1764936300,
-                'lastEditActorDisplayName': 'Demo Moderation',
-                'expirationTimestamp': 1765022400,
-              },
-              <String, Object?>{
-                'id': 13,
-                'actorType': 'users',
-                'actorId': 'demo-other',
-                'actorDisplayName': 'Demo Person',
-                'timestamp': 1764936060,
-                'message': 'Message deleted',
-                'messageType': 'system',
-                'systemMessage': 'message_deleted',
-                'messageParameters': <String, Object?>{},
-                'parent': <String, Object?>{
-                  'id': 11,
-                  'actorType': 'users',
-                  'actorId': 'demo-other',
-                  'actorDisplayName': 'Demo Person',
-                  'timestamp': 1764935000,
-                  'message': 'Message deleted by author',
-                  'messageType': 'comment_deleted',
-                  'systemMessage': '',
+                'file': <String, Object?>{
+                  'type': 'file',
+                  'id': '9',
+                  'name': 'plan.pdf',
+                  'path': 'Talk/plan.pdf',
+                  'mimetype': 'application/pdf',
+                  'size': 1024,
                 },
               },
-            ]),
-            headers: <String, List<String>>{
-              'x-chat-last-given': <String>['13'],
+              'reactions': <String, Object?>{'👍': 2},
+              'reactionsSelf': <Object?>['👍'],
+              'lastEditTimestamp': 1764936300,
+              'lastEditActorDisplayName': 'Demo Moderation',
+              'expirationTimestamp': 1765022400,
             },
-          );
-        });
-        final TalkChatPage empty = await client.messages(
-          _credential,
-          'abcd2345',
-          lastKnownMessageId: 10,
-          lookIntoFuture: true,
+            <String, Object?>{
+              'id': 13,
+              'actorType': 'users',
+              'actorId': 'demo-other',
+              'actorDisplayName': 'Demo Person',
+              'timestamp': 1764936060,
+              'message': 'Message deleted',
+              'messageType': 'system',
+              'systemMessage': 'message_deleted',
+              'messageParameters': <String, Object?>{},
+              'parent': <String, Object?>{
+                'id': 11,
+                'actorType': 'users',
+                'actorId': 'demo-other',
+                'actorDisplayName': 'Demo Person',
+                'timestamp': 1764935000,
+                'message': 'Message deleted by author',
+                'messageType': 'comment_deleted',
+                'systemMessage': '',
+              },
+            },
+          ]),
+          headers: <String, List<String>>{
+            'x-chat-last-given': <String>['13'],
+          },
         );
-        expect(empty.messages, isEmpty);
-        final Map<String, String> query =
-            adapter.requests.first.uri.queryParameters;
-        expect(query['lookIntoFuture'], '1');
-        expect(query['timeout'], '30');
-        expect(query['lastKnownMessageId'], '10');
-        expect(query['setReadMarker'], '0');
+      });
+      final TalkChatPage empty = await client.messages(
+        _credential,
+        'abcd2345',
+        lastKnownMessageId: 10,
+        lookIntoFuture: true,
+      );
+      expect(empty.messages, isEmpty);
+      final Map<String, String> query =
+          adapter.requests.first.uri.queryParameters;
+      expect(query['lookIntoFuture'], '1');
+      expect(query['timeout'], '30');
+      expect(query['lastKnownMessageId'], '10');
+      expect(query['setReadMarker'], '0');
 
-        final TalkChatPage page = await client.messages(
-          _credential,
-          'abcd2345',
-        );
-        final TalkMessage message = page.messages.single;
-        expect(message.text, 'Hallo @Demo Student, siehe plan.pdf');
-        expect(message.mentionsSelf, isTrue);
-        expect(message.isOwn, isFalse);
-        expect(message.file?.path, '/Talk/plan.pdf');
-        expect(message.reactions, <String, int>{'👍': 2});
-        expect(message.ownReactions, <String>{'👍'});
-        expect(message.edited, isTrue);
-        expect(
-          message.editedAt,
-          DateTime.fromMillisecondsSinceEpoch(1764936300000, isUtc: true),
-        );
-        expect(message.editedBy, 'Demo Moderation');
-        expect(
-          message.expiresAt,
-          DateTime.fromMillisecondsSinceEpoch(1765022400000, isUtc: true),
-        );
-        expect(page.updates.single.id, 11);
-        expect(page.updates.single.kind, TalkMessageKind.deleted);
-        expect(page.lastGiven, 13);
-      },
-    );
+      final TalkChatPage page = await client.messages(_credential, 'abcd2345');
+      final TalkMessage message = page.messages.single;
+      expect(message.text, 'Hallo @Demo Student, siehe plan.pdf');
+      expect(message.mentionsSelf, isTrue);
+      expect(message.isOwn, isFalse);
+      expect(message.file?.path, '/Talk/plan.pdf');
+      expect(message.reactions, <String, int>{'👍': 2});
+      expect(message.ownReactions, <String>{'👍'});
+      expect(message.edited, isTrue);
+      expect(
+        message.editedAt,
+        DateTime.fromMillisecondsSinceEpoch(1764936300000, isUtc: true),
+      );
+      expect(message.editedBy, 'Demo Moderation');
+      expect(
+        message.expiresAt,
+        DateTime.fromMillisecondsSinceEpoch(1765022400000, isUtc: true),
+      );
+      expect(page.updates.single.id, 11);
+      expect(page.updates.single.kind, TalkMessageKind.deleted);
+      expect(page.lastGiven, 13);
+    });
 
     test('send posts message, reply target and reference id', () async {
       final (TalkHttpClient client, _Adapter adapter) = _client(
@@ -1118,15 +1112,13 @@ void main() {
 
     test('the capability is read from the feature list', () {
       expect(
-        const TalkCapabilities(
-          features: <String>{'conversation-tags'},
-        ).canTagConversations,
+        const TalkCapabilities(features: <String>{'conversation-tags'})
+            .canTagConversations,
         isTrue,
       );
       expect(
-        const TalkCapabilities(
-          features: <String>{'chat-v2'},
-        ).canTagConversations,
+        const TalkCapabilities(features: <String>{'chat-v2'})
+            .canTagConversations,
         isFalse,
       );
     });

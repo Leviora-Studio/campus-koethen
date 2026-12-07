@@ -110,9 +110,9 @@ class StartLayout {
 
   static List<AppModule> _shortcuts(Iterable<AppModule?> modules) =>
       List<AppModule>.unmodifiable(
-        _distinct(
-          modules,
-        ).where((AppModule m) => m != AppModule.start).take(maxShortcuts),
+        _distinct(modules)
+            .where((AppModule m) => m != AppModule.start)
+            .take(maxShortcuts),
       );
 
   /// The blocks not shown, in catalogue order.

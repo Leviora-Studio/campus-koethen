@@ -11,7 +11,7 @@ import 'package:campus_koethen/core/prefs/preference_keys.dart';
 import 'package:campus_koethen/features/sports/application/sports_providers.dart';
 import 'package:campus_koethen/features/sports/data/sports_models.dart';
 import 'package:campus_koethen/features/sports/presentation/sports_screen.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart' show SemanticsNode;
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';

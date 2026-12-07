@@ -130,9 +130,8 @@ int _compare(CommunityDirectoryEntry a, CommunityDirectoryEntry b) {
     final int byOrder = a.recommendedOrder!.compareTo(b.recommendedOrder!);
     if (byOrder != 0) return byOrder;
   }
-  final int byName = normalizeCommunityTerm(
-    a.room.displayName,
-  ).compareTo(normalizeCommunityTerm(b.room.displayName));
+  final int byName = normalizeCommunityTerm(a.room.displayName)
+      .compareTo(normalizeCommunityTerm(b.room.displayName));
   return byName != 0 ? byName : a.room.token.compareTo(b.room.token);
 }
 
@@ -145,9 +144,10 @@ List<CommunityDirectoryEntry> filterCommunityDirectory(
   List<CommunityDirectoryEntry> entries,
   CommunityDirectoryFilter filter,
 ) {
-  final List<String> terms = normalizeCommunityTerm(
-    filter.query,
-  ).split(' ').where((String t) => t.isNotEmpty).toList();
+  final List<String> terms = normalizeCommunityTerm(filter.query)
+      .split(' ')
+      .where((String t) => t.isNotEmpty)
+      .toList();
   return <CommunityDirectoryEntry>[
     for (final CommunityDirectoryEntry entry in entries)
       if (_matches(entry, filter, terms)) entry,

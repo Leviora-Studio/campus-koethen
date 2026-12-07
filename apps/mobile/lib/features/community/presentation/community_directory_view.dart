@@ -1,7 +1,7 @@
 // Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -413,9 +413,8 @@ class _GroupSheetState extends ConsumerState<_GroupSheet> {
               FilledButton.icon(
                 onPressed: () {
                   Navigator.of(context).pop();
-                  GoRouter.of(
-                    widget.outer,
-                  ).push(AppRoutes.communityChat(entry.room.token));
+                  GoRouter.of(widget.outer)
+                      .push(AppRoutes.communityChat(entry.room.token));
                 },
                 icon: const Icon(AppIcons.forum_outlined),
                 label: Text(l10n.communityOpenChat),

@@ -94,34 +94,31 @@ void main() {
   });
 
   group('buildExamReportPostRequest', () {
-    test(
-      'submits the real full-POST shape: the form action, every hidden '
-      'field, the chosen button\'s own name/value and DISABLE_VALIDATION',
-      () async {
-        final HisInOneFullPostRequest? request =
-            await HisInOneHtmlParser.buildExamReportPostRequest(
-              hisInOneExamReportsHtml,
-              'examsReadonly:exaReports:fieldset_exaReports:printReport_0',
-            );
+    test('submits the real full-POST shape: the form action, every hidden '
+        'field, the chosen button\'s own name/value and DISABLE_VALIDATION', () async {
+      final HisInOneFullPostRequest? request =
+          await HisInOneHtmlParser.buildExamReportPostRequest(
+            hisInOneExamReportsHtml,
+            'examsReadonly:exaReports:fieldset_exaReports:printReport_0',
+          );
 
-        expect(request, isNotNull);
-        expect(
-          request!.action,
-          '/qisserver/pages/sul/examAssessment/personExamsReadonly.xhtml'
-          '?_flowId=examsOverviewForPerson-flow&_flowExecutionKey=e8s1',
-        );
-        expect(request.formData['authenticity_token'], 'TOKEN-XYZ');
-        expect(request.formData['javax.faces.ViewState'], 'e8s1');
-        expect(request.formData['examsReadonly_SUBMIT'], '1');
-        expect(
-          request
-              .formData['examsReadonly:exaReports:fieldset_exaReports:printReport_0'],
-          'Leistungsübersicht (bestandene Leistungen) / '
-          'List of passed exam (german) [PDF]',
-        );
-        expect(request.formData['DISABLE_VALIDATION'], 'true');
-      },
-    );
+      expect(request, isNotNull);
+      expect(
+        request!.action,
+        '/qisserver/pages/sul/examAssessment/personExamsReadonly.xhtml'
+        '?_flowId=examsOverviewForPerson-flow&_flowExecutionKey=e8s1',
+      );
+      expect(request.formData['authenticity_token'], 'TOKEN-XYZ');
+      expect(request.formData['javax.faces.ViewState'], 'e8s1');
+      expect(request.formData['examsReadonly_SUBMIT'], '1');
+      expect(
+        request
+            .formData['examsReadonly:exaReports:fieldset_exaReports:printReport_0'],
+        'Leistungsübersicht (bestandene Leistungen) / '
+        'List of passed exam (german) [PDF]',
+      );
+      expect(request.formData['DISABLE_VALIDATION'], 'true');
+    });
 
     test('a button id not on the page yields null, never a guess', () async {
       expect(

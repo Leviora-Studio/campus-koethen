@@ -8,7 +8,7 @@ import 'package:campus_koethen/core/theme/app_motion.dart';
 import 'package:campus_koethen/core/theme/app_theme.dart';
 import 'package:campus_koethen/core/theme/appearance_preferences.dart';
 import 'package:campus_koethen/core/theme/app_typography.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -206,9 +206,8 @@ void main() {
     });
 
     test('reduced motion keeps the iOS transition but stops it moving', () {
-      final PageTransitionsTheme reduced = themed(
-        motion: AppMotion.suppressed,
-      ).pageTransitionsTheme;
+      final PageTransitionsTheme reduced = themed(motion: AppMotion.suppressed)
+          .pageTransitionsTheme;
       final PageTransitionsTheme normal = themed().pageTransitionsTheme;
 
       // Same builder type as with motion on — anything else would take the
@@ -264,9 +263,9 @@ void main() {
         isFalse,
       );
       expect(
-        AppTheme.light(
-          motion: AppMotion.suppressed,
-        ).extension<AppMotion>()!.reduced,
+        AppTheme.light(motion: AppMotion.suppressed)
+            .extension<AppMotion>()!
+            .reduced,
         isTrue,
       );
       expect(AppTheme.light().extension<AppMotion>()!.reduced, isFalse);

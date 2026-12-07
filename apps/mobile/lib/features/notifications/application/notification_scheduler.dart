@@ -4,6 +4,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart' show immutable;
+
 import '../domain/notification_gateway.dart';
 import '../domain/notification_plan.dart';
 import '../domain/planned_notification.dart';

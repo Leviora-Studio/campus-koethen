@@ -227,9 +227,8 @@ void main() {
         });
         final Completer<void> canceled = Completer<void>();
 
-        final Future<NextcloudCredential> login = _gateway(
-          adapter,
-        ).completeLogin(start, canceled: canceled.future);
+        final Future<NextcloudCredential> login = _gateway(adapter)
+            .completeLogin(start, canceled: canceled.future);
         await pollStarted.future;
         canceled.complete();
         // Nextcloud answers this one poll with the freshly issued password and
@@ -266,9 +265,8 @@ void main() {
       });
       final Completer<void> canceled = Completer<void>();
 
-      final Future<NextcloudCredential> login = _gateway(
-        adapter,
-      ).completeLogin(start, canceled: canceled.future);
+      final Future<NextcloudCredential> login = _gateway(adapter)
+          .completeLogin(start, canceled: canceled.future);
       await pollStarted.future;
       canceled.complete();
       pollAnswer.complete(const _Response('', 404));
@@ -291,9 +289,8 @@ void main() {
       });
     });
 
-    final entries = await _gateway(
-      adapter,
-    ).listFolder(_credential, '/Documents');
+    final entries = await _gateway(adapter)
+        .listFolder(_credential, '/Documents');
 
     expect(entries, hasLength(2));
     expect(entries.first.isDirectory, isTrue);
@@ -594,75 +591,72 @@ void main() {
     );
   });
 
-  test(
-    'contact image shares require an exact confirmed expiry and read-only access',
-    () async {
-      const filename = 'contact-card-00000000000000000000000000000000.png';
-      final expiry = ContactImageExpiry.afterCreation(DateTime(2026, 12, 31));
-      for (final (expiration, permissions, accepted) in [
-        ('2027-01-03 00:00:00', 1, true),
-        ('2027-01-03 23:59:59', 1, true),
-        ('2027-01-03 23:59:59', 17, true),
-        ('2027-01-03 23:59:59', 19, false),
-        ('2027-01-03 23:59:59', 16, false),
-        ('2027-01-04 23:59:59', 1, false),
-        (null, 1, false),
-        ('2027-01-03 23:59:59', 3, false),
-      ]) {
-        final revoked = <String>[];
-        final gateway = _gateway(
-          _Adapter((request) {
-            if (request.method == 'DELETE') {
-              revoked.add(request.uri.pathSegments.last);
-              return _Response.json({
-                'ocs': {
-                  'meta': {'statuscode': 200},
-                  'data': <String, Object?>{},
-                },
-              });
-            }
-            expect(request.data, {
-              'path': '$contactImageDirectory/$filename',
-              'shareType': '3',
-              'permissions': '1',
-              'expireDate': '2027-01-03',
-            });
+  test('contact image shares require an exact confirmed expiry and read-only access', () async {
+    const filename = 'contact-card-00000000000000000000000000000000.png';
+    final expiry = ContactImageExpiry.afterCreation(DateTime(2026, 12, 31));
+    for (final (expiration, permissions, accepted) in [
+      ('2027-01-03 00:00:00', 1, true),
+      ('2027-01-03 23:59:59', 1, true),
+      ('2027-01-03 23:59:59', 17, true),
+      ('2027-01-03 23:59:59', 19, false),
+      ('2027-01-03 23:59:59', 16, false),
+      ('2027-01-04 23:59:59', 1, false),
+      (null, 1, false),
+      ('2027-01-03 23:59:59', 3, false),
+    ]) {
+      final revoked = <String>[];
+      final gateway = _gateway(
+        _Adapter((request) {
+          if (request.method == 'DELETE') {
+            revoked.add(request.uri.pathSegments.last);
             return _Response.json({
               'ocs': {
                 'meta': {'statuscode': 200},
-                'data': {
-                  'id': 42,
-                  'url': 'https://cloud.hs-anhalt.de/s/DemoToken',
-                  'share_type': 3,
-                  'uid_file_owner': _credential.userId,
-                  'item_type': 'file',
-                  'permissions': permissions,
-                  'path': '$contactImageDirectory/$filename',
-                  'expiration': expiration,
-                },
+                'data': <String, Object?>{},
               },
             });
-          }),
+          }
+          expect(request.data, {
+            'path': '$contactImageDirectory/$filename',
+            'shareType': '3',
+            'permissions': '1',
+            'expireDate': '2027-01-03',
+          });
+          return _Response.json({
+            'ocs': {
+              'meta': {'statuscode': 200},
+              'data': {
+                'id': 42,
+                'url': 'https://cloud.hs-anhalt.de/s/DemoToken',
+                'share_type': 3,
+                'uid_file_owner': _credential.userId,
+                'item_type': 'file',
+                'permissions': permissions,
+                'path': '$contactImageDirectory/$filename',
+                'expiration': expiration,
+              },
+            },
+          });
+        }),
+      );
+      final result = gateway.shareContactImage(_credential, filename, expiry);
+      if (accepted) {
+        final share = await result;
+        expect(share.shareId, 42);
+        expect(share.expiry.value, '2027-01-03');
+        expect(
+          share.expiry.isDue(DateTime(2027, 1, 3, 12)),
+          expiration == '2027-01-03 00:00:00',
         );
-        final result = gateway.shareContactImage(_credential, filename, expiry);
-        if (accepted) {
-          final share = await result;
-          expect(share.shareId, 42);
-          expect(share.expiry.value, '2027-01-03');
-          expect(
-            share.expiry.isDue(DateTime(2027, 1, 3, 12)),
-            expiration == '2027-01-03 00:00:00',
-          );
-          expect(share.expiry.isDue(DateTime(2027, 1, 4)), isTrue);
-          expect(revoked, isEmpty);
-        } else {
-          await expectLater(result, throwsA(isA<NextcloudFailure>()));
-          // A link the server did create must not outlive the refusal.
-          expect(revoked, ['42']);
-        }
+        expect(share.expiry.isDue(DateTime(2027, 1, 4)), isTrue);
+        expect(revoked, isEmpty);
+      } else {
+        await expectLater(result, throwsA(isA<NextcloudFailure>()));
+        // A link the server did create must not outlive the refusal.
+        expect(revoked, ['42']);
       }
-    },
-  );
+    }
+  });
 
   test(
     'contact image retrieval rejects expiry, wrong type and redirect targets',
@@ -820,37 +814,34 @@ void main() {
     }
   });
 
-  test(
-    'contact cleanup treats an absent copy as success and never deletes a folder',
-    () async {
-      var calls = 0;
-      final gateway = _gateway(
-        _Adapter((request) {
-          calls++;
-          expect(request.method, 'HEAD');
-          expect(request.uri.pathSegments, [
-            'remote.php',
-            'dav',
-            'files',
-            'student-id',
-            'ZZ-Campi Anhalt',
-            'Freigegebene Bilder',
-            'contact-card-00000000000000000000000000000000.png',
-          ]);
-          return const _Response('', 404);
-        }),
-      );
-      await gateway.deleteContactImage(
-        _credential,
-        'contact-card-00000000000000000000000000000000.png',
-      );
-      await expectLater(
-        gateway.deleteContactImage(_credential, '../Documents'),
-        throwsA(isA<NextcloudFailure>()),
-      );
-      expect(calls, 1);
-    },
-  );
+  test('contact cleanup treats an absent copy as success and never deletes a folder', () async {
+    var calls = 0;
+    final gateway = _gateway(
+      _Adapter((request) {
+        calls++;
+        expect(request.method, 'HEAD');
+        expect(request.uri.pathSegments, [
+          'remote.php',
+          'dav',
+          'files',
+          'student-id',
+          'ZZ-Campi Anhalt',
+          'Freigegebene Bilder',
+          'contact-card-00000000000000000000000000000000.png',
+        ]);
+        return const _Response('', 404);
+      }),
+    );
+    await gateway.deleteContactImage(
+      _credential,
+      'contact-card-00000000000000000000000000000000.png',
+    );
+    await expectLater(
+      gateway.deleteContactImage(_credential, '../Documents'),
+      throwsA(isA<NextcloudFailure>()),
+    );
+    expect(calls, 1);
+  });
   test(
     'contact cleanup skips a replaced file or folder and pins the delete ETag',
     () async {

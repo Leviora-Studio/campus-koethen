@@ -103,10 +103,11 @@ class TimetableGroup {
     );
   }
 
-  static List<TimetableGroup> listFromJson(Object? json) => asList(json)
-      .map(TimetableGroup.fromJson)
-      .whereType<TimetableGroup>()
-      .toList(growable: false);
+  static List<TimetableGroup> listFromJson(Object? json) =>
+      asList(json)
+          .map(TimetableGroup.fromJson)
+          .whereType<TimetableGroup>()
+          .toList(growable: false);
 
   Map<String, dynamic> toJson() => <String, dynamic>{
     'id': id,
@@ -471,9 +472,10 @@ class TimetableDay {
     final DateTime? date = asCalendarDate(map['date']);
     if (date == null) return null;
     final List<TimetableEntry> entries =
-        asList(
-            map['entries'],
-          ).map(TimetableEntry.fromJson).whereType<TimetableEntry>().toList()
+        asList(map['entries'])
+            .map(TimetableEntry.fromJson)
+            .whereType<TimetableEntry>()
+            .toList()
           ..sort(
             (TimetableEntry a, TimetableEntry b) => a.start.compareTo(b.start),
           );
@@ -501,9 +503,10 @@ class Timetable {
     final TimetableGroup? group = TimetableGroup.fromJson(map['group']);
     if (group == null) return null;
     final List<TimetableDay> days =
-        asList(
-            map['days'],
-          ).map(TimetableDay.fromJson).whereType<TimetableDay>().toList()
+        asList(map['days'])
+            .map(TimetableDay.fromJson)
+            .whereType<TimetableDay>()
+            .toList()
           ..sort((TimetableDay a, TimetableDay b) => a.date.compareTo(b.date));
     return Timetable(group: group, days: days);
   }

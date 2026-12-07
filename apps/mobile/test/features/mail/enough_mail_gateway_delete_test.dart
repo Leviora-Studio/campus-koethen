@@ -226,9 +226,8 @@ void main() {
       greeting: capabilities,
     );
 
-    await _gateway(
-      server,
-    ).moveMessage(_credentials, id: '7', targetPath: 'Archiv');
+    await _gateway(server)
+        .moveMessage(_credentials, id: '7', targetPath: 'Archiv');
 
     expect(
       server.receivedCommands.any(
@@ -244,9 +243,8 @@ void main() {
       greeting: capabilities,
     );
 
-    await _gateway(
-      server,
-    ).moveMessage(_credentials, id: '7', targetPath: 'Archiv');
+    await _gateway(server)
+        .moveMessage(_credentials, id: '7', targetPath: 'Archiv');
 
     expect(_sent(server, 'UID COPY'), isTrue);
     expect(_sent(server, 'UID EXPUNGE'), isTrue);

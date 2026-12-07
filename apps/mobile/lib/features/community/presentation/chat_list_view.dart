@@ -4,7 +4,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -386,9 +386,8 @@ class _ChatListBodyState extends ConsumerState<ChatListBody> {
                   child: Text(
                     l10n.chatsNoMatches,
                     textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: context.colors.textSecondary,
-                    ),
+                    style: Theme.of(context).textTheme.bodyMedium
+                        ?.copyWith(color: context.colors.textSecondary),
                   ),
                 ),
               for (final ChatSectionView section in sections) ...<Widget>[
@@ -472,9 +471,8 @@ class _SectionHeading extends ConsumerWidget {
                   const SizedBox(width: AppSpacing.sm),
                   Text(
                     '$count',
-                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                      color: colors.textSecondary,
-                    ),
+                    style: Theme.of(context).textTheme.labelMedium
+                        ?.copyWith(color: colors.textSecondary),
                   ),
                   const SizedBox(width: AppSpacing.md),
                   const Expanded(child: HairRule()),

@@ -164,9 +164,8 @@ abstract final class MoneyFormatter {
     final String decimalSeparator = currency.symbols.DECIMAL_SEP;
 
     // Grouping of the integer part: exact, because `integerValue` is an int.
-    final String integerText = _cachedDecimal(
-      locale,
-    ).format(parts.integerValue);
+    final String integerText = _cachedDecimal(locale)
+        .format(parts.integerValue);
 
     final StringBuffer number = StringBuffer();
     if (parts.isNegative) number.write(currency.symbols.MINUS_SIGN);

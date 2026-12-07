@@ -74,10 +74,11 @@ class PublicCalendar {
     );
   }
 
-  static List<PublicCalendar> listFromJson(Object? json) => asList(json)
-      .map(PublicCalendar.fromJson)
-      .whereType<PublicCalendar>()
-      .toList(growable: false);
+  static List<PublicCalendar> listFromJson(Object? json) =>
+      asList(json)
+          .map(PublicCalendar.fromJson)
+          .whereType<PublicCalendar>()
+          .toList(growable: false);
 }
 
 /// A single public-calendar event as delivered by the events endpoints.
@@ -132,8 +133,9 @@ class PublicCalendarEvent {
     );
   }
 
-  static List<PublicCalendarEvent> listFromJson(Object? json) => asList(json)
-      .map(PublicCalendarEvent.fromJson)
-      .whereType<PublicCalendarEvent>()
-      .toList(growable: false);
+  static List<PublicCalendarEvent> listFromJson(Object? json) =>
+      asList(json)
+          .map(PublicCalendarEvent.fromJson)
+          .whereType<PublicCalendarEvent>()
+          .toList(growable: false);
 }

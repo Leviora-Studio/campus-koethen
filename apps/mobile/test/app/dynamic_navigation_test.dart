@@ -20,7 +20,7 @@ import 'package:campus_koethen/features/contact_card/contact_card_screen.dart';
 import 'package:campus_koethen/features/settings/presentation/settings_screen.dart';
 import 'package:campus_koethen/features/timetable/presentation/timetable_screen.dart';
 import 'package:campus_koethen/l10n/l10n.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:dio/dio.dart';
@@ -313,9 +313,8 @@ void main() {
           supportedLocales: AppLocales.supported,
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           builder: (BuildContext context, Widget? child) => MediaQuery(
-            data: MediaQuery.of(
-              context,
-            ).copyWith(textScaler: const TextScaler.linear(2)),
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(2)),
             child: child ?? const SizedBox.shrink(),
           ),
           routerConfig: createAppRouter(initialLocation: AppRoutes.news),

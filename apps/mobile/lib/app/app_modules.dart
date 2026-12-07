@@ -1,7 +1,7 @@
 // Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import "package:campus_koethen/core/theme/app_icons.dart";
 
 import '../l10n/l10n.dart';
@@ -329,9 +329,9 @@ List<MoreCategoryEntry> moreEntriesFor(Iterable<AppModule> pinned) {
   final Set<AppModule> onBar = pinned.toSet();
   final List<MoreCategoryEntry> entries = <MoreCategoryEntry>[];
   for (final ModuleCategory category in ModuleCategory.values) {
-    final List<AppModule> modules = AppModule.inCategory(
-      category,
-    ).where((AppModule m) => !onBar.contains(m)).toList(growable: false);
+    final List<AppModule> modules = AppModule.inCategory(category)
+        .where((AppModule m) => !onBar.contains(m))
+        .toList(growable: false);
     if (modules.isEmpty) continue;
     entries.add(MoreCategoryEntry(category: category, modules: modules));
   }

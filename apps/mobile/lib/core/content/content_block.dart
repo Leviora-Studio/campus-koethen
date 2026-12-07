@@ -32,9 +32,9 @@ sealed class InlineNode {
         );
       case 'link':
         final String? url = asString(map['url']);
-        final List<InlineText> children = parseInline(
-          map['children'],
-        ).whereType<InlineText>().toList(growable: false);
+        final List<InlineText> children = parseInline(map['children'])
+            .whereType<InlineText>()
+            .toList(growable: false);
         if (children.isEmpty) return null;
         // Defence in depth: the API already restricts link schemes, the client
         // refuses anything else a second time.
@@ -49,9 +49,11 @@ sealed class InlineNode {
     }
   }
 
-  static List<InlineNode> parseInline(Object? json) => asList(
-    json,
-  ).map(InlineNode.fromJson).whereType<InlineNode>().toList(growable: false);
+  static List<InlineNode> parseInline(Object? json) =>
+      asList(json)
+          .map(InlineNode.fromJson)
+          .whereType<InlineNode>()
+          .toList(growable: false);
 }
 
 class InlineText extends InlineNode {
@@ -89,10 +91,11 @@ class InlineLink extends InlineNode {
 sealed class ContentBlock {
   const ContentBlock();
 
-  static List<ContentBlock> parse(Object? json) => asList(json)
-      .map(ContentBlock._fromJson)
-      .whereType<ContentBlock>()
-      .toList(growable: false);
+  static List<ContentBlock> parse(Object? json) =>
+      asList(json)
+          .map(ContentBlock._fromJson)
+          .whereType<ContentBlock>()
+          .toList(growable: false);
 
   static ContentBlock? _fromJson(Object? json) {
     final Map<String, dynamic>? map = asJsonMap(json);
@@ -118,9 +121,10 @@ sealed class ContentBlock {
         if (children.isEmpty) return null;
         return QuoteBlock(children);
       case 'list':
-        final List<ListItemBlock> items = asList(
-          map['children'],
-        ).map(_fromJson).whereType<ListItemBlock>().toList(growable: false);
+        final List<ListItemBlock> items = asList(map['children'])
+            .map(_fromJson)
+            .whereType<ListItemBlock>()
+            .toList(growable: false);
         if (items.isEmpty) return null;
         return ListBlock(
           ordered: asString(map['format']) == 'ordered',

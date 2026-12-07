@@ -58,58 +58,46 @@ void main() {
       expect(box.values['embeddedImages'], '{broken');
     },
   );
-  test(
-    'cache serializes concurrent image writes and forum posts through its encrypted box',
-    () async {
-      final box = _MemoryBox();
-      final cache = EncryptedMoodleCache(box);
-      const first = MoodleFile(
-        fileName: 'a.png',
-        fileUrl:
-            'https://moodle.hs-anhalt.de/webservice/pluginfile.php/1/mod_page/content/1/a.png',
-      );
-      const second = MoodleFile(
-        fileName: 'b.png',
-        fileUrl:
-            'https://moodle.hs-anhalt.de/webservice/pluginfile.php/1/mod_page/content/1/b.png',
-      );
-      MoodleCachedImage image(String name) => MoodleCachedImage(
-        document: AppDocument(
-          filename: name,
-          mediaType: 'image/png',
-          bytes: Uint8List.fromList([1, 2, 3]),
+  test('cache serializes concurrent image writes and forum posts through its encrypted box', () async {
+    final box = _MemoryBox();
+    final cache = EncryptedMoodleCache(box);
+    const first = MoodleFile(
+      fileName: 'a.png',
+      fileUrl: 'https://moodle.hs-anhalt.de/webservice/pluginfile.php/1/mod_page/content/1/a.png',
+    );
+    const second = MoodleFile(
+      fileName: 'b.png',
+      fileUrl: 'https://moodle.hs-anhalt.de/webservice/pluginfile.php/1/mod_page/content/1/b.png',
+    );
+    MoodleCachedImage image(String name) => MoodleCachedImage(
+      document: AppDocument(
+        filename: name,
+        mediaType: 'image/png',
+        bytes: Uint8List.fromList([1, 2, 3]),
+      ),
+      fetchedAt: DateTime.utc(2026),
+    );
+    await Future.wait([
+      cache.writeEmbeddedImage(first, image('a.png')),
+      cache.writeEmbeddedImage(second, image('b.png')),
+    ]);
+    expect((await cache.readEmbeddedImage(first))?.document.bytes, [1, 2, 3]);
+    expect((await cache.readEmbeddedImage(second))?.document.bytes, [1, 2, 3]);
+    final posts = MoodleForumSnapshot(
+      fetchedAt: DateTime.utc(2026),
+      items: [
+        const MoodleForumPost(
+          id: 1,
+          subject: 'Demo',
+          html: 'Demo',
+          author: null,
+          created: null,
         ),
-        fetchedAt: DateTime.utc(2026),
-      );
-      await Future.wait([
-        cache.writeEmbeddedImage(first, image('a.png')),
-        cache.writeEmbeddedImage(second, image('b.png')),
-      ]);
-      expect((await cache.readEmbeddedImage(first))?.document.bytes, [1, 2, 3]);
-      expect((await cache.readEmbeddedImage(second))?.document.bytes, [
-        1,
-        2,
-        3,
-      ]);
-      final posts = MoodleForumSnapshot(
-        fetchedAt: DateTime.utc(2026),
-        items: [
-          const MoodleForumPost(
-            id: 1,
-            subject: 'Demo',
-            html: 'Demo',
-            author: null,
-            created: null,
-          ),
-        ],
-      );
-      await cache.writeForumPosts(2, 3, 4, posts);
-      expect(
-        (await cache.readForumPosts(2, 3, 4))?.items.single.subject,
-        'Demo',
-      );
-    },
-  );
+      ],
+    );
+    await cache.writeForumPosts(2, 3, 4, posts);
+    expect((await cache.readForumPosts(2, 3, 4))?.items.single.subject, 'Demo');
+  });
   group('downloaded file storage', () {
     String url(String name) =>
         'https://moodle.hs-anhalt.de/webservice/pluginfile.php/1/mod_page/content/1/$name';
@@ -182,21 +170,18 @@ void main() {
       },
     );
 
-    test(
-      'carries an old single-document store over before it is dropped',
-      () async {
-        final box = _MemoryBox();
-        box.values['forumAttachments'] =
-            '{"${url('old.pdf')}":{"bytes":"AQID","mediaType":"application/pdf","fetchedAt":1000}}';
-        final cache = EncryptedMoodleCache(box);
+    test('carries an old single-document store over before it is dropped', () async {
+      final box = _MemoryBox();
+      box.values['forumAttachments'] =
+          '{"${url('old.pdf')}":{"bytes":"AQID","mediaType":"application/pdf","fetchedAt":1000}}';
+      final cache = EncryptedMoodleCache(box);
 
-        final read = await cache.readForumAttachment(fileOf('old.pdf'));
+      final read = await cache.readForumAttachment(fileOf('old.pdf'));
 
-        expect(read!.document.bytes, [1, 2, 3]);
-        expect(read.document.mediaType, 'application/pdf');
-        expect(box.values.containsKey('forumAttachments'), isFalse);
-      },
-    );
+      expect(read!.document.bytes, [1, 2, 3]);
+      expect(read.document.mediaType, 'application/pdf');
+      expect(box.values.containsKey('forumAttachments'), isFalse);
+    });
 
     test('an entry whose stored URL differs reads as a miss', () async {
       final box = _MemoryBox();
@@ -233,9 +218,8 @@ void main() {
       },
     );
 
-    await SecureMoodleTokenStore(
-      storage,
-    ).write(const MoodleToken(value: 'token', userId: 9));
+    await SecureMoodleTokenStore(storage)
+        .write(const MoodleToken(value: 'token', userId: 9));
 
     expect(storage.values['moodle.username'], isNull);
     expect(storage.values['moodle.sitename'], isNull);

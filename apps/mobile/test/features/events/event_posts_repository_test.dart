@@ -103,9 +103,8 @@ void main() {
       'follows totalPages until exhausted, well under the ceiling',
       () async {
         final _ScriptedEventPages pages = _ScriptedEventPages(totalPages: 3);
-        final EventPostsResult result = await _repository(
-          pages.adapter,
-        ).fetchAllEventPosts(locale: 'de');
+        final EventPostsResult result = await _repository(pages.adapter)
+            .fetchAllEventPosts(locale: 'de');
 
         expect(result.articles, hasLength(3));
         expect(result.isTruncated, isFalse);
@@ -125,9 +124,8 @@ void main() {
 
     test('stops at the 10×50 ceiling and flags isTruncated', () async {
       final _ScriptedEventPages pages = _ScriptedEventPages(totalPages: 25);
-      final EventPostsResult result = await _repository(
-        pages.adapter,
-      ).fetchAllEventPosts(locale: 'de');
+      final EventPostsResult result = await _repository(pages.adapter)
+          .fetchAllEventPosts(locale: 'de');
 
       expect(result.articles, hasLength(kEventPostsMaxPages));
       expect(result.isTruncated, isTrue);
@@ -143,9 +141,8 @@ void main() {
 
     test('a single page never sets isTruncated', () async {
       final _ScriptedEventPages pages = _ScriptedEventPages(totalPages: 1);
-      final EventPostsResult result = await _repository(
-        pages.adapter,
-      ).fetchAllEventPosts(locale: 'de');
+      final EventPostsResult result = await _repository(pages.adapter)
+          .fetchAllEventPosts(locale: 'de');
 
       expect(result.articles, hasLength(1));
       expect(result.isTruncated, isFalse);
@@ -168,9 +165,8 @@ void main() {
 
     test('the resolved window reaches the caller on the result', () async {
       final _ScriptedEventPages pages = _ScriptedEventPages(totalPages: 1);
-      final EventPostsResult result = await _repository(
-        pages.adapter,
-      ).fetchAllEventPosts(locale: 'de');
+      final EventPostsResult result = await _repository(pages.adapter)
+          .fetchAllEventPosts(locale: 'de');
 
       expect(result.from, '2026-08-01');
       expect(result.to, '2026-08-31');
@@ -314,9 +310,8 @@ void main() {
         );
       });
 
-      final EventPostsResult result = await _repository(
-        adapter,
-      ).fetchAllEventPosts(locale: 'de');
+      final EventPostsResult result = await _repository(adapter)
+          .fetchAllEventPosts(locale: 'de');
 
       expect(result.articles, hasLength(5));
       expect(
@@ -351,9 +346,8 @@ void main() {
         );
       });
 
-      final EventPostsResult result = await _repository(
-        adapter,
-      ).fetchAllEventPosts(locale: 'de');
+      final EventPostsResult result = await _repository(adapter)
+          .fetchAllEventPosts(locale: 'de');
 
       expect(result.articles.map((NewsArticle a) => a.slug), <String>[
         'p1',
@@ -386,9 +380,8 @@ void main() {
         );
       });
 
-      final EventPostsResult result = await _repository(
-        adapter,
-      ).fetchAllEventPosts(locale: 'de');
+      final EventPostsResult result = await _repository(adapter)
+          .fetchAllEventPosts(locale: 'de');
 
       expect(result.articles.map((NewsArticle a) => a.slug), <String>[
         'p1',
