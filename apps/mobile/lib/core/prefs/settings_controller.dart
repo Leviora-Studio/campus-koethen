@@ -541,6 +541,7 @@ class SettingsController extends Notifier<AppSettings> {
       PreferenceKeys.chatsWallpaper,
       PreferenceKeys.startBlocks,
       PreferenceKeys.startShortcuts,
+      PreferenceKeys.startCounts,
     ]) {
       // Each key on its own: a throw used to abandon the loop, leaving a half
       // reset behind a snack bar that said it was done — and the untouched

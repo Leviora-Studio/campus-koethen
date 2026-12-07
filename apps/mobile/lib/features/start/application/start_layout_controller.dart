@@ -9,7 +9,7 @@ import '../../../core/prefs/preference_keys.dart';
 import '../../../core/prefs/settings_controller.dart';
 import '../domain/start_layout.dart';
 
-/// Reads and writes the [StartLayout]. Two short string lists in the
+/// Reads and writes the [StartLayout]. Three short string lists in the
 /// key-value store; a preferences reset brings back the defaults.
 class StartLayoutController extends Notifier<StartLayout> {
   KeyValueStore get _store => ref.read(keyValueStoreProvider);
@@ -20,6 +20,7 @@ class StartLayoutController extends Notifier<StartLayout> {
     return StartLayout.fromStorage(
       blocks: _store.getStringList(PreferenceKeys.startBlocks),
       shortcuts: _store.getStringList(PreferenceKeys.startShortcuts),
+      counts: _store.getStringList(PreferenceKeys.startCounts),
     );
   }
 
@@ -55,6 +56,18 @@ class StartLayoutController extends Notifier<StartLayout> {
     await _store.setStringList(
       PreferenceKeys.startShortcuts,
       state.shortcutsToStorage(),
+    );
+  }
+
+  /// Shows or hides one count of "Ungelesen & Aufgaben".
+  Future<void> setCountShown(StartCount count, bool shown) async {
+    state = state.withCounts(<StartCount>[
+      ...state.counts.where((StartCount c) => c != count),
+      if (shown) count,
+    ]);
+    await _store.setStringList(
+      PreferenceKeys.startCounts,
+      state.countsToStorage(),
     );
   }
 

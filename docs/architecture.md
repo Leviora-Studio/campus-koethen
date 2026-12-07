@@ -232,9 +232,9 @@ dem ersten Tab der Leiste.
 ausblenden und umsortieren lassen: Shortcuts in bis zu acht frei gewählte Bereiche, „Heute" (was
 heute im Kalender noch ansteht), „Mensa heute" (die heutigen Gerichte der gewählten Mensa nach den
 eigenen Filtern) und „Ungelesen & Aufgaben" (ungelesene E-Mails im lokalen Posteingangs-Cache,
-Chats mit Neuem, offene Aufgaben). Start liest ausschließlich, was die Bereiche selbst schon
-halten — dieselben Provider wie deren eigene Bildschirme; es lädt und speichert nichts eigenes außer
-der Anordnung (zwei kurze Listen in den Einstellungen).
+Chats mit Neuem, offene Aufgaben — jede Zeile einzeln wählbar). Start liest ausschließlich, was die
+Bereiche selbst schon halten — dieselben Provider wie deren eigene Bildschirme; es lädt und
+speichert nichts eigenes außer der Anordnung (drei kurze Listen in den Einstellungen).
 
 Woraus diese Navigation besteht, entscheidet **ein** typisierter Modulkatalog
 (`lib/app/app_modules.dart`): Storage-ID, Route, voller und kurzer Titel, Icons, Kategorie,

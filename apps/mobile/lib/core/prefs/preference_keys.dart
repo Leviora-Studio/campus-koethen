@@ -305,4 +305,7 @@ abstract final class PreferenceKeys {
 
   /// The areas the shortcuts on the Start page open, as module ids.
   static const String startShortcuts = 'start.shortcuts.v1';
+
+  /// Which counts "Ungelesen & Aufgaben" shows: mail, chats, todos.
+  static const String startCounts = 'start.counts.v1';
 }

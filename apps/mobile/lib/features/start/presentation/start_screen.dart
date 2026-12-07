@@ -54,26 +54,37 @@ class StartScreen extends ConsumerWidget {
           : ListView(
               padding: const EdgeInsets.only(bottom: AppSpacing.xxl),
               children: <Widget>[
-                for (final StartBlock block in layout.blocks) ...<Widget>[
-                  SectionHeader(label: block.title(l10n)),
-                  Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: context.metrics.screenPadding,
-                    ),
-                    child: switch (block) {
-                      StartBlock.shortcuts => _Shortcuts(
-                        modules: layout.shortcuts,
+                for (final StartBlock block in layout.blocks)
+                  if (block != StartBlock.unreadTodos ||
+                      layout.counts.isNotEmpty) ...<Widget>[
+                    SectionHeader(label: block.title(l10n)),
+                    Padding(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: context.metrics.screenPadding,
                       ),
-                      StartBlock.today => const _Today(),
-                      StartBlock.canteenToday => const _CanteenToday(),
-                      StartBlock.unreadTodos => const _UnreadAndTodos(),
-                    },
-                  ),
-                ],
+                      child: switch (block) {
+                        StartBlock.shortcuts => _Shortcuts(
+                          modules: layout.shortcuts,
+                        ),
+                        StartBlock.today => const _Today(),
+                        StartBlock.canteenToday => const _CanteenToday(),
+                        StartBlock.unreadTodos => const _UnreadAndTodos(),
+                      },
+                    ),
+                  ],
               ],
             ),
     );
   }
+}
+
+extension StartCountModule on StartCount {
+  /// The area a count comes from, and opens.
+  AppModule get module => switch (this) {
+    StartCount.mail => AppModule.mail,
+    StartCount.chats => AppModule.community,
+    StartCount.todos => AppModule.todos,
+  };
 }
 
 extension StartBlockTitle on StartBlock {
@@ -426,31 +437,38 @@ class _UnreadAndTodos extends ConsumerWidget {
           AsyncLoading<T?>() => l10n.commonLoading,
           _ => l10n.startUnavailable,
         };
+    final List<StartCount> counts = ref.watch(
+      startLayoutProvider.select((StartLayout layout) => layout.counts),
+    );
     return Panel(
       padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
       child: Column(
         children: <Widget>[
-          _CountRow(
-            module: AppModule.mail,
-            status: status<int>(
-              ref.watch(startUnreadMailProvider),
-              l10n.startUnreadMail,
-            ),
-          ),
-          _CountRow(
-            module: AppModule.community,
-            status: status<int>(
-              ref.watch(startUnreadChatsProvider),
-              l10n.startUnreadChats,
-            ),
-          ),
-          _CountRow(
-            module: AppModule.todos,
-            status: status<int>(
-              ref.watch(startOpenTodosProvider),
-              l10n.startOpenTodos,
-            ),
-          ),
+          // Only what is chosen is watched, so a hidden count loads nothing.
+          for (final StartCount count in counts)
+            switch (count) {
+              StartCount.mail => _CountRow(
+                module: count.module,
+                status: status<int>(
+                  ref.watch(startUnreadMailProvider),
+                  l10n.startUnreadMail,
+                ),
+              ),
+              StartCount.chats => _CountRow(
+                module: count.module,
+                status: status<int>(
+                  ref.watch(startUnreadChatsProvider),
+                  l10n.startUnreadChats,
+                ),
+              ),
+              StartCount.todos => _CountRow(
+                module: count.module,
+                status: status<int>(
+                  ref.watch(startOpenTodosProvider),
+                  l10n.startOpenTodos,
+                ),
+              ),
+            },
         ],
       ),
     );

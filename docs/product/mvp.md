@@ -73,7 +73,8 @@ damit die App das Hochschulpasswort nie erhält und nur ein widerrufbares App-Pa
 - Eine konfigurierbare Übersicht „Start" ist bei Neuinstallationen der erste Tab
   (Standardleiste **Start · News · Chats · E-Mail · Mehr**). Ihre vier Bausteine — Shortcuts in
   bis zu acht Bereiche, „Heute", „Mensa heute", „Ungelesen & Aufgaben" — lassen sich aus- und
-  einblenden und umsortieren. Sie liest nur, was die Bereiche selbst schon halten.
+  einblenden und umsortieren; in „Ungelesen & Aufgaben" sind E-Mail, Chats und Aufgaben einzeln
+  wählbar. Sie liest nur, was die Bereiche selbst schon halten.
 - Jeder Bereich lässt sich in die Navigationsleiste legen, auch Kontaktkarten und Einstellungen;
   „Über die App" steht im Block „Rechtliches" am Ende von „Mehr". Bestehende Installationen
   behalten ihre Leiste, „Start" erscheint für sie unter „Mehr".

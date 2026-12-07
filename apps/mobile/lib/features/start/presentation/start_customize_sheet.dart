@@ -60,7 +60,7 @@ class _StartCustomizeSheet extends ConsumerWidget {
               header: true,
               child: Text(l10n.startBlocksSection, style: text.titleMedium),
             ),
-            for (int i = 0; i < layout.blocks.length; i++)
+            for (int i = 0; i < layout.blocks.length; i++) ...<Widget>[
               _BlockRow(
                 block: layout.blocks[i],
                 shown: true,
@@ -73,6 +73,21 @@ class _StartCustomizeSheet extends ConsumerWidget {
                     ? null
                     : () => controller.moveBlock(layout.blocks[i], 1),
               ),
+              // What the block counts, right under it.
+              if (layout.blocks[i] == StartBlock.unreadTodos)
+                for (final StartCount count in StartCount.values)
+                  CheckboxListTile(
+                    contentPadding: const EdgeInsetsDirectional.only(
+                      start: AppSpacing.lg,
+                    ),
+                    controlAffinity: ListTileControlAffinity.leading,
+                    secondary: Icon(count.module.icon),
+                    title: Text(count.module.title(l10n)),
+                    value: layout.counts.contains(count),
+                    onChanged: (bool? v) =>
+                        controller.setCountShown(count, v ?? false),
+                  ),
+            ],
             for (final StartBlock block in layout.hiddenBlocks)
               _BlockRow(
                 block: block,

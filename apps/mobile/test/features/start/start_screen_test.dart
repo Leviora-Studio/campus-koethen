@@ -219,6 +219,28 @@ void main() {
     expect(unread, lessThan(today));
   });
 
+  testWidgets('each count of "Unread & tasks" is chosen on its own', (
+    WidgetTester tester,
+  ) async {
+    await _pump(tester);
+
+    await tester.tap(find.byTooltip(l10n.startCustomize));
+    await tester.pumpAndSettle();
+    final Finder mail = find.widgetWithText(
+      CheckboxListTile,
+      AppModule.mail.title(l10n),
+    );
+    await tester.ensureVisible(mail);
+    await tester.tap(mail);
+    await tester.pumpAndSettle();
+    Navigator.of(tester.element(find.byType(SwitchListTile).first)).pop();
+    await tester.pumpAndSettle();
+
+    expect(find.text(l10n.startUnreadMail(3)), findsNothing);
+    expect(find.text(l10n.startNotConnected), findsOneWidget);
+    expect(find.text(l10n.startOpenTodos(1)), findsOneWidget);
+  });
+
   testWidgets('with every block hidden it offers the way back', (
     WidgetTester tester,
   ) async {

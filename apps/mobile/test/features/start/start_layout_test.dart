@@ -63,6 +63,29 @@ void main() {
       expect(layout.shortcuts, hasLength(StartLayout.maxShortcuts));
     });
 
+    test('counts mail, chats and tasks unless told otherwise', () {
+      expect(StartLayout.defaults.counts, <StartCount>[
+        StartCount.mail,
+        StartCount.chats,
+        StartCount.todos,
+      ]);
+      final StartLayout layout = StartLayout.fromStorage(
+        blocks: null,
+        shortcuts: null,
+        counts: <String>['todos', 'nope', 'todos', 'mail'],
+      );
+      // Always in their fixed order, whatever the storage says.
+      expect(layout.counts, <StartCount>[StartCount.mail, StartCount.todos]);
+      expect(
+        StartLayout.fromStorage(
+          blocks: null,
+          shortcuts: null,
+          counts: const <String>[],
+        ).counts,
+        isEmpty,
+      );
+    });
+
     test('an empty stored list is a choice, not a gap', () {
       final StartLayout layout = StartLayout.fromStorage(
         blocks: const <String>[],
@@ -117,17 +140,40 @@ void main() {
       );
     });
 
+    test('turns single counts off and on and keeps them', () async {
+      final InMemoryKeyValueStore store = InMemoryKeyValueStore();
+      final ProviderContainer container = _container(store);
+      final StartLayoutController controller = container.read(
+        startLayoutProvider.notifier,
+      );
+
+      await controller.setCountShown(StartCount.chats, false);
+      await controller.setCountShown(StartCount.mail, false);
+      await controller.setCountShown(StartCount.mail, true);
+
+      const List<StartCount> expected = <StartCount>[
+        StartCount.mail,
+        StartCount.todos,
+      ];
+      expect(container.read(startLayoutProvider).counts, expected);
+      expect(_container(store).read(startLayoutProvider).counts, expected);
+    });
+
     test('a reset of the preferences restores the default layout', () async {
       final InMemoryKeyValueStore store = InMemoryKeyValueStore();
       final ProviderContainer container = _container(store);
       await container
           .read(startLayoutProvider.notifier)
           .setBlockShown(StartBlock.today, false);
+      await container
+          .read(startLayoutProvider.notifier)
+          .setCountShown(StartCount.todos, false);
 
       await container.read(settingsProvider.notifier).resetLocalPreferences();
 
       expect(container.read(startLayoutProvider), StartLayout.defaults);
       expect(store.getStringList(PreferenceKeys.startBlocks), isNull);
+      expect(store.getStringList(PreferenceKeys.startCounts), isNull);
     });
   });
 }
