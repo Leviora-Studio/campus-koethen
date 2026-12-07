@@ -26,6 +26,10 @@ const config = ({ env }: Core.Config.Shared.ConfigParams): Core.Config.Server =>
     },
     proxy: {
       koa: env.bool('IS_PROXIED', publicUrl !== ''),
+      // Exactly one trusted hop: nginx appends the real client address to any
+      // X-Forwarded-For the client sent. Without this Koa takes the leftmost,
+      // forgeable entry — and the admin login rate limit keys on it.
+      maxIpsCount: 1,
     },
     app: {
       keys: env.array('APP_KEYS')!,

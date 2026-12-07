@@ -29,19 +29,23 @@ test('behind the reverse proxy Strapi knows its public HTTPS URL and trusts X-Fo
 
   assert.equal(config.url, 'https://cms.example.org');
   // Strapi 5 reads `server.proxy.koa`; a bare `proxy: true` would be ignored.
-  assert.deepEqual(config.proxy, { koa: true });
+  // maxIpsCount: nginx appends $remote_addr to whatever X-Forwarded-For the
+  // client sent, and Koa otherwise takes the LEFTMOST, forgeable entry — a
+  // fresh admin-login rate-limit bucket for every forged header.
+  assert.deepEqual(config.proxy, { koa: true, maxIpsCount: 1 });
 });
 
 test('without PUBLIC_URL (local development) no proxy headers are trusted', () => {
   const config = load({});
 
   assert.equal(config.url, '');
-  assert.deepEqual(config.proxy, { koa: false });
+  assert.deepEqual(config.proxy, { koa: false, maxIpsCount: 1 });
 });
 
 test('IS_PROXIED overrides the proxy default explicitly', () => {
   assert.deepEqual(load({ PUBLIC_URL: 'https://cms.example.org', IS_PROXIED: 'false' }).proxy, {
     koa: false,
+    maxIpsCount: 1,
   });
-  assert.deepEqual(load({ IS_PROXIED: 'true' }).proxy, { koa: true });
+  assert.deepEqual(load({ IS_PROXIED: 'true' }).proxy, { koa: true, maxIpsCount: 1 });
 });

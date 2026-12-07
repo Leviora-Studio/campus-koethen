@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Ressourcen, die nur über ihren Namen aus Dart erreicht werden. Der
+  Release-Build schrumpft Ressourcen (shrinkResources); ohne diesen Eintrag
+  entfernt er das Benachrichtigungssymbol, flutter_local_notifications findet
+  es nicht mehr und keine einzige lokale Benachrichtigung erscheint.
+  Referenz: LocalNotificationGateway.androidSmallIcon.
+-->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@drawable/ic_notification" />

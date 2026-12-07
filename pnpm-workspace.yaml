@@ -117,6 +117,7 @@ overrides:
   'qs@>=6.0.0 <6.16.1': '>=6.16.1 <7'
   'baseline-browser-mapping@>=2.0.0 <2.11.0': '>=2.11.0 <3'
   'postcss-selector-parser@>=7.0.0 <7.1.6': '>=7.1.6 <8'
+  'terser@>=5.0.0 <5.51.3': '>=5.51.3 <6' # GHSA-6jpm-p5cq-9q44; build-time only (Nest CLI, Strapi admin)
 
 # Advisories that are assessed and handled, but whose published range cannot
 # express the fix. Reviewed on every dependency change — never a blanket mute.
