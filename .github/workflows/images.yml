@@ -1,8 +1,9 @@
 # Campi Anhalt — build, scan and publish release images
 #
 # Called by CI only after every verification job passed. A manual dispatch is
-# available for an explicit rebuild, but this workflow never deploys or reaches
-# a server.
+# available for an explicit rebuild of main or a version tag; started from any
+# other branch it publishes nothing. This workflow never deploys or reaches a
+# server.
 
 name: Images
 
@@ -13,6 +14,11 @@ on:
 jobs:
   publish:
     name: Build and publish ${{ matrix.component }}
+    # Only reviewed code gets an image. A manual start from a feature branch
+    # would otherwise publish an unreviewed `sha-…` tag that a deployment can
+    # pin like any other; CI already calls this workflow only from main and
+    # version tags, and a manual start gets the same rule.
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:

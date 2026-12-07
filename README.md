@@ -249,9 +249,10 @@ Verwendung von `food.image_url`. Nach einem vollständig grünen Lauf auf `main`
 Version-Tag baut [`.github/workflows/images.yml`](.github/workflows/images.yml) die Backend- und
 CMS-Images für `linux/amd64`, prüft sie vor der Veröffentlichung mit Trivy und veröffentlicht sie
 mit SBOM und Provenance unter `ghcr.io/leviora-studio/campus-koethen/{backend,cms}`. Zusätzlich
-lässt sich `images.yml` manuell (`workflow_dispatch`) für einen expliziten Rebuild starten. Ein
-manueller Start durchläuft die CI-Gates nicht selbst, scannt aber weiterhin mit Trivy und
-überschreibt auf `main` den Tag `main`. Es findet kein automatisches Deployment statt.
+lässt sich `images.yml` manuell (`workflow_dispatch`) für einen expliziten Rebuild von `main` oder
+eines Version-Tags starten; von jedem anderen Branch aus veröffentlicht er nichts. Ein manueller
+Start durchläuft die CI-Gates nicht selbst, scannt aber weiterhin mit Trivy und überschreibt auf
+`main` den Tag `main`. Es findet kein automatisches Deployment statt.
 
 ## Lizenz
 
