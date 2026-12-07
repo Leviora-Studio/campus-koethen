@@ -99,6 +99,50 @@ void main() {
       ]);
     },
   );
+
+  testWidgets(
+    'a Moodle logout before the first sync still clears the home widget',
+    (WidgetTester tester) async {
+      // A cold start offline: nothing is synced yet, so the home screen still
+      // shows what the previous session wrote — Moodle deadlines included.
+      final NotifierProvider<_Data, CalendarData> data =
+          NotifierProvider<_Data, CalendarData>(
+            () => _Data(
+              CalendarData(
+                entries: const <CalendarEntry>[],
+                enabledSources: CalendarSource.values.toSet(),
+                timetableLoading: true,
+              ),
+            ),
+          );
+      final _Gateway gateway = _Gateway();
+      addTearDown(gateway.clickEvents.close);
+
+      final ProviderContainer container = await pumpScreen(
+        tester,
+        const MaterialApp(home: CalendarHomeWidgetHost(child: SizedBox())),
+        keyValueStore: InMemoryKeyValueStore(<String, Object>{
+          PreferenceKeys.calendarHomeWidgetEnabled: 1,
+          PreferenceKeys.calendarHomeWidgetShowDetails: 1,
+        }),
+        overrides: <Override>[
+          calendarHomeWidgetGatewayProvider.overrideWithValue(gateway),
+          calendarListDataProvider.overrideWith(
+            (Ref ref, DateTime _) => ref.watch(data),
+          ),
+        ],
+      );
+      await tester.pump();
+      expect(gateway.synced, isEmpty);
+
+      container.read(moodleSessionGenerationProvider.notifier).advance();
+      await tester.pump();
+
+      expect(gateway.synced, hasLength(1));
+      expect(gateway.synced.single.enabled, isTrue);
+      expect(gateway.synced.single.events, isEmpty);
+    },
+  );
 }
 
 class _Gateway implements CalendarHomeWidgetGateway {

@@ -69,6 +69,9 @@ class _CalendarHomeWidgetHostState extends ConsumerState<CalendarHomeWidgetHost>
   /// account's entries off it without waiting for every source.
   CalendarHomeWidgetPayload? _lastPayload;
 
+  /// The language of the last build, for a payload written outside one.
+  String? _locale;
+
   @override
   void initState() {
     super.initState();
@@ -142,7 +145,27 @@ class _CalendarHomeWidgetHostState extends ConsumerState<CalendarHomeWidgetHost>
 
   void _dropMoodleEntries() {
     final CalendarHomeWidgetPayload? last = _lastPayload;
-    if (last == null || !last.enabled) return;
+    if (last == null) {
+      // Nothing synced in this session yet, so the home screen still shows
+      // what an earlier one wrote, Moodle deadlines included, and the app
+      // cannot read it back. An empty widget until the calendar has loaded is
+      // the safe side; the next sync fills it again.
+      final CalendarHomeWidgetSettings settings = ref.read(
+        calendarHomeWidgetSettingsProvider,
+      );
+      if (!settings.enabled) return;
+      final CalendarHomeWidgetPayload empty = CalendarHomeWidgetPayload(
+        generatedAtMillis: DateTime.now().millisecondsSinceEpoch,
+        locale: _locale ?? 'de',
+        showDetails: settings.showDetails,
+        events: const <CalendarHomeWidgetEvent>[],
+      );
+      _lastPayload = empty;
+      _lastSignature = _signatureOf(empty);
+      unawaited(_write(empty));
+      return;
+    }
+    if (!last.enabled) return;
     final List<CalendarHomeWidgetEvent> kept = last.events
         .where(
           (CalendarHomeWidgetEvent event) =>
@@ -177,6 +200,7 @@ class _CalendarHomeWidgetHostState extends ConsumerState<CalendarHomeWidgetHost>
       calendarHomeWidgetSettingsProvider,
     );
     final String locale = Localizations.localeOf(context).languageCode;
+    _locale = locale;
     final DateTime now = DateTime.now();
     if (!settings.enabled) {
       const String signature = 'disabled';
