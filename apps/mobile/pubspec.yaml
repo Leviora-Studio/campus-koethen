@@ -16,7 +16,7 @@ dependencies:
     sdk: flutter
 
   # State management
-  flutter_riverpod: ^3.0.3
+  flutter_riverpod: ^3.5.0
 
   # Routing
   go_router: ^18.1.5
@@ -33,10 +33,10 @@ dependencies:
   xml: ^7.0.1
 
   # Content cache
-  hive_ce: ^2.15.0
+  hive_ce: ^2.24.0
   # Transitively present already; declared because cache keys hash with it.
-  crypto: ^3.0.7
-  hive_ce_flutter: ^2.3.4
+  crypto: ^3.0.8
+  hive_ce_flutter: ^2.6.0
 
   # Small scalar settings
   file_selector: ^1.0.3
@@ -59,7 +59,7 @@ dependencies:
   enough_mail: ^3.0.0
 
   # Credentials in the device keychain/keystore. NEVER SharedPreferences/Hive.
-  flutter_secure_storage: ^10.3.1
+  flutter_secure_storage: ^11.2.0
 
   # Share/save downloaded mail attachments via the OS share sheet.
   share_plus: ^13.3.1
@@ -74,7 +74,7 @@ dependencies:
 
   # Renders the bundled, generated campus map (MIT). Only ever used with local
   # assets from packages/campus-map — never with SVG from a network source.
-  flutter_svg: ^2.0.10
+  flutter_svg: ^2.5.1
 
   # Persistent disk cache for remote editorial images (RemoteImage), so a
   # cold app start does not re-download every previously-seen image.
@@ -82,7 +82,9 @@ dependencies:
   flutter_local_notifications: ^23.0.4
   timezone: ^0.11.1
   flutter_timezone: ^5.1.0
-  app_settings: ^9.0.0
+  # 9.1 builds with AGP's built-in Kotlin, which this project keeps off while
+  # home_widget still applies the Kotlin Gradle plugin; move both together.
+  app_settings: ">=9.0.0 <9.1.0"
   # Native Android/iOS home-screen widget bridge. The widget UI itself remains
   # native; this only writes local payloads and requests a refresh.
   home_widget: ^0.10.0
@@ -91,7 +93,7 @@ dependencies:
   # as the cropped picture sent to Nextcloud Talk.
   image_picker: ^1.2.4
   # Local QR rendering and camera scan through ZXing-C++.
-  flutter_zxing: 4.0.0
+  flutter_zxing: 4.0.1
 
   # Material and Cupertino widgets, standalone since Flutter 3.47; the
   # libraries bundled with the SDK are deprecated from 3.50.

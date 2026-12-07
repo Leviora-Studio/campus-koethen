@@ -168,7 +168,7 @@ class _AppSyncHostState extends ConsumerState<AppSyncHost>
   /// Only a chat list someone has already loaded is kept current; this
   /// never signs in to Talk or loads the list on its own.
   Future<void> _refreshChats() async {
-    if (!ref.exists(talkRoomsControllerProvider)) return;
+    if (!ref.read(talkRoomsControllerProvider.exists)) return;
     await ref.read(talkRoomsControllerProvider.notifier).sync();
   }
 
