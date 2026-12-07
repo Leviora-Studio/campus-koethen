@@ -37,7 +37,7 @@ class _FileAccount extends NextcloudAccountController {
 
 void main() {
   testWidgets(
-    'available fields are selected by default and can be individually excluded',
+    'fields are selected by default, the chat contact only on request',
     (tester) async {
       final container = ProviderContainer(
         overrides: [
@@ -68,15 +68,33 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      final CheckboxListTile chat = tester.widget<CheckboxListTile>(
+        find.widgetWithText(CheckboxListTile, 'Include chat contact'),
+      );
+      // The Talk user ID lets anyone holding the QR code start a chat. It is
+      // shared only when the owner ticks it for this card.
+      expect(chat.value, isFalse);
+      expect(chat.onChanged, isNotNull);
       expect(
         tester
             .widgetList<CheckboxListTile>(find.byType(CheckboxListTile))
+            .where((item) => item != chat)
             .map((item) => item.value),
         everyElement(true),
       );
 
       await tester.tap(find.text('Degree programme'));
       await tester.tap(find.text('Include profile picture'));
+      await tester.tap(find.text('Generate QR code'));
+      await tester.pump();
+      expect(
+        ContactCard.decode(
+          tester.widget<BarcodeView>(find.byType(BarcodeView)).data!,
+        ).talkId,
+        isNull,
+      );
+
+      await tester.tap(find.text('Include chat contact'));
       await tester.tap(find.text('Generate QR code'));
       await tester.pump();
       var code = tester.widget<BarcodeView>(find.byType(BarcodeView));

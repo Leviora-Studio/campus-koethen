@@ -32,28 +32,17 @@ class ContactShareScreen extends ConsumerStatefulWidget {
 class _ContactShareScreenState extends ConsumerState<ContactShareScreen> {
   late final Set<ContactField> _fields = widget.profile.card.fields.keys
       .toSet();
+  /// The Talk account the owner ticked "include chat contact" for. Starts
+  /// unticked: the user ID lets anyone holding the QR code open a chat, so it
+  /// is shared only when chosen for this card. Bound to that account, so a
+  /// later account switch drops it instead of carrying the tick over.
   TalkContactSession? _talkConsent;
-  bool _talkDefaultApplied = false;
   bool _includeImage = true;
   bool _busy = false;
   bool _generated = false;
   int? _imageGeneration;
   NextcloudContactShare? _imageShare;
   String? _message;
-
-  @override
-  void initState() {
-    super.initState();
-    ref.listenManual(contactTalkSessionProvider, (_, session) {
-      if (_talkDefaultApplied ||
-          session == null ||
-          !isContactTalkId(session.userId)) {
-        return;
-      }
-      _talkDefaultApplied = true;
-      setState(() => _talkConsent = session);
-    }, fireImmediately: true);
-  }
 
   void _update(VoidCallback update) => setState(() {
     update();
@@ -67,9 +56,6 @@ class _ContactShareScreenState extends ConsumerState<ContactShareScreen> {
 
   Future<void> _generate() async {
     if (_busy) return;
-    // Once generation starts, a later account load or switch must not add
-    // an ID to this QR code or silently select a different account.
-    _talkDefaultApplied = true;
     final l10n = context.l10n;
     final session = ref.read(contactTalkSessionProvider);
     final owner = _filesOwner;

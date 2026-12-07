@@ -590,8 +590,9 @@ An jeder Community-Gruppe gibt es „Gruppe melden“:
 
 Unter Mehr → „Kontaktkarten“ kann die Person „Chat-Kontakt mitgeben“ wählen. Der QR-Code
 enthält dafür ausschließlich die eigene Nutzer-ID aus dem aktuell verbundenen Talk-Konto
-(`cloud/user`). Die Freigabe ist unabhängig vom Profilbild und an die Talk-Sitzung gebunden.
-Nach Trennung oder Kontowechsel muss die ID für eine neu geteilte Karte erneut ausgewählt
+(`cloud/user`). Die Option ist anfangs nicht gewählt: Mit der ID kann jede Person, die den
+QR-Code hat, einen Chat beginnen. Die Freigabe ist unabhängig vom Profilbild und an die
+Talk-Sitzung gebunden. Nach Trennung oder Kontowechsel muss die ID für eine neu geteilte Karte erneut ausgewählt
 werden.
 
 Empfangene IDs gelten als unbestätigte Kontaktangaben und können verschlüsselt mit der Karte
