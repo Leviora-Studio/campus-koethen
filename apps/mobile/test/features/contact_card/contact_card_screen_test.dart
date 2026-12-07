@@ -67,9 +67,7 @@ void main() {
     expect(find.byType(TextFormField), findsNWidgets(5));
     expectFieldsSpaced(tester);
   });
-  testWidgets('an empty own card opens the editor when tapped', (
-    tester,
-  ) async {
+  testWidgets('an empty own card opens the editor when tapped', (tester) async {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
