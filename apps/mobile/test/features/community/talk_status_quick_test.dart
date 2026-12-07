@@ -86,9 +86,10 @@ void main() {
       lessThan(0.1),
       reason: 'the mark may touch the emoji, not cover it',
     );
-    // Both remain on the round button.
+    // Both remain on the round button, the mark big enough to read.
     final Rect button = tester.getRect(find.byType(OwnStatusButton));
     expect(button.overlaps(badge), isTrue);
+    expect(badge.width, greaterThanOrEqualTo(22));
   });
 
   testWidgets('one tap on a state sets it and closes the sheet', (

@@ -88,12 +88,12 @@ class _OwnStatusButtonState extends ConsumerState<OwnStatusButton> {
                 children: <Widget>[
                   face,
                   PositionedDirectional(
-                    end: -AppSpacing.xxs,
-                    bottom: -AppSpacing.xxs,
+                    end: -AppSpacing.xs,
+                    bottom: -AppSpacing.xs,
                     child: IgnorePointer(
                       child: PresenceBadge(
                         presence: presence,
-                        size: AppSizes.iconSmall,
+                        size: _presenceMarkSize,
                       ),
                     ),
                   ),
@@ -255,3 +255,7 @@ class _QuickStatusSheet extends ConsumerWidget {
     );
   }
 }
+
+/// The own state's mark on the status button: large enough to tell its
+/// shape at a glance, a little under a full icon.
+const double _presenceMarkSize = AppSizes.icon - AppSpacing.xxs;
