@@ -50,7 +50,11 @@ class EncryptedRequestStore implements RequestStore {
     // The legacy plaintext box first: it is the one whose leftovers would be
     // readable without any key at all.
     await _legacy.clear();
-    final EncryptedBoxWipeResult wiped = await _box.wipeChecked();
+    // Sealed: this instance stays closed. A status answer that was already on
+    // its way when the wipe began would otherwise open a fresh box and write
+    // its secret link straight back. The app continues with a new store
+    // (see `requestsDataGenerationProvider`).
+    final EncryptedBoxWipeResult wiped = await _box.wipeAndSeal();
     return wiped.isComplete;
   }
 

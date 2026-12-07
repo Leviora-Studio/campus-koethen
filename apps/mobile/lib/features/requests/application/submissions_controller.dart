@@ -22,7 +22,10 @@ import 'requests_providers.dart';
 ///   [RequestStoreUnavailable] — an empty stand-in would overwrite every
 ///   stored link;
 /// * two writes never start from the same snapshot, so a submission landing
-///   during a status refresh cannot drop the other's case.
+///   during a status refresh cannot drop the other's case;
+/// * a write queued before a local wipe neither stores nor shows anything
+///   afterwards: it stays bound to the store of its own generation, which the
+///   wipe sealed, and a moved generation refuses it outright.
 class SubmissionsController extends AsyncNotifier<List<SubmittedCase>> {
   RequestStore get _store => ref.read(requestStoreProvider);
 
@@ -47,15 +50,29 @@ class SubmissionsController extends AsyncNotifier<List<SubmittedCase>> {
     return null;
   }
 
-  /// Runs [mutation] against the loaded list, after every earlier one.
+  int get _generation => ref.read(requestsDataGenerationProvider);
+
+  /// Runs [mutation] against the loaded list, after every earlier one, with
+  /// the store of the generation it was queued in.
   Future<void> _serialized(
-    Future<void> Function(List<SubmittedCase> current) mutation,
+    Future<void> Function(List<SubmittedCase> current, _Scope scope) mutation,
   ) {
-    final Future<void> result = _tail.then(
-      (_) async => mutation(await _loaded()),
-    );
+    final _Scope scope = (store: _store, generation: _generation);
+    final Future<void> result = _tail.then((_) async {
+      final List<SubmittedCase> current = await _loaded();
+      _checkCurrent(scope);
+      await mutation(current, scope);
+    });
     _tail = result.then<void>((_) {}, onError: (Object _) {});
     return result;
+  }
+
+  /// A wipe happened since [scope] began: its list is gone and must not come
+  /// back, neither on disk nor on screen.
+  void _checkCurrent(_Scope scope) {
+    if (!ref.mounted || _generation != scope.generation) {
+      throw const RequestStoreUnavailable();
+    }
   }
 
   /// The stored list — waiting for a load in progress, refusing a failed one.
@@ -72,8 +89,10 @@ class SubmissionsController extends AsyncNotifier<List<SubmittedCase>> {
     return current.requireValue;
   }
 
-  void _publish(List<SubmittedCase> next) {
-    if (ref.mounted) state = AsyncData<List<SubmittedCase>>(next);
+  void _publish(List<SubmittedCase> next, _Scope scope) {
+    if (ref.mounted && _generation == scope.generation) {
+      state = AsyncData<List<SubmittedCase>>(next);
+    }
   }
 
   /// Records a case. **Throws** when storage refused it.
@@ -82,13 +101,13 @@ class SubmissionsController extends AsyncNotifier<List<SubmittedCase>> {
   /// that produced this, and a silently dropped write would lose the only way
   /// back to the case.
   Future<void> add(SubmittedCase submitted) =>
-      _serialized((List<SubmittedCase> current) async {
+      _serialized((List<SubmittedCase> current, _Scope scope) async {
         final List<SubmittedCase> next = _sorted(<SubmittedCase>[
           ...current.where((SubmittedCase c) => c.id != submitted.id),
           submitted,
         ]);
-        await _store.writeCases(next);
-        _publish(next);
+        await scope.store.writeCases(next);
+        _publish(next, scope);
       });
 
   /// Forgets a case locally.
@@ -96,12 +115,12 @@ class SubmissionsController extends AsyncNotifier<List<SubmittedCase>> {
   /// The status link cannot be recovered — not by the app, not by the
   /// committee, not by e-mail. The UI warns before calling this.
   Future<void> remove(String id) =>
-      _serialized((List<SubmittedCase> current) async {
+      _serialized((List<SubmittedCase> current, _Scope scope) async {
         final List<SubmittedCase> next = _sorted(
           current.where((SubmittedCase c) => c.id != id).toList(),
         );
-        await _store.writeCases(next);
-        _publish(next);
+        await scope.store.writeCases(next);
+        _publish(next, scope);
       });
 
   /// Keeps locally known metadata in step with what the server reports.
@@ -116,7 +135,7 @@ class SubmissionsController extends AsyncNotifier<List<SubmittedCase>> {
     String? title,
   }) async {
     try {
-      await _serialized((List<SubmittedCase> current) async {
+      await _serialized((List<SubmittedCase> current, _Scope scope) async {
         SubmittedCase? existing;
         for (final SubmittedCase item in current) {
           if (item.id == id) existing = item;
@@ -133,14 +152,17 @@ class SubmissionsController extends AsyncNotifier<List<SubmittedCase>> {
           ...current.where((SubmittedCase c) => c.id != id),
           updated,
         ]);
-        _publish(next);
-        await _store.writeCases(next);
+        _publish(next, scope);
+        await scope.store.writeCases(next);
       });
     } catch (_) {
       // Cosmetic data — a failed write here must not break the screen.
     }
   }
 }
+
+/// The store a write was queued for, and the generation it belongs to.
+typedef _Scope = ({RequestStore store, int generation});
 
 final AsyncNotifierProvider<SubmissionsController, List<SubmittedCase>>
 submissionsProvider =

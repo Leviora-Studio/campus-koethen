@@ -45,6 +45,8 @@ class RequestsLocalDataWiper {
     } catch (_) {
       complete = false;
     }
+    // The wiped store stays sealed; from here on a fresh one is used.
+    _ref.read(requestsDataGenerationProvider.notifier).advance();
 
     // Drops the in-memory copies too. Without this the screens keep showing
     // drafts and cases whose bytes are already gone from disk — and the

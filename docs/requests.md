@@ -109,7 +109,9 @@ Liste kennzeichnet ihn als „Wird übermittelt …“.
 
 Werden die lokalen Antragsdaten gelöscht, während ein Versand läuft, wird dieser abgebrochen und sein
 Ergebnis verworfen: Weder ein Statuslink noch ein eingefrorener Entwurf wird in den gerade geleerten
-Speicher zurückgeschrieben.
+Speicher zurückgeschrieben. Dasselbe gilt für eine Statusabfrage, die beim Löschen noch unterwegs ist:
+Der gelöschte Speicher bleibt versiegelt, die App arbeitet danach mit einem neuen weiter, und eine
+vorher begonnene Aktualisierung der Fallnummer oder des Titels schreibt und zeigt nichts mehr.
 
 ## 6. Der Statuslink ist ein Bearer-Credential
 

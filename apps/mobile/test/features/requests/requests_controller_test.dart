@@ -435,6 +435,62 @@ void main() {
       expect(store.cases, isEmpty, reason: 'no status link is written back');
       expect(store.drafts, isEmpty);
     });
+
+    test('the wipe moves on to a fresh store', () async {
+      final ProviderContainer container = _container(
+        store: FlakyRequestStore(),
+        gateway: ScriptedRequestGateway(_accepted),
+        attachments: FakeAttachmentStore(),
+      );
+      expect(container.read(requestsDataGenerationProvider), 0);
+
+      expect(await container.read(requestsLocalDataWiperProvider).wipe(), true);
+
+      expect(container.read(requestsDataGenerationProvider), 1);
+    });
+
+    test('a status write-back queued before the wipe writes nothing into the '
+        'fresh store', () async {
+      final SubmittedCase stored = SubmittedCase(
+        id: 'a',
+        kind: RequestKind.financeApplication,
+        submittedAt: _now,
+        statusUrl: kFakeStatusUrl,
+        receiptPdfUrl: kFakeReceiptUrl,
+      );
+      final FlakyRequestStore before = FlakyRequestStore()
+        ..cases = <SubmittedCase>[stored]
+        ..writeDelay = const Duration(milliseconds: 20);
+      final FlakyRequestStore after = FlakyRequestStore();
+      final ProviderContainer container = ProviderContainer(
+        overrides: <Override>[
+          requestStoreProvider.overrideWith(
+            (Ref ref) =>
+                ref.watch(requestsDataGenerationProvider) == 0 ? before : after,
+          ),
+          requestGatewayProvider.overrideWithValue(
+            ScriptedRequestGateway(_accepted),
+          ),
+          attachmentStoreProvider.overrideWithValue(FakeAttachmentStore()),
+        ],
+      );
+      addTearDown(container.dispose);
+      await container.read(submissionsProvider.future);
+      final SubmissionsController submissions = container.read(
+        submissionsProvider.notifier,
+      );
+
+      // One write-back is being stored, a second one waits behind it.
+      final Future<void> first = submissions.noteServerFacts('a', number: '1');
+      final Future<void> second = submissions.noteServerFacts('a', number: '2');
+      await Future<void>.delayed(Duration.zero);
+      // The generation moves on while both are still under way.
+      container.read(requestsDataGenerationProvider.notifier).advance();
+      await Future.wait(<Future<void>>[first, second]);
+
+      expect(after.cases, isEmpty, reason: 'no status link reaches it');
+      expect(after.caseWrites, 0);
+    });
   });
 
   group('a submission in flight (E-01, VE-N02)', () {

@@ -5,15 +5,20 @@
 library;
 
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:campus_koethen/core/cache/encrypted_box.dart';
+import 'package:campus_koethen/features/requests/application/requests_providers.dart';
 import 'package:campus_koethen/features/requests/data/encrypted_attachment_store.dart';
 import 'package:campus_koethen/features/requests/data/encrypted_request_store.dart';
 import 'package:campus_koethen/features/requests/domain/attachment_store.dart';
 import 'package:campus_koethen/features/requests/domain/request_drafts.dart';
 import 'package:campus_koethen/features/requests/domain/submitted_case.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hive_ce/hive.dart';
 
 import '../../support/fake_gremio.dart';
 
@@ -160,6 +165,45 @@ void main() {
       expect((await store.readCases()).single.statusUrl, kFakeStatusUrl);
       // Nothing lands anywhere else — these two keys are the whole footprint.
       expect(box.entries.keys.toSet(), <String>{'drafts', 'cases'});
+    });
+
+    test('after the wipe it stays closed: a status write-back still on its '
+        'way keeps no link', () async {
+      final Directory directory = await Directory.systemTemp.createTemp(
+        'requests-store-test-',
+      );
+      Hive.init(directory.path);
+      FlutterSecureStorage.setMockInitialValues(<String, String>{});
+      addTearDown(() async {
+        await Hive.close();
+        await directory.delete(recursive: true);
+      });
+      EncryptedBox box() => EncryptedBox(
+        boxName: 'campus_requests_secure_v1',
+        keyStorageKey: 'campus_requests_secure_key_v1',
+        storage: const FlutterSecureStorage(),
+        hive: Hive,
+        initializeHive: () async {},
+        discardUnreadable: false,
+      );
+      final EncryptedRequestStore store = EncryptedRequestStore(
+        box: box(),
+        legacy: FakeLegacyBox(null),
+      );
+      await store.writeCases(<SubmittedCase>[_case('c1')]);
+
+      expect(await store.wipeEverything(), isTrue);
+      // A refresh read the list before the wipe and writes it back now.
+      await expectLater(
+        store.writeCases(<SubmittedCase>[_case('c1')]),
+        throwsA(isA<RequestStoreUnavailable>()),
+      );
+
+      final EncryptedRequestStore next = EncryptedRequestStore(
+        box: box(),
+        legacy: FakeLegacyBox(null),
+      );
+      expect(await next.readCases(), isEmpty);
     });
 
     test('reports a failed write instead of swallowing it', () async {
@@ -507,6 +551,17 @@ void main() {
       expect(stored.toString(), contains('ausweis.pdf'));
       expect(stored.toString(), isNot(contains(stored.path)));
     });
+  });
+
+  test('every wipe generation gets a store of its own', () {
+    // The wiped store stays sealed; the app must not keep using it.
+    final ProviderContainer container = ProviderContainer();
+    addTearDown(container.dispose);
+    final Object first = container.read(requestStoreProvider);
+
+    container.read(requestsDataGenerationProvider.notifier).advance();
+
+    expect(container.read(requestStoreProvider), isNot(same(first)));
   });
 
   test('a stored case never names its links in a log line', () {
