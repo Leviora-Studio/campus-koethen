@@ -112,6 +112,8 @@ Ergebnis verworfen: Weder ein Statuslink noch ein eingefrorener Entwurf wird in 
 Speicher zurückgeschrieben. Dasselbe gilt für eine Statusabfrage, die beim Löschen noch unterwegs ist:
 Der gelöschte Speicher bleibt versiegelt, die App arbeitet danach mit einem neuen weiter, und eine
 vorher begonnene Aktualisierung der Fallnummer oder des Titels schreibt und zeigt nichts mehr.
+Der Dateispeicher für Anhänge wird ebenso versiegelt: Eine Datei, die beim Löschen noch eingelesen
+wird, legt den Speicher nicht neu an und hinterlässt keinen Teil einer Ausweiskopie.
 
 ## 6. Der Statuslink ist ein Bearer-Credential
 

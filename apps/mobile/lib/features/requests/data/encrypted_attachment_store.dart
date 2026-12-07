@@ -48,9 +48,13 @@ class EncryptedAttachmentStore
   static const int chunkBytes = 256 * 1024;
   static const int _formatVersion = 2;
 
+  /// Deletes everything and keeps this instance closed afterwards: an upload
+  /// still arriving must not recreate the box and store the rest of a
+  /// student-ID copy. The next generation gets a fresh store
+  /// (see `requestsDataGenerationProvider`).
   @override
   Future<bool> wipeEverything() async {
-    final EncryptedBoxWipeResult wiped = await _box.wipeChecked();
+    final EncryptedBoxWipeResult wiped = await _box.wipeAndSeal();
     return wiped.isComplete;
   }
 

@@ -10,6 +10,7 @@ import '../domain/application_files.dart';
 import '../domain/attachment_store.dart';
 import '../domain/request_drafts.dart';
 import 'encrypted_attachment_store.dart';
+import 'requests_data_generation.dart';
 
 /// What picking a file ended in.
 sealed class PickResult {
@@ -140,9 +141,13 @@ class SecureAttachmentPicker implements AttachmentPicker {
   }
 }
 
-/// Overridable so tests never open a platform dialog.
+/// Overridable so tests never open a platform dialog. A wipe seals the
+/// store; the next generation gets a fresh one.
 final Provider<AttachmentStore> attachmentStoreProvider =
-    Provider<AttachmentStore>((Ref ref) => EncryptedAttachmentStore());
+    Provider<AttachmentStore>((Ref ref) {
+      ref.watch(requestsDataGenerationProvider);
+      return EncryptedAttachmentStore();
+    });
 
 final Provider<AttachmentPicker> attachmentPickerProvider =
     Provider<AttachmentPicker>(

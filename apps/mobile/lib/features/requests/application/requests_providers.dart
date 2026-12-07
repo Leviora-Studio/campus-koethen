@@ -18,23 +18,9 @@ import '../domain/gremio_origin.dart';
 import '../domain/request_gateway.dart';
 import '../domain/request_store.dart';
 import '../domain/status_gateway.dart';
+import '../data/requests_data_generation.dart';
 
-/// Moves on with every local wipe of the requests feature.
-///
-/// The wiped store seals itself, so work that began before the wipe cannot
-/// write into it again; everything after the wipe reads and writes through
-/// the fresh store [requestStoreProvider] builds for the new generation.
-final NotifierProvider<RequestsDataGeneration, int>
-requestsDataGenerationProvider = NotifierProvider<RequestsDataGeneration, int>(
-  RequestsDataGeneration.new,
-);
-
-class RequestsDataGeneration extends Notifier<int> {
-  @override
-  int build() => 0;
-
-  void advance() => state++;
-}
+export '../data/requests_data_generation.dart';
 
 /// Overridable so tests never touch the file system or the keychain.
 final Provider<RequestStore> requestStoreProvider = Provider<RequestStore>((

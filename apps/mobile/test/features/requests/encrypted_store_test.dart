@@ -4,12 +4,14 @@
 /// Where drafts, cases and a student card actually end up on disk.
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:campus_koethen/core/cache/encrypted_box.dart';
 import 'package:campus_koethen/features/requests/application/requests_providers.dart';
+import 'package:campus_koethen/features/requests/data/attachment_picker.dart';
 import 'package:campus_koethen/features/requests/data/encrypted_attachment_store.dart';
 import 'package:campus_koethen/features/requests/data/encrypted_request_store.dart';
 import 'package:campus_koethen/features/requests/domain/attachment_store.dart';
@@ -551,6 +553,49 @@ void main() {
       expect(stored.toString(), contains('ausweis.pdf'));
       expect(stored.toString(), isNot(contains(stored.path)));
     });
+
+    test('after the wipe it stays closed: an upload still arriving keeps '
+        'nothing', () async {
+      final Directory directory = await Directory.systemTemp.createTemp(
+        'attachment-store-test-',
+      );
+      Hive.init(directory.path);
+      FlutterSecureStorage.setMockInitialValues(<String, String>{});
+      addTearDown(() async {
+        await Hive.close();
+        await directory.delete(recursive: true);
+      });
+      final EncryptedAttachmentStore store = EncryptedAttachmentStore(
+        box: EncryptedBox(
+          boxName: 'campus_request_files_v1',
+          keyStorageKey: 'campus_request_files_key_v1',
+          storage: const FlutterSecureStorage(),
+          hive: Hive,
+          initializeHive: () async {},
+          discardUnreadable: false,
+        ),
+      );
+      const int chunk = EncryptedAttachmentStore.chunkBytes;
+      final StreamController<List<int>> picked = StreamController<List<int>>();
+      final Future<RequestAttachment?> upload = store.putStream(
+        'ausweis.pdf',
+        2 * chunk,
+        picked.stream,
+      );
+      // The first half of a student-ID copy is stored, then the person wipes.
+      picked.add(Uint8List(chunk));
+      await pumpEventQueue();
+      expect(await store.wipeEverything(), isTrue);
+      picked.add(Uint8List(chunk));
+      await picked.close();
+
+      expect(await upload, isNull);
+      expect(
+        await const FlutterSecureStorage().readAll(),
+        isEmpty,
+        reason: 'no key was created again for the wiped box',
+      );
+    });
   });
 
   test('every wipe generation gets a store of its own', () {
@@ -562,6 +607,16 @@ void main() {
     container.read(requestsDataGenerationProvider.notifier).advance();
 
     expect(container.read(requestStoreProvider), isNot(same(first)));
+  });
+
+  test('every wipe generation gets an attachment store of its own', () {
+    final ProviderContainer container = ProviderContainer();
+    addTearDown(container.dispose);
+    final Object first = container.read(attachmentStoreProvider);
+
+    container.read(requestsDataGenerationProvider.notifier).advance();
+
+    expect(container.read(attachmentStoreProvider), isNot(same(first)));
   });
 
   test('a stored case never names its links in a log line', () {
