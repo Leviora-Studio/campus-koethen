@@ -106,6 +106,7 @@ class ContactCardPanel extends StatelessWidget {
     this.own = false,
     this.onEmail,
     this.onWebex,
+    this.onTap,
   });
 
   final ContactCard card;
@@ -113,6 +114,10 @@ class ContactCardPanel extends StatelessWidget {
   final bool own;
   final VoidCallback? onEmail;
   final VoidCallback? onWebex;
+
+  /// Makes the whole card one button, as the own card is while still empty:
+  /// tapping it opens the editor.
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -125,6 +130,42 @@ class ContactCardPanel extends StatelessWidget {
       ])
         if (card.fields[field] case final value?) (field: field, value: value),
     ];
+    final Widget content = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _ContactIdentity(
+          card: card,
+          picture: picture,
+          own: own,
+          selectable: onTap == null,
+        ),
+        if (details.isNotEmpty)
+          Padding(
+            // The same inset as the name above, so the card reads as one
+            // column.
+            padding: EdgeInsets.symmetric(
+              horizontal: own ? AppSpacing.xl : AppSpacing.lg,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final (index, detail) in details.indexed) ...[
+                  if (index > 0) const Divider(height: AppSizes.hairline),
+                  _ContactCardDetail(
+                    field: detail.field,
+                    value: detail.value,
+                    onTap: switch (detail.field) {
+                      ContactField.email => onEmail,
+                      ContactField.webex => onWebex,
+                      _ => null,
+                    },
+                  ),
+                ],
+              ],
+            ),
+          ),
+      ],
+    );
     return Card(
       margin: EdgeInsets.zero,
       color: colors.surface,
@@ -133,37 +174,14 @@ class ContactCardPanel extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppRadius.card),
         side: BorderSide(color: colors.outlineVariant),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _ContactIdentity(card: card, picture: picture, own: own),
-          if (details.isNotEmpty)
-            Padding(
-              // The same inset as the name above, so the card reads as one
-              // column.
-              padding: EdgeInsets.symmetric(
-                horizontal: own ? AppSpacing.xl : AppSpacing.lg,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (final (index, detail) in details.indexed) ...[
-                    if (index > 0) const Divider(height: AppSizes.hairline),
-                    _ContactCardDetail(
-                      field: detail.field,
-                      value: detail.value,
-                      onTap: switch (detail.field) {
-                        ContactField.email => onEmail,
-                        ContactField.webex => onWebex,
-                        _ => null,
-                      },
-                    ),
-                  ],
-                ],
-              ),
-            ),
-        ],
-      ),
+      child: switch (onTap) {
+        final tap? => Semantics(
+          button: true,
+          hint: context.l10n.contactEdit,
+          child: InkWell(onTap: tap, child: content),
+        ),
+        null => content,
+      },
     );
   }
 }
@@ -173,11 +191,15 @@ class _ContactIdentity extends StatelessWidget {
     required this.card,
     required this.picture,
     required this.own,
+    required this.selectable,
   });
 
   final ContactCard card;
   final Uint8List? picture;
   final bool own;
+
+  /// Plain text inside a tappable card: selectable text would take the tap.
+  final bool selectable;
 
   @override
   Widget build(BuildContext context) {
@@ -222,11 +244,13 @@ class _ContactIdentity extends StatelessWidget {
                     children: [
                       Semantics(
                         header: true,
-                        child: SelectableText(title, style: titleStyle),
+                        child: selectable
+                            ? SelectableText(title, style: titleStyle)
+                            : Text(title, style: titleStyle),
                       ),
                       if (study != null && study != title) ...[
                         const SizedBox(height: AppSpacing.xs),
-                        SelectableText(
+                        (selectable ? SelectableText.new : Text.new)(
                           study,
                           style: theme.textTheme.bodyMedium?.copyWith(
                             color: ink,

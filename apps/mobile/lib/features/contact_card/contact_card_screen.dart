@@ -38,6 +38,9 @@ class _ContactCardScreenState extends ConsumerState<ContactCardScreen> {
     await pushContactPage<void>(context, ContactPreviewScreen(card: card));
   }
 
+  Future<void> _edit(ContactProfile profile) =>
+      pushContactPage<void>(context, _ContactEditor(profile: profile));
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -56,12 +59,11 @@ class _ContactCardScreenState extends ConsumerState<ContactCardScreen> {
                   card: data.card,
                   picture: data.picture,
                   own: true,
+                  // Still empty, the card itself is the way to fill it in.
+                  onTap: data.card.fields.isEmpty ? () => _edit(data) : null,
                 ),
                 _OwnCardActions(
-                  onEdit: () => pushContactPage<void>(
-                    context,
-                    _ContactEditor(profile: data),
-                  ),
+                  onEdit: () => _edit(data),
                   onShare: () => pushContactPage<void>(
                     context,
                     ContactShareScreen(profile: data),

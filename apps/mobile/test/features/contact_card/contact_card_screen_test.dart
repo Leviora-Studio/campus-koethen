@@ -67,6 +67,33 @@ void main() {
     expect(find.byType(TextFormField), findsNWidgets(5));
     expectFieldsSpaced(tester);
   });
+  testWidgets('an empty own card opens the editor when tapped', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          contactProfileProvider.overrideWith(
+            (ref) async => (card: ContactCard({}), picture: null),
+          ),
+          savedContactsProvider.overrideWith((ref) async => []),
+          contactImagePublicationsProvider.overrideWith((ref) async => []),
+        ],
+        child: const MaterialApp(
+          locale: Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: ContactCardScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Set up your contact card'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(TextFormField), findsNWidgets(5));
+  });
   testWidgets('saved cards are visible together and open directly', (
     tester,
   ) async {
