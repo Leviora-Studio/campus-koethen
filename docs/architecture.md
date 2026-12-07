@@ -682,7 +682,7 @@ Die Campus API ist öffentlich und unauthentifiziert. Ihre **Eingabegrenzen** si
 (`pageSize` ≤ 50, ≤ 25 Filterwerte, begrenzte Datumsbereiche, gedeckelte Ergebnismengen), aber
 die _Kosten pro Anfrage_ waren unbegrenzt oft abrufbar — insbesondere
 `GET /v1/media/uploads/:filename` (bis 12 MB je Anfrage durch den API-Prozess) und
-`GET /v1/calendars/events` (bis 2000 Termine über 50 Kalender). Ein Rate Limit im Node-Prozess
+`GET /v1/calendars/events` (bis 2000 Termine über 100 Kalender). Ein Rate Limit im Node-Prozess
 griffe erst, nachdem die Anfrage ihn bereits beschäftigt.
 
 Der Vertrag über die Kante liegt deshalb versioniert im Repository:

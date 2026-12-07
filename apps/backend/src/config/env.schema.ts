@@ -205,8 +205,11 @@ export const envSchema = z.object({
    * belongs to the deployment, so operators append their own via the env.
    */
   PUBLIC_CALENDAR_USER_AGENT: z.string().min(1).default('CampiAnhalt'),
-  /** API bounds: max calendars per aggregated/combined request, max date range. */
-  PUBLIC_CALENDAR_API_MAX_CALENDARS: z.coerce.number().int().min(1).max(100).default(50),
+  /**
+   * API bounds: max calendars per aggregated/combined request, max date range.
+   * The app chunks its calendar queries by this value (at most 100 itself).
+   */
+  PUBLIC_CALENDAR_API_MAX_CALENDARS: z.coerce.number().int().min(1).max(100).default(100),
   PUBLIC_CALENDAR_API_MAX_RANGE_DAYS: z.coerce.number().int().min(1).max(400).default(400),
   /**
    * Hard ceiling on how many events one event response may carry. Calendars and

@@ -35,6 +35,14 @@ describe('validateEnv', () => {
     ).toBe('CampiAnhalt (+https://example.org)');
   });
 
+  it('sizes the calendars per request for three locations', () => {
+    // The app splits its calendar queries into chunks of this size, at most
+    // 100. Three locations bring well over a hundred calendars into one
+    // selection; at 50 the same selection took twice the requests.
+    expect(validateEnv({ ...BASE }).PUBLIC_CALENDAR_API_MAX_CALENDARS).toBe(100);
+    expect(() => validateEnv({ ...BASE, PUBLIC_CALENDAR_API_MAX_CALENDARS: '101' })).toThrow();
+  });
+
   it('accepts a 210-day WebUntis horizon for a full semester', () => {
     expect(validateEnv({ ...BASE, WEBUNTIS_LOOKAHEAD_DAYS: '210' }).WEBUNTIS_LOOKAHEAD_DAYS).toBe(
       210,

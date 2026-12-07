@@ -966,7 +966,7 @@ gleiche Regeln wie bei `GET /v1/posts/channels`).
     "from": "2026-07-30",
     "to": "2027-01-26", // Ende des konfigurierten Kalender-Importfensters
     "maxRangeDays": 120, // größte Spanne je Terminabfrage
-    "maxCalendars": 50, // größte Kalenderzahl je Terminabfrage
+    "maxCalendars": 100, // größte Kalenderzahl je Terminabfrage
   },
 }
 ```
@@ -1083,10 +1083,10 @@ Stundenplan und Moodle sind keine Google-Quellen und niemals Teil dieser kombini
 
 ### Fehlercodes
 
-| Code                        | Status                                                                                         |
-| --------------------------- | ---------------------------------------------------------------------------------------------- |
-| `PUBLIC_CALENDAR_NOT_FOUND` | 404                                                                                            |
-| `VALIDATION_FAILED`         | 400 (ungültiger Slug, ungültiges Datum, mehr als konfigurierter Maximalbereich, > 50 Kalender) |
+| Code                        | Status                                                                                                            |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `PUBLIC_CALENDAR_NOT_FOUND` | 404                                                                                                               |
+| `VALIDATION_FAILED`         | 400 (ungültiger Slug, ungültiges Datum, mehr als konfigurierter Maximalbereich, mehr Kalender als `maxCalendars`) |
 
 ## 10. Räume (Lageplan)
 
