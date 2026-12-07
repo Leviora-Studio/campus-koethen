@@ -17,6 +17,7 @@ final Provider<ExchangeCalendarGateway> exchangeCalendarGatewayProvider =
     Provider<ExchangeCalendarGateway>(
       (Ref ref) => EwsExchangeCalendarGateway(
         profile: ref.watch(hsaMailProfileProvider),
+        session: ref.watch(ewsSessionProvider),
       ),
     );
 

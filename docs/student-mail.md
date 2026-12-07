@@ -15,6 +15,14 @@ Hochschule Anhalt verbindet. Es gibt bewusst **keinen** serverseitigen Mail-Prox
     `Exchange2010_SP2`. Der Kalenderabruf erfordert ein ausdrückliches Opt-in. Angefordert
     werden nur ID, Betreff, Beginn, Ende, Ganztags-/Absagestatus und Ort aus dem eigenen
     Standardkalender.
+  - Alle EWS-Anfragen der App laufen nacheinander. Das Hochschulkonto wird nach einigen
+    Fehlversuchen gesperrt, und jede EWS-Anfrage mit einem veralteten Passwort zählt als einer.
+    Lehnt Exchange ein Passwort ab (`401`), sendet die App genau dieses Passwort 15 Minuten
+    lang nicht erneut. Ein geändertes Passwort wird sofort versucht. Dafür behält sie nur einen
+    SHA-256-Fingerabdruck von Adresse und Passwort im Arbeitsspeicher.
+  - Antworten werden schon während der Übertragung begrenzt: Kalender auf 4 MiB, Empfängersuche
+    auf 1 MiB. Jede Anfrage hat zusätzlich eine Gesamtzeitgrenze (Kalender 60 s, Empfängersuche
+    20 s), auch wenn die Antwort nur tröpfchenweise ankommt. Fehlerantworten liest die App nicht.
 - Zertifikats- **und** Hostname-Prüfung sind aktiv. `allowBadCertificates` wird
   **nirgends** verwendet. Kein Certificate-Pinning.
 - Verbindungsaufbau, Protokollkommandos und das Aufräumen der Sitzung sind zeitlich begrenzt.

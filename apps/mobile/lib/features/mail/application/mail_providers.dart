@@ -4,6 +4,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/enough_mail_gateway.dart';
+import '../data/ews_session.dart';
 import '../data/exchange_directory_gateway.dart';
 import '../data/mail_cache.dart';
 import '../data/mail_local_data_coordinator.dart';
@@ -27,9 +28,18 @@ final Provider<MailGateway> mailGatewayProvider = Provider<MailGateway>(
   (Ref ref) => EnoughMailGateway(ref.watch(hsaMailProfileProvider)),
 );
 
+/// One for the app: every EWS request waits for the one before, and a
+/// password Exchange refused is not sent again at once (see [EwsSession]).
+final Provider<EwsSession> ewsSessionProvider = Provider<EwsSession>(
+  (Ref ref) => EwsSession(),
+);
+
 final Provider<MailDirectoryGateway> mailDirectoryGatewayProvider =
     Provider<MailDirectoryGateway>(
-      (Ref ref) => ExchangeDirectoryGateway(ref.watch(hsaMailProfileProvider)),
+      (Ref ref) => ExchangeDirectoryGateway(
+        ref.watch(hsaMailProfileProvider),
+        session: ref.watch(ewsSessionProvider),
+      ),
     );
 
 /// Last-resort UI boundary for a sign-in verification.

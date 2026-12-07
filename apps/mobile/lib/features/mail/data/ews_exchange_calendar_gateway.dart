@@ -1,14 +1,13 @@
 // Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
-import 'dart:convert';
-
 import 'package:dio/dio.dart';
 
 import '../domain/exchange_calendar_event.dart';
 import '../domain/exchange_calendar_gateway.dart';
 import '../domain/hsa_mail_profile.dart';
 import '../domain/mail_credentials.dart';
+import 'ews_session.dart';
 import 'exchange_calendar_parser.dart';
 
 /// Minimal, read-only EWS client for the account's default calendar.
@@ -17,11 +16,25 @@ import 'exchange_calendar_parser.dart';
 /// Moodle/Nextcloud clients: the Basic header contains the university password
 /// and must never be replayed outside the exact pinned HTTPS endpoint.
 class EwsExchangeCalendarGateway implements ExchangeCalendarGateway {
-  EwsExchangeCalendarGateway({Dio? dio, this.profile = const HsaMailProfile()})
-    : _dio = dio ?? _defaultDio();
+  EwsExchangeCalendarGateway({
+    Dio? dio,
+    this.profile = const HsaMailProfile(),
+    EwsSession? session,
+    this.deadline = const Duration(seconds: 60),
+  }) : _dio = dio ?? _defaultDio(),
+       _session = session ?? EwsSession();
 
   final Dio _dio;
   final HsaMailProfile profile;
+
+  /// Shared with the name lookup: see [EwsSession].
+  final EwsSession _session;
+
+  /// The whole request, however slowly the answer arrives.
+  final Duration deadline;
+
+  /// A week's view holds at most 1000 entries of a few hundred bytes.
+  static const int maxResponseBytes = 4 * 1024 * 1024;
 
   static Dio _defaultDio() => Dio(
     BaseOptions(
@@ -54,30 +67,32 @@ class EwsExchangeCalendarGateway implements ExchangeCalendarGateway {
       );
     }
 
-    final String authorization = base64Encode(
-      utf8.encode('${credentials.emailAddress}:${credentials.password}'),
-    );
-    final Response<dynamic> response;
+    final EwsReply response;
     try {
-      response = await _dio.postUri<dynamic>(
+      response = await _session.post(
+        _dio,
         uri,
-        data: _findItemEnvelope(start, end),
-        options: Options(
-          contentType: 'text/xml; charset=utf-8',
-          responseType: ResponseType.plain,
-          followRedirects: false,
-          validateStatus: (_) => true,
-          headers: <String, String>{
-            'Authorization': 'Basic $authorization',
-            'SOAPAction': 'http://schemas.microsoft.com/exchange/services/2006/messages/FindItem',
-          },
-        ),
+        credentials,
+        soapAction: 'http://schemas.microsoft.com/exchange/services/2006/messages/FindItem',
+        body: _findItemEnvelope(start, end),
+        maxBytes: maxResponseBytes,
+        deadline: deadline,
+      );
+    } on EwsCredentialsRefused {
+      throw const ExchangeCalendarFailure(
+        ExchangeCalendarFailureKind.invalidCredentials,
+      );
+    } on EwsDeadlineExceeded {
+      throw const ExchangeCalendarFailure(ExchangeCalendarFailureKind.timeout);
+    } on EwsResponseTooLarge {
+      throw const ExchangeCalendarFailure(
+        ExchangeCalendarFailureKind.invalidResponse,
       );
     } on DioException catch (error) {
       throw _mapDio(error);
     }
 
-    final int status = response.statusCode ?? 0;
+    final int status = response.status;
     if (status >= 300 && status < 400) {
       throw const ExchangeCalendarFailure(
         ExchangeCalendarFailureKind.tlsOrHostRejected,
@@ -98,13 +113,14 @@ class EwsExchangeCalendarGateway implements ExchangeCalendarGateway {
         ExchangeCalendarFailureKind.serviceUnavailable,
       );
     }
-    if (status < 200 || status >= 300 || response.data is! String) {
+    final String? body = response.body;
+    if (status < 200 || status >= 300 || body == null) {
       throw const ExchangeCalendarFailure(
         ExchangeCalendarFailureKind.invalidResponse,
       );
     }
     try {
-      return parseExchangeCalendarResponse(response.data as String);
+      return parseExchangeCalendarResponse(body);
     } on ExchangeCalendarResponseException {
       throw const ExchangeCalendarFailure(
         ExchangeCalendarFailureKind.invalidResponse,
