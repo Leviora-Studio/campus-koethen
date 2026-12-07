@@ -92,6 +92,28 @@ void main() {
 
     expect(find.byType(TextFormField), findsNWidgets(5));
   });
+  testWidgets('both destinations are equally tall, with room around icons', (
+    tester,
+  ) async {
+    await _openOverview(tester, _SavedCardStore([]));
+
+    final saved = find.ancestor(
+      of: find.text('Saved cards'),
+      matching: find.byType(ListTile),
+    );
+    final shares = find.ancestor(
+      of: find.text('View profile picture shares'),
+      matching: find.byType(ListTile),
+    );
+    // The one without a second line is no flatter than the other.
+    expect(tester.getSize(shares).height, tester.getSize(saved).height);
+    final tile = tester.getRect(shares);
+    final icon = tester.getRect(
+      find.descendant(of: shares, matching: find.byType(DecoratedBox)).first,
+    );
+    expect(icon.top - tile.top, greaterThanOrEqualTo(12));
+    expect(tile.bottom - icon.bottom, greaterThanOrEqualTo(12));
+  });
   testWidgets('saved cards are visible together and open directly', (
     tester,
   ) async {

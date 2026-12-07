@@ -156,6 +156,9 @@ class _OwnCardActions extends StatelessWidget {
   }
 }
 
+/// Two lines of text and the icon box, with room above and below.
+const double _destinationHeight = AppSpacing.xxxl + AppSpacing.xl;
+
 class _ContactDestination extends StatelessWidget {
   const _ContactDestination({
     required this.title,
@@ -200,6 +203,9 @@ class _ContactDestination extends StatelessWidget {
         trailing: const Icon(AppIcons.chevron_right),
         iconColor: colors.primary,
         minVerticalPadding: AppSpacing.md,
+        // Each destination is as tall as one with a second line, so the
+        // icon box never presses against the edge of a one-line tile.
+        minTileHeight: _destinationHeight,
       ),
     );
   }
