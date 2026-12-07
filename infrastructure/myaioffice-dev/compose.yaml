@@ -97,7 +97,10 @@ services:
     cap_drop: [ALL]
     read_only: true
     tmpfs:
-      - /tmp:size=64m,mode=1777
+      # Each upload lands here with Strapi's optimised copy and its formats,
+      # about three times the file: room for several 12 MiB photos at once.
+      # A tmpfs takes memory only for what it holds.
+      - /tmp:size=256m,mode=1777
       - /opt/app/.tmp:size=64m,uid=1000,gid=1000,mode=0700
     networks:
       - campus_internal
