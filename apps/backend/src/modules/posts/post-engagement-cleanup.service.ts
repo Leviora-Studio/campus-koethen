@@ -80,10 +80,30 @@ export class PostEngagementCleanupService {
     return new Set([...reactions, ...votes].map((row) => row.postSlug));
   }
 
-  /** Every published post slug, or null when the list is not provably complete. */
+  /**
+   * Every published post slug, or null when the list is not provably complete.
+   *
+   * The list is read twice and both reads must agree. Strapi pages by offset:
+   * a post deleted, added or republished (Strapi 5 gives it a new row) while
+   * the pages are read shifts every later page, and the first row of the next
+   * page — a live post — is never seen. Each read alone catches a changed
+   * total and a slug seen twice; one post deleted and another added in the
+   * same gap leave both intact, and only a second read tells.
+   */
   private async publishedSlugs(): Promise<Set<string> | null> {
+    const first = await this.readPublishedSlugs();
+    if (first === null) return null;
+    const second = await this.readPublishedSlugs();
+    if (second === null || second.size !== first.size) return null;
+    for (const slug of first) {
+      if (!second.has(slug)) return null;
+    }
+    return first;
+  }
+
+  private async readPublishedSlugs(): Promise<Set<string> | null> {
     const slugs = new Set<string>();
-    let rows = 0;
+    let total: number | undefined;
     for (let page = 1; page <= MAX_POST_PAGES; page += 1) {
       const response = parseStrapiList(
         await this.strapi.get<unknown>('/api/posts', {
@@ -97,11 +117,15 @@ export class PostEngagementCleanupService {
         if (typeof slug !== 'string' || slug.length === 0) return null;
         slugs.add(slug);
       }
-      rows += response.data.length;
       const pagination = response.meta?.pagination;
       if (!pagination) return null;
+      // The list changed between two pages.
+      if (total !== undefined && pagination.total !== total) return null;
+      total = pagination.total;
       if (page >= pagination.pageCount) {
-        return rows === pagination.total ? slugs : null;
+        // Slugs are unique, so a slug seen twice means a row was seen twice
+        // and another one, by the same count, not at all.
+        return slugs.size === total ? slugs : null;
       }
     }
     return null;
