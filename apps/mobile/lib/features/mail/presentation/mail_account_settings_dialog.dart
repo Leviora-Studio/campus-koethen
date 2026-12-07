@@ -4,6 +4,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimensions.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../l10n/l10n.dart';
@@ -97,8 +98,15 @@ class _MailAccountSettingsState
                 enableSuggestions: false,
                 decoration: InputDecoration(
                   labelText: l10n.mailSetupPasswordLabel,
-                  helperText: l10n.mailAccountPasswordHint,
-                  helperMaxLines: 3,
+                ),
+              ),
+              // Its own line rather than the field's helper text, which the
+              // decoration indents: the hint starts where the fields do.
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                l10n.mailAccountPasswordHint,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: context.colors.textSecondary,
                 ),
               ),
               if (_error case final String error) ...[

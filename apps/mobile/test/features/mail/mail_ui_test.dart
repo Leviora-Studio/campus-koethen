@@ -821,6 +821,37 @@ void main() {
       expect(store.clears, greaterThanOrEqualTo(1));
       expect(find.text('Verbindung prüfen und anmelden'), findsOneWidget);
     });
+
+    testWidgets('the password hint in the mailbox settings starts flush with '
+        'the fields', (WidgetTester tester) async {
+      _tallSurface(tester);
+      final store = InMemoryMailCredentialStore()..write(_creds);
+      await pumpScreen(
+        tester,
+        const MailScreen(),
+        overrides: _mail(FakeMailGateway(), store),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byType(PopupMenuButton<String>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Postfach-Einstellungen'));
+      await tester.pumpAndSettle();
+
+      final Finder hint = find.text(
+        'Nur ausfüllen, wenn sich dein Hochschulpasswort geändert hat.',
+      );
+      expect(hint, findsOneWidget);
+      final Finder fields = find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextField),
+      );
+      expect(
+        tester.getTopLeft(hint).dx,
+        tester.getTopLeft(fields.last).dx,
+        reason: 'the hint begins at the same edge as the fields',
+      );
+    });
   });
 
   group('message detail', () {
