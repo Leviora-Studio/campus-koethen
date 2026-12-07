@@ -1069,7 +1069,7 @@
             }
           }
         },
-        "summary": "Neutral calendar entries from editorial appointments, event posts and Google; editorial appointments win duplicates.",
+        "summary": "Neutral calendar entries from editorial appointments, event posts and Google; one entry per calendar and period, event posts before editorial appointments before Google.",
         "tags": [
           "public-calendars"
         ]
