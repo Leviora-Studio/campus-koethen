@@ -8,6 +8,9 @@ import "package:campus_koethen/core/theme/app_icons.dart";
 
 import '../../../app/app_routes.dart';
 import '../../../core/locale/formatters.dart';
+import '../../../core/prefs/mail_list_density.dart';
+import '../../../core/prefs/settings_controller.dart';
+import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimensions.dart';
 import '../../../core/theme/app_metrics.dart';
 import '../../../core/theme/app_typography.dart';
@@ -97,6 +100,9 @@ class MailInboxScreen extends ConsumerWidget {
     // Shows sync progress; the periodic/app-start scheduling itself lives in the
     // app shell.
     final MailSyncStatus sync = ref.watch(mailSyncControllerProvider);
+    final MailListDensity listDensity = ref.watch(
+      settingsProvider.select((AppSettings s) => s.mailListDensity),
+    );
     final MailLiveSyncStatus live = ref.watch(mailLiveSyncControllerProvider);
     final MailPaginationStatus pagination = ref.watch(mailPaginationProvider);
     final bool cacheDegraded = ref.watch(mailCacheDegradedProvider);
@@ -137,6 +143,15 @@ class MailInboxScreen extends ConsumerWidget {
             }
             if (value == 'settings') showMailAccountSettings(context);
             if (value == 'remove') _confirmRemoveAccount(context, ref);
+            if (value.startsWith(_densityPrefix)) {
+              ref
+                  .read(settingsProvider.notifier)
+                  .setMailListDensity(
+                    MailListDensity.fromStorage(
+                      value.substring(_densityPrefix.length),
+                    ),
+                  );
+            }
           },
           itemBuilder: (BuildContext context) => <PopupMenuEntry<String>>[
             PopupMenuItem<String>(
@@ -144,6 +159,32 @@ class MailInboxScreen extends ConsumerWidget {
               enabled: !sync.isSyncing,
               child: Text(l10n.mailSync),
             ),
+            const PopupMenuDivider(),
+            // The same choice as in the settings, where the list is in view.
+            PopupMenuItem<String>(
+              enabled: false,
+              child: Semantics(
+                header: true,
+                child: Text(
+                  l10n.settingsMailListDensity,
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                    color: context.colors.textSecondary,
+                  ),
+                ),
+              ),
+            ),
+            for (final (MailListDensity density, String label)
+                in <(MailListDensity, String)>[
+                  (MailListDensity.compact, l10n.chatDensityCompact),
+                  (MailListDensity.standard, l10n.chatDensityStandard),
+                  (MailListDensity.comfortable, l10n.chatDensityComfortable),
+                ])
+              CheckedPopupMenuItem<String>(
+                value: '$_densityPrefix${density.storageValue}',
+                checked: density == listDensity,
+                child: Text(label),
+              ),
+            const PopupMenuDivider(),
             PopupMenuItem<String>(
               value: 'settings',
               child: Text(l10n.mailAccountSettings),
@@ -463,3 +504,6 @@ class _InboxStatusHeader extends StatelessWidget {
     );
   }
 }
+
+/// Menu values that choose the list density carry this prefix.
+const String _densityPrefix = 'density:';

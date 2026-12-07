@@ -6,6 +6,7 @@ import 'dart:typed_data';
 
 import 'package:campus_koethen/core/documents/document_viewer_screen.dart';
 import 'package:campus_koethen/core/links/safe_link_launcher.dart';
+import 'package:campus_koethen/core/prefs/mail_list_density.dart';
 import 'package:campus_koethen/core/prefs/settings_controller.dart';
 import 'package:campus_koethen/features/mail/application/mail_inbox_controller.dart';
 import 'package:campus_koethen/features/mail/application/mail_providers.dart';
@@ -820,6 +821,38 @@ void main() {
 
       expect(store.clears, greaterThanOrEqualTo(1));
       expect(find.text('Verbindung prüfen und anmelden'), findsOneWidget);
+    });
+
+    testWidgets('the list preview is chosen right in the inbox menu', (
+      WidgetTester tester,
+    ) async {
+      _tallSurface(tester);
+      final store = InMemoryMailCredentialStore()..write(_creds);
+      final container = await pumpScreen(
+        tester,
+        const MailScreen(),
+        overrides: _mail(FakeMailGateway(), store),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byType(PopupMenuButton<String>));
+      await tester.pumpAndSettle();
+      expect(find.text('Vorschau in der Mail-Liste'), findsOneWidget);
+      final Finder standard = find.widgetWithText(
+        CheckedPopupMenuItem<String>,
+        'Standard',
+      );
+      expect(
+        tester.widget<CheckedPopupMenuItem<String>>(standard).checked,
+        isTrue,
+      );
+      await tester.tap(find.text('Kompakt'));
+      await tester.pumpAndSettle();
+
+      expect(
+        container.read(settingsProvider).mailListDensity,
+        MailListDensity.compact,
+      );
     });
 
     testWidgets('the password hint in the mailbox settings starts flush with '
