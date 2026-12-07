@@ -2049,6 +2049,87 @@ void main() {
       );
     });
 
+    test(
+      'a folder load still running cannot replace a newer refresh',
+      () async {
+        final FakeMailGateway gateway = FakeMailGateway(
+          inbox: <MailMessageHeader>[_hdr('8'), _hdr('7')],
+        );
+        final ProviderContainer container = _container(
+          gateway: gateway,
+          store: InMemoryMailCredentialStore()..write(_creds),
+        );
+        await container.read(mailAccountControllerProvider.future);
+        container.listen(mailInboxControllerProvider, (_, _) {});
+        final MailInboxController inbox = container.read(
+          mailInboxControllerProvider.notifier,
+        );
+
+        // Switching folders starts a slow load; a pull after 7 was deleted
+        // elsewhere answers first.
+        final Completer<void> slow = Completer<void>();
+        gateway.fetchHeadersGate = slow;
+        container
+            .read(selectedMailboxProvider.notifier)
+            .select(const MailFolder(path: 'Sent', name: 'Sent'));
+        container.read(mailInboxControllerProvider);
+        await pumpEventQueue();
+        gateway
+          ..fetchHeadersGate = null
+          ..inbox = <MailMessageHeader>[_hdr('8')];
+        await inbox.refresh();
+        // The slow load's answer was taken before the deletion.
+        gateway.inbox = <MailMessageHeader>[_hdr('8'), _hdr('7')];
+        slow.complete();
+        await pumpEventQueue();
+
+        expect(
+          container
+              .read(mailInboxControllerProvider)
+              .requireValue
+              .map((MailMessageHeader h) => h.id),
+          <String>['8'],
+        );
+      },
+    );
+
+    test('a failing folder load cannot replace a newer refresh', () async {
+      final FakeMailGateway gateway = FakeMailGateway(
+        inbox: <MailMessageHeader>[_hdr('8')],
+      );
+      final ProviderContainer container = _container(
+        gateway: gateway,
+        store: InMemoryMailCredentialStore()..write(_creds),
+      );
+      await container.read(mailAccountControllerProvider.future);
+      container.listen(mailInboxControllerProvider, (_, _) {});
+      final MailInboxController inbox = container.read(
+        mailInboxControllerProvider.notifier,
+      );
+
+      final Completer<void> slow = Completer<void>();
+      gateway.fetchHeadersGate = slow;
+      container
+          .read(selectedMailboxProvider.notifier)
+          .select(const MailFolder(path: 'Sent', name: 'Sent'));
+      container.read(mailInboxControllerProvider);
+      await pumpEventQueue();
+      gateway.fetchHeadersGate = null;
+      await inbox.refresh();
+      // The slow load fails after the refresh has shown its list.
+      gateway.fetchInboxError = const MailFailure(MailFailureKind.network);
+      slow.complete();
+      await pumpEventQueue();
+
+      final AsyncValue<List<MailMessageHeader>> shown = container.read(
+        mailInboxControllerProvider,
+      );
+      expect(shown.hasError, isFalse);
+      expect(shown.requireValue.map((MailMessageHeader h) => h.id), <String>[
+        '8',
+      ]);
+    });
+
     test('stays empty while signed out', () async {
       final container = _container(
         gateway: FakeMailGateway(

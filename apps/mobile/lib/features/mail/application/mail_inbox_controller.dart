@@ -154,9 +154,14 @@ class MailInboxController extends AsyncNotifier<List<MailMessageHeader>> {
   /// newer one no longer holds.
   int _lists = 0;
 
+  /// The fetch of the latest [refresh]. A build that was overtaken by it
+  /// answers with this instead of its own, older list: Riverpod would
+  /// otherwise publish the build's result over the newer one.
+  Future<List<MailMessageHeader>>? _latestRefresh;
+
   @override
   Future<List<MailMessageHeader>> build() async {
-    _lists++;
+    final int list = ++_lists;
     final account = ref.watch(mailAccountControllerProvider).value;
     if (account == null || !account.isSignedIn) {
       return const <MailMessageHeader>[];
@@ -175,17 +180,29 @@ class MailInboxController extends AsyncNotifier<List<MailMessageHeader>> {
     // already refused; [refresh] is the explicit retry.
     final MailFailure? rejected = ref.watch(mailCredentialsRejectionProvider);
     if (rejected != null) throw rejected;
-    final credentials = await ref
-        .read(mailAccountControllerProvider.notifier)
-        .requireCredentials();
-    final MailHeaderPage page = await ref
-        .read(mailGatewayProvider)
-        .fetchHeaders(
-          credentials,
-          mailboxPath: folder.path,
-          limit: kInboxLimit,
-        );
-    return page.headers;
+    // A refresh that began after this build answers instead of it, success
+    // or failure alike: its answer is the newer one. (A newer build would
+    // supersede this one anyway.)
+    Future<List<MailMessageHeader>>? overtakenBy() =>
+        list != _lists ? _latestRefresh : null;
+    try {
+      final credentials = await ref
+          .read(mailAccountControllerProvider.notifier)
+          .requireCredentials();
+      final MailHeaderPage page = await ref
+          .read(mailGatewayProvider)
+          .fetchHeaders(
+            credentials,
+            mailboxPath: folder.path,
+            limit: kInboxLimit,
+          );
+      return await (overtakenBy() ??
+          Future<List<MailMessageHeader>>.value(page.headers));
+    } catch (_) {
+      final Future<List<MailMessageHeader>>? newer = overtakenBy();
+      if (newer == null) rethrow;
+      return newer;
+    }
   }
 
   /// Manual refresh. For the INBOX this triggers a background sync (which
@@ -205,18 +222,20 @@ class MailInboxController extends AsyncNotifier<List<MailMessageHeader>> {
     final int generation = account.sessionGeneration;
     final int list = ++_lists;
     state = const AsyncLoading<List<MailMessageHeader>>();
+    final Future<List<MailMessageHeader>> fetching = () async {
+      final credentials = await account.requireCredentials();
+      final MailHeaderPage page = await ref
+          .read(mailGatewayProvider)
+          .fetchHeaders(
+            credentials,
+            mailboxPath: folder.path,
+            limit: kInboxLimit,
+          );
+      return page.headers;
+    }();
+    _latestRefresh = fetching;
     final AsyncValue<List<MailMessageHeader>> result = await AsyncValue.guard(
-      () async {
-        final credentials = await account.requireCredentials();
-        final MailHeaderPage page = await ref
-            .read(mailGatewayProvider)
-            .fetchHeaders(
-              credentials,
-              mailboxPath: folder.path,
-              limit: kInboxLimit,
-            );
-        return page.headers;
-      },
+      () => fetching,
     );
     // The list is read as UIDs of the folder selected NOW: another folder's
     // answer would make a tap open — and a delete remove — the message that
