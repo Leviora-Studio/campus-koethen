@@ -63,12 +63,8 @@ class NewsRepository {
       path: '/posts',
       cacheKey: CacheKeys.postsFirstPage(
         locale,
-        channelsParameter == null || channelsParameter.isEmpty
-            ? const <String>[]
-            : channelsParameter.split(','),
-        tagsParameter == null || tagsParameter.isEmpty
-            ? const <String>[]
-            : tagsParameter.split(','),
+        _filterOf(channelsParameter),
+        _filterOf(tagsParameter),
       ),
       locale: locale,
       query: <String, Object?>{
@@ -115,9 +111,7 @@ class NewsRepository {
           // path) — a later page reads the resolved bounds via [from]/[to].
           cacheKey: CacheKeys.postEvents(
             locale: locale,
-            channels: channelsParameter == null || channelsParameter.isEmpty
-                ? const <String>[]
-                : channelsParameter.split(','),
+            channels: _filterOf(channelsParameter),
             page: page,
             from: from ?? '-',
             to: to ?? '-',
@@ -158,3 +152,11 @@ final Provider<NewsRepository> newsRepositoryProvider =
         cache: ref.watch(contentCacheProvider),
       ),
     );
+
+/// A filter parameter as the cache key reads it: omitted stays `null`
+/// ("all"), empty stays empty ("none") — the two must never share an entry.
+List<String>? _filterOf(String? parameter) => switch (parameter) {
+  null => null,
+  '' => const <String>[],
+  final String csv => csv.split(','),
+};

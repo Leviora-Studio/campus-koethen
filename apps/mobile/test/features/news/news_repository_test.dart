@@ -28,6 +28,62 @@ Map<String, dynamic> get _article => <String, dynamic>{
 };
 
 void main() {
+  group('the offline copy of a filter', () {
+    // `null` omits a filter (everything), `''` sends it empty (deliberately
+    // nothing). Both used to share one cache entry, so offline the one could
+    // show what the other had loaded.
+    Future<void> expectSeparate({
+      required Future<Loaded<NewsPage>> Function(NewsRepository) loadNothing,
+      required Future<Loaded<NewsPage>> Function(NewsRepository) loadAll,
+    }) async {
+      final SafeContentCache cache = SafeContentCache(MemoryContentCache());
+      bool online = true;
+      final FakeHttpAdapter adapter = FakeHttpAdapter(
+        (_) => online
+            ? FakeHttpResponse(envelope(<Object>[]))
+            : const FakeHttpResponse(<String, Object>{}, statusCode: 503),
+      );
+      final NewsRepository repository = NewsRepository(
+        client: fakeApiClient(adapter),
+        cache: cache,
+      );
+
+      await loadNothing(repository);
+      online = false;
+
+      await expectLater(loadAll(repository), throwsA(isA<ApiFailure>()));
+    }
+
+    test('for channels is not the one of no channels', () async {
+      await expectSeparate(
+        loadNothing: (NewsRepository r) =>
+            r.fetchArticles(locale: 'de', channelsParameter: ''),
+        loadAll: (NewsRepository r) =>
+            r.fetchArticles(locale: 'de', channelsParameter: null),
+      );
+    });
+
+    test('for tags is not the one of zero tags', () async {
+      await expectSeparate(
+        loadNothing: (NewsRepository r) => r.fetchArticles(
+          locale: 'de',
+          channelsParameter: null,
+          tagsParameter: '',
+        ),
+        loadAll: (NewsRepository r) =>
+            r.fetchArticles(locale: 'de', channelsParameter: null),
+      );
+    });
+
+    test('for event channels is not the one of no channels', () async {
+      await expectSeparate(
+        loadNothing: (NewsRepository r) =>
+            r.fetchEventPosts(locale: 'de', channelsParameter: ''),
+        loadAll: (NewsRepository r) => r.fetchEventPosts(locale: 'de'),
+      );
+    });
+  });
+
   group('channels query parameter', () {
     test('is omitted when the repository is given null', () async {
       final FakeHttpAdapter adapter = FakeHttpAdapter(

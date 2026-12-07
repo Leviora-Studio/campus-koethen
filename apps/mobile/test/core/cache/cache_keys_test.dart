@@ -91,6 +91,38 @@ void main() {
       );
     });
 
+    test('an omitted filter keeps the key it always had; an empty one has '
+        'its own', () {
+      // Existing offline copies of the common case stay readable.
+      expect(CacheKeys.postsFirstPage('de', null), 'posts.page1.de..tags-');
+      expect(
+        CacheKeys.postsFirstPage('de', const <String>[]),
+        'posts.page1.de.-.tags-',
+      );
+      expect(
+        CacheKeys.postsFirstPage('de', null, const <String>[]),
+        'posts.page1.de..tags--',
+      );
+      expect(
+        CacheKeys.postEvents(
+          locale: 'de',
+          channels: const <String>[],
+          page: 1,
+          from: '-',
+          to: '-',
+        ),
+        isNot(
+          CacheKeys.postEvents(
+            locale: 'de',
+            channels: null,
+            page: 1,
+            from: '-',
+            to: '-',
+          ),
+        ),
+      );
+    });
+
     test('a short selection keeps its readable key', () {
       expect(
         CacheKeys.publicCalendarEvents(
