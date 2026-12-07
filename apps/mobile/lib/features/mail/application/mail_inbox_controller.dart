@@ -149,8 +149,14 @@ Future<List<MailMessageHeader>> _visibleInboxHeaders(Ref ref) async {
 /// and the list rebuilds via [mailCacheRevisionProvider]. Other folders are
 /// fetched online on demand — they are not cached.
 class MailInboxController extends AsyncNotifier<List<MailMessageHeader>> {
+  /// Counts the lists asked for — every build and [refresh] — so only the
+  /// latest may be shown: a slower, older answer would bring back what a
+  /// newer one no longer holds.
+  int _lists = 0;
+
   @override
   Future<List<MailMessageHeader>> build() async {
+    _lists++;
     final account = ref.watch(mailAccountControllerProvider).value;
     if (account == null || !account.isSignedIn) {
       return const <MailMessageHeader>[];
@@ -197,6 +203,7 @@ class MailInboxController extends AsyncNotifier<List<MailMessageHeader>> {
       mailAccountControllerProvider.notifier,
     );
     final int generation = account.sessionGeneration;
+    final int list = ++_lists;
     state = const AsyncLoading<List<MailMessageHeader>>();
     final AsyncValue<List<MailMessageHeader>> result = await AsyncValue.guard(
       () async {
@@ -214,7 +221,9 @@ class MailInboxController extends AsyncNotifier<List<MailMessageHeader>> {
     // The list is read as UIDs of the folder selected NOW: another folder's
     // answer would make a tap open — and a delete remove — the message that
     // has the same UID there.
-    if (!account.isSessionCurrent(generation) ||
+    if (list != _lists ||
+        !ref.mounted ||
+        !account.isSessionCurrent(generation) ||
         ref.read(selectedMailboxProvider).path != folder.path) {
       return;
     }

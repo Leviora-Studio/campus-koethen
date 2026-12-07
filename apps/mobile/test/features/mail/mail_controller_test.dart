@@ -1985,6 +1985,48 @@ void main() {
       );
     });
 
+    test('of two refreshes of a folder, the older answer cannot replace the '
+        'newer one', () async {
+      final FakeMailGateway gateway = FakeMailGateway(
+        inbox: <MailMessageHeader>[_hdr('8'), _hdr('7')],
+      );
+      final ProviderContainer container = _container(
+        gateway: gateway,
+        store: InMemoryMailCredentialStore()..write(_creds),
+      );
+      await container.read(mailAccountControllerProvider.future);
+      container.listen(mailInboxControllerProvider, (_, _) {});
+      container
+          .read(selectedMailboxProvider.notifier)
+          .select(const MailFolder(path: 'Sent', name: 'Sent'));
+      await container.read(mailInboxControllerProvider.future);
+      final MailInboxController inbox = container.read(
+        mailInboxControllerProvider.notifier,
+      );
+
+      // A slow refresh, then a second pull after 7 was deleted elsewhere.
+      final Completer<void> slow = Completer<void>();
+      gateway.fetchHeadersGate = slow;
+      final Future<void> first = inbox.refresh();
+      await pumpEventQueue();
+      gateway
+        ..fetchHeadersGate = null
+        ..inbox = <MailMessageHeader>[_hdr('8')];
+      await inbox.refresh();
+      // The slow answer was taken before the deletion.
+      gateway.inbox = <MailMessageHeader>[_hdr('8'), _hdr('7')];
+      slow.complete();
+      await first;
+
+      expect(
+        container
+            .read(mailInboxControllerProvider)
+            .requireValue
+            .map((MailMessageHeader h) => h.id),
+        <String>['8'],
+      );
+    });
+
     test('stays empty while signed out', () async {
       final container = _container(
         gateway: FakeMailGateway(
