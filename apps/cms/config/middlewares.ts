@@ -33,7 +33,14 @@ const config = ({ env }: Core.Config.Shared.ConfigParams): Core.Config.Middlewar
   // Deliberately omit `strapi::poweredBy`: disclosing the framework and its
   // version gives automated probes information the public CMS does not need
   // to advertise.
-  'strapi::query',
+  {
+    name: 'strapi::query',
+    // Strapi's qs default of 100 turns a `filters[…][$in][n]` list with more
+    // values into an object the database layer cannot read. The Campus API
+    // sends up to its MAX_FILTER_VALUES (300) channels or tags in one list;
+    // test/query-array-limit.test.ts keeps the two in step.
+    config: { arrayLimit: 300 },
+  },
   'strapi::body',
   'strapi::session',
   'strapi::favicon',
