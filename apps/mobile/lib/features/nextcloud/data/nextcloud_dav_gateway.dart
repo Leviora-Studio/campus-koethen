@@ -718,6 +718,7 @@ class NextcloudDavGateway implements NextcloudGateway, NextcloudContactImages {
           folder.statusCode != HttpStatus.methodNotAllowed) {
         throw const NextcloudFailure(NextcloudFailureKind.uploadFailed);
       }
+      await _ensureOwnContactFolder(account, directory);
     }
     final headers = await _putFile(
       account,
@@ -779,6 +780,15 @@ class NextcloudDavGateway implements NextcloudGateway, NextcloudContactImages {
         data['uid_file_owner'] != account.userId ||
         data['item_type'] != 'file' ||
         confirmedExpiry == null) {
+      // A link the server did create must not outlive the refusal: nothing
+      // records it, so nothing would revoke it before it expires.
+      if (shareId != null && shareId > 0) {
+        try {
+          await revokeContactImageShare(account, shareId);
+        } catch (_) {
+          // Reported as the refusal below; the link expires on its own.
+        }
+      }
       throw const NextcloudFailure(NextcloudFailureKind.shareFailed);
     }
     return NextcloudContactShare(
@@ -851,6 +861,79 @@ class NextcloudDavGateway implements NextcloudGateway, NextcloudContactImages {
     if (response.statusCode != HttpStatus.notFound &&
         !_successfulMutationStatus(response.statusCode)) {
       throw const NextcloudFailure(failure);
+    }
+  }
+
+  /// The contact-card folders must be the account's own (AGENTS.md: "eigener
+  /// Unterordner"). A folder another account shared under the same name is
+  /// mounted in the root as well, and MKCOL then answers 405 exactly as for
+  /// an own one: the picture would be written into that account's storage,
+  /// beyond the reach of the cleanup. Checked before anything goes into it.
+  Future<void> _ensureOwnContactFolder(
+    NextcloudCredential account,
+    String directory,
+  ) async {
+    const NextcloudFailure refused = NextcloudFailure(
+      NextcloudFailureKind.uploadFailed,
+    );
+    final Response<String> response;
+    try {
+      response = await _dio.requestUri<String>(
+        _profile.davUri(userId: account.userId, path: directory),
+        data: _ownershipPropfindBody,
+        options: Options(
+          method: 'PROPFIND',
+          responseType: ResponseType.plain,
+          followRedirects: false,
+          contentType: 'application/xml; charset=utf-8',
+          headers: <String, Object?>{
+            ..._authorizedHeaders(account.loginName, account.appPassword),
+            'Depth': '0',
+          },
+        ),
+      );
+    } on DioException catch (error) {
+      throw _mapDio(error, mutation: NextcloudFailureKind.uploadFailed);
+    }
+    final String body = response.data ?? '';
+    final String? mediaType = _responseMediaType(response.headers);
+    if (response.statusCode != HttpStatus.multiStatus ||
+        (mediaType != 'application/xml' && mediaType != 'text/xml') ||
+        body.length > _maxListingCharacters ||
+        _unsafeXmlDeclaration.hasMatch(body)) {
+      throw refused;
+    }
+    final XmlElement root;
+    try {
+      root = XmlDocument.parse(body).rootElement;
+    } on XmlException {
+      throw refused;
+    }
+    final List<XmlElement> responses = root.childElements
+        .where((XmlElement element) => _isDavElement(element, 'response'))
+        .toList(growable: false);
+    if (!_isDavElement(root, 'multistatus') || responses.length != 1) {
+      throw refused;
+    }
+    String? owner;
+    String? permissions;
+    for (final XmlElement propertySet in _successfulProperties(
+      responses.single,
+    )) {
+      for (final XmlElement property in propertySet.childElements) {
+        if (property.name.namespaceUri != _ownCloudNamespace) continue;
+        if (property.name.local == 'owner-id') owner = property.innerText;
+        if (property.name.local == 'permissions') {
+          permissions = property.innerText;
+        }
+      }
+    }
+    // `S`: shared with this account; `M`: a mount such as external storage.
+    if (owner?.trim() != account.userId ||
+        permissions == null ||
+        permissions.contains('S') ||
+        permissions.contains('M')) {
+      throw refused;
     }
   }
 
@@ -1172,6 +1255,15 @@ bool _listEquals(List<String> a, List<String> b) {
 const int _maxListingCharacters = 4 * 1024 * 1024;
 const int _maxListingEntries = 10000;
 const String _davNamespace = 'DAV:';
+const String _ownCloudNamespace = 'http://owncloud.org/ns';
+
+const String _ownershipPropfindBody = '''<?xml version="1.0" encoding="utf-8"?>
+<d:propfind xmlns:d="DAV:" xmlns:oc="http://owncloud.org/ns">
+  <d:prop>
+    <oc:owner-id/>
+    <oc:permissions/>
+  </d:prop>
+</d:propfind>''';
 final RegExp _controlCharacters = RegExp(r'[\x00-\x1f\x7f]');
 final RegExp _unsafeXmlDeclaration = RegExp(
   r'<!\s*(?:DOCTYPE|ENTITY)\b',

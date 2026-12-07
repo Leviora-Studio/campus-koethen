@@ -609,8 +609,18 @@ void main() {
         (null, 1, false),
         ('2027-01-03 23:59:59', 3, false),
       ]) {
+        final revoked = <String>[];
         final gateway = _gateway(
           _Adapter((request) {
+            if (request.method == 'DELETE') {
+              revoked.add(request.uri.pathSegments.last);
+              return _Response.json({
+                'ocs': {
+                  'meta': {'statuscode': 200},
+                  'data': <String, Object?>{},
+                },
+              });
+            }
             expect(request.data, {
               'path': '$contactImageDirectory/$filename',
               'shareType': '3',
@@ -644,8 +654,11 @@ void main() {
             expiration == '2027-01-03 00:00:00',
           );
           expect(share.expiry.isDue(DateTime(2027, 1, 4)), isTrue);
+          expect(revoked, isEmpty);
         } else {
           await expectLater(result, throwsA(isA<NextcloudFailure>()));
+          // A link the server did create must not outlive the refusal.
+          expect(revoked, ['42']);
         }
       }
     },
@@ -749,18 +762,63 @@ void main() {
           return const _Response('', 405);
         }
         if (methods.length == 2) {
+          expect(request.headers['Depth'], '0');
+          expect(path, ['ZZ-Campi Anhalt']);
+          return _folderOwnership('ZZ-Campi%20Anhalt');
+        }
+        if (methods.length == 3) {
           expect(path, ['ZZ-Campi Anhalt', 'Freigegebene Bilder']);
           return const _Response('', 201);
+        }
+        if (methods.length == 4) {
+          expect(path, ['ZZ-Campi Anhalt', 'Freigegebene Bilder']);
+          return _folderOwnership('ZZ-Campi%20Anhalt/Freigegebene%20Bilder');
         }
         expect(request.headers['If-None-Match'], '*');
         expect(path, ['ZZ-Campi Anhalt', 'Freigegebene Bilder', filename]);
         return const _Response('', 201);
       });
       await _gateway(adapter).uploadContactImage(_credential, filename, png);
-      expect(methods, ['MKCOL', 'MKCOL', 'PUT']);
+      expect(methods, ['MKCOL', 'PROPFIND', 'MKCOL', 'PROPFIND', 'PUT']);
       expect(adapter.requestBytes, png);
     },
   );
+
+  test('contact upload refuses a folder of the same name that is not the '
+      'account\'s own, before anything is written into it', () async {
+    // Another account can share a folder named like the app's and
+    // Nextcloud mounts it in the root, where MKCOL then answers 405 as
+    // for an own folder: the picture would land in their storage.
+    final png = base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a+YQAAAAASUVORK5CYII=',
+    );
+    const filename = 'contact-card-00000000000000000000000000000000.png';
+    for (final (owner, permissions) in <(String?, String)>[
+      ('someone-else', 'SRGDNVCK'),
+      ('student-id', 'SRGDNVCK'),
+      ('student-id', 'MRGDNVCK'),
+      (null, 'RGDNVCK'),
+    ]) {
+      final methods = <String>[];
+      final gateway = _gateway(
+        _Adapter((request) {
+          methods.add(request.method);
+          if (request.method == 'MKCOL') return const _Response('', 405);
+          return _folderOwnership(
+            'ZZ-Campi%20Anhalt',
+            owner: owner,
+            permissions: permissions,
+          );
+        }),
+      );
+      await expectLater(
+        gateway.uploadContactImage(_credential, filename, png),
+        throwsA(isA<NextcloudFailure>()),
+        reason: '$owner $permissions',
+      );
+      expect(methods, ['MKCOL', 'PROPFIND'], reason: '$owner $permissions');
+    }
+  });
 
   test(
     'contact cleanup treats an absent copy as success and never deletes a folder',
@@ -906,3 +964,22 @@ const String _multistatus = '''<?xml version="1.0"?>
     <d:propstat><d:prop><d:displayname>Übung 1.pdf</d:displayname><d:getcontentlength>42</d:getcontentlength><d:getcontenttype>application/pdf</d:getcontenttype><d:getlastmodified>Sun, 04 Oct 2026 10:00:00 GMT</d:getlastmodified><d:resourcetype/></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat>
   </d:response>
 </d:multistatus>''';
+
+/// A Depth-0 PROPFIND answer for a contact-card folder at [encodedPath].
+_Response _folderOwnership(
+  String encodedPath, {
+  String? owner = 'student-id',
+  String permissions = 'RGDNVCK',
+}) => _Response(
+  '''<?xml version="1.0"?>
+<d:multistatus xmlns:d="DAV:" xmlns:oc="http://owncloud.org/ns">
+  <d:response>
+    <d:href>/remote.php/dav/files/student-id/$encodedPath/</d:href>
+    <d:propstat><d:prop>${owner == null ? '' : '<oc:owner-id>$owner</oc:owner-id>'}<oc:permissions>$permissions</oc:permissions></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat>
+  </d:response>
+</d:multistatus>''',
+  207,
+  const <String, List<String>>{
+    'content-type': <String>['application/xml; charset=utf-8'],
+  },
+);

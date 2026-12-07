@@ -105,7 +105,11 @@ Die Funktion „Kontaktkarten“ verwendet den bestehenden Nextcloud-Dateizugang
 bleibt zunächst lokal und wird für die Karte als quadratisches PNG mit höchstens 512 × 512
 Pixeln ohne Kamerametadaten neu kodiert. Vor dem Upload muss die Person bestätigen, dass jede
 Person mit dem Link die Kopie abrufen kann. Die App legt bei Bedarf `/ZZ-Campi Anhalt` und darin
-`Freigegebene Bilder` mit `MKCOL` an; „ZZ“ sortiert den Ordner der App hinter die eigenen Ordner. Für jede Freigabe lädt die App eine eigene
+`Freigegebene Bilder` mit `MKCOL` an; „ZZ“ sortiert den Ordner der App hinter die eigenen Ordner. Nach
+jedem `MKCOL` prüft ein `PROPFIND` (`Depth: 0`), dass der Ordner dem eigenen Konto gehört
+(`oc:owner-id`) und weder eine erhaltene Freigabe noch ein Mount ist (`oc:permissions` ohne `S`
+und `M`). Ein gleichnamiger Ordner, den ein anderes Konto teilt, würde sonst ebenfalls mit 405
+antworten, und das Bild landete in dessen Speicher. Für jede Freigabe lädt die App eine eigene
 `contact-card-<zufällige 128-Bit-ID>.png` per WebDAV mit `If-None-Match: *` hoch.
 
 Die OCS-Share-API erhält `shareType=3`, `permissions=1` und `expireDate=YYYY-MM-DD`
@@ -114,7 +118,8 @@ Die OCS-Share-API erhält `shareType=3`, `permissions=1` und `expireDate=YYYY-MM
 Dateipfad, das eigene Konto als Dateieigentümer und eine öffentliche Nur-Lese-Freigabe für
 eine Datei bestätigen. Bei eingeschalteter Föderation kann Nextcloud das Leserecht
 zusammen mit dem Föderationsbit bestätigen (`17`). Schreib-, Erstell- und Löschrechte
-führen zur Ablehnung. Nextcloud 34 bestätigt öffentliche Links mit `23:59:59` am
+führen zur Ablehnung. Hat der Server bei einer abgelehnten Antwort dennoch eine Freigabe mit
+gültiger ID angelegt, widerruft die App sie sofort. Nextcloud 34 bestätigt öffentliche Links mit `23:59:59` am
 gewählten Tag. Die App übernimmt die bestätigte Uhrzeit für die Bereinigung. Die Karte
 kann ohne Bild freigegeben werden, wenn Nextcloud die Freigabe ablehnt.
 
