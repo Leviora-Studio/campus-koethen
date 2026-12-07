@@ -102,6 +102,64 @@ void main() {
     );
   });
 
+  test('the loaded window is made of Berlin days, not UTC days', () async {
+    // `meta.from`/`meta.to` name Europe/Berlin calendar days. Read as UTC
+    // days, the window reached two hours into the day after `to`: an event
+    // at 00:30 there was "missing" from a load that never covered it.
+    final store = MemorySavedEventsStore();
+    await store.writeAll([
+      // 2026-09-01 00:30 Berlin (CEST): the day after the window.
+      _snapshot(
+        eventRef: 'post:after',
+        start: DateTime.utc(2026, 8, 31, 22, 30),
+      ),
+      // 2026-08-01 00:30 Berlin: the first day of the window, but still
+      // July 31 in UTC.
+      _snapshot(
+        eventRef: 'post:first',
+        start: DateTime.utc(2026, 7, 31, 22, 30),
+      ),
+    ]);
+    final adapter = FakeHttpAdapter(
+      (_) => FakeHttpResponse(
+        envelope(
+          [],
+          meta: {
+            'from': '2026-08-01',
+            'to': '2026-08-31',
+            'pagination': {
+              'page': 1,
+              'pageSize': 50,
+              'total': 0,
+              'totalPages': 1,
+            },
+          },
+        ),
+      ),
+    );
+    final container = ProviderContainer(
+      overrides: [
+        savedEventsStoreProvider.overrideWithValue(store),
+        localeCodeProvider.overrideWithValue('de'),
+        contentCacheProvider.overrideWithValue(
+          SafeContentCache(MemoryContentCache()),
+        ),
+        apiClientProvider.overrideWithValue(fakeApiClient(adapter)),
+      ],
+    );
+    addTearDown(container.dispose);
+    await container.read(savedEventsControllerProvider.future);
+    await container.read(eventPostsOverviewProvider.future);
+
+    final Map<String, bool> orphaned = {
+      for (final s
+          in container.read(savedEventsControllerProvider).requireValue)
+        s.eventRef: s.isOrphaned,
+    };
+    expect(orphaned['post:after'], isFalse, reason: 'outside the window');
+    expect(orphaned['post:first'], isTrue, reason: 'inside it, and missing');
+  });
+
   group('snapshot completeness', () {
     // Regression for LEVIORA-115 F2: a snapshot has to be self-contained,
     // because the saved list is the one that has to work offline.

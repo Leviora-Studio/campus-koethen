@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/locale/locale_providers.dart';
 import '../../../core/network/api_meta.dart';
 import '../../../core/network/loaded.dart';
+import '../../../core/time/campus_day.dart';
 import '../../../core/time/clock.dart';
 import '../../calendar/application/public_calendar_providers.dart';
 import '../../calendar/data/public_calendars_repository.dart';
@@ -76,17 +77,16 @@ Future<void> _reconcileSavedPostEvents(Ref ref, EventPostsResult result) async {
       );
 }
 
-/// `meta.from`/`meta.to` are `YYYY-MM-DD` dates in the API's UTC business
-/// day. `from` is read as the inclusive lower bound at UTC midnight.
-DateTime? _parseWindowStart(String? isoDate) =>
-    isoDate == null ? null : DateTime.tryParse('${isoDate}T00:00:00.000Z');
+/// `meta.from`/`meta.to` are `YYYY-MM-DD` Europe/Berlin calendar days. `from`
+/// is read as the inclusive lower bound at Berlin midnight; read as a UTC
+/// day it began and ended up to two hours late.
+DateTime? _parseWindowStart(String? isoDate) => campusDayStart(isoDate);
 
 /// `to` names the last INCLUDED day, so the exclusive upper bound the
-/// window-membership check needs is the midnight that starts the day after.
-DateTime? _parseWindowEndExclusive(String? isoDate) {
-  final DateTime? start = _parseWindowStart(isoDate);
-  return start?.add(const Duration(days: 1));
-}
+/// window-membership check needs is the Berlin midnight that starts the day
+/// after.
+DateTime? _parseWindowEndExclusive(String? isoDate) =>
+    campusDayEndExclusive(isoDate);
 
 /// All public-calendar events in the server's default window.
 final FutureProvider<Loaded<List<PublicCalendarEvent>>>
