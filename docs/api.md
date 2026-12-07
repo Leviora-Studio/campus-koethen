@@ -233,6 +233,10 @@ von `GET /v1/posts/channels`, `GET /v1/calendars` und `GET /v1/calendars/all`.
 Der Name ist ein Ortsname und in allen Sprachen gleich; `translationFallback` ist daher immer
 `false`. `slug` ist stabil und **nicht** lokalisiert.
 
+Einzelne fehlerhafte Einträge entfallen. Liefert das CMS keine Liste oder eine Liste, von der kein
+einziger Eintrag verwendbar ist, antwortet die API mit `UPSTREAM_UNAVAILABLE` statt mit einer leeren
+Liste: Eine leere Erfolgsantwort würde die zuletzt gültige Liste der App ersetzen.
+
 ### `GET /v1/posts/tags`
 
 Nur **aktive** Tags, sortiert nach `name`, dann `slug`. Tags sind vollständig dynamisch: ein

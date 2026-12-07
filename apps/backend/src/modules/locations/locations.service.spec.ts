@@ -57,6 +57,23 @@ describe('LocationsService', () => {
     }
   });
 
+  it('reports a list in which no entry is usable as an upstream error', async () => {
+    // Entries came back, so locations exist: a list that maps to nothing is a
+    // broken answer (a changed schema, say), and served as an empty success
+    // it would replace the app's last good list just the same.
+    const { service: locations } = service(() => ({
+      data: [location('Kaputt', 'Kaputt'), 'not an object', { id: 3 }],
+    }));
+
+    await expect(locations.list()).rejects.toMatchObject({ code: 'UPSTREAM_UNAVAILABLE' });
+  });
+
+  it('serves an empty list when the CMS has no active location', async () => {
+    const { service: locations } = service(() => ({ data: [] }));
+
+    expect(await locations.list()).toEqual([]);
+  });
+
   it('serves a repeat request from the cache', async () => {
     const { service: locations, get } = service(() => ({ data: [location('demo-a', 'Demo A')] }));
 

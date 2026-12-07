@@ -56,6 +56,11 @@ export class LocationsService {
       seen.add(location.slug);
       locations.push(location);
     }
+    // Entries came back, so locations exist; a list of which none is usable
+    // is a broken answer for the same reason.
+    if (entries.length > 0 && locations.length === 0) {
+      throw new ApiError('UPSTREAM_UNAVAILABLE');
+    }
     return locations.sort(
       (a, b) => a.name.localeCompare(b.name, 'de') || a.slug.localeCompare(b.slug),
     );
