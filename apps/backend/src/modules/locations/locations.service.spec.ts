@@ -48,6 +48,15 @@ describe('LocationsService', () => {
     expect(await locations.list()).toEqual([{ slug: 'demo-a', name: 'Demo A' }]);
   });
 
+  it('reports a response that is not a list as an upstream error, not as no locations', async () => {
+    // Served as an empty success, it was cached by the app over the last good
+    // list, and the group forms lost their location choices (AGENTS.md §4).
+    for (const body of [{}, { data: null }, { data: { id: 1 } }, null]) {
+      const { service: locations } = service(() => body);
+      await expect(locations.list()).rejects.toMatchObject({ code: 'UPSTREAM_UNAVAILABLE' });
+    }
+  });
+
   it('serves a repeat request from the cache', async () => {
     const { service: locations, get } = service(() => ({ data: [location('demo-a', 'Demo A')] }));
 

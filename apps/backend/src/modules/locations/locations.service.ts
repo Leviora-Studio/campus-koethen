@@ -42,7 +42,12 @@ export class LocationsService {
       }
       throw new ApiError('UPSTREAM_UNAVAILABLE');
     }
-    const entries = Array.isArray(response?.data) ? response.data : [];
+    // A body that is not a list is a broken answer, not "no locations":
+    // served as an empty success, it would replace the app's last good list.
+    if (!Array.isArray(response?.data)) {
+      throw new ApiError('UPSTREAM_UNAVAILABLE');
+    }
+    const entries: unknown[] = response.data;
     const seen = new Set<string>();
     const locations: LocationDto[] = [];
     for (const entry of entries) {

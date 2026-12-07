@@ -26,6 +26,24 @@ const GradeCredentials _creds = GradeCredentials(
   password: 'test-pw',
 );
 
+/// A grade cache whose first wipe waits until the test fails it, while
+/// every later wipe works.
+class _FirstClearHeldCache extends InMemoryGradeCacheStore {
+  final Completer<void> firstClearStarted = Completer<void>();
+  final Completer<Object> _firstClearError = Completer<Object>();
+
+  void failFirstClear(Object error) => _firstClearError.complete(error);
+
+  @override
+  Future<void> clear() async {
+    if (!firstClearStarted.isCompleted) {
+      firstClearStarted.complete();
+      throw await _firstClearError.future;
+    }
+    return super.clear();
+  }
+}
+
 ProviderContainer _container({
   required FakeGradesGateway gateway,
   required InMemoryGradeCredentialStore store,
@@ -1262,6 +1280,37 @@ void main() {
 
       expect(await store.read(), isNull);
       expect(await portalStore.read(), isNull);
+      expect(
+        c.read(gradeAccountControllerProvider).requireValue.isSignedIn,
+        isFalse,
+      );
+    });
+
+    test('a portal switch whose cache wipe fails after a deletion does not '
+        'sign the account back in', () async {
+      final _FirstClearHeldCache cache = _FirstClearHeldCache();
+      final InMemoryGradeCredentialStore store = InMemoryGradeCredentialStore()
+        ..write(_creds);
+      final InMemoryGradePortalStore portalStore = InMemoryGradePortalStore()
+        ..write(GradePortal.hisInOne);
+      final ProviderContainer c = _container(
+        gateway: FakeGradesGateway(),
+        store: store,
+        cache: cache,
+        clock: MutableClock(t0),
+        portalStore: portalStore,
+      );
+      await c.read(gradeAccountControllerProvider.future);
+
+      final Future<Object?> switchFailure = c
+          .read(gradeAccountControllerProvider.notifier)
+          .switchPortal(GradePortal.hisQisLegacy)
+          .then<Object?>((_) => null, onError: (Object error) => error);
+      await cache.firstClearStarted.future;
+      await c.read(gradeAccountControllerProvider.notifier).deleteEverything();
+      cache.failFirstClear(StateError('wipe incomplete'));
+
+      expect(await switchFailure, isNotNull);
       expect(
         c.read(gradeAccountControllerProvider).requireValue.isSignedIn,
         isFalse,

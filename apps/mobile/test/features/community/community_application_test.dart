@@ -969,6 +969,44 @@ void main() {
       },
     );
 
+    test('older messages that arrive after the chat was reloaded are not '
+        'joined to it with a gap', () async {
+      local.messages['demo0001'] = <TalkMessage>[
+        for (int id = 201; id <= 300; id++) m(id),
+      ];
+      api
+        ..chat = <TalkMessage>[for (int id = 500; id > 400; id--) m(id)]
+        ..holdOlder = Completer<void>();
+      final ProviderContainer c = container();
+      final ProviderSubscription<AsyncValue<TalkChatState>> sub = c.listen(
+        talkChatControllerProvider('demo0001'),
+        (_, _) {},
+      );
+      await c.read(talkChatControllerProvider('demo0001').future);
+      // Scrolled up before the refresh behind the cached messages is back.
+      final Future<void> older = c
+          .read(talkChatControllerProvider('demo0001').notifier)
+          .loadOlder();
+      await pumpEventQueue();
+      expect(
+        c.read(talkChatControllerProvider('demo0001')).value!.messages.first.id,
+        401,
+      );
+      api
+        ..chat = <TalkMessage>[for (int id = 200; id > 100; id--) m(id)]
+        ..holdOlder!.complete();
+      await older;
+
+      final List<int> ids = c
+          .read(talkChatControllerProvider('demo0001'))
+          .value!
+          .messages
+          .map((TalkMessage x) => x.id)
+          .toList();
+      expect(ids, <int>[for (int id = 401; id <= 500; id++) id]);
+      sub.close();
+    });
+
     group('expired messages', () {
       TalkMessage expiring(int id, DateTime at) => TalkMessage(
         id: id,

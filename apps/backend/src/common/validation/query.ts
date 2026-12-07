@@ -46,8 +46,13 @@ export const paginationSchema = z.object({
  * a list serve a catalogue an editor maintains by hand — a request naming more
  * channels or tags than exist is not a real one, and answering it with a clear
  * 400 is cheaper for everyone than forwarding it (AGENTS.md §7).
+ *
+ * The bound is the size of those catalogues (`/v1/channels` and `/v1/tags`
+ * serve up to 100 entries): the app sends the selection whenever it is not
+ * the whole catalogue, so any smaller bound fails the feed once the
+ * catalogue outgrows it.
  */
-export const MAX_FILTER_VALUES = 25;
+export const MAX_FILTER_VALUES = 100;
 export const MAX_FILTER_VALUE_LENGTH = 100;
 
 /** Splits a CSV filter and enforces {@link MAX_FILTER_VALUES}. */

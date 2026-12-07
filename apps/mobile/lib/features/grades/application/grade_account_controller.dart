@@ -316,6 +316,8 @@ class GradeAccountController extends AsyncNotifier<GradeAccountState> {
     } on SessionInvalidated {
       rethrow;
     } catch (_) {
+      // Restoring would undo a deletion that ran during the wipe.
+      _ensureNoDeletionSince(deletions);
       if (previous != null) {
         _sessions.activate((username: username, portal: previous));
       }

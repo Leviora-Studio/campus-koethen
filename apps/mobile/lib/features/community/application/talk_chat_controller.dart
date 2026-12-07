@@ -506,9 +506,11 @@ class TalkChatController extends AsyncNotifier<TalkChatState> {
     final TalkChatPage page = await _talk.run(
       (api, c) => api.messages(c, token, lastKnownMessageId: oldest),
     );
-    // The poll may have brought newer messages meanwhile.
+    // The poll may have brought newer messages meanwhile. A reload that
+    // replaced the chat with Talk's newest page leaves this page apart from
+    // it: joined, the messages in between would be missing unnoticed.
     final TalkChatState? latest = state.value;
-    if (latest == null) return;
+    if (latest == null || oldestMessageId(latest.messages) != oldest) return;
     final List<TalkMessage> merged = mergeChatMessages(latest.messages, page);
     await _publish(merged, canLoadOlder: page.messages.length >= 100);
   }

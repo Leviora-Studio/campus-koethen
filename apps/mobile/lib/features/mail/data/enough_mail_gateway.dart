@@ -199,7 +199,13 @@ class EnoughMailGateway implements MailGateway {
           throw const MailFailure(MailFailureKind.tls);
         }
         // enough_mail performs the mandatory second EHLO inside startTls().
-        await client.startTls().timeout(_commandTimeout);
+        final SmtpResponse upgrade = await client.startTls().timeout(
+          _commandTimeout,
+        );
+        // Only a 2xx reply upgrades the socket. enough_mail lets a 1xx reply
+        // through without an error, and the password would then follow in
+        // the clear to whoever sent it.
+        if (!upgrade.isOkStatus) throw const MailFailure(MailFailureKind.tls);
         await stopIfSettled();
         await client
             .authenticate(

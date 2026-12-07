@@ -121,7 +121,7 @@ export class PostsController {
   @ApiQuery({
     name: 'channels',
     required: false,
-    description: 'Comma-separated channel slugs. At most 25, each at most 100 characters.',
+    description: 'Comma-separated channel slugs. At most 100, each at most 100 characters.',
   })
   @ApiQuery({ name: 'page', required: false, type: Number, description: 'Max 10000.' })
   @ApiQuery({ name: 'pageSize', required: false, type: Number, description: 'Max 50.' })
@@ -192,12 +192,12 @@ export class PostsController {
   @ApiQuery({
     name: 'channels',
     required: false,
-    description: 'Comma-separated channel slugs. At most 25, each at most 100 characters.',
+    description: 'Comma-separated channel slugs. At most 100, each at most 100 characters.',
   })
   @ApiQuery({
     name: 'tags',
     required: false,
-    description: 'Comma-separated tag slugs. At most 25, each at most 100 characters.',
+    description: 'Comma-separated tag slugs. At most 100, each at most 100 characters.',
   })
   @ApiQuery({ name: 'page', required: false, type: Number, description: 'Max 10000.' })
   @ApiQuery({ name: 'pageSize', required: false, type: Number, description: 'Max 50.' })

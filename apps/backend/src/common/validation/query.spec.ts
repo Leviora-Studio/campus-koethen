@@ -60,6 +60,13 @@ describe('list filter parsing', () => {
         });
       });
 
+      it('accepts a selection of every catalogue entry but one', () => {
+        // The channel and tag catalogues are served with up to 100 entries,
+        // and the app sends the selection whenever it is not everything: a
+        // smaller bound failed the whole feed once the catalogue grew past it.
+        expect(parse(listOf(99)).values).toHaveLength(99);
+      });
+
       it(`accepts exactly ${MAX_FILTER_VALUES} values`, () => {
         expect(parse(listOf(MAX_FILTER_VALUES)).values).toHaveLength(MAX_FILTER_VALUES);
       });
