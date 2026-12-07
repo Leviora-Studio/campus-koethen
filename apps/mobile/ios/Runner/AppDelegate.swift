@@ -44,11 +44,6 @@ import flutter_local_notifications
     FlutterMethodChannel(name: "campus_koethen/voice_recorder", binaryMessenger: messenger)
       .setMethodCallHandler(voiceRecorder.handle)
   }
-
-  override func applicationWillResignActive(_ application: UIApplication) {
-    moodleAudioBridge?.stop()
-    super.applicationWillResignActive(application)
-  }
 }
 
 /// Records a chat voice message while the user holds the recording open:
@@ -231,10 +226,22 @@ private final class MoodleAudioBridge: NSObject, AVAudioPlayerDelegate {
     session = nil
   }
 
+  private var deactivation: NSObjectProtocol?
+
   init(messenger: FlutterBinaryMessenger) {
     channel = FlutterMethodChannel(name: "dev.erikengler.campuskoethen/moodle_audio", binaryMessenger: messenger)
     super.init()
     channel.setMethodCallHandler { [weak self] call, result in self?.handle(call, result: result) }
+    // The app uses the scene life cycle, under which iOS no longer calls
+    // applicationWillResignActive. Leaving the foreground stops playback, as
+    // onPause does on Android.
+    deactivation = NotificationCenter.default.addObserver(
+      forName: UIScene.willDeactivateNotification, object: nil, queue: .main
+    ) { [weak self] _ in self?.stop() }
+  }
+
+  deinit {
+    if let deactivation { NotificationCenter.default.removeObserver(deactivation) }
   }
 
   func audioPlayerDidFinishPlaying(_ finished: AVAudioPlayer, successfully flag: Bool) {
