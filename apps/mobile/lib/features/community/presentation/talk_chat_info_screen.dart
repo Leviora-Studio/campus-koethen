@@ -416,7 +416,10 @@ class _Members extends ConsumerWidget {
             title: Text(l10n.communityInfoAddModerator),
             onTap: () async {
               await showCommunityModeratorSheet(context, room.token);
-              ref.invalidate(talkParticipantsProvider(room.token));
+              // The info page can close under the sheet; `ref` is gone then.
+              if (context.mounted) {
+                ref.invalidate(talkParticipantsProvider(room.token));
+              }
             },
           ),
         if (list != null)

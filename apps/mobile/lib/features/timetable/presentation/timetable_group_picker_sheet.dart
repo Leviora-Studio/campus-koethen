@@ -119,6 +119,10 @@ class _TimetableGroupPickerListState
         final TimetableGroup? group = current?.groups
             .where((TimetableGroup candidate) => candidate.id == value)
             .firstOrNull;
+        // Read before the first await: the sheet can be swiped away while
+        // the group is written, and `ref` is unusable once it is gone. The
+        // choice was made either way and must still be saved.
+        final SettingsController settings = ref.read(settingsProvider.notifier);
         if (group != null) {
           await ref
               .read(timetableRepositoryProvider)
@@ -128,7 +132,7 @@ class _TimetableGroupPickerListState
                 meta: current!.meta,
               );
         }
-        await ref.read(settingsProvider.notifier).setTimetableGroup(value);
+        await settings.setTimetableGroup(value);
         if (mounted && widget.dismissOnSelection) await navigator.maybePop();
       },
       child: CustomScrollView(

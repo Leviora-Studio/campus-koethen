@@ -1,6 +1,9 @@
 // Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
+import 'dart:async';
+
+import 'package:campus_koethen/core/cache/content_cache.dart';
 import 'package:campus_koethen/core/network/api_meta.dart';
 import 'package:campus_koethen/core/network/loaded.dart';
 import 'package:campus_koethen/core/network/network_providers.dart';
@@ -8,6 +11,7 @@ import 'package:campus_koethen/core/prefs/key_value_store.dart';
 import 'package:campus_koethen/core/prefs/preference_keys.dart';
 import 'package:campus_koethen/features/timetable/application/timetable_providers.dart';
 import 'package:campus_koethen/features/timetable/data/timetable_models.dart';
+import 'package:campus_koethen/features/timetable/data/timetable_repository.dart';
 import 'package:campus_koethen/features/timetable/presentation/timetable_group_picker_sheet.dart';
 import 'package:campus_koethen/features/timetable/presentation/timetable_subscriptions_sheet.dart';
 import 'package:dio/dio.dart';
@@ -118,6 +122,45 @@ void main() {
             'not lost behind it with no way to scroll it into view',
       );
     });
+  });
+
+  testWidgets('a choice still lands when the sheet closes while it is being '
+      'remembered', (WidgetTester tester) async {
+    const TimetableGroup chosen = TimetableGroup(
+      id: 'chosen',
+      shortName: 'AIN2',
+    );
+    final _SlowRememberRepository repository = _SlowRememberRepository();
+    final ProviderContainer container = await pumpScreen(
+      tester,
+      const Scaffold(body: TimetableGroupPickerList()),
+      overrides: <Override>[
+        timetableRepositoryProvider.overrideWithValue(repository),
+        timetableGroupSearchProvider('').overrideWith(
+          () => FixedTimetableGroupSearchController(
+            fixedTimetableGroupSearch(const <TimetableGroup>[chosen]),
+          ),
+        ),
+      ],
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('AIN2'));
+    await tester.pump();
+    expect(repository.pending, isTrue);
+
+    // The sheet is swiped away while the group is still being written.
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const SizedBox.shrink(),
+      ),
+    );
+    repository.finish();
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(container.read(selectedTimetableGroupIdProvider), chosen.id);
   });
 
   testWidgets('additional group and module sheets survive 200 percent text', (
@@ -258,4 +301,30 @@ void main() {
     expect(find.text('ZZZ9'), findsOneWidget);
     expect(find.text('AAA1'), findsNothing);
   });
+}
+
+/// Holds `rememberGroup` open until the test lets it finish.
+class _SlowRememberRepository extends TimetableRepository {
+  _SlowRememberRepository()
+    : super(
+        client: fakeApiClient(
+          FakeHttpAdapter((RequestOptions _) => FakeHttpResponse(envelope([]))),
+        ),
+        cache: MemoryContentCache(),
+      );
+
+  final Completer<void> _remembered = Completer<void>();
+  bool pending = false;
+
+  void finish() => _remembered.complete();
+
+  @override
+  Future<void> rememberGroup({
+    required String locale,
+    required TimetableGroup group,
+    required ApiMeta meta,
+  }) {
+    pending = true;
+    return _remembered.future;
+  }
 }
