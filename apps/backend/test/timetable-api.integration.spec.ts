@@ -20,6 +20,9 @@ describe('/v1/timetable (integration)', () => {
   let prisma: PrismaClient;
   let groupId: string;
   let periodId: string;
+  // Test files share one process (`--runInBand`): the flag is put back, or
+  // every file after this one would run with WebUntis switched on.
+  const webuntisEnabledBefore = process.env['WEBUNTIS_ENABLED'];
 
   beforeAll(async () => {
     process.env['WEBUNTIS_ENABLED'] = 'true';
@@ -37,6 +40,11 @@ describe('/v1/timetable (integration)', () => {
   afterAll(async () => {
     await app?.close();
     await prisma?.$disconnect();
+    if (webuntisEnabledBefore === undefined) {
+      delete process.env['WEBUNTIS_ENABLED'];
+    } else {
+      process.env['WEBUNTIS_ENABLED'] = webuntisEnabledBefore;
+    }
   });
 
   beforeEach(async () => {
