@@ -244,7 +244,7 @@ services:
       SEED_DEMO_CONTENT: '${SEED_DEMO_CONTENT:-false}'
       # Unset would mean the plugin default of 1 GB per file against a volume
       # with no quota; the editor role is the lower of the two roles.
-      UPLOAD_SIZE_LIMIT_BYTES: ${UPLOAD_SIZE_LIMIT_BYTES:-26214400}
+      UPLOAD_SIZE_LIMIT_BYTES: ${UPLOAD_SIZE_LIMIT_BYTES:-12582912}
     ports:
       - '${CMS_BIND_ADDRESS:-127.0.0.1}:${CMS_HOST_PORT:-3020}:${CMS_CONTAINER_PORT:-1337}'
     volumes:

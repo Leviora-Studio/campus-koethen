@@ -51,10 +51,13 @@ const deniedExecutableTypes = [
  * Not a preference: unset means the plugin default of 1 GB per file against
  * `strapi_uploads`, a volume with no quota. The editor role — the LOWER of the
  * two — could fill the VPS disk and take down the CMS and the shared PostgreSQL
- * with it. 25 MB comfortably covers the photographs and PDFs the editorial
- * workflow actually uses.
+ * with it.
+ *
+ * 12 MiB is also what the Campus API's media proxy serves (`MediaService.maxBytes`):
+ * the app reads every editorial file through it, so anything larger would
+ * upload fine and then never appear. An override above it has the same effect.
  */
-const UPLOAD_SIZE_LIMIT_BYTES = 25 * 1024 * 1024;
+const UPLOAD_SIZE_LIMIT_BYTES = 12 * 1024 * 1024;
 const MAX_UPLOAD_SIZE_LIMIT_BYTES = 100 * 1024 * 1024;
 
 /** Keeps an environment override from silently disabling the disk guard. */

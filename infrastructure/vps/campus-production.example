@@ -77,8 +77,8 @@ STRAPI_DEFAULT_LOCALE=de
 STRAPI_TELEMETRY_DISABLED=true
 SEED_DEMO_CONTENT=false
 
-# Maximum size of one uploaded CMS file: 25 MiB.
-UPLOAD_SIZE_LIMIT_BYTES=26214400
+# Maximum size of one uploaded CMS file: 12 MiB, what the API media proxy serves.
+UPLOAD_SIZE_LIMIT_BYTES=12582912
 
 CMS_DATABASE_POOL_MIN=2
 CMS_DATABASE_POOL_MAX=10

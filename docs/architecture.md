@@ -137,7 +137,8 @@ Verstöße gegen diese Regeln sind Blocker, keine Stilfragen.
   nie mit Strapi (G2), und der lokale Provider veröffentlicht ohnehin nur relative URLs. Der
   Endpunkt lässt ausschließlich Bilder aus genau diesem Verzeichnis durch.
 - Upload-Grenzen (`apps/cms/config/plugins.ts`): `sizeLimit` ist **explizit** gesetzt
-  (`UPLOAD_SIZE_LIMIT_BYTES`, Default 25 MB) — ohne den Wert gilt der Plugin-Default von 1 GB pro
+  (`UPLOAD_SIZE_LIMIT_BYTES`, Default 12 MiB wie die Obergrenze des Medien-Proxys der Campus API;
+  größere Dateien kämen nie in der App an) — ohne den Wert gilt der Plugin-Default von 1 GB pro
   Datei gegen ein Volume ohne Quota. `plugin.upload.security.allowedTypes`/`deniedTypes` wird
   serverseitig durchgesetzt (Inhaltsprüfung über die ersten 4100 Bytes); das ist gegen die
   installierte Strapi-Version durch `apps/cms/test/upload-security.test.ts` belegt, nicht nur

@@ -215,7 +215,8 @@ connects over the internal Compose network with its server-side read-only
 token.
 
 Nginx accepts at most 30 MiB per request, leaving multipart overhead for the
-CMS limit `UPLOAD_SIZE_LIMIT_BYTES=26214400` (25 MiB). Larger uploads are
+CMS limit `UPLOAD_SIZE_LIMIT_BYTES=12582912` (12 MiB, what the API media proxy
+serves). Larger uploads are
 rejected at the edge before they reach Strapi. The CMS ceiling is 100
 requests/s per NAT and 200 requests/s globally, with generous bursts; its
 global simultaneous connection ceiling is 750. App users never access this
