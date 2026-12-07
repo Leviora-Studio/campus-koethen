@@ -52,6 +52,25 @@ class GradeAccountController extends AsyncNotifier<GradeAccountState> {
   SessionGuard<({String username, GradePortal portal})> get _sessions =>
       ref.read(gradeSessionGuardProvider);
 
+  /// Advanced by every [deleteEverything], before its first await.
+  ///
+  /// Setup, re-authentication and a portal switch each take several awaits —
+  /// a portal login alone takes seconds — and none of them is a sync the
+  /// session guard could drain. They capture this value when they start and
+  /// write nothing once a deletion has begun since, so a deletion the user
+  /// asked for meanwhile is never undone by their late result.
+  int _deletions = 0;
+
+  /// Deletions still running. One that began before the operation did must
+  /// not be undone by it either.
+  int _runningDeletions = 0;
+
+  void _ensureNoDeletionSince(int deletions) {
+    if (deletions != _deletions || _runningDeletions > 0) {
+      throw const SessionInvalidated();
+    }
+  }
+
   GradesGateway _gatewayFor(GradePortal portal) =>
       portal == GradePortal.hisInOne
       ? ref.read(hisInOneGatewayProvider)
@@ -104,6 +123,7 @@ class GradeAccountController extends AsyncNotifier<GradeAccountState> {
       username: user,
       password: password,
     );
+    final int deletions = _deletions;
 
     GradePortal? emptyButLoggedInPortal;
     GradeReport? emptyButLoggedInReport;
@@ -115,7 +135,7 @@ class GradeAccountController extends AsyncNotifier<GradeAccountState> {
           portal,
         ).fetchGrades(credentials);
         if (!report.isEmpty) {
-          return await _persist(portal, credentials, report);
+          return await _persist(portal, credentials, report, deletions);
         }
         emptyButLoggedInPortal ??= portal;
         emptyButLoggedInReport ??= report;
@@ -132,6 +152,7 @@ class GradeAccountController extends AsyncNotifier<GradeAccountState> {
         emptyButLoggedInPortal,
         credentials,
         emptyButLoggedInReport!,
+        deletions,
       );
     }
     throw lastPortalFailure ??
@@ -158,14 +179,18 @@ class GradeAccountController extends AsyncNotifier<GradeAccountState> {
     GradePortal portal,
     GradeCredentials credentials,
     GradeReport report,
+    int deletions,
   ) async {
+    _ensureNoDeletionSince(deletions);
     final bool wasSignedIn = state.value?.isSignedIn ?? false;
     try {
       await _sessions.invalidateAndWait();
+      _ensureNoDeletionSince(deletions);
       // Clear grades' own report before publishing or persisting the new
       // account. Otherwise a failed write could leave account B paired with
       // account A's last successful report on disk.
       await _cache.clear();
+      _ensureNoDeletionSince(deletions);
       await _store.write(credentials);
       try {
         await _portalStore.write(portal);
@@ -181,6 +206,8 @@ class GradeAccountController extends AsyncNotifier<GradeAccountState> {
       await _cache.writeReport(report);
       await _cache.writeLastSuccessfulSync(now);
       await _cache.writeLastAttemptedSync(now);
+      // The deletion that began meanwhile clears all of it after these writes.
+      _ensureNoDeletionSince(deletions);
 
       _sessions.activate((username: credentials.username, portal: portal));
 
@@ -190,6 +217,8 @@ class GradeAccountController extends AsyncNotifier<GradeAccountState> {
         GradeAccountState(username: credentials.username, activePortal: portal),
       );
       return report;
+    } on SessionInvalidated {
+      rethrow;
     } catch (error, stackTrace) {
       if (wasSignedIn) {
         // Once local replacement begins, any failure can leave the former
@@ -237,14 +266,17 @@ class GradeAccountController extends AsyncNotifier<GradeAccountState> {
       username: username,
       password: password,
     );
+    final int deletions = _deletions;
     // Verified before it is persisted, exactly as in setup: a password that
     // the portal rejects is never written to secure storage.
     await _gatewayFor(portal).fetchGrades(credentials);
+    _ensureNoDeletionSince(deletions);
 
     // A sync still running with the outdated password must neither publish
     // its failure over the fresh credentials nor keep the follow-up refresh
     // from starting, so it is drained first.
     await _sessions.invalidateAndWait();
+    _ensureNoDeletionSince(deletions);
     try {
       await _store.write(credentials);
     } catch (error, stackTrace) {
@@ -253,6 +285,9 @@ class GradeAccountController extends AsyncNotifier<GradeAccountState> {
       state = AsyncError<GradeAccountState>(error, stackTrace);
       rethrow;
     }
+    // A deletion that began during the write clears it afterwards; the
+    // signed-out session it left must stay that way.
+    _ensureNoDeletionSince(deletions);
     _sessions.activate((username: username, portal: portal));
   }
 
@@ -265,8 +300,10 @@ class GradeAccountController extends AsyncNotifier<GradeAccountState> {
     if (!current.isSignedIn) return;
     final String username = current.username!;
     final GradePortal? previous = current.activePortal;
+    final int deletions = _deletions;
 
     await _sessions.invalidateAndWait();
+    _ensureNoDeletionSince(deletions);
 
     // The cache is cleared FIRST and its failure is fatal to the switch. The
     // old order wrote the new portal, swallowed a failed clear, and — if the
@@ -275,6 +312,9 @@ class GradeAccountController extends AsyncNotifier<GradeAccountState> {
     // the confusion `docs/grades.md` rules out.
     try {
       await _cache.clear();
+      _ensureNoDeletionSince(deletions);
+    } on SessionInvalidated {
+      rethrow;
     } catch (_) {
       if (previous != null) {
         _sessions.activate((username: username, portal: previous));
@@ -293,6 +333,7 @@ class GradeAccountController extends AsyncNotifier<GradeAccountState> {
       state = AsyncError<GradeAccountState>(error, stackTrace);
       rethrow;
     }
+    _ensureNoDeletionSince(deletions);
     _sessions.activate((username: username, portal: target));
     state = AsyncData(
       GradeAccountState(username: username, activePortal: target),
@@ -308,6 +349,16 @@ class GradeAccountController extends AsyncNotifier<GradeAccountState> {
   /// "signed out" while encrypted grades or their key remained on the device.
   /// The state is only reset once every step has actually succeeded.
   Future<void> deleteEverything() async {
+    _deletions++;
+    _runningDeletions++;
+    try {
+      await _deleteEverything();
+    } finally {
+      _runningDeletions--;
+    }
+  }
+
+  Future<void> _deleteEverything() async {
     // Stop accepting work first and wait for every already-started sync. The
     // verified wipe then necessarily happens after its final possible write.
     await _sessions.invalidateAndWait();

@@ -353,6 +353,8 @@ export function parseIcsFeed(raw: string, options: ParseOptions): ParsedFeed {
   const windowStart = options.windowStart.getTime();
   const windowEnd = options.windowEnd.getTime();
   const result: ParsedEvent[] = [];
+  /** Position of each occurrence key in [result]. */
+  const indexByKey = new Map<string, number>();
   /** Iterator steps across the whole feed, including those skipped before the window. */
   let scanned = 0;
 
@@ -445,7 +447,8 @@ export function parseIcsFeed(raw: string, options: ParseOptions): ParsedFeed {
       ? toAbsolute(recurrenceId, options.fallbackTimeZone).date.toISOString()
       : null;
 
-    result.push({
+    const occurrenceKey = recurrenceIso ? `${uid}::${recurrenceIso}` : uid;
+    const occurrence: ParsedEvent = {
       uid,
       recurrenceId: recurrenceIso,
       sequence: texts.sequence,
@@ -457,8 +460,21 @@ export function parseIcsFeed(raw: string, options: ParseOptions): ParsedFeed {
       allDay: abs.allDay,
       status: texts.status,
       sourceUpdatedAt: texts.sourceUpdatedAtMs === null ? null : new Date(texts.sourceUpdatedAtMs),
-      occurrenceKey: recurrenceIso ? `${uid}::${recurrenceIso}` : uid,
-    });
+      occurrenceKey,
+    };
+
+    // The store keeps the key unique per calendar, inside one transaction per
+    // sync: a repeated key would fail every sync until the feed changed. An
+    // RDATE on a slot of the RRULE hands the slot over twice, and two overrides
+    // without a master can name the same one. The later one wins, as ical.js
+    // decides for overrides of a master.
+    const earlier = indexByKey.get(occurrenceKey);
+    if (earlier !== undefined) {
+      result[earlier] = occurrence;
+      return;
+    }
+    indexByKey.set(occurrenceKey, result.length);
+    result.push(occurrence);
 
     if (result.length > options.maxOccurrences) {
       throw new IcsParseError('recurrenceLimitExceeded', 'Too many expanded occurrences in total.');

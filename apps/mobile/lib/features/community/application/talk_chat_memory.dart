@@ -55,8 +55,10 @@ Future<void> keepTalkChatsReady(Ref ref, List<TalkRoom> rooms) async {
     final Map<String, TalkChatMemo> memory = ref.read(talkChatMemoryProvider);
     TalkChatMemo? known = memory[room.token];
     if (known == null) {
-      final List<TalkMessage> cached =
-          await store.readMessages(room.token) ?? const <TalkMessage>[];
+      final List<TalkMessage> cached = withoutExpired(
+        await store.readMessages(room.token) ?? const <TalkMessage>[],
+        DateTime.now(),
+      );
       final int? read = await store.readCommonRead(room.token);
       if (!current()) return;
       if (cached.isNotEmpty) {
@@ -74,9 +76,9 @@ Future<void> keepTalkChatsReady(Ref ref, List<TalkRoom> rooms) async {
           .run((api, credential) => api.messages(credential, room.token));
       if (!current()) return;
       final TalkChatMemo? latest = memory[room.token];
-      final List<TalkMessage> messages = mergeChatMessages(
-        latest?.messages ?? const <TalkMessage>[],
-        page,
+      final List<TalkMessage> messages = withoutExpired(
+        mergeChatMessages(latest?.messages ?? const <TalkMessage>[], page),
+        DateTime.now(),
       );
       final int? read = page.lastCommonRead ?? latest?.lastCommonRead;
       memory[room.token] = TalkChatMemo(

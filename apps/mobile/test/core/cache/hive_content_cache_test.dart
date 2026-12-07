@@ -236,6 +236,53 @@ void main() {
     },
   );
 
+  group('keys past Hive\'s 255-byte limit', () {
+    // Hive stores a key's UTF-8 length in ONE byte. Its own check runs only
+    // inside an assert and counts UTF-16 units, so 150 umlauts (300 bytes)
+    // pass it even here and would be written with a truncated length.
+    final String tooLong = 'posts.page1.de.${'ü' * 150}';
+
+    test('are never written, so the box still opens afterwards', () async {
+      await cache.write('kept', <String, dynamic>{'a': 1});
+      await cache.write(tooLong, <String, dynamic>{'b': 2});
+
+      expect(await cache.read(tooLong), isNull);
+      await Hive.close();
+      final Box<String> reopened = await Hive.openBox<String>(
+        'content-cache-test',
+      );
+      final CacheEntry? kept = await HiveContentCache(reopened).read('kept');
+      expect(kept?.payload, <String, dynamic>{'a': 1});
+    });
+
+    test('are refused by delete as well', () async {
+      await cache.delete(tooLong);
+      await Hive.close();
+      await expectLater(Hive.openBox<String>('content-cache-test'), completes);
+    });
+  });
+
+  group('openRecoveringBox', () {
+    test('replaces a box that no longer opens with an empty one', () async {
+      // A key past the limit, written behind the cache's back, leaves exactly
+      // the file an older release could leave behind.
+      // (A plain open of it throws; not repeated here, because hive_ce
+      // reports a second failed open of the same box as an unhandled error.)
+      await box.put('k${'ü' * 150}', 'x');
+      await box.put('after', 'y');
+      await Hive.close();
+
+      final Box<String> recovered = await HiveContentCache.openRecoveringBox(
+        'content-cache-test',
+      );
+
+      expect(recovered.isOpen, isTrue);
+      // 'after' was readable had the box not been replaced.
+      expect(recovered.containsKey('after'), isFalse);
+      expect(recovered.isEmpty, isTrue);
+    });
+  });
+
   group('decodeCacheDocument', () {
     test('decodes below and above the threshold alike', () async {
       final String small = jsonEncode(<String, dynamic>{'a': 1});

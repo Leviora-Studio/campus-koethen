@@ -3,6 +3,7 @@
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show FileSystemException;
 
 import 'package:flutter/foundation.dart' show compute, visibleForTesting;
 import 'package:hive_ce_flutter/hive_flutter.dart';
@@ -71,7 +72,7 @@ class HiveContentCache implements ContentCache {
   static Future<ContentCache> open() async {
     try {
       await Hive.initFlutter();
-      final Box<String> box = await Hive.openBox<String>(boxName);
+      final Box<String> box = await openRecoveringBox(boxName);
       final HiveContentCache cache = HiveContentCache(box);
       unawaited(_maintainAfterOpen(cache, box));
       return SafeContentCache(cache);
@@ -79,6 +80,38 @@ class HiveContentCache implements ContentCache {
       return SafeContentCache(MemoryContentCache());
     }
   }
+
+  /// Opens [name], and replaces it with an empty box when it cannot be read.
+  ///
+  /// The box holds nothing but public content that is fetched again, so
+  /// starting empty costs one download. Without this, a box an older release
+  /// left unreadable (a key past [maxKeyBytes]) failed every open and the app
+  /// ran without a persistent cache for good.
+  @visibleForTesting
+  static Future<Box<String>> openRecoveringBox(String name) async {
+    try {
+      return await Hive.openBox<String>(name);
+    } catch (_) {
+      // The failed attempt still closes its files in the background and
+      // removes its lock file meanwhile, so one delete may find a file gone.
+      for (int attempt = 1; ; attempt++) {
+        try {
+          await Hive.deleteBoxFromDisk(name);
+          break;
+        } on FileSystemException {
+          if (attempt == 3) rethrow;
+        }
+      }
+      return Hive.openBox<String>(name);
+    }
+  }
+
+  /// Hive writes a key's UTF-8 length into ONE byte. A longer key is stored
+  /// with a truncated length, and the box can no longer be opened. Hive's own
+  /// check runs only inside an assert, so release builds do not have it.
+  static const int maxKeyBytes = 255;
+
+  static bool _storable(String key) => _byteLength(key) <= maxKeyBytes;
 
   static Future<void> _maintainAfterOpen(
     HiveContentCache cache,
@@ -108,6 +141,7 @@ class HiveContentCache implements ContentCache {
 
   @override
   Future<CacheEntry?> read(String key) async {
+    if (!_storable(key)) return null;
     final String? raw = _box.get(key);
     if (raw == null) return null;
     final Map<String, dynamic>? envelope = asJsonMap(
@@ -127,6 +161,8 @@ class HiveContentCache implements ContentCache {
 
   @override
   Future<void> write(String key, Map<String, dynamic> payload) async {
+    // Not cached at all rather than written into a box that will not open.
+    if (!_storable(key)) return;
     final DateTime now = _now().toUtc();
     final String raw = jsonEncode(<String, dynamic>{
       _cachedAtKey: now.toIso8601String(),
@@ -204,6 +240,8 @@ class HiveContentCache implements ContentCache {
 
   @override
   Future<void> delete(String key) async {
+    // A deletion writes the key too. A key that is too long was never stored.
+    if (!_storable(key)) return;
     _ensureSizes();
     await _box.delete(key);
     _forget(key);

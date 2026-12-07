@@ -1883,6 +1883,46 @@ void main() {
       },
     );
 
+    test('a refresh of another folder that answers after a switch back to '
+        'the INBOX cannot replace the INBOX list', () async {
+      final MemoryMailCache cache = MemoryMailCache(now: _testClock);
+      await cache.saveHeaders(<MailMessageHeader>[_hdr('1')]);
+      final FakeMailGateway gateway = FakeMailGateway(
+        inbox: <MailMessageHeader>[_hdr('7')],
+      );
+      final ProviderContainer container = _container(
+        gateway: gateway,
+        store: InMemoryMailCredentialStore()..write(_creds),
+        cache: cache,
+      );
+      await container.read(mailAccountControllerProvider.future);
+      container.listen(mailInboxControllerProvider, (_, _) {});
+      container
+          .read(selectedMailboxProvider.notifier)
+          .select(const MailFolder(path: 'Sent', name: 'Sent'));
+      await container.read(mailInboxControllerProvider.future);
+
+      gateway.fetchHeadersGate = Completer<void>();
+      final Future<void> refresh = container
+          .read(mailInboxControllerProvider.notifier)
+          .refresh();
+      container
+          .read(selectedMailboxProvider.notifier)
+          .select(const MailFolder.inbox());
+      await container.read(mailInboxControllerProvider.future);
+      gateway.fetchHeadersGate!.complete();
+      await refresh;
+
+      expect(
+        container
+            .read(mailInboxControllerProvider)
+            .requireValue
+            .map((MailMessageHeader h) => h.id),
+        <String>['1'],
+        reason: 'Sent UID 7 would open or delete INBOX UID 7',
+      );
+    });
+
     test('stays empty while signed out', () async {
       final container = _container(
         gateway: FakeMailGateway(

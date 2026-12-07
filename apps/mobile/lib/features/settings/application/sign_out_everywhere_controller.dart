@@ -109,6 +109,10 @@ class SignOutEverywhereService {
   /// Talk's own logout: revokes its app password and wipes its chats. It runs
   /// whether or not Talk looks connected, like every other wipe here.
   Future<bool> _signOutOfTalk() async {
+    // A login still waiting in the browser is given up first: Login Flow v2
+    // waits up to 20 minutes for it, and the state below would wait as long
+    // while this deletion holds every other service.
+    _ref.read(talkAccountControllerProvider.notifier).cancelPendingLogin();
     try {
       // Let a running build settle first, so its late result cannot put the
       // account back after the logout.

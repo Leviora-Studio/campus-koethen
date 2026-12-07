@@ -1,11 +1,31 @@
 // Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
+
 /// Keys of the persistent content cache.
 ///
 /// Keys carry the locale where the cached document is locale dependent, so a
 /// language switch never shows the previous language's content.
 abstract final class CacheKeys {
+  /// The longest selection kept readable in a key.
+  ///
+  /// Hive stores a key's UTF-8 length in one byte, so a key must stay within
+  /// 255 bytes (see `HiveContentCache.maxKeyBytes`). A selection of slugs
+  /// grows with the catalogue; past this length it is replaced by its hash.
+  static const int _maxReadableSelection = 64;
+
+  /// [slugs], sorted and joined, or `~` and their SHA-256 once that is too
+  /// long. `~` never occurs in a slug, so a hash cannot pass for a selection,
+  /// and it contains no `.`, so [namespaceOf] and [rangeScopeOf] still work.
+  static String _selection(List<String> slugs) {
+    final String joined = (List<String>.of(slugs)..sort()).join('+');
+    if (utf8.encode(joined).length <= _maxReadableSelection) return joined;
+    return '~${sha256.convert(utf8.encode(joined))}';
+  }
+
   static const String timetableRangeNamespace = 'timetable.entries';
   static const String publicCalendarRangeNamespace = 'calendars.public.events';
   static const String postEventRangeNamespace = 'posts.events';
@@ -60,9 +80,7 @@ abstract final class CacheKeys {
     List<String> channels, [
     List<String> tags = const <String>[],
   ]) {
-    final List<String> sortedChannels = List<String>.of(channels)..sort();
-    final List<String> sortedTags = List<String>.of(tags)..sort();
-    return 'posts.page1.$locale.${sortedChannels.join('+')}.tags-${sortedTags.join('+')}';
+    return 'posts.page1.$locale.${_selection(channels)}.tags-${_selection(tags)}';
   }
 
   /// One requested page of `/v1/posts/events`, keyed by the locale, the
@@ -77,8 +95,7 @@ abstract final class CacheKeys {
     required String from,
     required String to,
   }) {
-    final List<String> sorted = List<String>.of(channels)..sort();
-    return 'posts.events.$locale.${sorted.join('+')}.$from.$to.p$page';
+    return 'posts.events.$locale.${_selection(channels)}.$from.$to.p$page';
   }
 
   /// Prefix every legacy `news.*` cache entry carried, from before the
@@ -173,7 +190,6 @@ abstract final class CacheKeys {
     required String from,
     required String to,
   }) {
-    final List<String> sorted = List<String>.of(slugs)..sort();
-    return 'calendars.public.events.$locale.${sorted.join('+')}.$from.$to';
+    return 'calendars.public.events.$locale.${_selection(slugs)}.$from.$to';
   }
 }

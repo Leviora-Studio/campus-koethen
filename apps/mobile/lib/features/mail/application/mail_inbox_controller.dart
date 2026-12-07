@@ -193,20 +193,32 @@ class MailInboxController extends AsyncNotifier<List<MailMessageHeader>> {
       return;
     }
     ref.read(mailPaginationProvider.notifier).reset();
+    final MailAccountController account = ref.read(
+      mailAccountControllerProvider.notifier,
+    );
+    final int generation = account.sessionGeneration;
     state = const AsyncLoading<List<MailMessageHeader>>();
-    state = await AsyncValue.guard(() async {
-      final credentials = await ref
-          .read(mailAccountControllerProvider.notifier)
-          .requireCredentials();
-      final MailHeaderPage page = await ref
-          .read(mailGatewayProvider)
-          .fetchHeaders(
-            credentials,
-            mailboxPath: folder.path,
-            limit: kInboxLimit,
-          );
-      return page.headers;
-    });
+    final AsyncValue<List<MailMessageHeader>> result = await AsyncValue.guard(
+      () async {
+        final credentials = await account.requireCredentials();
+        final MailHeaderPage page = await ref
+            .read(mailGatewayProvider)
+            .fetchHeaders(
+              credentials,
+              mailboxPath: folder.path,
+              limit: kInboxLimit,
+            );
+        return page.headers;
+      },
+    );
+    // The list is read as UIDs of the folder selected NOW: another folder's
+    // answer would make a tap open — and a delete remove — the message that
+    // has the same UID there.
+    if (!account.isSessionCurrent(generation) ||
+        ref.read(selectedMailboxProvider).path != folder.path) {
+      return;
+    }
+    state = result;
   }
 
   /// Loads the next 100 headers older than every currently visible message.
@@ -394,7 +406,7 @@ class MailInboxController extends AsyncNotifier<List<MailMessageHeader>> {
       }
       ref.read(mailOlderInboxHeadersProvider.notifier).remove(message.id);
       ref.read(mailCacheRevisionProvider.notifier).bump();
-    } else {
+    } else if (ref.read(selectedMailboxProvider).path == message.mailboxPath) {
       state = AsyncData<List<MailMessageHeader>>(
         (state.value ?? const <MailMessageHeader>[])
             .where((MailMessageHeader header) => header.id != message.id)

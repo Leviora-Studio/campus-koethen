@@ -228,11 +228,15 @@ class TalkChatController extends AsyncNotifier<TalkChatState> {
     // Opened before in this session: shown in the same frame, no loading
     // step at all, and brought up to date behind it.
     final TalkChatMemo? seen = ref.read(talkChatMemoryProvider)[token];
-    if (seen != null && seen.messages.isNotEmpty) {
+    final List<TalkMessage> remembered = withoutExpired(
+      seen?.messages ?? const <TalkMessage>[],
+      DateTime.now(),
+    );
+    if (remembered.isNotEmpty) {
       unawaited(_refresh(stop));
       return TalkChatState(
-        messages: seen.messages,
-        lastCommonRead: seen.lastCommonRead,
+        messages: remembered,
+        lastCommonRead: seen?.lastCommonRead,
       );
     }
     return _open(stop);
@@ -242,8 +246,10 @@ class TalkChatController extends AsyncNotifier<TalkChatState> {
   /// (refreshed behind it), else Talk itself.
   Future<TalkChatState> _open(Completer<void> stop) async {
     final TalkLocalStore store = ref.read(talkLocalStoreProvider);
-    final List<TalkMessage> cached =
-        await store.readMessages(token) ?? const <TalkMessage>[];
+    final List<TalkMessage> cached = withoutExpired(
+      await store.readMessages(token) ?? const <TalkMessage>[],
+      DateTime.now(),
+    );
     if (cached.isNotEmpty) {
       final int? read = await store.readCommonRead(token);
       _remember(cached, read);
@@ -310,11 +316,12 @@ class TalkChatController extends AsyncNotifier<TalkChatState> {
   Future<TalkChatState> _accept(TalkChatPage page, TalkChatState shown) async {
     // The newest page replaces the cache: older cached messages could have
     // been deleted meanwhile without an update reaching this device.
-    final List<TalkMessage> messages = mergeChatMessages(
+    final List<TalkMessage> fetched = mergeChatMessages(
       const <TalkMessage>[],
       page,
     );
-    _lastKnown = newestMessageId(messages);
+    _lastKnown = newestMessageId(fetched);
+    final List<TalkMessage> messages = withoutExpired(fetched, DateTime.now());
     // Talk leaves it out where nothing changed; the last seen still holds.
     final int? read = page.lastCommonRead ?? shown.lastCommonRead;
     await _store(messages, read);
@@ -350,10 +357,11 @@ class TalkChatController extends AsyncNotifier<TalkChatState> {
   }
 
   Future<void> _publish(
-    List<TalkMessage> messages, {
+    List<TalkMessage> shown, {
     bool? canLoadOlder,
     int? lastCommonRead,
   }) async {
+    final List<TalkMessage> messages = withoutExpired(shown, DateTime.now());
     final TalkChatState? current = state.value;
     if (current == null || !_active) return;
     // How far everyone has read only moves forward.
@@ -372,15 +380,23 @@ class TalkChatController extends AsyncNotifier<TalkChatState> {
     await _store(messages, next.lastCommonRead);
   }
 
+  /// Takes a page of the poll into the chat.
+  ///
+  /// Only Talk's pages move where the poll continues: they hold every
+  /// message after it. The chat itself may hold a newer one that was not
+  /// polled — an own message just sent — and continuing after that would
+  /// skip whatever someone else wrote just before it.
   Future<void> _apply(TalkChatPage page) async {
     final TalkChatState? current = state.value;
     if (current == null) return;
-    final List<TalkMessage> merged = mergeChatMessages(current.messages, page);
-    final int? newest = newestMessageId(merged);
+    final int? newest = newestMessageId(page.messages);
     if (newest != null && (_lastKnown == null || newest > _lastKnown!)) {
       _lastKnown = newest;
     }
-    await _publish(merged, lastCommonRead: page.lastCommonRead);
+    await _publish(
+      mergeChatMessages(current.messages, page),
+      lastCommonRead: page.lastCommonRead,
+    );
   }
 
   /// Notes, once per visit, where the unread messages began — before the
@@ -490,7 +506,10 @@ class TalkChatController extends AsyncNotifier<TalkChatState> {
     final TalkChatPage page = await _talk.run(
       (api, c) => api.messages(c, token, lastKnownMessageId: oldest),
     );
-    final List<TalkMessage> merged = mergeChatMessages(current.messages, page);
+    // The poll may have brought newer messages meanwhile.
+    final TalkChatState? latest = state.value;
+    if (latest == null) return;
+    final List<TalkMessage> merged = mergeChatMessages(latest.messages, page);
     await _publish(merged, canLoadOlder: page.messages.length >= 100);
   }
 
@@ -517,7 +536,16 @@ class TalkChatController extends AsyncNotifier<TalkChatState> {
         silent: silent,
       ),
     );
-    await _apply(TalkChatPage(messages: <TalkMessage>[sent]));
+    // Shown at once. The poll brings it again in its place: it must not
+    // continue after it, see [_apply].
+    final TalkChatState? current = state.value;
+    if (current == null) return;
+    await _publish(
+      mergeChatMessages(
+        current.messages,
+        TalkChatPage(messages: <TalkMessage>[sent]),
+      ),
+    );
   }
 
   Future<void> edit(int messageId, String text) async {

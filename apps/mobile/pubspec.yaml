@@ -34,6 +34,8 @@ dependencies:
 
   # Content cache
   hive_ce: ^2.15.0
+  # Transitively present already; declared because cache keys hash with it.
+  crypto: ^3.0.7
   hive_ce_flutter: ^2.3.4
 
   # Small scalar settings

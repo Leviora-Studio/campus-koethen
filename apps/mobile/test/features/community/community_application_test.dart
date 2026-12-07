@@ -1,6 +1,7 @@
 // Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:campus_koethen/core/cache/cache_providers.dart';
@@ -878,6 +879,157 @@ void main() {
       sub.close();
     });
 
+    test('a sent message does not move where the poll continues, so a message '
+        'written meanwhile by someone else still arrives', () async {
+      api.chat = <TalkMessage>[m(2), m(1)];
+      final List<Completer<TalkChatPage>> polls = <Completer<TalkChatPage>>[];
+      api.onPoll = (int? since) {
+        final Completer<TalkChatPage> answer = Completer<TalkChatPage>();
+        polls.add(answer);
+        return answer.future;
+      };
+      final ProviderContainer c = container();
+      final ProviderSubscription<AsyncValue<TalkChatState>> sub = c.listen(
+        talkChatControllerProvider('demo0001'),
+        (_, _) {},
+      );
+      await c.read(talkChatControllerProvider('demo0001').future);
+      await pumpEventQueue();
+      expect(api.pollsSince, <int?>[2]);
+
+      // While no poll waits at Talk (its answer is on the way, or the poll
+      // backs off after a network error), someone else writes, then the
+      // own message is sent.
+      api.chat = <TalkMessage>[...api.chat, m(3)];
+      await c.read(talkChatControllerProvider('demo0001').notifier).send('Hi');
+      polls.single.complete(TalkChatPage.empty);
+      await pumpEventQueue();
+
+      expect(api.pollsSince.last, 2);
+      polls.last.complete(
+        TalkChatPage(
+          messages: <TalkMessage>[
+            for (final TalkMessage x in api.chat)
+              if (x.id > api.pollsSince.last!) x,
+          ],
+        ),
+      );
+      await pumpEventQueue();
+      expect(
+        c
+            .read(talkChatControllerProvider('demo0001'))
+            .value!
+            .messages
+            .map((TalkMessage x) => x.id),
+        containsAllInOrder(<int>[1, 2, 3, 1000]),
+      );
+      sub.close();
+    });
+
+    test(
+      'loading older messages keeps what the poll brought meanwhile',
+      () async {
+        api.chat = <TalkMessage>[for (int id = 200; id > 100; id--) m(id)];
+        final List<Completer<TalkChatPage>> polls = <Completer<TalkChatPage>>[];
+        api.onPoll = (int? since) {
+          final Completer<TalkChatPage> answer = Completer<TalkChatPage>();
+          polls.add(answer);
+          return answer.future;
+        };
+        final ProviderContainer c = container();
+        final ProviderSubscription<AsyncValue<TalkChatState>> sub = c.listen(
+          talkChatControllerProvider('demo0001'),
+          (_, _) {},
+        );
+        await c.read(talkChatControllerProvider('demo0001').future);
+        await pumpEventQueue();
+
+        api.holdOlder = Completer<void>();
+        final Future<void> older = c
+            .read(talkChatControllerProvider('demo0001').notifier)
+            .loadOlder();
+        await pumpEventQueue();
+        polls.single.complete(TalkChatPage(messages: <TalkMessage>[m(201)]));
+        await pumpEventQueue();
+        api
+          ..chat = <TalkMessage>[for (int id = 100; id > 0; id--) m(id)]
+          ..holdOlder!.complete();
+        await older;
+
+        final List<int> ids = c
+            .read(talkChatControllerProvider('demo0001'))
+            .value!
+            .messages
+            .map((TalkMessage x) => x.id)
+            .toList();
+        expect(ids.first, 1);
+        expect(ids.last, 201);
+        expect(local.messages['demo0001']!.last.id, 201);
+        sub.close();
+      },
+    );
+
+    group('expired messages', () {
+      TalkMessage expiring(int id, DateTime at) => TalkMessage(
+        id: id,
+        actorId: 'demo',
+        authorName: 'Demo',
+        timestamp: DateTime.utc(2026, 12, 1),
+        text: 'Demo $id',
+        expiresAt: at,
+      );
+      final DateTime past = DateTime.utc(2020);
+      final DateTime future = DateTime.utc(2100);
+
+      test('are neither shown from the cache nor kept in it', () async {
+        local.messages['demo0001'] = <TalkMessage>[
+          expiring(1, past),
+          expiring(2, future),
+          m(3),
+        ];
+        api.error = const TalkFailure(TalkFailureKind.networkUnavailable);
+        final ProviderContainer c = container();
+        final ProviderSubscription<AsyncValue<TalkChatState>> sub = c.listen(
+          talkChatControllerProvider('demo0001'),
+          (_, _) {},
+        );
+        final TalkChatState opened = await c.read(
+          talkChatControllerProvider('demo0001').future,
+        );
+        expect(opened.messages.map((TalkMessage x) => x.id), <int>[2, 3]);
+        await pumpEventQueue();
+
+        api.error = null;
+        await c
+            .read(talkChatControllerProvider('demo0001').notifier)
+            .send('Hi');
+        expect(local.messages['demo0001']!.map((TalkMessage x) => x.id), <int>[
+          2,
+          3,
+          1000,
+        ]);
+        sub.close();
+      });
+
+      test('are not shown when Talk still lists them', () async {
+        api.chat = <TalkMessage>[m(3), expiring(2, past), m(1)];
+        final ProviderContainer c = container();
+        final ProviderSubscription<AsyncValue<TalkChatState>> sub = c.listen(
+          talkChatControllerProvider('demo0001'),
+          (_, _) {},
+        );
+        final TalkChatState state = await c.read(
+          talkChatControllerProvider('demo0001').future,
+        );
+        expect(state.messages.map((TalkMessage x) => x.id), <int>[1, 3]);
+        expect(local.messages['demo0001']!.map((TalkMessage x) => x.id), <int>[
+          1,
+          3,
+        ]);
+        sub.close();
+      });
+    });
+
     test('shows cached messages when Talk is unreachable', () async {
       local.messages['demo0001'] = <TalkMessage>[m(1)];
       api.error = const TalkFailure(TalkFailureKind.networkUnavailable);
@@ -1140,6 +1292,29 @@ void main() {
           isFalse,
         );
         sub.close();
+      });
+
+      test('keeps no expired message, cached or new', () async {
+        TalkMessage expired(int id) => TalkMessage(
+          id: id,
+          actorId: 'demo',
+          authorName: 'Demo',
+          timestamp: DateTime.utc(2026, 11, 30),
+          text: 'Demo $id',
+          expiresAt: DateTime.utc(2020),
+        );
+        local.messages['demo0001'] = <TalkMessage>[expired(1)];
+        api
+          ..own = <TalkRoom>[active(DateTime.utc(2026, 12, 2))]
+          ..chat = <TalkMessage>[m(3), expired(2)];
+        final ProviderContainer c = container();
+        await c.read(talkRoomsControllerProvider.future);
+        await pumpEventQueue();
+
+        expect(api.calls, contains('messages:demo0001'));
+        expect(local.messages['demo0001']!.map((TalkMessage x) => x.id), <int>[
+          3,
+        ]);
       });
     });
 

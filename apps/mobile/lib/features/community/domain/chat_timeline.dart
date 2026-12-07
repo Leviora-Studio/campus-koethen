@@ -27,6 +27,15 @@ List<TalkMessage> mergeChatMessages(
   return List<TalkMessage>.unmodifiable(result);
 }
 
+/// [messages] without those whose expiration, set in Talk for disappearing
+/// messages, has passed at [now]. Talk deletes them on its side; the device
+/// must neither show nor keep them.
+List<TalkMessage> withoutExpired(List<TalkMessage> messages, DateTime now) {
+  bool live(TalkMessage m) => m.expiresAt?.isAfter(now) ?? true;
+  if (messages.every(live)) return messages;
+  return List<TalkMessage>.unmodifiable(messages.where(live));
+}
+
 /// Replaces the message with [message]'s id; unknown ids leave the list.
 List<TalkMessage> replaceChatMessage(
   List<TalkMessage> current,

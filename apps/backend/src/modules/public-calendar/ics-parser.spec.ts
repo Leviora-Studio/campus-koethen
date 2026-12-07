@@ -591,6 +591,68 @@ describe('parseIcs — recurrence', () => {
     expect(new Set(events.map((e) => e.occurrenceKey)).size).toBe(events.length);
   });
 
+  // The store keeps (calendar, occurrenceKey) unique and writes a whole sync
+  // in one transaction. One repeated key therefore failed every sync of the
+  // calendar until the feed changed — the stored events froze.
+  describe('never emits the same occurrence key twice', () => {
+    const juneWindow = baseOptions({
+      windowStart: new Date('2026-06-01T00:00:00.000Z'),
+      windowEnd: new Date('2026-06-30T00:00:00.000Z'),
+    });
+    const keysOf = (events: ParsedEvent[]): string[] => events.map((e) => e.occurrenceKey);
+
+    it('when an RDATE repeats a slot of the RRULE', () => {
+      const events = parseIcs(
+        ics([
+          ...VCAL_OPEN,
+          'BEGIN:VEVENT',
+          'UID:series-rdate',
+          'DTSTAMP:20260301T120000Z',
+          'DTSTART:20260601T080000Z',
+          'DTEND:20260601T090000Z',
+          'RRULE:FREQ=WEEKLY;COUNT=3',
+          'RDATE:20260608T080000Z',
+          'SUMMARY:Serie mit RDATE',
+          'END:VEVENT',
+          ...VCAL_CLOSE,
+        ]),
+        juneWindow,
+      );
+
+      expect(keysOf(events)).toEqual([
+        'series-rdate::2026-06-01T08:00:00.000Z',
+        'series-rdate::2026-06-08T08:00:00.000Z',
+        'series-rdate::2026-06-15T08:00:00.000Z',
+      ]);
+    });
+
+    it('when two overrides without a master name the same slot', () => {
+      const override = (summary: string): string[] => [
+        'BEGIN:VEVENT',
+        'UID:orphan-series',
+        'RECURRENCE-ID:20260608T080000Z',
+        'DTSTAMP:20260301T120000Z',
+        'DTSTART:20260608T100000Z',
+        'DTEND:20260608T110000Z',
+        `SUMMARY:${summary}`,
+        'END:VEVENT',
+      ];
+      const events = parseIcs(
+        ics([
+          ...VCAL_OPEN,
+          ...override('Erste Fassung'),
+          ...override('Zweite Fassung'),
+          ...VCAL_CLOSE,
+        ]),
+        juneWindow,
+      );
+
+      expect(keysOf(events)).toEqual(['orphan-series::2026-06-08T08:00:00.000Z']);
+      // The later component wins, as it does for overrides of a master.
+      expect(first(events).title).toBe('Zweite Fassung');
+    });
+  });
+
   it('marks a cancelled whole event', () => {
     const events = parseIcs(
       ics([

@@ -76,11 +76,26 @@ class FakeNextcloudGateway implements NextcloudGateway {
     pollToken: 'fake-poll-token',
   );
 
+  /// When set, a login waits for it, as for someone still in the browser.
+  /// Its cancellation ends it as Login Flow v2 does.
+  Completer<NextcloudCredential>? pendingLogin;
+
   @override
   Future<NextcloudCredential> completeLogin(
     NextcloudLoginStart start, {
     required Future<void> canceled,
-  }) async => loginCredential ?? (throw StateError('No fake login configured'));
+  }) async {
+    final Completer<NextcloudCredential>? pending = pendingLogin;
+    if (pending != null) {
+      return Future.any(<Future<NextcloudCredential>>[
+        pending.future,
+        canceled.then<NextcloudCredential>(
+          (_) => throw const NextcloudFailure(NextcloudFailureKind.canceled),
+        ),
+      ]);
+    }
+    return loginCredential ?? (throw StateError('No fake login configured'));
+  }
 
   @override
   Future<void> revoke(NextcloudCredential credential) async {

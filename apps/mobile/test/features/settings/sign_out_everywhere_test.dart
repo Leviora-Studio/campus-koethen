@@ -5,6 +5,7 @@ import 'dart:async';
 
 import 'package:campus_koethen/core/locale/locale_mode.dart';
 import 'package:campus_koethen/features/community/application/community_providers.dart';
+import 'package:campus_koethen/features/community/application/talk_account_controller.dart';
 import 'package:campus_koethen/features/community/domain/talk_room.dart';
 import 'package:campus_koethen/features/grades/application/grade_account_controller.dart';
 import 'package:campus_koethen/features/grades/application/grades_providers.dart';
@@ -17,7 +18,9 @@ import 'package:campus_koethen/features/mail/domain/mail_credentials.dart';
 import 'package:campus_koethen/features/moodle/application/moodle_account_controller.dart';
 import 'package:campus_koethen/features/moodle/application/moodle_providers.dart';
 import 'package:campus_koethen/features/moodle/domain/moodle_account.dart';
+import 'package:campus_koethen/features/nextcloud/application/nextcloud_account_controller.dart';
 import 'package:campus_koethen/features/nextcloud/application/nextcloud_providers.dart';
+import 'package:campus_koethen/features/nextcloud/domain/nextcloud_account.dart';
 import 'package:campus_koethen/features/settings/application/sign_out_everywhere_controller.dart';
 import 'package:campus_koethen/features/settings/domain/direct_service.dart';
 import 'package:campus_koethen/features/settings/presentation/sign_out_everywhere_tile.dart';
@@ -153,6 +156,11 @@ class _Fixtures {
     await moodleStore.write(_moodleToken);
     await identityStore.write(_identity);
   }
+}
+
+class _OpeningLauncher implements NextcloudLoginLauncher {
+  @override
+  Future<bool> open(Uri uri) async => true;
 }
 
 Future<ProviderContainer> _pump(
@@ -515,6 +523,48 @@ void main() {
       expect(result.isFullSuccess, isTrue);
       expect(await fixtures.mailStore.read(), isNull);
       expect(await fixtures.identityStore.read(), isNull);
+    },
+  );
+
+  test(
+    'a Talk login still waiting in the browser does not hold up the logout',
+    () async {
+      final _Fixtures fixtures = _Fixtures();
+      fixtures.talkGateway.pendingLogin = Completer<NextcloudCredential>();
+      await fixtures.identityStore.write(_identity);
+      final ProviderContainer container = ProviderContainer(
+        overrides: <Override>[
+          ...fixtures.overrides,
+          universityIdentityStoreProvider.overrideWithValue(
+            fixtures.identityStore,
+          ),
+          nextcloudLoginLauncherProvider.overrideWithValue(_OpeningLauncher()),
+        ],
+      );
+      addTearDown(container.dispose);
+      await container.read(talkAccountControllerProvider.future);
+      final Future<void> login = container
+          .read(talkAccountControllerProvider.notifier)
+          .connect();
+      await pumpEventQueue();
+      expect(
+        container.read(talkAccountControllerProvider.notifier).loginPending,
+        isTrue,
+      );
+
+      // Login Flow v2 waits up to 20 minutes for someone who left the
+      // browser; meanwhile every other service is held by the deletion.
+      final SignOutEverywhereResult result = await container
+          .read(signOutEverywhereServiceProvider)
+          .signOutAll()
+          .timeout(const Duration(seconds: 5));
+
+      expect(result.isFullSuccess, isTrue);
+      await login;
+      fixtures.talkGateway.pendingLogin!.complete(demoTalkCredential);
+      await pumpEventQueue();
+      expect(fixtures.talkStore.value, isNull);
+      expect(container.read(talkAccountControllerProvider).value, isNull);
     },
   );
 }

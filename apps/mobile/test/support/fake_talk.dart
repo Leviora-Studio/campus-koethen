@@ -579,6 +579,16 @@ class FakeTalkApi implements TalkApi {
     own = <TalkRoom>[for (final TalkRoom r in own) r.token == token ? room : r];
     return room;
   });
+
+  /// The `lastKnownMessageId` of every long poll, in order.
+  final List<int?> pollsSince = <int?>[];
+
+  /// Answers a long poll instead of letting it wait for its cancellation.
+  Future<TalkChatPage> Function(int? since)? onPoll;
+
+  /// Holds every request for older messages until completed.
+  Completer<void>? holdOlder;
+
   @override
   Future<TalkChatPage> messages(
     NextcloudCredential c,
@@ -590,10 +600,20 @@ class FakeTalkApi implements TalkApi {
   }) async {
     if (lookIntoFuture) {
       calls.add('poll:$token');
-      // Long poll: wait until canceled.
-      await (canceled ?? Completer<void>().future);
-      return TalkChatPage.empty;
+      pollsSince.add(lastKnownMessageId);
+      final Future<void> stop = canceled ?? Completer<void>().future;
+      final Future<TalkChatPage> Function(int? since)? answer = onPoll;
+      if (answer == null) {
+        // Long poll: wait until canceled.
+        await stop;
+        return TalkChatPage.empty;
+      }
+      return Future.any(<Future<TalkChatPage>>[
+        answer(lastKnownMessageId),
+        stop.then((_) => TalkChatPage.empty),
+      ]);
     }
+    if (lastKnownMessageId != null) await holdOlder?.future;
     return _do(
       'messages:$token',
       () => TalkChatPage(messages: chat, lastCommonRead: lastCommonRead),

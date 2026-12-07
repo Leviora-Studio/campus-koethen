@@ -51,6 +51,7 @@ class EnoughMailGateway implements MailGateway {
     Duration verificationTimeout = const Duration(seconds: 25),
     int minTransferBytesPerSecond = kMailMinTransferBytesPerSecond,
     @visibleForTesting SmtpClient Function()? smtpClientFactory,
+    @visibleForTesting ImapClient Function()? imapClientFactory,
   }) => EnoughMailGateway._(
     profile,
     connectionTimeout,
@@ -59,6 +60,7 @@ class EnoughMailGateway implements MailGateway {
     verificationTimeout,
     minTransferBytesPerSecond,
     smtpClientFactory,
+    imapClientFactory,
   );
 
   EnoughMailGateway._(
@@ -69,6 +71,7 @@ class EnoughMailGateway implements MailGateway {
     this._verificationTimeout,
     this._minTransferBytesPerSecond,
     this._smtpClientFactory,
+    this._imapClientFactory,
   );
 
   final HsaMailProfile _profile;
@@ -78,6 +81,17 @@ class EnoughMailGateway implements MailGateway {
   final Duration _verificationTimeout;
   final int _minTransferBytesPerSecond;
   final SmtpClient Function()? _smtpClientFactory;
+  final ImapClient Function()? _imapClientFactory;
+
+  /// No onBadCertificate, no isLogEnabled: defaults give full TLS validation
+  /// and silence.
+  ImapClient _newImapClient() =>
+      _imapClientFactory?.call() ??
+      ImapClient(
+        isLogEnabled: false,
+        defaultWriteTimeout: _commandTimeout,
+        defaultResponseTimeout: _commandTimeout,
+      );
 
   // --- IMAP -----------------------------------------------------------------
 
@@ -86,14 +100,21 @@ class EnoughMailGateway implements MailGateway {
     Future<T> Function(ImapClient client) body, {
     Duration? operationTimeout,
   }) async {
-    // No onBadCertificate, no isLogEnabled: defaults give full TLS validation
-    // and silence.
-    final ImapClient client = ImapClient(
-      isLogEnabled: false,
-      defaultWriteTimeout: _commandTimeout,
-      defaultResponseTimeout: _commandTimeout,
-    );
+    final ImapClient client = _newImapClient();
     bool timedOut = false;
+    // Set once this call has returned or thrown. Its cleanup cannot close a
+    // socket whose handshake is still running (enough_mail's `disconnect`
+    // does nothing before the connection exists), so the abandoned attempt
+    // checks this itself and must not log in afterwards.
+    bool settled = false;
+    Future<void> stopIfSettled() async {
+      if (!settled) return;
+      try {
+        await client.disconnect().timeout(_cleanupTimeout);
+      } catch (_) {}
+      throw TimeoutException('abandoned IMAP connection');
+    }
+
     try {
       final Future<T> operation = () async {
         // The library's connection timeout covers opening the socket, but not a
@@ -107,7 +128,9 @@ class EnoughMailGateway implements MailGateway {
               timeout: _connectionTimeout,
             )
             .timeout(_connectionTimeout);
+        await stopIfSettled();
         await client.login(credentials.emailAddress, credentials.password);
+        await stopIfSettled();
         return body(client);
       }();
       return await (operationTimeout == null
@@ -117,6 +140,7 @@ class EnoughMailGateway implements MailGateway {
       timedOut = true;
       rethrow;
     } finally {
+      settled = true;
       // A timed-out command must not be followed by another protocol command:
       // close the socket directly so the abandoned Future cannot keep the
       // login alive in the background. Normal logout stays best effort only.
@@ -147,6 +171,17 @@ class EnoughMailGateway implements MailGateway {
         _smtpClientFactory?.call() ??
         SmtpClient(_hostnameForEhlo, isLogEnabled: false);
     bool timedOut = false;
+    // As in _withImap: an attempt abandoned during its handshake must close
+    // the socket itself and must not authenticate afterwards.
+    bool settled = false;
+    Future<void> stopIfSettled() async {
+      if (!settled) return;
+      try {
+        await client.disconnect().timeout(_cleanupTimeout);
+      } catch (_) {}
+      throw TimeoutException('abandoned SMTP connection');
+    }
+
     try {
       final Future<T> operation = () async {
         await client
@@ -157,6 +192,7 @@ class EnoughMailGateway implements MailGateway {
               timeout: _connectionTimeout,
             )
             .timeout(_connectionTimeout);
+        await stopIfSettled();
         await client.ehlo().timeout(_commandTimeout);
         if (!client.serverInfo.supportsStartTls) {
           // The contract: abort rather than continue in the clear.
@@ -164,6 +200,7 @@ class EnoughMailGateway implements MailGateway {
         }
         // enough_mail performs the mandatory second EHLO inside startTls().
         await client.startTls().timeout(_commandTimeout);
+        await stopIfSettled();
         await client
             .authenticate(
               credentials.emailAddress,
@@ -171,6 +208,7 @@ class EnoughMailGateway implements MailGateway {
               AuthMechanism.login,
             )
             .timeout(_commandTimeout);
+        await stopIfSettled();
         return body(client);
       }();
       return await (operationTimeout == null
@@ -180,6 +218,7 @@ class EnoughMailGateway implements MailGateway {
       timedOut = true;
       rethrow;
     } finally {
+      settled = true;
       if (!timedOut) {
         try {
           await client.quit().timeout(_cleanupTimeout);
@@ -962,13 +1001,25 @@ class EnoughMailGateway implements MailGateway {
       }
     }
 
+    /// For a stop that came while [connect] was still opening the socket:
+    /// [cleanup] could not close a connection that did not exist yet, so the
+    /// connect step closes it itself instead of continuing.
+    Future<bool> abandonIfClosing(ImapClient active) async {
+      if (!closing) return false;
+      if (active.isLoggedIn) {
+        try {
+          await active.logout().timeout(_cleanupTimeout);
+        } catch (_) {}
+      }
+      try {
+        await active.disconnect().timeout(_cleanupTimeout);
+      } catch (_) {}
+      return true;
+    }
+
     Future<void> connect() async {
       try {
-        final ImapClient active = ImapClient(
-          isLogEnabled: false,
-          defaultWriteTimeout: _commandTimeout,
-          defaultResponseTimeout: _commandTimeout,
-        );
+        final ImapClient active = _newImapClient();
         client = active;
         await active
             .connectToServer(
@@ -978,9 +1029,11 @@ class EnoughMailGateway implements MailGateway {
               timeout: _connectionTimeout,
             )
             .timeout(_connectionTimeout);
+        if (await abandonIfClosing(active)) return;
         await active.login(credentials.emailAddress, credentials.password);
+        if (await abandonIfClosing(active)) return;
         await active.selectInbox();
-        if (closing) return;
+        if (await abandonIfClosing(active)) return;
 
         subscriptions.addAll(<StreamSubscription<dynamic>>[
           active.eventBus.on<ImapMessagesExistEvent>().listen((event) {
