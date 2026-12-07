@@ -86,11 +86,9 @@ Diese Datei ist für automatisierte und menschliche Beiträge gleichermaßen ver
      Umbenennungen, Verschiebungen,
      Hintergrundmutationen oder frei konfigurierbaren Nextcloud-Server. Für **„Kontaktkarten“**
      darf der Dateizugang nach separater Bestätigung eine verkleinerte Kopie ohne Kamerametadaten
-     im eigenen Unterordner `/ZZ-Campus App/Freigegebene Bilder` anlegen und einen öffentlichen
+     im eigenen Unterordner `/ZZ-Campi Anhalt/Freigegebene Bilder` anlegen und einen öffentlichen
      Nur-Lese-Link mit bestätigtem Ablaufdatum drei Kalendertage später erzeugen (die einzige
-     OCS-Share-Nutzung). Für ältere Kopien gilt der aufgezeichnete Pfad
-     `/Campus Koethen Kontaktbilder` beziehungsweise `/.Campus App/Freigegebene Bilder` bei
-     Widerruf und Löschung. Ausschließlich dieser Link
+     OCS-Share-Nutzung). Ausschließlich dieser Link
      darf in den QR-Code. Empfänger dürfen das Bild nach einem bewussten Tipp anonym über die
      erlaubten öffentlichen Pfade derselben Origin laden und Link und Bild geschützt mit der
      Kontaktkarte speichern. Die App speichert die nötigen Angaben für Widerruf und Löschung

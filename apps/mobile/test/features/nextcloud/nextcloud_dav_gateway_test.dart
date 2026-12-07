@@ -745,65 +745,20 @@ void main() {
         methods.add(request.method);
         final path = request.uri.pathSegments.skip(4).toList();
         if (methods.length == 1) {
-          expect(path, ['ZZ-Campus App']);
+          expect(path, ['ZZ-Campi Anhalt']);
           return const _Response('', 405);
         }
         if (methods.length == 2) {
-          expect(path, ['ZZ-Campus App', 'Freigegebene Bilder']);
+          expect(path, ['ZZ-Campi Anhalt', 'Freigegebene Bilder']);
           return const _Response('', 201);
         }
         expect(request.headers['If-None-Match'], '*');
-        expect(path, ['ZZ-Campus App', 'Freigegebene Bilder', filename]);
+        expect(path, ['ZZ-Campi Anhalt', 'Freigegebene Bilder', filename]);
         return const _Response('', 201);
       });
       await _gateway(adapter).uploadContactImage(_credential, filename, png);
       expect(methods, ['MKCOL', 'MKCOL', 'PUT']);
       expect(adapter.requestBytes, png);
-    },
-  );
-
-  test(
-    'contact cleanup keeps the legacy folder pinned for old copies',
-    () async {
-      const filename = 'contact-card-00000000000000000000000000000000.png';
-      final gateway = _gateway(
-        _Adapter((request) {
-          expect(request.method, 'HEAD');
-          expect(request.uri.pathSegments.skip(4), [
-            'Campus Koethen Kontaktbilder',
-            filename,
-          ]);
-          return const _Response('', 404);
-        }),
-      );
-      await gateway.deleteContactImage(
-        _credential,
-        filename,
-        folder: ContactImageFolder.legacy,
-      );
-    },
-  );
-
-  test(
-    'contact cleanup keeps the hidden folder pinned for its copies',
-    () async {
-      const filename = 'contact-card-00000000000000000000000000000000.png';
-      final gateway = _gateway(
-        _Adapter((request) {
-          expect(request.method, 'HEAD');
-          expect(request.uri.pathSegments.skip(4), [
-            '.Campus App',
-            'Freigegebene Bilder',
-            filename,
-          ]);
-          return const _Response('', 404);
-        }),
-      );
-      await gateway.deleteContactImage(
-        _credential,
-        filename,
-        folder: ContactImageFolder.hidden,
-      );
     },
   );
 
@@ -820,7 +775,7 @@ void main() {
             'dav',
             'files',
             'student-id',
-            'ZZ-Campus App',
+            'ZZ-Campi Anhalt',
             'Freigegebene Bilder',
             'contact-card-00000000000000000000000000000000.png',
           ]);

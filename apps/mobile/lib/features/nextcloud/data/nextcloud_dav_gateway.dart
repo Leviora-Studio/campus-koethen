@@ -820,9 +820,8 @@ class NextcloudDavGateway implements NextcloudGateway, NextcloudContactImages {
     NextcloudCredential account,
     String filename, {
     String? expectedEtag,
-    ContactImageFolder folder = ContactImageFolder.shared,
   }) async {
-    final path = _contactImagePath(filename, folder: folder);
+    final path = _contactImagePath(filename);
     const failure = NextcloudFailureKind.deleteFailed;
     final head = await _contactDavRequest(
       account,
@@ -855,14 +854,11 @@ class NextcloudDavGateway implements NextcloudGateway, NextcloudContactImages {
     }
   }
 
-  String _contactImagePath(
-    String filename, {
-    ContactImageFolder folder = ContactImageFolder.shared,
-  }) {
+  String _contactImagePath(String filename) {
     if (!isContactImageName(filename)) {
       throw const NextcloudFailure(NextcloudFailureKind.invalidFileName);
     }
-    return '${folder.path}/$filename';
+    return '$contactImageDirectory/$filename';
   }
 
   Future<Response<Object?>> _contactDavRequest(

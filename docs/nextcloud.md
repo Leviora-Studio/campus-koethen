@@ -104,7 +104,7 @@ dass eine verspätete Poll-Antwort das App-Passwort danach erneut schreibt.
 Die Funktion „Kontaktkarten“ verwendet den bestehenden Nextcloud-Dateizugang. Das ausgewählte Profilbild
 bleibt zunächst lokal und wird für die Karte als quadratisches PNG mit höchstens 512 × 512
 Pixeln ohne Kamerametadaten neu kodiert. Vor dem Upload muss die Person bestätigen, dass jede
-Person mit dem Link die Kopie abrufen kann. Die App legt bei Bedarf `/ZZ-Campus App` und darin
+Person mit dem Link die Kopie abrufen kann. Die App legt bei Bedarf `/ZZ-Campi Anhalt` und darin
 `Freigegebene Bilder` mit `MKCOL` an; „ZZ“ sortiert den Ordner der App hinter die eigenen Ordner. Für jede Freigabe lädt die App eine eigene
 `contact-card-<zufällige 128-Bit-ID>.png` per WebDAV mit `If-None-Match: *` hoch.
 
@@ -129,9 +129,8 @@ verfügbar. Der Link und das Bild gelangen weder an Campus API, Strapi, Telemetr
 App-Protokolle.
 
 Die App hält vor dem Upload einen verschlüsselten Eintrag mit zugehöriger Nutzer-ID,
-eindeutigem Dateinamen und Ordnerzuordnung fest. Freigaben aus den früheren Ordnern
-`/Campus Koethen Kontaktbilder` und `/.Campus App/Freigegebene Bilder` bleiben am bisherigen Pfad
-und werden dort widerrufen oder bereinigt. Wenn der Upload einen ETag liefert, wird er gespeichert. Bei
+eindeutigem Dateinamen fest. Alle Kopien liegen in `/ZZ-Campi Anhalt/Freigegebene Bilder`;
+frühere Ordner gibt es nicht, weil die Funktion vor der Umbenennung nicht veröffentlicht war. Wenn der Upload einen ETag liefert, wird er gespeichert. Bei
 erfolgreicher Freigabe kommen Ablaufdatum und OCS-Freigabe-ID hinzu. Fehlgeschlagene oder unterbrochene Vorgänge bleiben zur Bereinigung vorgemerkt. Die App
 entfernt beim nächsten Start fällige Kopien, wenn das zugehörige Konto verbunden ist. Ein
 fehlender Zugang oder eine nicht erreichbare Cloud lässt den Eintrag für spätere Starts bestehen.

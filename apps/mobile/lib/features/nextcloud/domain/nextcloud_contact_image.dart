@@ -8,23 +8,8 @@ import 'nextcloud_profile.dart';
 
 /// The app's own folder in the account's files; "ZZ" keeps it at the end
 /// of the alphabetical list, out of the way of the person's own folders.
-const contactImageParent = '/ZZ-Campus App';
+const contactImageParent = '/ZZ-Campi Anhalt';
 const contactImageDirectory = '$contactImageParent/Freigegebene Bilder';
-
-/// Where a shared copy lives. Copies stay where they were made: revoking
-/// and deleting them uses the folder recorded with them.
-enum ContactImageFolder {
-  /// The first versions' folder.
-  legacy('/Campus Koethen Kontaktbilder'),
-
-  /// The hidden folder of the version before "ZZ-Campus App".
-  hidden('/.Campus App/Freigegebene Bilder'),
-  shared(contactImageDirectory);
-
-  const ContactImageFolder(this.path);
-
-  final String path;
-}
 
 const maxContactImageBytes = 2 * 1024 * 1024;
 
@@ -126,7 +111,6 @@ abstract interface class NextcloudContactImages {
     NextcloudCredential account,
     String filename, {
     String? expectedEtag,
-    ContactImageFolder folder = ContactImageFolder.shared,
   });
   Future<Uint8List> downloadContactImage(Uri link);
 }

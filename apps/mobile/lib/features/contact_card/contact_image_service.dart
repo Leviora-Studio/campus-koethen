@@ -12,7 +12,6 @@ class ContactImageRecord {
   const ContactImageRecord({
     required this.owner,
     required this.filename,
-    this.folder = ContactImageFolder.shared,
     this.expiry,
     this.shareId,
     this.etag,
@@ -20,7 +19,6 @@ class ContactImageRecord {
 
   final String owner;
   final String filename;
-  final ContactImageFolder folder;
   // An entry without an expiry is eligible for cleanup immediately. It is
   // written before upload so an interrupted request cannot orphan the copy.
   final ContactImageExpiry? expiry;
@@ -135,7 +133,6 @@ class ContactImageService {
     final records = await _journal.readImages();
     for (final stored in records) {
       if (stored.filename != record.filename ||
-          stored.folder != record.folder ||
           stored.owner != session.account.userId) {
         continue;
       }
@@ -144,7 +141,6 @@ class ContactImageService {
         ContactImageRecord(
           owner: stored.owner,
           filename: stored.filename,
-          folder: stored.folder,
           shareId: stored.shareId,
           etag: stored.etag,
         ),
@@ -178,7 +174,6 @@ class ContactImageService {
       record = ContactImageRecord(
         owner: record.owner,
         filename: record.filename,
-        folder: record.folder,
         etag: record.etag,
       );
       await _journal.putImage(record);
@@ -188,7 +183,6 @@ class ContactImageService {
       session.account,
       record.filename,
       expectedEtag: record.etag,
-      folder: record.folder,
     );
     await _journal.deleteImage(record);
   }

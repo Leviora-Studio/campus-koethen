@@ -59,18 +59,8 @@ void main() {
         jsonEncode({'owner': 'demo', 'expiry': '2027-01-03'}),
       );
       final store = ContactCardStore(box);
-      final oldPublications = await store.readImages();
-      expect(
-        {
-          for (final r in oldPublications)
-            r.filename.substring(13, 14): r.folder,
-        },
-        {
-          'a': ContactImageFolder.legacy,
-          // The hidden folder of the previous version stays its copies' home.
-          'b': ContactImageFolder.hidden,
-        },
-      );
+      // Pre-release journal formats were never shipped; they are not read.
+      expect(await store.readImages(), isEmpty);
       expect((await store.readProfile()).card.fields, {
         ContactField.name: 'Demo',
       });
@@ -134,7 +124,6 @@ void main() {
       final reopened = _store();
       final record = (await reopened.readImages()).single;
       expect(record.expiry, expiry);
-      expect(record.folder, ContactImageFolder.shared);
       expect(record.expiry!.isDue(DateTime(2027, 1, 3, 12)), isFalse);
       final contact = (await reopened.readContacts()).single;
       expect(contact.id, contactId);
