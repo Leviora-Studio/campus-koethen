@@ -1,7 +1,8 @@
 # Anträge & Feedback
 
 Neue Finanzanträge werden im [Antragsportal der Studierendenschaft](https://antrag.sturahsa.de)
-gestellt. Die App öffnet das Portal im Browser. Für Feedback spricht die App direkt mit der
+gestellt. Die App öffnet das Portal im Browser, und zwar die Wurzel der aus `REQUESTS_BASE_URL`
+konfigurierten Origin; ohne gültige HTTPS-Origin zeigt sie den Button nicht an. Für Feedback spricht die App direkt mit der
 öffentlichen Gremio-API. Bestehende lokale Vorgänge samt geschützten Statuslinks sind weiterhin
 in der Übersicht verfügbar.
 

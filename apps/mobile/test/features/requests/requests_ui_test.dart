@@ -69,6 +69,7 @@ List<Override> _overrides({
   AsyncValue<List<ApplicationLocation>>? locations,
   AsyncValue<List<FeedbackArea>>? areas,
   SafeLinkLauncher? linkLauncher,
+  String? baseUrl = kFakeBaseUrl,
 }) => <Override>[
   requestStoreProvider.overrideWithValue(store ?? FlakyRequestStore()),
   requestGatewayProvider.overrideWithValue(
@@ -79,7 +80,7 @@ List<Override> _overrides({
   ),
   attachmentStoreProvider.overrideWithValue(FakeAttachmentStore()),
   requestsEndpointConfiguredProvider.overrideWithValue(true),
-  requestsOriginProvider.overrideWithValue(GremioOrigin.parse(kFakeBaseUrl)),
+  requestsOriginProvider.overrideWithValue(GremioOrigin.parse(baseUrl)),
   if (linkLauncher != null)
     linkLauncherProvider.overrideWithValue(linkLauncher),
   applicationLocationsProvider.overrideWith(
@@ -851,6 +852,39 @@ void main() {
       expect(find.text('Meine Einreichungen'), findsOneWidget);
       expect(find.text('Entwürfe'), findsOneWidget);
       expect(find.text('Noch nichts eingereicht.'), findsOneWidget);
+    });
+
+    testWidgets('opens the portal at the configured REQUESTS_BASE_URL', (
+      WidgetTester tester,
+    ) async {
+      final _RecordingLinkLauncher launcher = _RecordingLinkLauncher();
+      await pumpScreen(
+        tester,
+        const RequestsScreen(),
+        overrides: _overrides(linkLauncher: launcher),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Finanzantragsportal öffnen'));
+      await tester.pumpAndSettle();
+
+      // Same origin as the API: a DEV build never sends anyone to the
+      // production portal, and no host is written into the code.
+      expect(launcher.opened, <String>[kFakeBaseUrl]);
+    });
+
+    testWidgets('hides the portal action when no portal is configured', (
+      WidgetTester tester,
+    ) async {
+      await pumpScreen(
+        tester,
+        const RequestsScreen(),
+        overrides: _overrides(baseUrl: null),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Finanzantragsportal öffnen'), findsNothing);
+      expect(find.text('Feedback geben'), findsOneWidget);
     });
 
     testWidgets('uses the requested action icons and theme brand colour', (
