@@ -210,6 +210,9 @@ Details stehen in [notifications.md](notifications.md).
 
 - Der Schalter ist standardmäßig aus und wird im Onboarding, in den Kalenderquellen sowie unter
   Einstellungen → Studentische E-Mail angeboten. Eine Mailanmeldung allein aktiviert ihn nicht.
+- Das Opt-in gilt für das Postfach, für das es gegeben wurde. Abmelden, „Überall abmelden“ und
+  der Wechsel auf eine andere Adresse schalten es aus, bevor Daten gelöscht werden; ein
+  Passwortwechsel desselben Postfachs lässt es bestehen. Das nächste Konto wird erneut gefragt.
 - Der Client liest den Standardkalender in begrenzten Zeitfenstern. Eine als unvollständig
   markierte EWS-Antwort wird als Fehler verworfen statt als vollständiger Kalender angezeigt.
 - Die App lädt den aktuellen Monat beim Start, sobald der Mailzugang bereitsteht. Im

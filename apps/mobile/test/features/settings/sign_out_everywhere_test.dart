@@ -3,6 +3,7 @@
 
 import 'dart:async';
 
+import 'package:campus_koethen/core/prefs/settings_controller.dart';
 import 'package:campus_koethen/core/locale/locale_mode.dart';
 import 'package:campus_koethen/features/community/application/community_providers.dart';
 import 'package:campus_koethen/features/community/application/talk_account_controller.dart';
@@ -485,6 +486,33 @@ void main() {
     );
     handle.dispose();
   });
+
+  test(
+    'signing out everywhere withdraws the Exchange calendar consent',
+    () async {
+      final _Fixtures fixtures = _Fixtures();
+      await fixtures.signInAll();
+      final ProviderContainer container = ProviderContainer(
+        overrides: <Override>[
+          ...fixtures.overrides,
+          universityIdentityStoreProvider.overrideWithValue(
+            fixtures.identityStore,
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      await container
+          .read(settingsProvider.notifier)
+          .setMailExchangeCalendarEnabled(true);
+
+      await container.read(signOutEverywhereServiceProvider).signOutAll();
+
+      expect(
+        container.read(settingsProvider).mailExchangeCalendarEnabled,
+        isFalse,
+      );
+    },
+  );
 
   test(
     'complete deletion waits for an in-flight + and wipes its result',

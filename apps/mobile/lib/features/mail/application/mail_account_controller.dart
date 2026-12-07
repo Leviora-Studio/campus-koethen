@@ -5,6 +5,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/prefs/settings_controller.dart';
 import '../domain/mail_credentials.dart';
 import '../domain/mail_failure.dart';
 import '../domain/mail_gateway.dart';
@@ -96,6 +97,7 @@ class MailAccountController extends AsyncNotifier<MailAccountState> {
         // Record the wipe and invalidate every in-memory holder before the new
         // account can become visible. This also clears artifacts left by an
         // interrupted/legacy account even when no credential is present.
+        await _withdrawExchangeCalendarConsent();
         await coordinator.wipe(onIntentRecorded: _invalidateMailSession);
       } else {
         // A password refresh for the same mailbox may keep its encrypted
@@ -173,10 +175,22 @@ class MailAccountController extends AsyncNotifier<MailAccountState> {
   /// Closes any connection state and removes both fields from secure storage.
   /// Also wipes the offline mail cache so nothing survives for the next account.
   Future<void> signOut() async {
+    await _withdrawExchangeCalendarConsent();
     await ref
         .read(mailLocalDataCoordinatorProvider)
         .wipe(onIntentRecorded: _invalidateMailSession);
     state = const AsyncData(MailAccountState());
+  }
+
+  /// The opt-in to read Exchange appointments was given for one mailbox. It
+  /// ends with that mailbox — on sign-out (also "sign out everywhere") and on
+  /// a switch to another address — before any data is removed, so even an
+  /// interrupted wipe leaves it off. The next account is asked again.
+  Future<void> _withdrawExchangeCalendarConsent() async {
+    if (!ref.read(settingsProvider).mailExchangeCalendarEnabled) return;
+    await ref
+        .read(settingsProvider.notifier)
+        .setMailExchangeCalendarEnabled(false);
   }
 
   void _invalidateMailSession() {

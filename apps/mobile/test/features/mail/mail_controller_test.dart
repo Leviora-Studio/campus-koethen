@@ -17,6 +17,7 @@ import 'package:campus_koethen/features/mail/domain/mail_failure.dart';
 import 'package:campus_koethen/features/mail/domain/mail_folder.dart';
 import 'package:campus_koethen/features/mail/domain/mail_gateway.dart';
 import 'package:campus_koethen/features/mail/domain/mail_message.dart';
+import 'package:campus_koethen/core/prefs/preference_keys.dart';
 import 'package:campus_koethen/core/prefs/settings_controller.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
@@ -210,6 +211,64 @@ void main() {
               .requireValue
               .emailAddress,
           'other@hs-anhalt.de',
+        );
+      },
+    );
+
+    test(
+      'switching accounts withdraws the Exchange calendar consent',
+      () async {
+        // The opt-in covered the previous mailbox's appointments. The next
+        // account has to be opted in again (AGENTS.md §2: explicit opt-in).
+        final store = InMemoryMailCredentialStore()..write(_creds);
+        final container = _container(gateway: FakeMailGateway(), store: store);
+        await container
+            .read(settingsProvider.notifier)
+            .setMailExchangeCalendarEnabled(true);
+        final controller = container.read(
+          mailAccountControllerProvider.notifier,
+        );
+        await container.read(mailAccountControllerProvider.future);
+
+        await controller.signIn(
+          email: 'other@hs-anhalt.de',
+          password: 'new-pw',
+        );
+
+        expect(
+          container.read(settingsProvider).mailExchangeCalendarEnabled,
+          isFalse,
+        );
+        expect(
+          container
+              .read(keyValueStoreProvider)
+              .getInt(PreferenceKeys.mailExchangeCalendarEnabled),
+          isNot(1),
+        );
+      },
+    );
+
+    test(
+      'a password change for the same mailbox keeps the Exchange consent',
+      () async {
+        final store = InMemoryMailCredentialStore()..write(_creds);
+        final container = _container(gateway: FakeMailGateway(), store: store);
+        await container
+            .read(settingsProvider.notifier)
+            .setMailExchangeCalendarEnabled(true);
+        final controller = container.read(
+          mailAccountControllerProvider.notifier,
+        );
+        await container.read(mailAccountControllerProvider.future);
+
+        await controller.signIn(
+          email: _creds.emailAddress.toUpperCase(),
+          password: 'new-pw',
+        );
+
+        expect(
+          container.read(settingsProvider).mailExchangeCalendarEnabled,
+          isTrue,
         );
       },
     );
@@ -408,6 +467,23 @@ void main() {
   });
 
   group('sign out', () {
+    test('withdraws the Exchange calendar consent', () async {
+      final store = InMemoryMailCredentialStore()..write(_creds);
+      final container = _container(gateway: FakeMailGateway(), store: store);
+      await container
+          .read(settingsProvider.notifier)
+          .setMailExchangeCalendarEnabled(true);
+      final controller = container.read(mailAccountControllerProvider.notifier);
+      await container.read(mailAccountControllerProvider.future);
+
+      await controller.signOut();
+
+      expect(
+        container.read(settingsProvider).mailExchangeCalendarEnabled,
+        isFalse,
+      );
+    });
+
     test('clears credentials completely', () async {
       final store = InMemoryMailCredentialStore()..write(_creds);
       final container = _container(gateway: FakeMailGateway(), store: store);
