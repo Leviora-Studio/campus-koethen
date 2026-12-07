@@ -11,6 +11,7 @@ import '../core/sync/foreground_refresh_scheduler.dart';
 import '../features/calendar/application/calendar_event_providers.dart';
 import '../features/calendar/application/calendar_providers.dart';
 import '../features/calendar/application/public_calendar_providers.dart';
+import '../features/community/application/community_controllers.dart';
 import '../features/contacts/application/contacts_providers.dart';
 import '../features/contact_card/contact_card_providers.dart';
 import '../features/mail/application/exchange_calendar_providers.dart';
@@ -83,6 +84,10 @@ class _AppSyncHostState extends ConsumerState<AppSyncHost>
       ForegroundRefreshScheduler(
         interval: kMailSyncInterval,
         onRefresh: _refreshMail,
+      ),
+      ForegroundRefreshScheduler(
+        interval: kTalkRoomsBackgroundInterval,
+        onRefresh: _refreshChats,
       ),
     ];
     WidgetsBinding.instance.addObserver(this);
@@ -158,6 +163,13 @@ class _AppSyncHostState extends ConsumerState<AppSyncHost>
   Future<void> _refreshMail() async {
     unawaited(requestMailNotificationCheck());
     await ref.read(mailSyncControllerProvider.notifier).syncNow();
+  }
+
+  /// Only a chat list someone has already loaded is kept current; this
+  /// never signs in to Talk or loads the list on its own.
+  Future<void> _refreshChats() async {
+    if (!ref.exists(talkRoomsControllerProvider)) return;
+    await ref.read(talkRoomsControllerProvider.notifier).sync();
   }
 
   @override

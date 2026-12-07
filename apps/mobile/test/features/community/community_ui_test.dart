@@ -329,6 +329,32 @@ void main() {
       expect(find.text('Gruppe hinzufügen'), findsNothing);
     });
 
+    testWidgets('news in a closed chat reach the list within seconds', (
+      WidgetTester tester,
+    ) async {
+      await pumpChats(tester);
+      expect(find.text('Demo Person Ben'), findsNothing);
+
+      api.own = <TalkRoom>[
+        ...api.own,
+        demoRoom(
+          'demoper2',
+          'Demo Person Ben',
+          type: TalkRoomType.oneToOne,
+          unread: 1,
+        ),
+      ];
+      await tester.pump(kTalkRoomsLiveInterval);
+      await tester.pump();
+
+      expect(find.text('Demo Person Ben'), findsOneWidget);
+      expect(
+        find.byType(CircularProgressIndicator),
+        findsNothing,
+        reason: 'the list updates in place, without a loading state',
+      );
+    });
+
     testWidgets('tabs show people or groups only', (WidgetTester tester) async {
       await pumpChats(tester);
       expect(find.text('Demo Laufgruppe Bernburg'), findsOneWidget);

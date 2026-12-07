@@ -644,7 +644,10 @@ Push-Server, kein APNs und kein FCM.
 
 - **Opt-in:** eigener Schalter „Benachrichtigungen für Gruppen-Chats“, standardmäßig aus. Wer die
   offizielle Talk-App nutzt, bekommt sonst doppelte Hinweise.
-- **Bei offener App:** Long Polling im geöffneten Chat, Chatliste aktualisiert sich regelmäßig.
+- **Bei offener App:** Long Polling im geöffneten Chat. Die sichtbare Chatliste fragt Talks
+  Raumliste alle 5 Sekunden an Ort und Stelle ab, sonst die App im Vordergrund alle 30 Sekunden
+  (nur wenn die Liste schon geladen ist), damit neue Nachrichten in nicht geöffneten Chats ohne
+  Neuladen erscheinen. Im Hintergrund läuft kein Timer.
 - **Im Hintergrund:** Abruf von `GET /ocs/v2.php/apps/notifications/api/v2/notifications`,
   gefiltert auf Talk. Die Einstellungen der Person pro Unterhaltung sind dort schon berücksichtigt.
   Bereits gemeldete IDs merkt sich die App lokal.

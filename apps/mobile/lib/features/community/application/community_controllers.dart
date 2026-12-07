@@ -138,7 +138,16 @@ bool _mayUseCache(TalkFailure failure) => switch (failure.kind) {
   _ => true,
 };
 
+/// How often the open chat list asks Talk for news. An open chat has its
+/// own long poll; without a push service, this keeps the other chats current.
+const Duration kTalkRoomsLiveInterval = Duration(seconds: 5);
+
+/// How often the rest of the app does, for unread counts elsewhere.
+const Duration kTalkRoomsBackgroundInterval = Duration(seconds: 30);
+
 class TalkRoomsController extends AsyncNotifier<TalkRoomsState> {
+  bool _syncing = false;
+
   @override
   Future<TalkRoomsState> build() async {
     ref.watch(talkSessionGenerationProvider);
@@ -166,6 +175,33 @@ class TalkRoomsController extends AsyncNotifier<TalkRoomsState> {
   Future<void> refresh() async {
     ref.invalidateSelf();
     await future;
+  }
+
+  /// Asks Talk for the list again in place: no loading state, and a failure
+  /// leaves what is shown untouched. Overlapping calls are dropped.
+  Future<void> sync() async {
+    if (_syncing || state.isLoading || !state.hasValue) return;
+    _syncing = true;
+    final int generation = ref.read(talkSessionGenerationProvider);
+    try {
+      final List<TalkRoom> rooms = await ref
+          .read(talkServiceProvider)
+          .run((api, credential) => api.rooms(credential));
+      if (!ref.mounted ||
+          ref.read(talkSessionGenerationProvider) != generation ||
+          state.isLoading) {
+        return;
+      }
+      state = AsyncData<TalkRoomsState>(
+        TalkRoomsState(rooms: List<TalkRoom>.unmodifiable(rooms)),
+      );
+      await ref.read(talkLocalStoreProvider).writeRooms(rooms);
+      unawaited(keepTalkChatsReady(ref, rooms));
+    } catch (_) {
+      // The next round tries again; a pull-to-refresh shows the failure.
+    } finally {
+      _syncing = false;
+    }
   }
 
   /// Takes over a chat as Talk answered it (e.g. with new tags).

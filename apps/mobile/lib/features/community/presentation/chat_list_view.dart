@@ -295,9 +295,13 @@ class _ChatListBodyState extends ConsumerState<ChatListBody> {
   @override
   void initState() {
     super.initState();
-    // While the list is open it refreshes regularly (§ 8).
-    _refresh = Timer.periodic(const Duration(minutes: 1), (_) {
-      if (mounted) ref.invalidate(talkRoomsControllerProvider);
+    // While the list is open it follows Talk closely (§ 8), in place.
+    // A tab in the background keeps its list alive but out of sight
+    // (TickerMode off); the app-wide round covers it then.
+    _refresh = Timer.periodic(kTalkRoomsLiveInterval, (_) {
+      if (mounted && TickerMode.valuesOf(context).enabled) {
+        unawaited(ref.read(talkRoomsControllerProvider.notifier).sync());
+      }
     });
   }
 
