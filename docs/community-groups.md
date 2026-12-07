@@ -206,7 +206,8 @@ Wie bei Moodle ([`moodle.md`](moodle.md) § 3), zentral und nicht umgehbar:
    sein.
 4. **Vor** dem Speichern prüft `GET /ocs/v2.php/cloud/user` die Zugangsdaten.
 5. **Abmelden:** `DELETE /ocs/v2.php/core/apppassword` widerruft das App-Passwort auf dem Server,
-   danach werden alle lokalen Talk-Daten gelöscht. „Hochschulzugang vollständig löschen“ meldet
+   danach werden alle lokalen Talk-Daten gelöscht. Bereits zugestellte Talk-Hinweise entfernt die
+   App aus der Mitteilungszentrale (nur die der Kategorie Talk, Mail- oder Notenhinweise bleiben). „Hochschulzugang vollständig löschen“ meldet
    Talk über denselben Weg mit ab, obwohl Talk die zentrale Identität nicht verwendet; scheitert
    das, wird Talk benannt und die Identität bleibt für den Retry erhalten.
 6. **Reste vor dem Login:** Ohne verbundenes Konto gehören lokale Talk-Daten niemandem (etwa nach
@@ -663,6 +664,10 @@ Push-Server, kein APNs und kein FCM.
   Talks Raumliste ab und hält sie im Arbeitsspeicher.
 - Unterhaltungen, die in Talk als „sensibel“ markiert sind, erzeugen nur einen allgemeinen Text
   ohne Inhalt.
+- **Abmelden während eines Laufs:** Der Hintergrundabruf liest das App-Passwort zu Beginn, die
+  Person kann sich währenddessen in der App abmelden. Vor dem Merken der IDs und danach prüft er,
+  ob noch dasselbe Konto angemeldet ist; sonst schreibt und meldet er nichts und entfernt IDs, die
+  er gerade geschrieben hat. Ein Abmelden hinterlässt die Liste so nicht wieder.
 
 | Plattform | Mechanismus            | Realistische Verzögerung                                                                            |
 | --------- | ---------------------- | --------------------------------------------------------------------------------------------------- |

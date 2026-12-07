@@ -88,6 +88,17 @@ class FakeNotificationGateway implements NotificationGateway {
     return true;
   }
 
+  /// Categories whose delivered entries were removed, in call order.
+  final List<NotificationCategory> removedDelivered = <NotificationCategory>[];
+
+  @override
+  Future<bool> removeDelivered(NotificationCategory category) async {
+    calls.add('removeDelivered:${category.key}');
+    removedDelivered.add(category);
+    delivered.removeWhere((String key) => key.startsWith(category.keyPrefix));
+    return true;
+  }
+
   /// Lets the pending entry with [key] fire, as the operating system would at
   /// its scheduled moment: it leaves [pending] and appears in [delivered].
   void deliverPending(String key) {

@@ -11,10 +11,13 @@ import 'package:campus_koethen/features/nextcloud/application/nextcloud_account_
 import 'package:campus_koethen/features/nextcloud/application/nextcloud_providers.dart';
 import 'package:campus_koethen/features/nextcloud/domain/nextcloud_account.dart';
 import 'package:campus_koethen/features/nextcloud/domain/nextcloud_failure.dart';
+import 'package:campus_koethen/features/notifications/application/notification_providers.dart';
+import 'package:campus_koethen/features/notifications/domain/notification_category.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/fake_nextcloud.dart';
+import '../../support/fake_notification_gateway.dart';
 import '../../support/fake_talk.dart';
 
 class _Launcher implements NextcloudLoginLauncher {
@@ -35,8 +38,10 @@ void main() {
   late InMemoryTalkLocalStore local;
   late InMemoryTalkPhotoStore photos;
   late _Launcher launcher;
+  late FakeNotificationGateway notifications;
 
   setUp(() {
+    notifications = FakeNotificationGateway();
     talkStore = InMemoryNextcloudCredentialStore();
     filesStore = InMemoryNextcloudCredentialStore();
     gateway = FakeNextcloudGateway()..loginCredential = demoTalkCredential;
@@ -54,6 +59,7 @@ void main() {
         talkPhotoStoreProvider.overrideWithValue(photos),
         nextcloudCredentialStoreProvider.overrideWithValue(filesStore),
         nextcloudLoginLauncherProvider.overrideWithValue(launcher),
+        notificationGatewayProvider.overrideWithValue(notifications),
       ],
     );
     addTearDown(c.dispose);
@@ -147,6 +153,20 @@ void main() {
     expect(talkStore.value, isNull);
     expect(c.read(talkAccountControllerProvider).value, isNull);
   });
+
+  test(
+    'logout removes the Talk hints still in the notification centre',
+    () async {
+      talkStore.value = demoTalkCredential;
+      final ProviderContainer c = container();
+      await c.read(talkAccountControllerProvider.future);
+      await c.read(talkAccountControllerProvider.notifier).disconnect();
+      // Only Talk's own: a mail or grade hint belongs to another session.
+      expect(notifications.removedDelivered, <NotificationCategory>[
+        NotificationCategory.talkMessage,
+      ]);
+    },
+  );
 
   test('a photo wipe that cannot confirm is reported', () async {
     talkStore.value = demoTalkCredential;

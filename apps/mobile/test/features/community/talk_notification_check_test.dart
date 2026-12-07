@@ -50,6 +50,7 @@ void main() {
         fetch: () async => pending,
         fetchRooms: fetchRooms,
         seen: store,
+        isCurrent: () async => true,
         notify: (TalkNotificationContent c) async => shown.add(c),
         genericTitle: 'GENERIC-TITLE',
         genericBody: 'GENERIC-BODY',
@@ -110,6 +111,7 @@ void main() {
         fetch: () async => throw StateError('offline'),
         fetchRooms: fetchRooms,
         seen: store,
+        isCurrent: () async => true,
         notify: (TalkNotificationContent c) async => shown.add(c),
         genericTitle: 'T',
         genericBody: 'B',
@@ -138,6 +140,7 @@ void main() {
         fetch: () async => <TalkNotification>[_n(5, 'demoopen')],
         fetchRooms: () async => throw StateError('offline'),
         seen: store,
+        isCurrent: () async => true,
         notify: (TalkNotificationContent c) async => shown.add(c),
         genericTitle: 'GENERIC-TITLE',
         genericBody: 'GENERIC-BODY',
@@ -147,6 +150,61 @@ void main() {
       expect(store.notified, <int>[5]);
     },
   );
+
+  test(
+    'a run whose account was signed out meanwhile writes and shows nothing',
+    () async {
+      // The background engine read the app password before the person signed
+      // out in the app; the logout already deleted the remembered ids.
+      store.notified = <int>[1];
+      final int count = await checkTalkNotifications(
+        fetch: () async => <TalkNotification>[_n(2, 'demoopen')],
+        fetchRooms: fetchRooms,
+        seen: store,
+        isCurrent: () async => false,
+        notify: (TalkNotificationContent c) async => shown.add(c),
+        genericTitle: 'T',
+        genericBody: 'B',
+      );
+      expect(count, 0);
+      expect(shown, isEmpty);
+      expect(store.notified, <int>[1], reason: 'nothing written');
+      expect(store.clears, 0);
+    },
+  );
+
+  test('a baseline is not recreated after a sign-out either', () async {
+    store.notified = null;
+    await checkTalkNotifications(
+      fetch: () async => <TalkNotification>[_n(2, 'demoopen')],
+      fetchRooms: fetchRooms,
+      seen: store,
+      isCurrent: () async => false,
+      notify: (TalkNotificationContent c) async => shown.add(c),
+      genericTitle: 'T',
+      genericBody: 'B',
+    );
+    expect(store.notified, isNull);
+  });
+
+  test('a sign-out while the ids were written removes them again', () async {
+    store.notified = <int>[1];
+    int checks = 0;
+    final int count = await checkTalkNotifications(
+      fetch: () async => <TalkNotification>[_n(2, 'demoopen')],
+      fetchRooms: fetchRooms,
+      seen: store,
+      // Signed in when the run decides to write, gone right after.
+      isCurrent: () async => ++checks == 1,
+      notify: (TalkNotificationContent c) async => shown.add(c),
+      genericTitle: 'T',
+      genericBody: 'B',
+    );
+    expect(count, 0);
+    expect(shown, isEmpty);
+    expect(store.notified, isNull);
+    expect(store.clears, 1);
+  });
 
   test('notification ids are stable and in their own range', () {
     expect(talkNotificationSystemId(42), talkNotificationSystemId(42));

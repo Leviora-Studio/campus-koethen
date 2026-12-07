@@ -139,11 +139,17 @@ class InMemoryTalkLocalStore implements TalkLocalStore {
 /// The ids of Talk hints already shown, in memory.
 class InMemoryTalkNotificationCursor implements TalkNotificationCursor {
   List<int>? notified;
+  int clears = 0;
 
   @override
   Future<List<int>?> read() async => notified;
   @override
   Future<void> write(List<int> ids) async => notified = ids;
+  @override
+  Future<void> clear() async {
+    clears++;
+    notified = null;
+  }
 }
 
 /// Kept chat photos in memory, by path.

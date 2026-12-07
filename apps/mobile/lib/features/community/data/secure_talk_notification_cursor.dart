@@ -39,6 +39,9 @@ class SecureTalkNotificationCursor implements TalkNotificationCursor {
   }
 
   @override
+  Future<void> clear() => _storage.delete(key: _key);
+
+  @override
   Future<void> write(List<int> ids) => _storage.write(
     key: _key,
     value: (ids.length > maxIds ? ids.sublist(ids.length - maxIds) : ids).join(

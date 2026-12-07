@@ -12,4 +12,7 @@ abstract interface class TalkNotificationCursor {
   /// next run then only records a baseline.
   Future<List<int>?> read();
   Future<void> write(List<int> ids);
+
+  /// Forgets every id, as signing out does.
+  Future<void> clear();
 }

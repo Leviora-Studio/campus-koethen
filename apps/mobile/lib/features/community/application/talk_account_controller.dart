@@ -8,6 +8,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../nextcloud/application/nextcloud_account_controller.dart';
 import '../../nextcloud/domain/nextcloud_account.dart';
 import '../../nextcloud/domain/nextcloud_gateway.dart';
+import '../../notifications/application/notification_providers.dart';
+import '../../notifications/domain/notification_category.dart';
 import '../domain/talk_failure.dart';
 import 'community_providers.dart';
 
@@ -165,6 +167,14 @@ class TalkAccountController extends AsyncNotifier<NextcloudAccount?> {
       failure ??= const TalkFailure(TalkFailureKind.secureStorageUnavailable);
     }
     ref.read(talkSessionGenerationProvider.notifier).advance();
+    // Hints already delivered still show sender and text in the notification
+    // centre; they belong to the session that just ended. Best effort: the
+    // platform may refuse, and a refusal must not fail the logout.
+    try {
+      await ref
+          .read(notificationGatewayProvider)
+          .removeDelivered(NotificationCategory.talkMessage);
+    } catch (_) {}
     state = const AsyncData<NextcloudAccount?>(null);
     if (failure != null) throw failure;
   }

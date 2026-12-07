@@ -50,12 +50,18 @@ int talkNotificationSystemId(int talkNotificationId) {
 ///   generic texts.
 /// * At most [maxPerRun] hints per run (the newest); every new id is still
 ///   remembered.
+/// * The person may sign out in the app while this runs; the logout deletes
+///   the remembered ids with the app password. [isCurrent] says whether the
+///   account this run started with is still signed in. Without it nothing is
+///   written or shown, and ids written just before a sign-out are removed
+///   again, so a logout never leaves the list behind.
 ///
 /// A failing fetch throws before anything is written.
 Future<int> checkTalkNotifications({
   required Future<List<TalkNotification>> Function() fetch,
   required Future<List<TalkRoom>> Function() fetchRooms,
   required TalkNotificationCursor seen,
+  required Future<bool> Function() isCurrent,
   required Future<void> Function(TalkNotificationContent content) notify,
   required String genericTitle,
   required String genericBody,
@@ -72,7 +78,9 @@ Future<int> checkTalkNotifications({
           (TalkNotification a, TalkNotification b) => a.id.compareTo(b.id),
         );
   if (known == null) {
-    await seen.write(<int>[for (final TalkNotification n in fresh) n.id]);
+    await _writeWhileSignedIn(seen, isCurrent, <int>[
+      for (final TalkNotification n in fresh) n.id,
+    ]);
     return 0;
   }
   if (fresh.isEmpty) return 0;
@@ -84,10 +92,12 @@ Future<int> checkTalkNotifications({
       ? fresh.sublist(fresh.length - maxPerRun)
       : fresh;
   // Remember first: a crash halfway must not show the same hint again.
-  await seen.write(<int>[
+  if (!await _writeWhileSignedIn(seen, isCurrent, <int>[
     ...known,
     for (final TalkNotification n in fresh) n.id,
-  ]);
+  ])) {
+    return 0;
+  }
   int count = 0;
   for (final TalkNotification n in shown) {
     final TalkRoom? room = rooms[n.roomToken];
@@ -104,6 +114,21 @@ Future<int> checkTalkNotifications({
     count++;
   }
   return count;
+}
+
+/// Writes [ids] only while the account is signed in, and takes them back when
+/// a sign-out happened while they were written. `false` when nothing may be
+/// shown.
+Future<bool> _writeWhileSignedIn(
+  TalkNotificationCursor seen,
+  Future<bool> Function() isCurrent,
+  List<int> ids,
+) async {
+  if (!await isCurrent()) return false;
+  await seen.write(ids);
+  if (await isCurrent()) return true;
+  await seen.clear();
+  return false;
 }
 
 /// The room list, or none when it cannot be fetched: every hint then counts

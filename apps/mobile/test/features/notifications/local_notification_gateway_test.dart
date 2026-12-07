@@ -9,6 +9,7 @@ import 'package:campus_koethen/features/notifications/domain/notification_payloa
 import 'package:campus_koethen/features/notifications/domain/notification_permission.dart';
 import 'package:campus_koethen/features/notifications/domain/notification_request.dart';
 import 'package:campus_koethen/features/notifications/domain/planned_notification.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart'
     hide NotificationVisibility;
@@ -174,6 +175,99 @@ void main() {
   // already been delivered (Android `NotificationManager.cancelAll()`, iOS
   // `removeAllDeliveredNotifications`). A re-plan runs on every resume, so it
   // must only ever clear the *pending* entries.
+  test('signing out removes the delivered hints of one category only '
+      '(Android, by channel)', () async {
+    final List<MethodCall> calls = <MethodCall>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (MethodCall call) async {
+          calls.add(call);
+          if (call.method == 'getActiveNotifications') {
+            return <Map<String, Object?>>[
+              <String, Object?>{'id': 41, 'channelId': 'talk_channel'},
+              <String, Object?>{'id': 42, 'channelId': 'mail_channel'},
+              <String, Object?>{'id': 43, 'channelId': 'talk_channel'},
+            ];
+          }
+          return null;
+        });
+    final LocalNotificationGateway gateway = LocalNotificationGateway(
+      targetPlatform: TargetPlatform.android,
+    );
+
+    expect(
+      await gateway.removeDelivered(NotificationCategory.talkMessage),
+      isTrue,
+    );
+
+    final List<MethodCall> cancels = calls
+        .where((MethodCall call) => call.method == 'cancel')
+        .toList();
+    expect(
+      cancels.map((MethodCall call) => (call.arguments as Map)['id']),
+      <int>[41, 43],
+    );
+    expect(
+      calls.map((MethodCall call) => call.method),
+      isNot(contains('cancelAll')),
+    );
+  });
+
+  test('signing out removes the delivered hints of one category only '
+      '(iOS, by payload)', () async {
+    IOSFlutterLocalNotificationsPlugin.registerWith();
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    final List<MethodCall> calls = <MethodCall>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (MethodCall call) async {
+          calls.add(call);
+          if (call.method == 'getActiveNotifications') {
+            return <Map<String, Object?>>[
+              <String, Object?>{
+                'id': 51,
+                'payload': const NotificationPayload(
+                  category: NotificationCategory.talkMessage,
+                  target: 'demotoken',
+                ).toStorage(),
+              },
+              <String, Object?>{'id': 52, 'payload': 'v1|mail.new|inbox'},
+              <String, Object?>{'payload': 'v1|talk.message|outside'},
+            ];
+          }
+          return null;
+        });
+    final LocalNotificationGateway gateway = LocalNotificationGateway(
+      targetPlatform: TargetPlatform.iOS,
+    );
+
+    expect(
+      await gateway.removeDelivered(NotificationCategory.talkMessage),
+      isTrue,
+    );
+
+    expect(
+      calls
+          .where((MethodCall call) => call.method == 'cancel')
+          .map((MethodCall call) => call.arguments),
+      <Object?>[51],
+    );
+  });
+
+  test('a refused removal reports false instead of throwing', () async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (MethodCall call) async {
+          throw PlatformException(code: 'unavailable');
+        });
+    final LocalNotificationGateway gateway = LocalNotificationGateway(
+      targetPlatform: TargetPlatform.android,
+    );
+
+    expect(
+      await gateway.removeDelivered(NotificationCategory.talkMessage),
+      isFalse,
+    );
+  });
+
   for (final TargetPlatform platform in <TargetPlatform>[
     TargetPlatform.android,
     TargetPlatform.iOS,

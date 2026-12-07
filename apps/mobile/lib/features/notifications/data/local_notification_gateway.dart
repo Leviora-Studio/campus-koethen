@@ -183,6 +183,28 @@ class LocalNotificationGateway implements NotificationGateway {
     }
   }
 
+  @override
+  Future<bool> removeDelivered(NotificationCategory category) async {
+    try {
+      final List<fln.ActiveNotification> active = await _plugin
+          .getActiveNotifications();
+      for (final fln.ActiveNotification notification in active) {
+        final int? id = notification.id;
+        if (id == null) continue;
+        // Android names the channel, iOS returns the payload: either one
+        // identifies the category. Nothing else is read from the entry.
+        final bool ofCategory =
+            notification.channelId == category.channelId ||
+            NotificationPayload.tryParse(notification.payload)?.category ==
+                category;
+        if (ofCategory) await _plugin.cancel(id: id);
+      }
+      return true;
+    } on Object {
+      return false;
+    }
+  }
+
   /// Displays a Talk message hint (N7) without involving the scheduled plan.
   /// [title] and [body] are already reduced to what may appear on a lock
   /// screen; for a sensitive conversation they are the generic texts.

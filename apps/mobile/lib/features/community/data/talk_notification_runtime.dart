@@ -41,8 +41,9 @@ Future<void> runTalkNotificationTask() async {
           false);
   if (!enabled) return;
 
-  final NextcloudCredential? credential =
-      await SecureNextcloudCredentialStore.talk(appSecureStorage()).read();
+  final SecureNextcloudCredentialStore credentials =
+      SecureNextcloudCredentialStore.talk(appSecureStorage());
+  final NextcloudCredential? credential = await credentials.read();
   if (credential == null) return;
 
   final LocalNotificationGateway notifications = LocalNotificationGateway();
@@ -65,6 +66,9 @@ Future<void> runTalkNotificationTask() async {
     fetch: () => talk.notifications(credential),
     fetchRooms: () => talk.rooms(credential),
     seen: SecureTalkNotificationCursor(appSecureStorage()),
+    // The app may sign out of Talk while this engine runs; only the account
+    // this run started with counts.
+    isCurrent: () async => await credentials.read() == credential,
     genericTitle: strings.notificationTalkGenericTitle,
     genericBody: strings.notificationTalkGenericBody,
     notify: (TalkNotificationContent content) => notifications.showTalkMessage(

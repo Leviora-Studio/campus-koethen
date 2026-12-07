@@ -89,6 +89,14 @@ abstract interface class NotificationGateway {
   /// new entries coexist and the reader receives duplicate notifications.
   Future<bool> cancelAllPending();
 
+  /// Removes the notifications of [category] the reader can still see in
+  /// the notification centre.
+  ///
+  /// For signing out: a hint must not outlive the session it came from, and
+  /// unlike [cancelAllPending] this does touch delivered entries — but only
+  /// those of [category]. Returns `false` when the platform refused.
+  Future<bool> removeDelivered(NotificationCategory category);
+
   /// Registers one entry with the operating system.
   Future<void> schedule(PlannedNotification notification);
 
@@ -137,6 +145,9 @@ class NoopNotificationGateway implements NotificationGateway {
 
   @override
   Future<bool> cancelAllPending() async => true;
+
+  @override
+  Future<bool> removeDelivered(NotificationCategory category) async => true;
 
   @override
   Future<void> schedule(PlannedNotification notification) async {}
