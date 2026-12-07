@@ -86,7 +86,9 @@ schon während der Übertragung gezählt: Eine längere Antwort wird abgebrochen
 nur XML mit DAV-Namensraum und erfolgreichem `propstat`, lehnt DTD/Entities sowie fehlerhafte
 Metadaten ab und wertet ausschließlich erfolgreiche Eigenschaften aus. Dateidownloads prüfen eine
 deklarierte Größe vorab und zählen zusätzlich die tatsächlich
-empfangenen Bytes. Oberhalb von 25 MiB wird der In-Memory-Download beendet. Netzwerkantworten,
+empfangenen Bytes. Oberhalb von 25 MiB wird der In-Memory-Download beendet. Jede abgewiesene
+Antwort — ein Fehlerstatus, ein falscher Medientyp, eine zu große Datei — bricht ihre Übertragung
+sofort ab, statt im Hintergrund weiterzuladen. Netzwerkantworten,
 Pfade und Tokens erscheinen nie in Exceptions oder UI-Fehlern; die Oberfläche erhält nur
 klassifizierte Fehler.
 

@@ -344,10 +344,14 @@ class NextcloudDavGateway implements NextcloudGateway, NextcloudContactImages {
         requestedSegments: requestedSegments,
       );
     } on NextcloudFailure {
+      // An answer turned away unread would otherwise keep arriving.
+      cancelToken.cancel('refused');
       rethrow;
     } on DioException catch (error) {
+      cancelToken.cancel('refused');
       throw _mapDio(error);
     } catch (_) {
+      cancelToken.cancel('refused');
       throw const NextcloudFailure(NextcloudFailureKind.invalidResponse);
     }
   }
@@ -548,13 +552,17 @@ class NextcloudDavGateway implements NextcloudGateway, NextcloudContactImages {
         sizeBytes: received,
       );
     } on NextcloudFailure {
+      // A refused download would otherwise keep arriving in the background.
+      cancelToken.cancel('refused');
       rethrow;
     } on DioException catch (error) {
+      cancelToken.cancel('refused');
       if (wasCanceled || CancelToken.isCancel(error)) {
         throw const NextcloudFailure(NextcloudFailureKind.canceled);
       }
       throw _mapDio(error, download: true);
     } catch (_) {
+      cancelToken.cancel('refused');
       throw const NextcloudFailure(NextcloudFailureKind.downloadFailed);
     }
   }
@@ -732,14 +740,16 @@ class NextcloudDavGateway implements NextcloudGateway, NextcloudContactImages {
         },
       ),
     );
-    if (response.statusCode == HttpStatus.unauthorized ||
-        response.statusCode == HttpStatus.forbidden) {
-      throw const NextcloudFailure(NextcloudFailureKind.permissionDenied);
-    }
-    if (response.statusCode == HttpStatus.notFound) return null;
+    final int? status = response.statusCode;
     final String? mediaType = _responseMediaType(response.headers);
-    if (response.statusCode != HttpStatus.multiStatus ||
+    if (status != HttpStatus.multiStatus ||
         (mediaType != 'application/xml' && mediaType != 'text/xml')) {
+      // An answer turned away unread would otherwise keep arriving.
+      cancelToken.cancel('refused');
+      if (status == HttpStatus.unauthorized || status == HttpStatus.forbidden) {
+        throw const NextcloudFailure(NextcloudFailureKind.permissionDenied);
+      }
+      if (status == HttpStatus.notFound) return null;
       throw const NextcloudFailure(NextcloudFailureKind.deleteFailed);
     }
     final String body = await _readCappedText(response, cancelToken);
@@ -995,6 +1005,8 @@ class NextcloudDavGateway implements NextcloudGateway, NextcloudContactImages {
     final String? mediaType = _responseMediaType(response.headers);
     if (response.statusCode != HttpStatus.multiStatus ||
         (mediaType != 'application/xml' && mediaType != 'text/xml')) {
+      // An answer turned away unread would otherwise keep arriving.
+      cancelToken.cancel('refused');
       throw refused;
     }
     final String body;

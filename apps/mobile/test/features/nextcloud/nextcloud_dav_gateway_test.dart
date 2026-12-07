@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:campus_koethen/core/documents/app_document.dart';
 import 'package:campus_koethen/features/nextcloud/data/nextcloud_dav_gateway.dart';
 import 'package:campus_koethen/features/nextcloud/domain/nextcloud_account.dart';
 import 'package:campus_koethen/features/nextcloud/domain/nextcloud_entry.dart';
@@ -764,7 +765,7 @@ void main() {
     }
 
     final _StreamAdapter adapter = _StreamAdapter(
-      () => ResponseBody(
+      (_) => ResponseBody(
         endless(),
         207,
         headers: <String, List<String>>{
@@ -783,6 +784,135 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 100));
     expect(atRefusal, lessThan(80));
     expect(chunksSent - atRefusal, lessThanOrEqualTo(1));
+  });
+
+  group('an answer that is refused stops arriving', () {
+    // Dio keeps reading a streamed body it handed out until its request is
+    // canceled. An answer turned away before or while it is read must not
+    // run on in the background.
+    Future<void> expectStopped(
+      _PacedBody body,
+      Future<Object?> call,
+      NextcloudFailureKind kind,
+    ) async {
+      await expectLater(call, throwsA(NextcloudFailure(kind)));
+      final int atRefusal = body.sent;
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(body.sent - atRefusal, lessThanOrEqualTo(1));
+      expect(body.sent, lessThan(body.chunks));
+    }
+
+    const NextcloudEntry file = NextcloudEntry(
+      path: '/large.pdf',
+      name: 'large.pdf',
+      isDirectory: false,
+    );
+
+    for (final (int status, String type, NextcloudFailureKind kind)
+        in <(int, String, NextcloudFailureKind)>[
+          (403, 'text/html', NextcloudFailureKind.permissionDenied),
+          (500, 'text/html', NextcloudFailureKind.serviceUnavailable),
+          (207, 'text/html', NextcloudFailureKind.invalidResponse),
+        ]) {
+      test('a listing answered $status $type', () async {
+        final _PacedBody body = _PacedBody();
+        final _StreamAdapter adapter = _StreamAdapter(
+          (_) => body.response(status, type),
+        );
+
+        await expectStopped(
+          body,
+          _gateway(adapter).listFolder(_credential, '/Documents'),
+          kind,
+        );
+      });
+    }
+
+    test('a download that is not allowed', () async {
+      final _PacedBody body = _PacedBody();
+      final _StreamAdapter adapter = _StreamAdapter(
+        (_) => body.response(403, 'text/html'),
+      );
+
+      await expectStopped(
+        body,
+        _gateway(adapter).downloadFile(_credential, file),
+        NextcloudFailureKind.permissionDenied,
+      );
+    });
+
+    test('a download that declares too many bytes', () async {
+      final _PacedBody body = _PacedBody();
+      final _StreamAdapter adapter = _StreamAdapter(
+        (_) => body.response(
+          200,
+          'application/pdf',
+          length: kMaxInMemoryPreviewBytes + 1,
+        ),
+      );
+
+      await expectStopped(
+        body,
+        _gateway(adapter).downloadFile(_credential, file),
+        NextcloudFailureKind.fileTooLarge,
+      );
+    });
+
+    test('a download that grows past the limit while it arrives', () async {
+      // 32 MiB on offer without a declared length: refused at 25 MiB.
+      final _PacedBody body = _PacedBody(chunks: 512);
+      final _StreamAdapter adapter = _StreamAdapter(
+        (_) => body.response(200, 'application/pdf'),
+      );
+
+      await expectStopped(
+        body,
+        _gateway(adapter).downloadFile(_credential, file),
+        NextcloudFailureKind.fileTooLarge,
+      );
+    });
+
+    test('the folder check before a delete', () async {
+      final _PacedBody body = _PacedBody();
+      final _StreamAdapter adapter = _StreamAdapter(
+        (_) => body.response(500, 'text/html'),
+      );
+
+      await expectStopped(
+        body,
+        _gateway(adapter).deleteEntry(
+          _credential,
+          const NextcloudEntry(
+            path: '/Documents/Notes',
+            name: 'Notes',
+            isDirectory: true,
+            etag: '"demo-folder-etag"',
+          ),
+        ),
+        NextcloudFailureKind.deleteFailed,
+      );
+    });
+
+    test('the ownership check of the contact image folder', () async {
+      final _PacedBody body = _PacedBody();
+      final _StreamAdapter adapter = _StreamAdapter(
+        (RequestOptions request) => request.method == 'MKCOL'
+            ? ResponseBody.fromBytes(const <int>[], 405)
+            : body.response(500, 'text/html'),
+      );
+
+      await expectStopped(
+        body,
+        _gateway(adapter).uploadContactImage(
+          _credential,
+          'contact-card-00000000000000000000000000000000.png',
+          base64Decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a+YQAAAAASUVORK5CYII=',
+          ),
+        ),
+        NextcloudFailureKind.uploadFailed,
+      );
+    });
   });
 
   test('contact image shares require an exact confirmed expiry and read-only access', () async {
@@ -1118,7 +1248,7 @@ class _Adapter implements HttpClientAdapter {
 class _StreamAdapter implements HttpClientAdapter {
   _StreamAdapter(this.body);
 
-  final ResponseBody Function() body;
+  final ResponseBody Function(RequestOptions request) body;
 
   @override
   Future<ResponseBody> fetch(
@@ -1127,11 +1257,39 @@ class _StreamAdapter implements HttpClientAdapter {
     Future<void>? cancelFuture,
   ) async {
     if (requestStream != null) await requestStream.drain<void>();
-    return body();
+    return body(options);
   }
 
   @override
   void close({bool force = false}) {}
+}
+
+/// A long body of 64 KiB chunks, one per turn of the event loop as a network
+/// delivers them, that counts how many chunks it handed out.
+class _PacedBody {
+  _PacedBody({this.chunks = 1024});
+
+  final int chunks;
+  int sent = 0;
+
+  ResponseBody response(int status, String mediaType, {int? length}) =>
+      ResponseBody(
+        _stream(),
+        status,
+        headers: <String, List<String>>{
+          'content-type': <String>[mediaType],
+          'content-length': ?(length == null ? null : <String>['$length']),
+        },
+      );
+
+  Stream<Uint8List> _stream() async* {
+    final Uint8List chunk = Uint8List(64 * 1024);
+    for (var i = 0; i < chunks; i++) {
+      await Future<void>.delayed(Duration.zero);
+      sent++;
+      yield chunk;
+    }
+  }
 }
 
 class _Response {
