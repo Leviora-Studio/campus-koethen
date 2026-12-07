@@ -9,6 +9,8 @@ import 'package:campus_koethen/features/events/data/saved_events_store.dart';
 import 'package:campus_koethen/features/events/domain/saved_event_snapshot.dart';
 import 'package:campus_koethen/features/events/domain/unified_event.dart';
 import 'package:campus_koethen/features/events/presentation/event_card.dart';
+import 'package:campus_koethen/features/news/data/news_models.dart';
+import 'package:campus_koethen/features/news/presentation/post_image_preview.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
@@ -56,6 +58,7 @@ Future<void> _pumpCard(
   WidgetTester tester,
   UnifiedEvent event, {
   List<ContentBlock>? content,
+  NewsImage? image,
   bool isPast = false,
   bool isOrphaned = false,
   SavedEventsStore? store,
@@ -69,6 +72,7 @@ Future<void> _pumpCard(
           EventCard(
             event: event,
             content: content,
+            image: image,
             isPast: isPast,
             isOrphaned: isOrphaned,
           ),
@@ -125,6 +129,51 @@ void main() {
 
     expect(find.text('Ein langer Beschreibungstext.'), findsOneWidget);
     expect(find.text('Weniger anzeigen'), findsOneWidget);
+  });
+
+  testWidgets('an event post shows its flyer with the content', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await _pumpCard(
+      tester,
+      _postEvent(),
+      content: <ContentBlock>[_p('Programm.')],
+      image: const NewsImage(
+        url: '/v1/media/uploads/demo-flyer.jpg',
+        alternativeText: 'Demo-Flyer',
+        width: 800,
+        height: 1000,
+      ),
+    );
+
+    expect(find.byType(PostImagePreview), findsNothing);
+
+    await tester.tap(find.text('Mehr anzeigen'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(PostImagePreview), findsOneWidget);
+    expect(find.text('Programm.'), findsOneWidget);
+  });
+
+  testWidgets('a flyer alone is reason enough to open the card', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await _pumpCard(
+      tester,
+      _postEvent(),
+      image: const NewsImage(url: '/v1/media/uploads/demo-flyer.jpg'),
+    );
+
+    await tester.tap(find.text('Mehr anzeigen'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(PostImagePreview), findsOneWidget);
   });
 
   testWidgets('tapping the card body toggles the description, tapping the save '

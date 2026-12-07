@@ -6,7 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import "package:campus_koethen/core/theme/app_icons.dart";
 
 import '../../../app/app_modules.dart';
-import '../../../core/content/content_block.dart';
 import '../../../core/locale/formatters.dart';
 import '../../calendar/application/calendar_event_providers.dart';
 import '../../calendar/application/calendar_merge.dart';
@@ -338,6 +337,10 @@ class _MonthEventsBody extends ConsumerWidget {
                         PostEventDetails(:final article) => article.content,
                         _ => null,
                       },
+                      image: switch (entries[event.eventRef]?.details) {
+                        PostEventDetails(:final article) => article.heroImage,
+                        _ => null,
+                      },
                       isPast: !isEventVisibleInOverview(event, now: now),
                     ),
                   ),
@@ -498,6 +501,7 @@ class _OverviewBody extends ConsumerWidget {
               key: ValueKey<String>(event.eventRef),
               event: event,
               content: article?.content,
+              image: article?.heroImage,
             );
           }
           if (index < pastHeaderEnd) return pastHeader[index - currentEnd];
@@ -512,6 +516,7 @@ class _OverviewBody extends ConsumerWidget {
             key: ValueKey<String>('past:${event.eventRef}'),
             event: event,
             content: article?.content,
+            image: article?.heroImage,
             isPast: true,
           );
         },
@@ -636,12 +641,12 @@ class _SavedEventsBody extends ConsumerWidget {
     final Map<String, NewsArticle> articlesBySlug = ref.watch(
       eventArticlesBySlugProvider,
     );
-    List<ContentBlock>? contentFor(SavedEventSnapshot snapshot) {
+    NewsArticle? articleFor(SavedEventSnapshot snapshot) {
       if (snapshot.kind != UnifiedEventKind.postEvent) return null;
       final String slug = snapshot.eventRef.startsWith('post:')
           ? snapshot.eventRef.substring('post:'.length)
           : snapshot.eventRef;
-      return articlesBySlug[slug]?.content;
+      return articlesBySlug[slug];
     }
 
     return switch (savedAsync) {
@@ -691,7 +696,8 @@ class _SavedEventsBody extends ConsumerWidget {
                 return EventCard(
                   key: ValueKey<String>(snapshot.eventRef),
                   event: snapshot.toUnifiedEvent(),
-                  content: contentFor(snapshot),
+                  content: articleFor(snapshot)?.content,
+                  image: articleFor(snapshot)?.heroImage,
                   isOrphaned: snapshot.isOrphaned,
                 );
               }
@@ -710,7 +716,8 @@ class _SavedEventsBody extends ConsumerWidget {
               return EventCard(
                 key: ValueKey<String>(snapshot.eventRef),
                 event: snapshot.toUnifiedEvent(),
-                content: contentFor(snapshot),
+                content: articleFor(snapshot)?.content,
+                image: articleFor(snapshot)?.heroImage,
                 isPast: true,
                 isOrphaned: snapshot.isOrphaned,
               );

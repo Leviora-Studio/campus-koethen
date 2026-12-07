@@ -16,6 +16,8 @@ import '../../../core/theme/app_typography.dart';
 import '../../../core/widgets/content_blocks_view.dart';
 import '../../../core/widgets/panel.dart';
 import '../../../l10n/l10n.dart';
+import '../../news/data/news_models.dart';
+import '../../news/presentation/post_image_preview.dart';
 import '../application/event_ui_providers.dart';
 import '../domain/event_source_label.dart';
 import '../domain/unified_event.dart';
@@ -34,6 +36,7 @@ class EventCard extends ConsumerWidget {
   const EventCard({
     required this.event,
     this.content,
+    this.image,
     this.isPast = false,
     this.isOrphaned = false,
     super.key,
@@ -41,10 +44,14 @@ class EventCard extends ConsumerWidget {
 
   final UnifiedEvent event;
   final List<ContentBlock>? content;
+
+  /// The event post's flyer, shown with its content as in the news feed.
+  final NewsImage? image;
   final bool isPast;
   final bool isOrphaned;
 
   bool get _hasDescription =>
+      image != null ||
       (content != null && content!.isNotEmpty) ||
       (event.description != null && event.description!.trim().isNotEmpty);
 
@@ -162,6 +169,7 @@ class EventCard extends ConsumerWidget {
               const SizedBox(height: AppSpacing.xs),
               _Description(
                 content: content,
+                image: image,
                 description: event.description,
                 expanded: expanded,
                 onToggle: onToggle,
@@ -293,6 +301,7 @@ class _Badge extends StatelessWidget {
 class _Description extends StatelessWidget {
   const _Description({
     required this.content,
+    required this.image,
     required this.description,
     required this.expanded,
     required this.onToggle,
@@ -300,6 +309,7 @@ class _Description extends StatelessWidget {
   });
 
   final List<ContentBlock>? content;
+  final NewsImage? image;
   final String? description;
   final bool expanded;
   final VoidCallback onToggle;
@@ -326,17 +336,23 @@ class _Description extends StatelessWidget {
     // than parsed from markup — same reason `LinkifiedText` exists for mail
     // bodies. It only ever activates the three schemes `SafeLinkLauncher`
     // allows; anything else stays inert but selectable text.
-    final Widget body = content != null && content!.isNotEmpty
+    final String? plain = description;
+    final Widget? body = content != null && content!.isNotEmpty
         ? ContentBlocksView(blocks: content!)
-        : LinkifiedText(
-            description!,
-            style: Theme.of(context).textTheme.bodyMedium,
-          );
+        : plain != null && plain.trim().isNotEmpty
+        ? LinkifiedText(plain, style: Theme.of(context).textTheme.bodyMedium)
+        : null;
+    final NewsImage? flyer = image;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        body,
+        // The flyer first, as the feed shows a post's banner above its text.
+        if (flyer != null) ...<Widget>[
+          PostImagePreview(image: flyer),
+          if (body != null) const SizedBox(height: AppSpacing.md),
+        ],
+        ?body,
         Align(
           alignment: AlignmentDirectional.centerStart,
           child: Padding(
