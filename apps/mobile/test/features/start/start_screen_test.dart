@@ -15,6 +15,7 @@ import 'package:campus_koethen/features/canteen/data/canteen_models.dart';
 import 'package:campus_koethen/features/start/application/start_layout_controller.dart';
 import 'package:campus_koethen/features/start/application/start_providers.dart';
 import 'package:campus_koethen/features/start/domain/start_layout.dart';
+import 'package:campus_koethen/features/start/presentation/start_customize_sheet.dart';
 import 'package:campus_koethen/features/start/presentation/start_screen.dart';
 import 'package:campus_koethen/l10n/l10n.dart';
 import 'package:flutter/material.dart';
@@ -200,15 +201,20 @@ void main() {
 
     await tester.tap(find.byTooltip(l10n.startCustomize));
     await tester.pumpAndSettle();
-    await tester.tap(
-      find.widgetWithText(SwitchListTile, l10n.startBlockCanteenToday),
-    );
+    expect(find.text(l10n.startHiddenBlocks), findsNothing);
+    await tester.tap(find.byKey(startBlockSwitchKey(StartBlock.canteenToday)));
     await tester.pumpAndSettle();
+    // A hidden block moves into its own group, out of the order.
+    expect(find.text(l10n.startHiddenBlocks), findsOneWidget);
+    expect(
+      find.byTooltip(l10n.startMoveUp(l10n.startBlockCanteenToday)),
+      findsNothing,
+    );
     await tester.tap(
       find.byTooltip(l10n.startMoveUp(l10n.startBlockUnreadTodos)),
     );
     await tester.pumpAndSettle();
-    Navigator.of(tester.element(find.byType(SwitchListTile).first)).pop();
+    Navigator.of(tester.element(find.byType(Switch).first)).pop();
     await tester.pumpAndSettle();
 
     expect(find.text('Demo-Gericht'), findsNothing);
@@ -227,18 +233,43 @@ void main() {
     await tester.tap(find.byTooltip(l10n.startCustomize));
     await tester.pumpAndSettle();
     final Finder mail = find.widgetWithText(
-      CheckboxListTile,
-      AppModule.mail.title(l10n),
+      FilterChip,
+      AppModule.mail.shortTitle(l10n),
     );
     await tester.ensureVisible(mail);
     await tester.tap(mail);
     await tester.pumpAndSettle();
-    Navigator.of(tester.element(find.byType(SwitchListTile).first)).pop();
+    Navigator.of(tester.element(find.byType(Switch).first)).pop();
     await tester.pumpAndSettle();
 
     expect(find.text(l10n.startUnreadMail(3)), findsNothing);
     expect(find.text(l10n.startNotConnected), findsOneWidget);
     expect(find.text(l10n.startOpenTodos(1)), findsOneWidget);
+  });
+
+  testWidgets('the chosen shortcuts come first, with how many are left', (
+    WidgetTester tester,
+  ) async {
+    await _pump(tester);
+
+    await tester.tap(find.byTooltip(l10n.startCustomize));
+    await tester.pumpAndSettle();
+
+    final int chosen = StartLayout.defaults.shortcuts.length;
+    expect(
+      find.text(l10n.startShortcutsCount(chosen, StartLayout.maxShortcuts)),
+      findsOneWidget,
+    );
+    final Finder more = find.text(l10n.startShortcutsMore);
+    await tester.ensureVisible(more);
+    final double moreTop = tester.getTopLeft(more).dy;
+    for (final AppModule module in StartLayout.defaults.shortcuts) {
+      // The last match: "Aufgaben" is a count chip above, too.
+      final Finder chip = find
+          .widgetWithText(FilterChip, module.title(l10n))
+          .last;
+      expect(tester.getTopLeft(chip).dy, lessThan(moreTop));
+    }
   });
 
   testWidgets('with every block hidden it offers the way back', (

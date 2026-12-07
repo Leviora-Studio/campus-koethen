@@ -9,6 +9,8 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimensions.dart';
 import '../../../core/theme/app_icons.dart';
 import '../../../core/theme/app_metrics.dart';
+import '../../../core/widgets/panel.dart';
+import '../../../core/widgets/section_header.dart';
 import '../../../core/widgets/sheet_body.dart';
 import '../../../l10n/l10n.dart';
 import '../application/start_layout_controller.dart';
@@ -26,6 +28,10 @@ Future<void> showStartCustomizeSheet(BuildContext context) =>
       builder: (BuildContext _) => const _StartCustomizeSheet(),
     );
 
+/// The switch that shows or hides [block], for tests.
+Key startBlockSwitchKey(StartBlock block) =>
+    ValueKey<String>('start-block-switch-${block.storageValue}');
+
 class _StartCustomizeSheet extends ConsumerWidget {
   const _StartCustomizeSheet();
 
@@ -33,11 +39,32 @@ class _StartCustomizeSheet extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final AppLocalizations l10n = context.l10n;
     final TextTheme text = Theme.of(context).textTheme;
+    final AppColors colors = context.colors;
     final StartLayout layout = ref.watch(startLayoutProvider);
     final StartLayoutController controller = ref.read(
       startLayoutProvider.notifier,
     );
     final bool full = layout.shortcuts.length >= StartLayout.maxShortcuts;
+    final List<AppModule> others = <AppModule>[
+      for (final AppModule module in AppModule.values)
+        if (module != AppModule.start && !layout.shortcuts.contains(module))
+          module,
+    ];
+
+    Widget heading(String label, {Widget? trailing}) => Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: Semantics(
+              header: true,
+              child: Text(label, style: text.titleSmall),
+            ),
+          ),
+          ?trailing,
+        ],
+      ),
+    );
 
     return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(
@@ -48,7 +75,7 @@ class _StartCustomizeSheet extends ConsumerWidget {
       ),
       child: SheetBody(
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
             Semantics(
@@ -56,75 +83,102 @@ class _StartCustomizeSheet extends ConsumerWidget {
               child: Text(l10n.startCustomize, style: text.headlineSmall),
             ),
             const SizedBox(height: AppSpacing.lg),
-            Semantics(
-              header: true,
-              child: Text(l10n.startBlocksSection, style: text.titleMedium),
-            ),
-            for (int i = 0; i < layout.blocks.length; i++) ...<Widget>[
-              _BlockRow(
-                block: layout.blocks[i],
-                shown: true,
-                onShown: (bool v) =>
-                    controller.setBlockShown(layout.blocks[i], v),
-                onUp: i == 0
-                    ? null
-                    : () => controller.moveBlock(layout.blocks[i], -1),
-                onDown: i == layout.blocks.length - 1
-                    ? null
-                    : () => controller.moveBlock(layout.blocks[i], 1),
-              ),
-              // What the block counts, right under it.
-              if (layout.blocks[i] == StartBlock.unreadTodos)
-                for (final StartCount count in StartCount.values)
-                  CheckboxListTile(
-                    contentPadding: const EdgeInsetsDirectional.only(
-                      start: AppSpacing.lg,
-                    ),
-                    controlAffinity: ListTileControlAffinity.leading,
-                    secondary: Icon(count.module.icon),
-                    title: Text(count.module.title(l10n)),
-                    value: layout.counts.contains(count),
-                    onChanged: (bool? v) =>
-                        controller.setCountShown(count, v ?? false),
-                  ),
-            ],
-            for (final StartBlock block in layout.hiddenBlocks)
-              _BlockRow(
-                block: block,
-                shown: false,
-                onShown: (bool v) => controller.setBlockShown(block, v),
-              ),
-            const SizedBox(height: AppSpacing.lg),
-            Semantics(
-              header: true,
-              child: Text(l10n.startShortcutsSection, style: text.titleMedium),
-            ),
-            const SizedBox(height: AppSpacing.xxs),
-            Text(
-              l10n.startShortcutsLimit(StartLayout.maxShortcuts),
-              style: text.bodySmall?.copyWith(
-                color: context.colors.textSecondary,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            Wrap(
-              spacing: AppSpacing.sm,
-              runSpacing: AppSpacing.sm,
-              children: <Widget>[
-                for (final AppModule module in AppModule.values)
-                  if (module != AppModule.start)
-                    FilterChip(
-                      avatar: layout.shortcuts.contains(module)
+
+            // The blocks on the page, in their order: what can move, moves
+            // here, and every switch sits on the same edge.
+            heading(l10n.startBlocksSection),
+            if (layout.blocks.isNotEmpty)
+              _RowsPanel(
+                children: <Widget>[
+                  for (int i = 0; i < layout.blocks.length; i++)
+                    _BlockRow(
+                      block: layout.blocks[i],
+                      shown: true,
+                      onShown: (bool v) =>
+                          controller.setBlockShown(layout.blocks[i], v),
+                      onUp: i == 0
                           ? null
-                          : Icon(module.icon, size: AppSizes.iconSmall),
-                      label: Text(module.title(l10n)),
-                      selected: layout.shortcuts.contains(module),
-                      onSelected: layout.shortcuts.contains(module) || !full
-                          ? (bool v) => controller.setShortcut(module, v)
+                          : () => controller.moveBlock(layout.blocks[i], -1),
+                      onDown: i == layout.blocks.length - 1
+                          ? null
+                          : () => controller.moveBlock(layout.blocks[i], 1),
+                      details: layout.blocks[i] == StartBlock.unreadTodos
+                          ? _CountChoice(
+                              counts: layout.counts,
+                              onChanged: controller.setCountShown,
+                            )
                           : null,
                     ),
+                ],
+              ),
+
+            // Hidden ones wait apart, out of the order.
+            if (layout.hiddenBlocks.isNotEmpty) ...<Widget>[
+              const SizedBox(height: AppSpacing.md),
+              Text(
+                l10n.startHiddenBlocks,
+                style: text.labelLarge?.copyWith(color: colors.textSecondary),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              _RowsPanel(
+                children: <Widget>[
+                  for (final StartBlock block in layout.hiddenBlocks)
+                    _BlockRow(
+                      block: block,
+                      shown: false,
+                      onShown: (bool v) => controller.setBlockShown(block, v),
+                    ),
+                ],
+              ),
+            ],
+
+            const SizedBox(height: AppSpacing.xl),
+            heading(
+              l10n.startShortcutsSection,
+              trailing: Text(
+                l10n.startShortcutsCount(
+                  layout.shortcuts.length,
+                  StartLayout.maxShortcuts,
+                ),
+                style: text.labelLarge?.copyWith(color: colors.textSecondary),
+              ),
+            ),
+            Text(
+              l10n.startShortcutsLimit(StartLayout.maxShortcuts),
+              style: text.bodySmall?.copyWith(color: colors.textSecondary),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            // The chosen ones first, in the order they appear on Start.
+            _Chips(
+              children: <Widget>[
+                for (final AppModule module in layout.shortcuts)
+                  FilterChip(
+                    label: Text(module.title(l10n)),
+                    selected: true,
+                    onSelected: (_) => controller.setShortcut(module, false),
+                  ),
               ],
             ),
+            if (others.isNotEmpty) ...<Widget>[
+              const SizedBox(height: AppSpacing.lg),
+              Text(
+                l10n.startShortcutsMore,
+                style: text.labelLarge?.copyWith(color: colors.textSecondary),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              _Chips(
+                children: <Widget>[
+                  for (final AppModule module in others)
+                    FilterChip(
+                      label: Text(module.title(l10n)),
+                      selected: false,
+                      onSelected: full
+                          ? null
+                          : (_) => controller.setShortcut(module, true),
+                    ),
+                ],
+              ),
+            ],
           ],
         ),
       ),
@@ -132,6 +186,42 @@ class _StartCustomizeSheet extends ConsumerWidget {
   }
 }
 
+class _Chips extends StatelessWidget {
+  const _Chips({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+    spacing: AppSpacing.sm,
+    runSpacing: AppSpacing.sm,
+    children: children,
+  );
+}
+
+/// Rows of one kind in a card, a hairline between them.
+class _RowsPanel extends StatelessWidget {
+  const _RowsPanel({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Panel(
+    padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        for (int i = 0; i < children.length; i++) ...<Widget>[
+          if (i > 0) const HairRule(indent: AppSpacing.lg),
+          children[i],
+        ],
+      ],
+    ),
+  );
+}
+
+/// One block: its name, the arrows while it is shown, and its switch always
+/// on the trailing edge. [details] hangs underneath, aligned with the name.
 class _BlockRow extends StatelessWidget {
   const _BlockRow({
     required this.block,
@@ -139,6 +229,7 @@ class _BlockRow extends StatelessWidget {
     required this.onShown,
     this.onUp,
     this.onDown,
+    this.details,
   });
 
   final StartBlock block;
@@ -146,34 +237,79 @@ class _BlockRow extends StatelessWidget {
   final ValueChanged<bool> onShown;
   final VoidCallback? onUp;
   final VoidCallback? onDown;
+  final Widget? details;
 
   @override
   Widget build(BuildContext context) {
     final AppLocalizations l10n = context.l10n;
     final String title = block.title(l10n);
-    return Row(
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(
+        start: AppSpacing.lg,
+        end: AppSpacing.sm,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: Text(
+                  title,
+                  style: Theme.of(context).textTheme.bodyLarge,
+                ),
+              ),
+              if (shown) ...<Widget>[
+                IconButton(
+                  tooltip: l10n.startMoveUp(title),
+                  onPressed: onUp,
+                  icon: const Icon(AppIcons.keyboard_arrow_up),
+                ),
+                IconButton(
+                  tooltip: l10n.startMoveDown(title),
+                  onPressed: onDown,
+                  icon: const Icon(AppIcons.keyboard_arrow_down),
+                ),
+              ],
+              Semantics(
+                label: title,
+                child: Switch(
+                  key: startBlockSwitchKey(block),
+                  value: shown,
+                  onChanged: onShown,
+                ),
+              ),
+            ],
+          ),
+          if (details case final Widget extra?)
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppSpacing.md),
+              child: extra,
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// What "Ungelesen & Aufgaben" counts, one chip per area.
+class _CountChoice extends StatelessWidget {
+  const _CountChoice({required this.counts, required this.onChanged});
+
+  final List<StartCount> counts;
+  final void Function(StartCount count, bool shown) onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = context.l10n;
+    return _Chips(
       children: <Widget>[
-        Expanded(
-          child: SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(title),
-            value: shown,
-            onChanged: onShown,
+        for (final StartCount count in StartCount.values)
+          FilterChip(
+            label: Text(count.module.shortTitle(l10n)),
+            selected: counts.contains(count),
+            onSelected: (bool v) => onChanged(count, v),
           ),
-        ),
-        if (shown) ...<Widget>[
-          IconButton(
-            tooltip: l10n.startMoveUp(title),
-            onPressed: onUp,
-            icon: const Icon(AppIcons.keyboard_arrow_up),
-          ),
-          IconButton(
-            tooltip: l10n.startMoveDown(title),
-            onPressed: onDown,
-            icon: const Icon(AppIcons.keyboard_arrow_down),
-          ),
-        ] else
-          const SizedBox(width: 2 * AppSizes.minTouchTarget),
       ],
     );
   }
