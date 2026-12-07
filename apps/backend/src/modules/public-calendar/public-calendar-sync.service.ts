@@ -67,6 +67,7 @@ const FEED_RESET = {
   ...VALIDATOR_RESET,
   lastExpandedTo: null,
   lastSuccessfulSyncAt: null,
+  revocationSuspectedAt: null,
   operationalStatus: 'pending',
 };
 
@@ -501,6 +502,7 @@ export class PublicCalendarSyncService {
         lastContentHash: contentHash,
         lastExpandedTo: win.to,
         lastSuccessfulSyncAt: new Date(),
+        revocationSuspectedAt: null,
       });
       if (removed === null) {
         return this.finishChanged(run.id, slug, responseBytes);
@@ -527,6 +529,7 @@ export class PublicCalendarSyncService {
         slug,
         calendar.operationalStatus,
         calendar.lastSuccessfulSyncAt,
+        calendar.revocationSuspectedAt,
         error,
       );
       return outcome;
@@ -568,7 +571,12 @@ export class PublicCalendarSyncService {
   ): Promise<EventOutcome> {
     const claimed = await this.prisma.publicCalendar.updateMany({
       where: shape,
-      data: { lastSuccessfulSyncAt: new Date(), operationalStatus: 'ready', ...validators },
+      data: {
+        lastSuccessfulSyncAt: new Date(),
+        operationalStatus: 'ready',
+        revocationSuspectedAt: null,
+        ...validators,
+      },
     });
     if (claimed.count === 0) {
       return this.finishChanged(runId, slug, responseBytes);
@@ -658,6 +666,7 @@ export class PublicCalendarSyncService {
       lastContentHash: string;
       lastExpandedTo: Date;
       lastSuccessfulSyncAt: Date;
+      revocationSuspectedAt: null;
     },
   ): Promise<number | null> {
     const calendarId = shape.id;
@@ -773,6 +782,7 @@ export class PublicCalendarSyncService {
     slug: string,
     currentStatus: string,
     hadSuccess: Date | null,
+    suspectedAt: Date | null,
     error: unknown,
   ): Promise<EventOutcome> {
     let errorCode = 'unknown';
@@ -781,7 +791,37 @@ export class PublicCalendarSyncService {
 
     if (error instanceof IcsClientError) {
       errorCode = error.kind;
-      if (error.kind === 'feedNotFound' || error.kind === 'permissionRevoked') {
+      if (
+        (error.kind === 'feedNotFound' || error.kind === 'permissionRevoked') &&
+        this.withinRevocationGrace(currentStatus, suspectedAt)
+      ) {
+        // One refusal can be a glitch at Google. A calendar that was serving
+        // keeps its last good events, marked stale, until refusals have lasted
+        // the whole grace period; the first refusal of the run stays its start.
+        nextStatus = 'stale';
+        runStatus = 'stale';
+        const updated = await this.prisma.publicCalendar.updateMany({
+          where: shape,
+          data: { operationalStatus: nextStatus, revocationSuspectedAt: suspectedAt ?? new Date() },
+        });
+        if (updated.count === 0) {
+          await this.finishRun(runId, { status: 'failed', errorCode: 'definitionChanged' });
+          return {
+            slug,
+            status: 'failed',
+            received: 0,
+            written: 0,
+            removed: 0,
+            errorCode: 'definitionChanged',
+          };
+        }
+        await this.finishRun(runId, {
+          status: runStatus,
+          errorCode,
+          errorMessage: this.redact(error),
+        });
+        return { slug, status: runStatus, received: 0, written: 0, removed: 0, errorCode };
+      } else if (error.kind === 'feedNotFound' || error.kind === 'permissionRevoked') {
         // The feed is gone / no longer public: block it and clear its events so
         // stale data is not served indefinitely. Rows, validators and status
         // change together: validators left behind let the same feed come back
@@ -792,7 +832,12 @@ export class PublicCalendarSyncService {
         const claimed = await this.prisma.$transaction(async (tx) => {
           const updated = await tx.publicCalendar.updateMany({
             where: shape,
-            data: { operationalStatus: nextStatus, ...VALIDATOR_RESET, lastExpandedTo: null },
+            data: {
+              operationalStatus: nextStatus,
+              ...VALIDATOR_RESET,
+              lastExpandedTo: null,
+              revocationSuspectedAt: null,
+            },
           });
           if (updated.count > 0) {
             await tx.publicCalendarEvent.deleteMany({ where: { calendarId: shape.id } });
@@ -836,6 +881,17 @@ export class PublicCalendarSyncService {
     });
     await this.finishRun(runId, { status: runStatus, errorCode, errorMessage: this.redact(error) });
     return { slug, status: runStatus, received: 0, written: 0, removed: 0, errorCode };
+  }
+
+  /**
+   * Whether a refusal may still be a glitch: only for a calendar that is
+   * serving events, and only until refusals have lasted the grace period.
+   */
+  private withinRevocationGrace(currentStatus: string, suspectedAt: Date | null): boolean {
+    if (currentStatus !== 'ready' && currentStatus !== 'stale') return false;
+    const graceMs = this.env.PUBLIC_CALENDAR_REVOCATION_GRACE_HOURS * 60 * 60 * 1000;
+    if (graceMs === 0) return false;
+    return suspectedAt === null || Date.now() - suspectedAt.getTime() < graceMs;
   }
 
   // -------------------------------------------------------------------------

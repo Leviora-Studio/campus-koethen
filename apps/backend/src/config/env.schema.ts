@@ -193,6 +193,10 @@ export const envSchema = z.object({
   PUBLIC_CALENDAR_LOOKBACK_DAYS: z.coerce.number().int().min(0).max(365).default(30),
   PUBLIC_CALENDAR_LOOKAHEAD_DAYS: z.coerce.number().int().min(1).max(730).default(400),
   PUBLIC_CALENDAR_STALE_AFTER_MINUTES: z.coerce.number().int().min(5).max(43_200).default(720),
+  // How long Google may keep refusing a feed (403/404/410) before its events
+  // are deleted. One refusal can be a glitch; within this window the last
+  // good events stay served as stale. 0 deletes on the first refusal.
+  PUBLIC_CALENDAR_REVOCATION_GRACE_HOURS: z.coerce.number().int().min(0).max(168).default(24),
   /** Fallback zone for floating (zone-less) event times only. */
   PUBLIC_CALENDAR_FALLBACK_TIME_ZONE: ianaTimeZone.default('Europe/Berlin'),
   /**

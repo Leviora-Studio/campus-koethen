@@ -120,6 +120,15 @@ describe('PublicCalendarSyncService (integration)', () => {
     await sync.syncCalendarEvents('beispielkalender-a');
   }
 
+  /** Dates the first refusal back past the grace period, as if Google had refused all along. */
+  async function expireRevocationGrace(): Promise<void> {
+    const hours = env.PUBLIC_CALENDAR_REVOCATION_GRACE_HOURS + 1;
+    await prisma.publicCalendar.updateMany({
+      where: { revocationSuspectedAt: { not: null } },
+      data: { revocationSuspectedAt: new Date(Date.now() - hours * 60 * 60 * 1000) },
+    });
+  }
+
   describe('catalogue', () => {
     it('mirrors a valid definition as pending (not yet servable)', async () => {
       strapi.de = [strapiEntry()];
@@ -300,8 +309,25 @@ describe('PublicCalendarSyncService (integration)', () => {
       expect(listed.data[0]?.dataStale).toBe(true);
     });
 
-    it('a revoked feed hides the calendar and clears its events', async () => {
+    it('a first refusal keeps serving the last good events as stale', async () => {
       await seedReadyCalendar();
+      ics.next = new IcsClientError('permissionRevoked', 'The calendar is no longer public.', 410);
+      const outcome = await sync.syncCalendarEvents('beispielkalender-a');
+      expect(outcome).toMatchObject({ status: 'stale', errorCode: 'permissionRevoked' });
+      expect(await prisma.publicCalendarEvent.count()).toBe(1);
+      const row = await prisma.publicCalendar.findUnique({ where: { slug: 'beispielkalender-a' } });
+      expect(row?.operationalStatus).toBe('stale');
+      expect(row?.revocationSuspectedAt).toBeInstanceOf(Date);
+      const listed = await read.listCalendars({ requestedLocale: 'de', resolvedLocale: 'de' });
+      expect(listed.data).toHaveLength(1);
+      expect(listed.data[0]?.dataStale).toBe(true);
+    });
+
+    it('a feed refused for the whole grace period hides the calendar and clears its events', async () => {
+      await seedReadyCalendar();
+      ics.next = new IcsClientError('permissionRevoked', 'The calendar is no longer public.', 410);
+      await sync.syncCalendarEvents('beispielkalender-a');
+      await expireRevocationGrace();
       ics.next = new IcsClientError('permissionRevoked', 'The calendar is no longer public.', 410);
       const outcome = await sync.syncCalendarEvents('beispielkalender-a');
       expect(outcome.status).toBe('revoked');
@@ -317,10 +343,17 @@ describe('PublicCalendarSyncService (integration)', () => {
       await seedReadyCalendar(body);
       ics.next = new IcsClientError('feedNotFound', 'The calendar feed does not exist.', 404);
       await sync.syncCalendarEvents('beispielkalender-a');
+      await expireRevocationGrace();
+      ics.next = new IcsClientError('feedNotFound', 'The calendar feed does not exist.', 404);
+      await sync.syncCalendarEvents('beispielkalender-a');
       const gone = await prisma.publicCalendar.findUnique({
         where: { slug: 'beispielkalender-a' },
       });
-      expect(gone).toMatchObject({ operationalStatus: 'unavailable', lastContentHash: null });
+      expect(gone).toMatchObject({
+        operationalStatus: 'unavailable',
+        lastContentHash: null,
+        revocationSuspectedAt: null,
+      });
 
       ics.next = okBody(body);
       const outcome = await sync.syncCalendarEvents('beispielkalender-a');

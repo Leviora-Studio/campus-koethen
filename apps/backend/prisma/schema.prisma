@@ -369,10 +369,10 @@ model PublicCalendar {
   nameDe String
   nameEn String?
 
-  colorHex          String
-  sortOrder         Int     @default(0)
-  isActive          Boolean @default(true)
-  defaultSubscribed Boolean @default(false)
+  colorHex                String
+  sortOrder               Int     @default(0)
+  isActive                Boolean @default(true)
+  defaultSubscribed       Boolean @default(false)
   includeEventDescription Boolean @default(false)
   includeEventLocation    Boolean @default(false)
 
@@ -385,14 +385,18 @@ model PublicCalendar {
   operationalStatus String @default("pending")
 
   /// Conditional-request validators from the last successful download.
-  lastEtag        String?
-  lastModified    String?
+  lastEtag              String?
+  lastModified          String?
   /// SHA-256 of the last successfully processed feed body — never the body.
-  lastContentHash String?
+  lastContentHash       String?
   /// End of the window the stored occurrences were last expanded for. A
   /// 304/unchanged feed may only skip the parse while this keeps up with the
   /// moving window; otherwise recurrences at its far edge would never appear.
-  lastExpandedTo  DateTime?
+  lastExpandedTo        DateTime?
+  /// When Google first refused the feed (403/404/410) since the last good
+  /// download. Within PUBLIC_CALENDAR_REVOCATION_GRACE_HOURS the stored events
+  /// stay served as stale; only a refusal past that window deletes them.
+  revocationSuspectedAt DateTime?
 
   lastCatalogSyncAt    DateTime?
   lastSuccessfulSyncAt DateTime?
