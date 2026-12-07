@@ -296,20 +296,26 @@ class NextcloudDavGateway implements NextcloudGateway, NextcloudContactImages {
     } on ArgumentError {
       throw const NextcloudFailure(NextcloudFailureKind.invalidResponse);
     }
+    final CancelToken cancelToken = CancelToken();
     try {
-      final Response<String> response = await _dio.requestUri<String>(
-        uri,
-        data: _propfindBody,
-        options: Options(
-          method: 'PROPFIND',
-          responseType: ResponseType.plain,
-          contentType: 'application/xml; charset=utf-8',
-          headers: <String, Object?>{
-            ..._authorizedHeaders(credential.loginName, credential.appPassword),
-            'Depth': '1',
-          },
-        ),
-      );
+      final Response<ResponseBody> response = await _dio
+          .requestUri<ResponseBody>(
+            uri,
+            cancelToken: cancelToken,
+            data: _propfindBody,
+            options: Options(
+              method: 'PROPFIND',
+              responseType: ResponseType.stream,
+              contentType: 'application/xml; charset=utf-8',
+              headers: <String, Object?>{
+                ..._authorizedHeaders(
+                  credential.loginName,
+                  credential.appPassword,
+                ),
+                'Depth': '1',
+              },
+            ),
+          );
       if (response.statusCode == HttpStatus.unauthorized ||
           response.statusCode == HttpStatus.forbidden) {
         throw const NextcloudFailure(NextcloudFailureKind.permissionDenied);
@@ -328,10 +334,7 @@ class NextcloudDavGateway implements NextcloudGateway, NextcloudContactImages {
       if (mediaType != 'application/xml' && mediaType != 'text/xml') {
         throw const NextcloudFailure(NextcloudFailureKind.invalidResponse);
       }
-      final String body = response.data ?? '';
-      if (body.length > _maxListingCharacters) {
-        throw const NextcloudFailure(NextcloudFailureKind.invalidResponse);
-      }
+      final String body = await _readCappedText(response, cancelToken);
       if (_unsafeXmlDeclaration.hasMatch(body)) {
         throw const NextcloudFailure(NextcloudFailureKind.invalidResponse);
       }
@@ -443,6 +446,7 @@ class NextcloudDavGateway implements NextcloudGateway, NextcloudContactImages {
           sizeBytes: isDirectory ? null : size,
           mediaType: isDirectory ? null : mediaTypeRaw,
           modifiedAt: _parseHttpDate(modifiedRaw),
+          etag: strongEtag(_propertyText(properties, 'getetag')?.trim()),
         ),
       );
     }
@@ -668,21 +672,32 @@ class NextcloudDavGateway implements NextcloudGateway, NextcloudContactImages {
     } catch (_) {
       throw const NextcloudFailure(NextcloudFailureKind.invalidResponse);
     }
+    final String? listed = entry.etag;
     try {
+      // WebDAV compares If-Match only for files. A folder's ETag changes with
+      // everything in it, so it is compared right before the delete instead.
+      if (entry.isDirectory &&
+          listed != null &&
+          await _currentFolderEtag(credential, uri) != listed) {
+        throw const NextcloudFailure(NextcloudFailureKind.changedOnServer);
+      }
       final Response<Object?> response = await _dio.deleteUri<Object?>(
         uri,
         options: Options(
           responseType: ResponseType.plain,
           followRedirects: false,
-          headers: _authorizedHeaders(
-            credential.loginName,
-            credential.appPassword,
-          ),
+          headers: <String, Object?>{
+            ..._authorizedHeaders(credential.loginName, credential.appPassword),
+            if (!entry.isDirectory) HttpHeaders.ifMatchHeader: ?listed,
+          },
         ),
       );
       if (response.statusCode == HttpStatus.unauthorized ||
           response.statusCode == HttpStatus.forbidden) {
         throw const NextcloudFailure(NextcloudFailureKind.permissionDenied);
+      }
+      if (response.statusCode == HttpStatus.preconditionFailed) {
+        throw const NextcloudFailure(NextcloudFailureKind.changedOnServer);
       }
       if (!_successfulMutationStatus(response.statusCode)) {
         throw const NextcloudFailure(NextcloudFailureKind.deleteFailed);
@@ -694,6 +709,86 @@ class NextcloudDavGateway implements NextcloudGateway, NextcloudContactImages {
     } catch (_) {
       throw const NextcloudFailure(NextcloudFailureKind.deleteFailed);
     }
+  }
+
+  /// The folder's ETag as the server reports it now; null once it is gone.
+  Future<String?> _currentFolderEtag(
+    NextcloudCredential credential,
+    Uri uri,
+  ) async {
+    final CancelToken cancelToken = CancelToken();
+    final Response<ResponseBody> response = await _dio.requestUri<ResponseBody>(
+      uri,
+      cancelToken: cancelToken,
+      data: _etagPropfindBody,
+      options: Options(
+        method: 'PROPFIND',
+        responseType: ResponseType.stream,
+        followRedirects: false,
+        contentType: 'application/xml; charset=utf-8',
+        headers: <String, Object?>{
+          ..._authorizedHeaders(credential.loginName, credential.appPassword),
+          'Depth': '0',
+        },
+      ),
+    );
+    if (response.statusCode == HttpStatus.unauthorized ||
+        response.statusCode == HttpStatus.forbidden) {
+      throw const NextcloudFailure(NextcloudFailureKind.permissionDenied);
+    }
+    if (response.statusCode == HttpStatus.notFound) return null;
+    final String? mediaType = _responseMediaType(response.headers);
+    if (response.statusCode != HttpStatus.multiStatus ||
+        (mediaType != 'application/xml' && mediaType != 'text/xml')) {
+      throw const NextcloudFailure(NextcloudFailureKind.deleteFailed);
+    }
+    final String body = await _readCappedText(response, cancelToken);
+    if (_unsafeXmlDeclaration.hasMatch(body)) {
+      throw const NextcloudFailure(NextcloudFailureKind.invalidResponse);
+    }
+    final XmlElement root = XmlDocument.parse(body).rootElement;
+    final List<XmlElement> responses = root.childElements
+        .where((XmlElement element) => _isDavElement(element, 'response'))
+        .toList(growable: false);
+    if (!_isDavElement(root, 'multistatus') || responses.length != 1) {
+      throw const NextcloudFailure(NextcloudFailureKind.invalidResponse);
+    }
+    return strongEtag(
+      _propertyText(_successfulProperties(responses.single), 'getetag')?.trim(),
+    );
+  }
+
+  /// Reads a DAV answer of at most [_maxListingBytes]. A longer one is
+  /// refused while it is still arriving, not after it was held in full:
+  /// Dio keeps reading a body it handed out until its request is canceled,
+  /// so [cancelToken] is what stops the transfer.
+  Future<String> _readCappedText(
+    Response<ResponseBody> response,
+    CancelToken cancelToken,
+  ) async {
+    const NextcloudFailure tooLarge = NextcloudFailure(
+      NextcloudFailureKind.invalidResponse,
+    );
+    final String? declaredRaw = response.headers.value(
+      Headers.contentLengthHeader,
+    );
+    final int? declared = declaredRaw == null
+        ? null
+        : int.tryParse(declaredRaw.trim());
+    final ResponseBody? body = response.data;
+    if (body == null) return '';
+    final BytesBuilder bytes = BytesBuilder(copy: false);
+    try {
+      if (declared != null && declared > _maxListingBytes) throw tooLarge;
+      await for (final Uint8List chunk in body.stream) {
+        if (bytes.length + chunk.length > _maxListingBytes) throw tooLarge;
+        bytes.add(chunk);
+      }
+    } catch (_) {
+      cancelToken.cancel('refused');
+      rethrow;
+    }
+    return utf8.decode(bytes.takeBytes());
   }
 
   @override
@@ -876,14 +971,16 @@ class NextcloudDavGateway implements NextcloudGateway, NextcloudContactImages {
     const NextcloudFailure refused = NextcloudFailure(
       NextcloudFailureKind.uploadFailed,
     );
-    final Response<String> response;
+    final CancelToken cancelToken = CancelToken();
+    final Response<ResponseBody> response;
     try {
-      response = await _dio.requestUri<String>(
+      response = await _dio.requestUri<ResponseBody>(
         _profile.davUri(userId: account.userId, path: directory),
+        cancelToken: cancelToken,
         data: _ownershipPropfindBody,
         options: Options(
           method: 'PROPFIND',
-          responseType: ResponseType.plain,
+          responseType: ResponseType.stream,
           followRedirects: false,
           contentType: 'application/xml; charset=utf-8',
           headers: <String, Object?>{
@@ -895,14 +992,20 @@ class NextcloudDavGateway implements NextcloudGateway, NextcloudContactImages {
     } on DioException catch (error) {
       throw _mapDio(error, mutation: NextcloudFailureKind.uploadFailed);
     }
-    final String body = response.data ?? '';
     final String? mediaType = _responseMediaType(response.headers);
     if (response.statusCode != HttpStatus.multiStatus ||
-        (mediaType != 'application/xml' && mediaType != 'text/xml') ||
-        body.length > _maxListingCharacters ||
-        _unsafeXmlDeclaration.hasMatch(body)) {
+        (mediaType != 'application/xml' && mediaType != 'text/xml')) {
       throw refused;
     }
+    final String body;
+    try {
+      body = await _readCappedText(response, cancelToken);
+    } on DioException catch (error) {
+      throw _mapDio(error, mutation: NextcloudFailureKind.uploadFailed);
+    } catch (_) {
+      throw refused;
+    }
+    if (_unsafeXmlDeclaration.hasMatch(body)) throw refused;
     final XmlElement root;
     try {
       root = XmlDocument.parse(body).rootElement;
@@ -1252,7 +1355,7 @@ bool _listEquals(List<String> a, List<String> b) {
   return true;
 }
 
-const int _maxListingCharacters = 4 * 1024 * 1024;
+const int _maxListingBytes = 4 * 1024 * 1024;
 const int _maxListingEntries = 10000;
 const String _davNamespace = 'DAV:';
 const String _ownCloudNamespace = 'http://owncloud.org/ns';
@@ -1282,5 +1385,13 @@ const String _propfindBody = '''<?xml version="1.0" encoding="utf-8"?>
     <d:getcontentlength/>
     <d:getcontenttype/>
     <d:getlastmodified/>
+    <d:getetag/>
+  </d:prop>
+</d:propfind>''';
+
+const String _etagPropfindBody = '''<?xml version="1.0" encoding="utf-8"?>
+<d:propfind xmlns:d="DAV:">
+  <d:prop>
+    <d:getetag/>
   </d:prop>
 </d:propfind>''';

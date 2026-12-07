@@ -3380,6 +3380,8 @@
   "@nextcloudErrorUpload": {},
   "nextcloudErrorDelete": "Der Eintrag konnte nicht gelöscht werden.",
   "@nextcloudErrorDelete": {},
+  "nextcloudErrorChangedOnServer": "Der Eintrag wurde inzwischen in Nextcloud geändert und deshalb nicht gelöscht. Die Liste zeigt jetzt den aktuellen Stand.",
+  "@nextcloudErrorChangedOnServer": {},
   "nextcloudErrorShare": "Der öffentliche Link konnte nicht erstellt werden.",
   "@nextcloudErrorShare": {},
   "nextcloudErrorFavouriteLimit": "Du kannst höchstens 100 Nextcloud-Favoriten speichern.",

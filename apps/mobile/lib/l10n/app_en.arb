@@ -2253,6 +2253,7 @@
   "nextcloudErrorAlreadyExists": "A file with this name already exists in this folder.",
   "nextcloudErrorUpload": "The file could not be uploaded.",
   "nextcloudErrorDelete": "The entry could not be deleted.",
+  "nextcloudErrorChangedOnServer": "The entry has changed in Nextcloud in the meantime, so it was not deleted. The list now shows the current state.",
   "nextcloudErrorShare": "The public link could not be created.",
   "nextcloudErrorFavouriteLimit": "You can store up to 100 Nextcloud favourites.",
   "nextcloudErrorUnknown": "Nextcloud could not be loaded. Try again.",

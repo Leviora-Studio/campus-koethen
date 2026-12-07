@@ -591,6 +591,200 @@ void main() {
     );
   });
 
+  test('the listing carries each entry\'s ETag and asks for it', () async {
+    late RequestOptions captured;
+    final String body = _multistatus.replaceFirst(
+      '<d:displayname>Übung 1.pdf</d:displayname>',
+      '<d:displayname>Übung 1.pdf</d:displayname><d:getetag>"demo-etag-1"</d:getetag>',
+    );
+    final _Adapter adapter = _Adapter((RequestOptions request) {
+      captured = request;
+      return _Response(body, 207, const <String, List<String>>{
+        'content-type': <String>['application/xml'],
+      });
+    });
+
+    final entries = await _gateway(adapter)
+        .listFolder(_credential, '/Documents');
+
+    expect(utf8.decode(adapter.requestBytes), contains('<d:getetag/>'));
+    expect(captured.method, 'PROPFIND');
+    expect(entries.last.etag, '"demo-etag-1"');
+    expect(entries.first.etag, isNull, reason: 'none listed, none invented');
+  });
+
+  test('a malformed ETag is dropped, not trusted', () async {
+    final String body = _multistatus.replaceFirst(
+      '<d:displayname>Übung 1.pdf</d:displayname>',
+      '<d:displayname>Übung 1.pdf</d:displayname><d:getetag>no quotes</d:getetag>',
+    );
+    final _Adapter adapter = _Adapter(
+      (_) => _Response(body, 207, const <String, List<String>>{
+        'content-type': <String>['application/xml'],
+      }),
+    );
+
+    final entries = await _gateway(adapter)
+        .listFolder(_credential, '/Documents');
+
+    expect(entries.last.etag, isNull);
+  });
+
+  test('a file delete is bound to the listed version of the file', () async {
+    late RequestOptions captured;
+    final _Adapter adapter = _Adapter((RequestOptions request) {
+      captured = request;
+      return const _Response('', 204);
+    });
+
+    await _gateway(adapter).deleteEntry(
+      _credential,
+      const NextcloudEntry(
+        path: '/Documents/old.txt',
+        name: 'old.txt',
+        isDirectory: false,
+        etag: '"demo-etag-old"',
+      ),
+    );
+
+    expect(captured.method, 'DELETE');
+    expect(captured.headers['If-Match'], '"demo-etag-old"');
+  });
+
+  group('a folder delete', () {
+    // WebDAV servers compare If-Match only for files, so the folder's own
+    // ETag, which changes with its content, is looked up right before.
+    String folderStatus(String etag) =>
+        '''<?xml version="1.0"?>
+<d:multistatus xmlns:d="DAV:">
+  <d:response>
+    <d:href>/remote.php/dav/files/student-id/Documents/Notes/</d:href>
+    <d:propstat>
+      <d:prop><d:getetag>$etag</d:getetag><d:resourcetype><d:collection/></d:resourcetype></d:prop>
+      <d:status>HTTP/1.1 200 OK</d:status>
+    </d:propstat>
+  </d:response>
+</d:multistatus>''';
+    const NextcloudEntry folder = NextcloudEntry(
+      path: '/Documents/Notes',
+      name: 'Notes',
+      isDirectory: true,
+      etag: '"demo-folder-etag"',
+    );
+
+    test('goes ahead while the folder is as listed', () async {
+      final List<RequestOptions> requests = <RequestOptions>[];
+      final _Adapter adapter = _Adapter((RequestOptions request) {
+        requests.add(request);
+        if (request.method == 'PROPFIND') {
+          return _Response(
+            folderStatus('"demo-folder-etag"'),
+            207,
+            const <String, List<String>>{
+              'content-type': <String>['application/xml'],
+            },
+          );
+        }
+        return const _Response('', 204);
+      });
+
+      await _gateway(adapter).deleteEntry(_credential, folder);
+
+      expect(requests.map((r) => r.method), <String>['PROPFIND', 'DELETE']);
+      expect(requests.first.headers['Depth'], '0');
+      expect(requests.first.uri, requests.last.uri);
+      expect(requests.last.headers.containsKey('If-Match'), isFalse);
+    });
+
+    test('stops when something in the folder changed', () async {
+      final List<String> methods = <String>[];
+      final _Adapter adapter = _Adapter((RequestOptions request) {
+        methods.add(request.method);
+        return _Response(
+          folderStatus('"demo-folder-etag-2"'),
+          207,
+          const <String, List<String>>{
+            'content-type': <String>['application/xml'],
+          },
+        );
+      });
+
+      await expectLater(
+        _gateway(adapter).deleteEntry(_credential, folder),
+        throwsA(const NextcloudFailure(NextcloudFailureKind.changedOnServer)),
+      );
+      expect(methods, <String>['PROPFIND']);
+    });
+
+    test('stops when the folder is gone', () async {
+      final List<String> methods = <String>[];
+      final _Adapter adapter = _Adapter((RequestOptions request) {
+        methods.add(request.method);
+        return const _Response('', 404);
+      });
+
+      await expectLater(
+        _gateway(adapter).deleteEntry(_credential, folder),
+        throwsA(const NextcloudFailure(NextcloudFailureKind.changedOnServer)),
+      );
+      expect(methods, <String>['PROPFIND']);
+    });
+  });
+
+  test('an entry changed since the listing is not deleted', () async {
+    final _Adapter adapter = _Adapter((_) => const _Response('', 412));
+
+    await expectLater(
+      _gateway(adapter).deleteEntry(
+        _credential,
+        const NextcloudEntry(
+          path: '/Documents/old.txt',
+          name: 'old.txt',
+          isDirectory: false,
+          etag: '"demo-etag-old"',
+        ),
+      ),
+      throwsA(const NextcloudFailure(NextcloudFailureKind.changedOnServer)),
+    );
+  });
+
+  test('an oversized listing is refused while it is still arriving', () async {
+    var chunksSent = 0;
+    Stream<Uint8List> endless() async* {
+      final Uint8List chunk = Uint8List.fromList(
+        List<int>.filled(64 * 1024, 0x20),
+      );
+      yield Uint8List.fromList(utf8.encode('<?xml version="1.0"?>'));
+      for (var i = 0; i < 1024; i++) {
+        // One chunk per turn of the event loop, as a network delivers them.
+        await Future<void>.delayed(Duration.zero);
+        chunksSent++;
+        yield chunk;
+      }
+    }
+
+    final _StreamAdapter adapter = _StreamAdapter(
+      () => ResponseBody(
+        endless(),
+        207,
+        headers: <String, List<String>>{
+          'content-type': <String>['application/xml'],
+        },
+      ),
+    );
+
+    await expectLater(
+      _gateway(adapter).listFolder(_credential, '/Documents'),
+      throwsA(const NextcloudFailure(NextcloudFailureKind.invalidResponse)),
+    );
+    // 64 MiB on offer; the transfer stops a little past the 4 MiB limit and
+    // does not run on in the background after the refusal.
+    final int atRefusal = chunksSent;
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(atRefusal, lessThan(80));
+    expect(chunksSent - atRefusal, lessThanOrEqualTo(1));
+  });
+
   test('contact image shares require an exact confirmed expiry and read-only access', () async {
     const filename = 'contact-card-00000000000000000000000000000000.png';
     final expiry = ContactImageExpiry.afterCreation(DateTime(2026, 12, 31));
@@ -877,7 +1071,7 @@ void main() {
   );
 }
 
-NextcloudDavGateway _gateway(_Adapter adapter) {
+NextcloudDavGateway _gateway(HttpClientAdapter adapter) {
   final Dio dio = Dio(
     BaseOptions(validateStatus: (_) => true, followRedirects: false),
   )..httpClientAdapter = adapter;
@@ -914,6 +1108,26 @@ class _Adapter implements HttpClientAdapter {
       response.status,
       headers: response.headers,
     );
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
+
+/// Hands out a streamed body, so a test can see how much of it was read.
+class _StreamAdapter implements HttpClientAdapter {
+  _StreamAdapter(this.body);
+
+  final ResponseBody Function() body;
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    if (requestStream != null) await requestStream.drain<void>();
+    return body();
   }
 
   @override

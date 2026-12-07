@@ -267,7 +267,13 @@ class _NextcloudScreenState extends ConsumerState<NextcloudScreen> {
         ),
       );
     } catch (error) {
-      if (mounted) _showError(error);
+      if (!mounted) return;
+      // What the confirmation showed is out of date: show what is there now.
+      if (error is NextcloudFailure &&
+          error.kind == NextcloudFailureKind.changedOnServer) {
+        ref.invalidate(nextcloudFolderProvider(_path));
+      }
+      _showError(error);
     } finally {
       if (mounted) setState(() => _operationPath = null);
     }

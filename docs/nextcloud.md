@@ -68,12 +68,21 @@ Löschvorgänge `DELETE` unter derselben Wurzel. Uploads werden als Stream mit b
 gesendet und tragen `If-None-Match: *`: Existiert das Ziel bereits, zeigt die App einen
 klassifizierten Konflikt, statt die vorhandene Datei zu ersetzen. Die App kann die eigene
 Nutzerwurzel selbst weder hochladen noch löschen.
+Ein Löschvorgang ist an den Stand gebunden, den die Liste beim Bestätigen zeigte: Die Liste fragt
+je Eintrag den starken `getetag` ab. Eine Datei wird mit `If-Match` gelöscht. Bei einem Ordner
+fragt die App unmittelbar vor dem `DELETE` dessen aktuellen ETag mit `PROPFIND` (`Depth: 0`) ab,
+denn WebDAV-Server werten `If-Match` nur für Dateien aus. Der ETag eines Ordners ändert sich mit
+seinem Inhalt. Hat sich der Eintrag inzwischen geändert oder fehlt er, löscht die App nichts,
+meldet das und lädt die Liste neu. Ein schwacher oder fehlerhafter ETag wird verworfen; der Eintrag
+wird dann wie bisher ohne diese Bindung gelöscht.
 Jeder vom Server gelieferte `href` wird vor Verwendung erneut gegen Schema, Host, Port,
 Benutzerinformation und die eigene DAV-Wurzel geprüft. Pfadsegmente `.`/`..`, eingebettete
 Separatoren, Steuerzeichen, fremde Nutzerwurzeln, unerwartete Nachfahren und Redirects werden
 abgewiesen.
 
-Multistatus-Antworten sind auf 4 MiB beziehungsweise 10.000 Einträge begrenzt. Die App akzeptiert
+Multistatus-Antworten sind auf 4 MiB beziehungsweise 10.000 Einträge begrenzt. Die Größe wird
+schon während der Übertragung gezählt: Eine längere Antwort wird abgebrochen, sobald sie die Grenze
+überschreitet, statt zuerst vollständig geladen zu werden. Die App akzeptiert
 nur XML mit DAV-Namensraum und erfolgreichem `propstat`, lehnt DTD/Entities sowie fehlerhafte
 Metadaten ab und wertet ausschließlich erfolgreiche Eigenschaften aus. Dateidownloads prüfen eine
 deklarierte Größe vorab und zählen zusätzlich die tatsächlich
@@ -163,6 +172,8 @@ Automatisiert geprüft werden mindestens:
 - Größenlimit anhand Header und Stream;
 - Uploadziel, Streaminhalt, No-overwrite-Header und Konfliktklassifikation;
 - exakter DELETE-Pfad und Bestätigungsdialog mit rekursiver Ordnerwarnung;
+- Bindung des Löschens an den gelisteten ETag (Datei per `If-Match`, Ordner per Abfrage davor);
+- Abbruch einer übergroßen Ordnerliste während der Übertragung;
 - OCS-Parameter der Read-only-Freigabe und Ablehnung fremder Link-Origins;
 - Ordnernavigation, Dokumentbetrachter, Aktionsmenüs, 320 dp und 200 % Textskalierung.
 
@@ -170,7 +181,8 @@ Vor einem Store-Release bleiben reale Tests auf Android und iOS erforderlich: Br
 Rückkehr zur App, erfolgreicher SSO-Login, Abbruch, Ablauf nach 20 Minuten, Ordner mit Umlauten und
 langen Namen, Datei knapp unter/über 25 MiB, Offline-Widerruf und Prüfung des App-Passworts in den
 persönlichen Nextcloud-Sicherheitseinstellungen. Zusätzlich zu prüfen sind Upload einer großen
-Datei samt Abbruch, Konflikt mit bestehendem Namen, rekursives Löschen eines Testordners und das
+Datei samt Abbruch, Konflikt mit bestehendem Namen, rekursives Löschen eines Testordners (auch
+nachdem in einem zweiten Client eine Datei darin geändert wurde: dann darf nichts gelöscht werden) und das
 Öffnen eines erzeugten Read-only-Links in einem abgemeldeten Browser.
 
 ## 7. Primärquellen

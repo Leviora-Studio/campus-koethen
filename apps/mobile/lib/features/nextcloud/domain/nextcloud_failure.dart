@@ -22,6 +22,7 @@ enum NextcloudFailureKind {
   alreadyExists,
   uploadFailed,
   deleteFailed,
+  changedOnServer,
   shareFailed,
   favouriteLimitReached,
   unknown,

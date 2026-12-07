@@ -4,6 +4,7 @@
 import 'dart:typed_data';
 
 import 'nextcloud_account.dart';
+import 'nextcloud_entry.dart';
 import 'nextcloud_profile.dart';
 
 /// The app's own folder in the account's files; "ZZ" keeps it at the end
@@ -13,10 +14,7 @@ const contactImageDirectory = '$contactImageParent/Freigegebene Bilder';
 
 const maxContactImageBytes = 2 * 1024 * 1024;
 
-String? contactImageEtag(Object? value) =>
-    value is String && RegExp(r'^"[\x21\x23-\x7e]{1,128}"$').hasMatch(value)
-    ? value
-    : null;
+String? contactImageEtag(Object? value) => strongEtag(value);
 
 bool isContactImageName(String name) =>
     name.length == 49 &&

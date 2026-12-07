@@ -69,6 +69,9 @@ class FakeNextcloudGateway implements NextcloudGateway {
   final List<String> listedPaths = <String>[];
   final List<String> deletedPaths = <String>[];
   final List<String> uploadedDirectories = <String>[];
+
+  /// When set, a delete fails with it instead of removing the entry.
+  Object? deleteError;
   @override
   Future<NextcloudLoginStart> startLogin() async => NextcloudLoginStart(
     loginUri: Uri.parse('https://cloud.hs-anhalt.de/login/v2/flow/test'),
@@ -142,6 +145,7 @@ class FakeNextcloudGateway implements NextcloudGateway {
     NextcloudCredential credential,
     NextcloudEntry entry,
   ) async {
+    if (deleteError != null) throw deleteError!;
     deletedPaths.add(entry.path);
   }
 }
