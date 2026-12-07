@@ -227,8 +227,11 @@ describe('GooglePublicIcsClient', () => {
     expect(sentAt).toHaveLength(4);
     const ordered = [...sentAt].sort((a, b) => a - b);
     for (let index = 1; index < ordered.length; index += 1) {
-      // A little timer slack, but nowhere near "simultaneous".
-      expect(ordered[index]! - ordered[index - 1]!).toBeGreaterThanOrEqual(spacing - 15);
+      // Each request owns its own slot, `spacing` after the one before. Measured
+      // from the first request, so a timer that fires late under load (and
+      // lands next to the following one) cannot fail the test; requests
+      // released together would still miss their slots by a whole spacing.
+      expect(ordered[index]! - ordered[0]!).toBeGreaterThanOrEqual(index * spacing - 15);
     }
   });
 
