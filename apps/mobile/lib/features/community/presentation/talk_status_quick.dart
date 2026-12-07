@@ -51,43 +51,55 @@ class _OwnStatusButtonState extends ConsumerState<OwnStatusButton> {
     final String label = l10n.chatStatusOwn(
       status == null ? l10n.chatStatus : statusSummary(l10n, status),
     );
+    final bool hasEmoji =
+        emoji != null && emoji.isNotEmpty && PresenceBadge.shows(presence);
+    final Widget face = Material(
+      color: colors.surface,
+      shape: CircleBorder(
+        side: BorderSide(color: colors.textSecondary, width: AppSizes.hairline),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => showQuickStatusSheet(context),
+        child: SizedBox.square(
+          dimension: AppSizes.minTouchTarget,
+          child: Center(
+            child: emoji != null && emoji.isNotEmpty
+                ? Text(emoji, style: Theme.of(context).textTheme.titleMedium)
+                : Icon(
+                    presenceIcon(presence),
+                    color: presenceColour(context, presence),
+                  ),
+          ),
+        ),
+      ),
+    );
     final Widget button = Semantics(
       button: true,
       label: label,
       excludeSemantics: true,
       child: Tooltip(
         message: label,
-        child: Material(
-          color: colors.surface,
-          shape: CircleBorder(
-            side: BorderSide(
-              color: colors.textSecondary,
-              width: AppSizes.hairline,
-            ),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: () => showQuickStatusSheet(context),
-            child: SizedBox.square(
-              dimension: AppSizes.minTouchTarget,
-              child: Center(
-                child: emoji != null && emoji.isNotEmpty
-                    ? WithPresence(
+        child: hasEmoji
+            // The mark sits on the button's rim, as on an avatar, so the
+            // emoji keeps the middle to itself and both stay readable.
+            ? Stack(
+                clipBehavior: Clip.none,
+                children: <Widget>[
+                  face,
+                  PositionedDirectional(
+                    end: -AppSpacing.xxs,
+                    bottom: -AppSpacing.xxs,
+                    child: IgnorePointer(
+                      child: PresenceBadge(
                         presence: presence,
                         size: AppSizes.iconSmall,
-                        child: Text(
-                          emoji,
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
-                      )
-                    : Icon(
-                        presenceIcon(presence),
-                        color: presenceColour(context, presence),
                       ),
-              ),
-            ),
-          ),
-        ),
+                    ),
+                  ),
+                ],
+              )
+            : face,
       ),
     );
     return gap == 0
