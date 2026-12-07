@@ -7,6 +7,7 @@ import { TtlCache } from '../../common/cache/ttl-cache';
 import { ApiError } from '../../common/errors/api-error';
 import { LocaleResolution } from '../../common/locale/locale';
 import { campusDayEnd, campusDayStart } from '../../common/time/campus-date';
+import { isSlug } from '../../common/validation/slug';
 import { LOCATION_POPULATE } from '../locations/location';
 import {
   listAll,
@@ -20,6 +21,9 @@ import { ChannelDto, PostDetailDto, PostListItemDto, TagDto } from './posts.type
 import { asString } from '../../common/util/coerce';
 
 const CANONICAL_LOCALE = 'de';
+
+/** The post slug's `maxLength` in the CMS schema. */
+const MAX_POST_SLUG_LENGTH = 100;
 
 type Raw = Record<string, unknown>;
 
@@ -597,6 +601,9 @@ export class PostsService {
     translationFallback: boolean;
     droppedBlockTypes: string[];
   }> {
+    if (!isSlug(slug, MAX_POST_SLUG_LENGTH)) {
+      throw new ApiError('POST_NOT_FOUND', locale.resolvedLocale);
+    }
     const key = `${locale.resolvedLocale}:${slug}`;
     return this.postDetailCache.getOrSet(key, () => this.fetchPostBySlug(locale, slug));
   }

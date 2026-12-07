@@ -20,6 +20,7 @@ import {
 import { ROOM_REFERENCE_FIELDS, mapRoomReferences } from '../rooms/rooms.service';
 import { Locale } from '../../common/locale/locale';
 import { asString } from '../../common/util/coerce';
+import { isSlug } from '../../common/validation/slug';
 import { CampusSite, isCampusSite } from '../../common/site/campus-site';
 
 /**
@@ -34,6 +35,9 @@ import { CampusSite, isCampusSite } from '../../common/site/campus-site';
  */
 
 const CANONICAL_LOCALE = 'de';
+
+/** The contact area slug's `maxLength` in the CMS schema. */
+const MAX_AREA_SLUG_LENGTH = 120;
 
 type Raw = Record<string, unknown>;
 
@@ -478,6 +482,9 @@ export class ContactsService {
     translationFallback: boolean;
     droppedBlockTypes: string[];
   }> {
+    if (!isSlug(slug, MAX_AREA_SLUG_LENGTH)) {
+      throw new ApiError('CONTACT_AREA_NOT_FOUND', locale.resolvedLocale);
+    }
     const key = `${locale.resolvedLocale}:${slug}`;
     return this.areaDetailCache.getOrSet(key, () => this.fetchArea(locale, slug));
   }

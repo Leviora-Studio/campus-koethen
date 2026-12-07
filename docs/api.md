@@ -354,7 +354,10 @@ Liefert genau denselben Aufbau wie ein Listeneintrag.
 Es gelten dieselben Sichtbarkeitsregeln wie im Feed: Der Beitrag muss zeitlich gültig sein
 (`validFrom` <= jetzt <= `validUntil`) und in mindestens einem **aktiven** Kanal liegen.
 Unbekannter, gesperrter (Embargo), abgelaufener oder nur in inaktiven Kanälen liegender Slug ⇒
-`404 POST_NOT_FOUND` — bewusst ununterscheidbar.
+`404 POST_NOT_FOUND` — bewusst ununterscheidbar. Ein Pfad, der kein Slug sein kann (anderes Format
+als `^[a-z0-9]+(?:-[a-z0-9]+)*$` oder länger als 100 Zeichen), wird ebenso beantwortet, ohne das
+CMS zu fragen. Für Kontaktbereiche gilt dasselbe mit `CONTACT_AREA_NOT_FOUND` und höchstens 120
+Zeichen.
 
 ```jsonc
 {

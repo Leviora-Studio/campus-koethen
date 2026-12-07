@@ -559,6 +559,20 @@ describe('PostsService', () => {
       });
     });
 
+    it('answers a slug no post can have with POST_NOT_FOUND, without asking the CMS', async () => {
+      // Every distinct path used to become a CMS query and a cache entry.
+      const { client, calls } = makeClient(() => ({ data: [post('found')] }));
+      const service = new PostsService(client);
+
+      for (const slug of ['Found', 'found_1', '-found', 'found--x', '', 'a'.repeat(101)]) {
+        await expect(service.getPostBySlug(de, slug)).rejects.toMatchObject({
+          code: 'POST_NOT_FOUND',
+        });
+      }
+      expect(calls).toHaveLength(0);
+      await expect(service.getPostBySlug(de, 'a'.repeat(100))).resolves.toBeDefined();
+    });
+
     it('serves repeat requests from the postDetailCache', async () => {
       const { client, calls } = makeClient(() => ({
         data: [post('cached-post')],

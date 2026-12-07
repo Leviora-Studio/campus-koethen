@@ -364,6 +364,20 @@ describe('ContactsService', () => {
       expect(result.data.description).toHaveLength(1);
     });
 
+    it('answers a slug no area can have with CONTACT_AREA_NOT_FOUND, without asking the CMS', async () => {
+      // Every distinct path used to become a CMS query and a cache entry.
+      const client = makeClient(() => ({ data: [area('x')] }));
+      const service = new ContactsService(client);
+
+      for (const slug of ['X', 'x_1', '-x', 'x--y', '', 'a'.repeat(121)]) {
+        await expect(service.getArea(de, slug)).rejects.toMatchObject({
+          code: 'CONTACT_AREA_NOT_FOUND',
+        });
+      }
+      expect(client.get).not.toHaveBeenCalled();
+      await expect(service.getArea(de, 'a'.repeat(120))).resolves.toBeDefined();
+    });
+
     it('works for an area with no persons at all', async () => {
       const client = makeClient(() => ({ data: [area('studentenwerk', { persons: [] })] }));
 
