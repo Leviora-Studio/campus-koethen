@@ -15,6 +15,7 @@ import '../domain/mail_message.dart';
 import 'mail_account_controller.dart';
 import 'mail_folders.dart';
 import 'mail_providers.dart';
+import 'mail_search_controller.dart';
 import 'mail_sync_controller.dart';
 
 const int kInboxLimit = MailCachePolicy.defaultWindowHeaders;
@@ -384,6 +385,9 @@ class MailInboxController extends AsyncNotifier<List<MailMessageHeader>> {
     }
 
     if (message.mailboxPath == kInboxPath) {
+      // Before the cache write: a sync already under way must not merge the
+      // message back from its answer.
+      ref.read(mailRemovedInboxMessagesProvider.notifier).add(message.id);
       await ref.read(mailCacheStoreProvider).removeMessage(message.id);
       if (!accountController.isSessionCurrent(generation)) {
         throw const MailFailure(MailFailureKind.sessionClosed);
@@ -397,6 +401,9 @@ class MailInboxController extends AsyncNotifier<List<MailMessageHeader>> {
             .toList(growable: false),
       );
     }
+    ref
+        .read(mailSearchControllerProvider.notifier)
+        .forget(message.mailboxPath, message.id);
     ref.invalidate(mailMessageProvider(message));
   }
 }

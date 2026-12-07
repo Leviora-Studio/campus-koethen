@@ -166,6 +166,48 @@ class MailCacheRevision extends Notifier<int> {
 final NotifierProvider<MailCacheRevision, int> mailCacheRevisionProvider =
     NotifierProvider<MailCacheRevision, int>(MailCacheRevision.new);
 
+/// INBOX messages this session deleted or moved away, keyed by id.
+///
+/// A sync whose header fetch was already under way when the server confirmed
+/// the delete still carries the message, and merging that answer would put it
+/// back into the list until the next sync. So a removed id stays filtered out
+/// of every sync until a fetch that began after the removal no longer reports
+/// it. Session-scoped and in memory only.
+class MailRemovedInboxMessages extends Notifier<Map<String, int>> {
+  int _fetches = 0;
+
+  @override
+  Map<String, int> build() {
+    ref.watch(mailSessionGenerationProvider);
+    _fetches = 0;
+    return const <String, int>{};
+  }
+
+  /// Marks the start of a header fetch; pass the result to [settle].
+  int beginFetch() => ++_fetches;
+
+  void add(String id) => state = <String, int>{...state, id: _fetches};
+
+  bool contains(String id) => state.containsKey(id);
+
+  /// Forgets every removal the fetch [fetch] — begun after it — confirmed.
+  void settle(int fetch, Iterable<String> reportedIds) {
+    final Set<String> reported = reportedIds.toSet();
+    final Map<String, int> next = <String, int>{
+      for (final MapEntry<String, int> entry in state.entries)
+        if (entry.value >= fetch || reported.contains(entry.key))
+          entry.key: entry.value,
+    };
+    if (next.length != state.length) state = next;
+  }
+}
+
+final NotifierProvider<MailRemovedInboxMessages, Map<String, int>>
+mailRemovedInboxMessagesProvider =
+    NotifierProvider<MailRemovedInboxMessages, Map<String, int>>(
+      MailRemovedInboxMessages.new,
+    );
+
 /// The server rejected the stored mail password in this mail session.
 ///
 /// Shared by the periodic sync and the live connection so that neither keeps
@@ -271,13 +313,25 @@ class MailSyncController extends Notifier<MailSyncStatus> {
       List<MailMessageHeader> cachedBefore = await cache.readHeaders();
       final int? knownUidValidity = await cache.readUidValidity();
       bool hadBaseline = cachedBefore.isNotEmpty || state.lastSyncedAt != null;
+      final MailRemovedInboxMessages removed = ref.read(
+        mailRemovedInboxMessagesProvider.notifier,
+      );
+      final int fetch = removed.beginFetch();
       final MailHeaderPage page = await gateway.fetchHeaders(
         credentials,
         mailboxPath: kInboxPath,
         limit: kInboxLimit,
       );
-      final List<MailMessageHeader> latest = page.headers;
       if (!accountController.isSessionCurrent(generation)) return;
+      removed.settle(
+        fetch,
+        page.headers.map((MailMessageHeader header) => header.id),
+      );
+      // What this session deleted stays deleted, even when the answer was
+      // already on its way before the server confirmed.
+      final List<MailMessageHeader> latest = page.headers
+          .where((MailMessageHeader header) => !removed.contains(header.id))
+          .toList(growable: false);
       final int? uidValidity = page.uidValidity;
       if (uidValidity != null &&
           knownUidValidity != null &&
@@ -298,12 +352,17 @@ class MailSyncController extends Notifier<MailSyncStatus> {
       final List<MailMessageHeader> newMessages = latest
           .where((MailMessageHeader header) => !knownIds.contains(header.id))
           .toList(growable: false);
-      final List<MailMessageHeader> merged = mergeInboxHeaders(
-        cachedBefore,
-        latest,
-        fetchedLimit: kInboxLimit,
-        mailboxSize: page.messagesExists,
-      );
+      // The authority of the window is judged on the server's full answer;
+      // only then are this session's removals taken out.
+      final List<MailMessageHeader> merged =
+          mergeInboxHeaders(
+                cachedBefore,
+                page.headers,
+                fetchedLimit: kInboxLimit,
+                mailboxSize: page.messagesExists,
+              )
+              .where((MailMessageHeader header) => !removed.contains(header.id))
+              .toList(growable: false);
       final Set<String> retainedIds = merged
           .map((MailMessageHeader header) => header.id)
           .toSet();
@@ -325,7 +384,7 @@ class MailSyncController extends Notifier<MailSyncStatus> {
       ref
           .read(mailOlderInboxHeadersProvider.notifier)
           .reconcile(
-            latest,
+            page.headers,
             fetchedLimit: kInboxLimit,
             mailboxSize: page.messagesExists,
           );

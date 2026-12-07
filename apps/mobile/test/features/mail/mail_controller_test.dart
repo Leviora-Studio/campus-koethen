@@ -889,6 +889,61 @@ void main() {
   });
 
   group('sync', () {
+    test('a sync that fetched before a delete cannot bring the message back '
+        'into the list', () async {
+      final store = InMemoryMailCredentialStore()..write(_creds);
+      final cache = MemoryMailCache(now: _testClock);
+      await cache.saveHeaders(<MailMessageHeader>[_hdr('7'), _hdr('8')]);
+      final Completer<void> started = Completer<void>();
+      final Completer<void> release = Completer<void>();
+      final gateway = FakeMailGateway(
+        inbox: <MailMessageHeader>[_hdr('7'), _hdr('8')],
+        fetchHeadersStarted: started,
+        fetchHeadersGate: release,
+      );
+      final container = _container(
+        gateway: gateway,
+        store: store,
+        cache: cache,
+      );
+      await container.read(mailAccountControllerProvider.future);
+      await container.read(mailInboxControllerProvider.future);
+
+      // The sync is on its way back with the server's list from before the
+      // delete when the reader deletes message 7.
+      final Future<void> sync = container
+          .read(mailSyncControllerProvider.notifier)
+          .syncNow();
+      await started.future;
+      await container.read(mailInboxControllerProvider.notifier).deleteMessage((
+        mailboxPath: kInboxPath,
+        id: '7',
+      ));
+      release.complete();
+      await sync;
+
+      final List<MailMessageHeader> visible = await container.read(
+        mailInboxControllerProvider.future,
+      );
+      expect(visible.map((MailMessageHeader h) => h.id), <String>['8']);
+      expect(
+        (await cache.readHeaders()).map((MailMessageHeader h) => h.id),
+        <String>['8'],
+      );
+
+      // The next sync sees the server without it; it stays gone.
+      gateway
+        ..fetchHeadersGate = null
+        ..inbox = <MailMessageHeader>[_hdr('8')];
+      await container.read(mailSyncControllerProvider.notifier).syncNow();
+      expect(
+        (await container.read(
+          mailInboxControllerProvider.future,
+        )).map((MailMessageHeader h) => h.id),
+        <String>['8'],
+      );
+    });
+
     test('an in-flight sync cannot repopulate cache after sign-out', () async {
       final store = InMemoryMailCredentialStore()..write(_creds);
       final cache = MemoryMailCache(now: _testClock);
@@ -1352,6 +1407,33 @@ void main() {
       expect(state.local.map((MailMessageHeader h) => h.id), <String>['1']);
       expect(gateway.lastSearchQuery, isNull, reason: 'no IMAP round trip');
       expect(state.serverStatus, MailServerSearchStatus.idle);
+    });
+
+    test('a deleted message leaves the search results at once', () async {
+      final cache = MemoryMailCache(now: _testClock);
+      await cache.saveHeaders(<MailMessageHeader>[header('1'), header('2')]);
+      await cache.saveMessages(<MailMessageDetail>[
+        detail(id: '1', body: 'Rechnung eins'),
+        detail(id: '2', body: 'Rechnung zwei'),
+      ]);
+      final gateway = FakeMailGateway();
+      final container = await seeded(gateway, cache);
+      await container
+          .read(mailSearchControllerProvider.notifier)
+          .run('Rechnung');
+
+      await container.read(mailInboxControllerProvider.notifier).deleteMessage((
+        mailboxPath: kInboxPath,
+        id: '1',
+      ));
+
+      expect(
+        container
+            .read(mailSearchControllerProvider)
+            .results
+            .map((MailMessageHeader h) => h.id),
+        <String>['2'],
+      );
     });
 
     test('matches German case and surrounding whitespace robustly', () async {

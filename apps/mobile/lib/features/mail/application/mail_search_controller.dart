@@ -166,6 +166,18 @@ class MailSearchController extends Notifier<MailSearchState> {
     state = state.copyWith(isSearchingLocally: false, local: hits);
   }
 
+  /// Takes a message the reader deleted or moved out of [mailboxPath] off the
+  /// results, so going back to them does not show it again.
+  void forget(String mailboxPath, String id) {
+    if (state.mailboxPath != mailboxPath) return;
+    bool other(MailMessageHeader header) => header.id != id;
+    if (state.local.every(other) && state.server.every(other)) return;
+    state = state.copyWith(
+      local: state.local.where(other).toList(growable: false),
+      server: state.server.where(other).toList(growable: false),
+    );
+  }
+
   /// Runs the additional IMAP search for the current term and folder.
   Future<void> searchServer() async {
     final MailSearchState current = state;
