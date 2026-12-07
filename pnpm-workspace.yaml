@@ -18,6 +18,7 @@ allowBuilds:
   unrs-resolver: true # native resolver binary used by eslint tooling
   '@scarf/scarf': false # analytics beacon — intentionally denied
   core-js-pure: false # postinstall advertising banner — intentionally denied
+  '@parcel/watcher': false # jest's watch mode only; prebuilt binaries ship as optional packages
 
 # Forward-pins for transitive dependencies with known security advisories.
 # These come in through framework and tooling dependencies, so we cannot fix
