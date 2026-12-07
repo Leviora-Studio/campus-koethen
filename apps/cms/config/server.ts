@@ -34,6 +34,16 @@ const config = ({ env }: Core.Config.Shared.ConfigParams): Core.Config.Server =>
     app: {
       keys: env.array('APP_KEYS')!,
     },
+    http: {
+      serverOptions: {
+        // The Campus API forwards feed filters of up to 300 channel and 300 tag
+        // slugs as `filters[…][$in][n]=…` pairs, roughly 40 KiB of URL per
+        // list. Node's default head limit (16 KiB) would answer them with 431.
+        // The CMS port is reached only inside the deployment network and
+        // through the edge, whose own request-line limit stays far below this.
+        maxHeaderSize: 128 * 1024,
+      },
+    },
     webhooks: {
       populateRelations: env.bool('WEBHOOKS_POPULATE_RELATIONS', false),
     },

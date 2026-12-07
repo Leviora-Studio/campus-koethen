@@ -40,6 +40,16 @@ smoothed before it reaches the single backend process. These are conservative
 operating assumptions, not measured capacity: a later load test is still
 required before claiming a guaranteed request rate.
 
+Reactions and votes (`PUT /v1/app/post-engagement/…`) are the only writes the
+public API accepts. They have their own per-address bucket (10 r/s, burst 100)
+next to the global API ceiling, so the read budget of a shared NAT cannot be
+spent on writes. If a campus NAT reports 429 on votes during a busy poll,
+raise that bucket rather than the read limits.
+
+The API hosts accept request lines up to 32k (`large_client_header_buffers`):
+a feed filter may name 300 channels by their longest slugs (24 KiB). The API
+process and Strapi accept heads of that size too.
+
 ## Prerequisites
 
 Before requesting the certificate:

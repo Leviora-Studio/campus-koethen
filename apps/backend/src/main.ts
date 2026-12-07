@@ -3,6 +3,7 @@ import { NestFactory } from '@nestjs/core';
 import type { Express } from 'express';
 import { AppModule } from './app.module';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
+import { RequestHeadLimitedExpressAdapter } from './common/http/request-head-limit';
 import { createResponseCompression } from './common/http/response-compression';
 import { createSecurityHeaders } from './common/http/security-headers';
 import { ENV } from './config/app-config.module';
@@ -10,7 +11,10 @@ import { Env } from './config/env.schema';
 import { setupOpenApiDocs } from './openapi';
 
 async function bootstrap(): Promise<void> {
-  const app = await NestFactory.create(AppModule, { logger: false });
+  // Node's 16 KiB head limit is below the longest filter list the API accepts.
+  const app = await NestFactory.create(AppModule, new RequestHeadLimitedExpressAdapter(), {
+    logger: false,
+  });
 
   const env = app.get<Env>(ENV);
 

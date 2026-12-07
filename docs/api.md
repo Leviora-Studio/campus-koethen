@@ -255,13 +255,13 @@ in Strapi angelegter Tag erscheint hier — und damit in der App — ohne Codeä
 
 ### `GET /v1/posts`
 
-| Parameter  | Typ             | Standard | Regeln                                                         |
-| ---------- | --------------- | -------- | -------------------------------------------------------------- |
-| `channels` | CSV von Slugs   | _fehlt_  | max. 25 Werte, je max. 100 Zeichen ⇒ sonst `400` · siehe unten |
-| `tags`     | CSV von Slugs   | _fehlt_  | max. 25 Werte, je max. 100 Zeichen ⇒ sonst `400` · siehe unten |
-| `page`     | Integer 1–10000 | `1`      | Werte > 10000 ⇒ `400`                                          |
-| `pageSize` | Integer 1–50    | `20`     | Werte > 50 ⇒ `400`                                             |
-| `locale`   | `de` \| `en`    | `de`     |                                                                |
+| Parameter  | Typ             | Standard | Regeln                                                                              |
+| ---------- | --------------- | -------- | ----------------------------------------------------------------------------------- |
+| `channels` | CSV von Slugs   | _fehlt_  | max. 300 Werte, je max. 100 Zeichen, gesamt max. 24 KiB ⇒ sonst `400` · siehe unten |
+| `tags`     | CSV von Slugs   | _fehlt_  | max. 300 Werte, je max. 100 Zeichen, gesamt max. 24 KiB ⇒ sonst `400` · siehe unten |
+| `page`     | Integer 1–10000 | `1`      | Werte > 10000 ⇒ `400`                                                               |
+| `pageSize` | Integer 1–50    | `20`     | Werte > 50 ⇒ `400`                                                                  |
+| `locale`   | `de` \| `en`    | `de`     |                                                                                     |
 
 **Verhalten von `channels` — vertraglich festgeschrieben:**
 
@@ -332,7 +332,7 @@ Reiner Event-Feed für Beiträge mit dem Tag `event`.
 | ---------- | --------------- | ----------------------- | ----------------------------------------------------------------------------- |
 | `from`     | `YYYY-MM-DD`    | heute                   | optional; „heute“ ist der Kalendertag in `Europe/Berlin`                      |
 | `to`       | `YYYY-MM-DD`    | `from` + Maximalbereich | optional, `to >= from`, Spanne max. Server-Maximalbereich (Standard 400 Tage) |
-| `channels` | CSV von Slugs   | _fehlt_                 | max. 25 Werte, je max. 100 Zeichen                                            |
+| `channels` | CSV von Slugs   | _fehlt_                 | max. 300 Werte, je max. 100 Zeichen, gesamt max. 24 KiB                       |
 | `page`     | Integer 1–10000 | `1`                     | Werte > 10000 ⇒ `400`                                                         |
 | `pageSize` | Integer 1–50    | `20`                    | Werte > 50 ⇒ `400`                                                            |
 | `locale`   | `de` \| `en`    | `de`                    |                                                                               |

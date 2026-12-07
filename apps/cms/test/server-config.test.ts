@@ -49,3 +49,12 @@ test('IS_PROXIED overrides the proxy default explicitly', () => {
   });
   assert.deepEqual(load({ IS_PROXIED: 'true' }).proxy, { koa: true, maxIpsCount: 1 });
 });
+
+test('reads request heads large enough for a feed filter of 300 channels', () => {
+  // The Campus API forwards a channel and a tag filter of up to 300 slugs
+  // each as `filters[…][$in][n]=…` pairs: roughly 40 KiB of URL per list at
+  // the longest slugs. Node's default head limit (16 KiB) answers that with
+  // 431, and the whole feed fails as "upstream unavailable".
+  const options = load({}).http?.serverOptions as { maxHeaderSize?: number } | undefined;
+  assert.ok((options?.maxHeaderSize ?? 0) >= 96 * 1024);
+});

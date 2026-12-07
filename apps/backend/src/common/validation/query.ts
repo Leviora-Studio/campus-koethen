@@ -47,17 +47,28 @@ export const paginationSchema = z.object({
  * channels or tags than exist is not a real one, and answering it with a clear
  * 400 is cheaper for everyone than forwarding it (AGENTS.md §7).
  *
- * The bound is the size of those catalogues (`/v1/channels` and `/v1/tags`
- * serve up to 100 entries): the app sends the selection whenever it is not
- * the whole catalogue, so any smaller bound fails the feed once the
- * catalogue outgrows it.
+ * The count follows the size of those catalogues: three locations bring the
+ * channel catalogue to about 300 entries, and the app sends the selection
+ * whenever it is not the whole catalogue, so any smaller bound fails the feed
+ * once the catalogue outgrows it.
+ *
+ * The byte limit bounds the request line as a whole: 300 slugs of the longest
+ * length the CMS allows (80) plus their commas. The edge (nginx
+ * `large_client_header_buffers`), this server and Strapi accept request heads
+ * of that size; see `MAX_REQUEST_HEAD_BYTES`.
  */
-export const MAX_FILTER_VALUES = 100;
+export const MAX_FILTER_VALUES = 300;
 export const MAX_FILTER_VALUE_LENGTH = 100;
+export const MAX_FILTER_LIST_BYTES = 24 * 1024;
 
-/** Splits a CSV filter and enforces {@link MAX_FILTER_VALUES}. */
+/** Splits a CSV filter and enforces {@link MAX_FILTER_LIST_BYTES} and {@link MAX_FILTER_VALUES}. */
 function parseFilterList(raw: unknown, name: string, locale: Locale): string[] {
   const value = Array.isArray(raw) ? raw.join(',') : asString(raw);
+  if (Buffer.byteLength(value, 'utf8') > MAX_FILTER_LIST_BYTES) {
+    throw new ApiError('VALIDATION_FAILED', locale, [
+      `${name}: the list must not exceed ${MAX_FILTER_LIST_BYTES} bytes`,
+    ]);
+  }
   const entries = value
     .split(',')
     .map((entry) => entry.trim())

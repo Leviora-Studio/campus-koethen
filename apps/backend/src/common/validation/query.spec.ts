@@ -4,6 +4,7 @@ import { ApiError } from '../errors/api-error';
 import {
   dateRangeSchema,
   isoDate,
+  MAX_FILTER_LIST_BYTES,
   MAX_FILTER_VALUES,
   MAX_FILTER_VALUE_LENGTH,
   MAX_PAGE,
@@ -61,10 +62,27 @@ describe('list filter parsing', () => {
       });
 
       it('accepts a selection of every catalogue entry but one', () => {
-        // The channel and tag catalogues are served with up to 100 entries,
+        // Three locations bring the channel catalogue to about 300 entries,
         // and the app sends the selection whenever it is not everything: a
         // smaller bound failed the whole feed once the catalogue grew past it.
-        expect(parse(listOf(99)).values).toHaveLength(99);
+        expect(parse(listOf(299)).values).toHaveLength(299);
+      });
+
+      it('accepts 300 slugs of the longest length the CMS allows (80)', () => {
+        const longest = Array.from(
+          { length: 300 },
+          (_, index) => `${String(index).padStart(3, '0')}-${'x'.repeat(76)}`,
+        ).join(',');
+        expect(longest.length).toBeLessThanOrEqual(MAX_FILTER_LIST_BYTES);
+        expect(parse(longest).values).toHaveLength(300);
+      });
+
+      it('refuses a parameter longer than the byte limit before splitting it', () => {
+        expect(() => parse(`a,${'x'.repeat(MAX_FILTER_LIST_BYTES)}`)).toThrow(ApiError);
+        // Joined from repeated parameters, the limit applies to the whole list.
+        expect(() => parse([listOf(200, 'y'.repeat(70)), listOf(200, 'z'.repeat(70))])).toThrow(
+          ApiError,
+        );
       });
 
       it(`accepts exactly ${MAX_FILTER_VALUES} values`, () => {
