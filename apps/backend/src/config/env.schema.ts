@@ -254,6 +254,16 @@ export const envSchema = z.object({
    */
   SPORTS_USER_AGENT: z.string().min(1).max(200).default('course-list-sync'),
 
+  // --- Post engagement ----------------------------------------------------
+  /**
+   * Removes the reactions and poll votes of posts Strapi no longer publishes
+   * (docs/architecture.md, "Reaktionen und Umfragen im Feed"). Deletes only on a complete,
+   * non-empty post list read from Strapi.
+   */
+  POST_ENGAGEMENT_CLEANUP_ENABLED: booleanFromEnv.default(true),
+  /** Once a night, outside the timetable and canteen runs. */
+  POST_ENGAGEMENT_CLEANUP_CRON: z.string().min(1).default('40 3 * * *'),
+
   // --- Worker scheduling --------------------------------------------------
   /** Explicit wall-clock zone for every cron expression. */
   WORKER_TIME_ZONE: ianaTimeZone.default('UTC'),

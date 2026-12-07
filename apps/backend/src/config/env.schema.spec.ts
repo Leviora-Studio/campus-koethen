@@ -43,6 +43,16 @@ describe('validateEnv', () => {
     expect(() => validateEnv({ ...BASE, PUBLIC_CALENDAR_API_MAX_CALENDARS: '101' })).toThrow();
   });
 
+  it('tidies the engagement of deleted posts once a night, unless switched off', () => {
+    const env = validateEnv({ ...BASE });
+    expect(env.POST_ENGAGEMENT_CLEANUP_ENABLED).toBe(true);
+    expect(env.POST_ENGAGEMENT_CLEANUP_CRON).toBe('40 3 * * *');
+    expect(
+      validateEnv({ ...BASE, POST_ENGAGEMENT_CLEANUP_ENABLED: 'false' })
+        .POST_ENGAGEMENT_CLEANUP_ENABLED,
+    ).toBe(false);
+  });
+
   it('accepts a 210-day WebUntis horizon for a full semester', () => {
     expect(validateEnv({ ...BASE, WEBUNTIS_LOOKAHEAD_DAYS: '210' }).WEBUNTIS_LOOKAHEAD_DAYS).toBe(
       210,

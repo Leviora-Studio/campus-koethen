@@ -186,6 +186,8 @@ services:
       PUBLIC_CALENDAR_MAX_OCCURRENCES_PER_EVENT: ${PUBLIC_CALENDAR_MAX_OCCURRENCES_PER_EVENT:-}
       PUBLIC_CALENDAR_MAX_OCCURRENCES: ${PUBLIC_CALENDAR_MAX_OCCURRENCES:-}
       CANTEEN_SYNC_CRON: ${CANTEEN_SYNC_CRON:-0 */2 * * *}
+      POST_ENGAGEMENT_CLEANUP_ENABLED: ${POST_ENGAGEMENT_CLEANUP_ENABLED:-true}
+      POST_ENGAGEMENT_CLEANUP_CRON: ${POST_ENGAGEMENT_CLEANUP_CRON:-40 3 * * *}
       # Timetable jobs. Disabled by default: the source is a third party's
       # internal interface and automated use is not cleared yet.
       WEBUNTIS_ENABLED: ${WEBUNTIS_ENABLED:-false}

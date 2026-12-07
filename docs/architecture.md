@@ -154,10 +154,10 @@ Verstöße gegen diese Regeln sind Blocker, keine Stilfragen.
 
 Eine Codebasis, zwei Einstiegspunkte:
 
-| Einstiegspunkt | Start                 | Aufgabe                                                       |
-| -------------- | --------------------- | ------------------------------------------------------------- |
-| API            | `node dist/main.js`   | HTTP-Server auf `0.0.0.0:3000`                                |
-| Worker         | `node dist/worker.js` | Zeitgesteuerte Synchronisierung: Mensa, Stundenplan, Kalender |
+| Einstiegspunkt | Start                 | Aufgabe                                                                                                                                 |
+| -------------- | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| API            | `node dist/main.js`   | HTTP-Server auf `0.0.0.0:3000`                                                                                                          |
+| Worker         | `node dist/worker.js` | Zeitgesteuerte Synchronisierung: Mensa, Stundenplan, Kalender, Hochschulsport; nächtliches Aufräumen der Reaktionen gelöschter Beiträge |
 
 Module:
 
@@ -731,3 +731,11 @@ speichert den Hash der zufälligen Installationskennung. Die App aktualisiert di
 sichtbarer Beiträge nach einer Auswahl und während der Anzeige alle fünf Sekunden. Der
 Schreibzugang liegt außerhalb der öffentlichen API-Dokumentation. Die Installationskennung
 identifiziert die Auswahl und kann von einem eigenen HTTP-Client nachgebildet werden.
+
+Der Worker entfernt einmal pro Nacht (`POST_ENGAGEMENT_CLEANUP_CRON`, Standard `40 3 * * *`;
+abschaltbar mit `POST_ENGAGEMENT_CLEANUP_ENABLED=false`) die Reaktionen und Stimmen von Beiträgen,
+die Strapi nicht mehr veröffentlicht. Ein zurückgezogener Beitrag zählt dabei als gelöscht: Wird er
+später erneut veröffentlicht, beginnen seine Anzahlen bei null, und ein neuer Beitrag mit demselben
+Slug übernimmt keine alten Stimmen. Gelöscht wird nur auf Grundlage einer vollständigen, nicht
+leeren Beitragsliste. Eine leere Antwort, eine ungültige Seite, eine Liste kürzer als Strapis
+eigene Gesamtzahl oder ein fehlgeschlagener Abruf löschen nichts (§6).
