@@ -1,6 +1,8 @@
 // Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
+import 'dart:async';
+
 import 'package:campus_koethen/features/community/application/community_providers.dart';
 import 'package:campus_koethen/features/community/application/talk_status_controller.dart';
 import 'package:campus_koethen/features/community/domain/talk_capabilities.dart';
@@ -176,4 +178,60 @@ void main() {
     expect(c.read(talkOwnStatusProvider).value?.presence, TalkPresence.busy);
     expect(c.read(talkOwnStatusProvider).value?.icon, '📅');
   });
+
+  // Nextcloud answers a ready-made message by its id, so the answer waits
+  // for the list of ready-made messages. Another Talk session beginning in
+  // that moment got the previous account's status shown.
+  for (final String call in <String>['setPresence', 'refresh']) {
+    test(
+      'a status from before an account change is not shown ($call)',
+      () async {
+        api.status = const TalkUserStatus(
+          presence: TalkPresence.online,
+          icon: '📅',
+          message: 'Demo: Altes Konto',
+          predefinedId: 'meeting',
+        );
+        final ProviderContainer c = container();
+        c.listen(talkOwnStatusProvider, (_, _) {});
+        await c.read(talkOwnStatusProvider.future);
+        final Completer<void> hold = Completer<void>();
+        api
+          ..gatedCall = 'predefinedStatuses'
+          ..callGate = hold;
+        // As the status screen does, which shows the ready-made messages.
+        c.listen(talkPredefinedStatusesProvider, (_, _) {});
+        final TalkOwnStatusController controller = c.read(
+          talkOwnStatusProvider.notifier,
+        );
+        if (call == 'refresh') {
+          // A read answers like a change: by the id only.
+          api.status = const TalkUserStatus(
+            presence: TalkPresence.dnd,
+            predefinedId: 'meeting',
+          );
+        }
+
+        final Future<void> pending = call == 'refresh'
+            ? controller.refresh()
+            : controller.setPresence(TalkPresence.dnd);
+        await pumpEventQueue();
+        expect(api.calls.last, 'predefinedStatuses');
+        api
+          ..gatedCall = null
+          ..status = const TalkUserStatus(presence: TalkPresence.away);
+        c.read(talkSessionGenerationProvider.notifier).advance();
+        final TalkUserStatus? fresh = await c
+            .read(talkOwnStatusProvider.future)
+            .timeout(const Duration(seconds: 10));
+        expect(fresh?.presence, TalkPresence.away);
+
+        hold.complete();
+        await pending.timeout(const Duration(seconds: 10));
+        final TalkUserStatus? shown = c.read(talkOwnStatusProvider).value;
+        expect(shown?.presence, TalkPresence.away);
+        expect(shown?.message, isNull);
+      },
+    );
+  }
 }

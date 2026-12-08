@@ -294,12 +294,21 @@ class FakeTalkApi implements TalkApi {
   /// Calls whose name starts with this fail with [error] or a network error;
   /// with it set, [error] hits only those calls.
   String? failOn;
+
+  /// Calls whose name starts with [gatedCall] wait for [callGate] before
+  /// they answer, as a slow network would.
+  String? gatedCall;
+  Completer<void>? callGate;
   final List<String> calls = <String>[];
   final Map<String, String> descriptions = <String, String>{};
   int _nextId = 1000;
 
   Future<T> _do<T>(String call, FutureOr<T> Function() body) async {
     calls.add(call);
+    final Completer<void>? gate = callGate;
+    if (gate != null && gatedCall != null && call.startsWith(gatedCall!)) {
+      await gate.future;
+    }
     if (failOn != null && call.startsWith(failOn!)) {
       throw error ?? const TalkFailure(TalkFailureKind.networkUnavailable);
     }
