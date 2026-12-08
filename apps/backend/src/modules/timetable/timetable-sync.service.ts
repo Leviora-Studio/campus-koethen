@@ -230,22 +230,27 @@ export class TimetableSyncService {
       }
 
       const catalogues: Array<{ contextId: string; catalogue: FilterResponse }> = [];
+      // WebUntis lists the next school year weeks before it has classes. An
+      // empty catalogue confirms nothing: it is skipped, as in the entries
+      // sync, and its year's groups and links stay exactly as they are (it
+      // may be the current year answering oddly once). The other years'
+      // changes still arrive.
+      const skippedContextIds: string[] = [];
       for (const context of contexts) {
-        catalogues.push({
-          contextId: context.storageId,
-          catalogue: await this.client.fetchClasses(context.id),
-        });
+        const catalogue = await this.client.fetchClasses(context.id);
+        if (catalogue.classes.length === 0) {
+          skippedContextIds.push(context.storageId);
+          continue;
+        }
+        catalogues.push({ contextId: context.storageId, catalogue });
       }
-      // One empty semester catalogue is suspect. Updating the other semester
-      // while retiring the empty one's groups would violate the same
-      // last-good-data rule as an entirely empty response.
-      if (catalogues.some(({ catalogue }) => catalogue.classes.length === 0)) {
+      if (catalogues.length === 0) {
         await this.prisma.timetableSyncRun.update({
           where: { id: run.id },
           data: {
             status: 'empty',
             finishedAt: new Date(),
-            errorMessage: 'one or more semester catalogues empty; existing groups kept',
+            errorMessage: 'every school year catalogue empty; existing groups kept',
           },
         });
         return {
@@ -423,11 +428,15 @@ export class TimetableSyncService {
       // Only now — after a COMPLETE, non-empty, successful import — may a group
       // that upstream no longer offers be retired. It is deactivated, never
       // deleted, so its historical entries stay intact.
+      // A group of a skipped year was not confirmed gone.
       const retired = await this.prisma.timetableGroup.updateMany({
         where: {
           source: 'webuntis',
           active: true,
           externalId: { notIn: seen.map((group) => group.externalId) },
+          ...(skippedContextIds.length > 0
+            ? { contexts: { none: { contextId: { in: skippedContextIds } } } }
+            : {}),
         },
         data: { active: false },
       });
@@ -442,6 +451,11 @@ export class TimetableSyncService {
           recordsRejected: received - seen.length,
           recordsWritten: seen.length,
           recordsRemoved: retired.count,
+          ...(skippedContextIds.length > 0
+            ? {
+                errorMessage: `${skippedContextIds.length} school year(s) without classes skipped; their groups kept`,
+              }
+            : {}),
         },
       });
 

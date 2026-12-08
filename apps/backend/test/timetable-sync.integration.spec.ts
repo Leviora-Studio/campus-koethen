@@ -260,6 +260,85 @@ describe('TimetableSyncService (integration)', () => {
       }
     });
 
+    describe('two school years, one of them without classes', () => {
+      const asOf = new Date('2026-09-20T00:00:00.000Z');
+      const all = () => filterResponseSchema.parse(fixture('filter-classes.json'));
+      const noClasses = { resourceType: 'CLASS', classes: [] };
+
+      /** The current year (49) and the next one (50), each with its own catalogue. */
+      function twoYears(current: unknown, next: unknown) {
+        const appData = appDataSchema.parse(fixture('app-data.json'));
+        const nextYear = {
+          ...appData.currentSchoolYear,
+          id: 50,
+          name: '2026/2027',
+          dateRange: { start: '2026-10-01', end: '2027-03-31' },
+        };
+        const client = stubClient();
+        (client.fetchSchoolYears as jest.Mock).mockResolvedValue([
+          appData.currentSchoolYear,
+          nextYear,
+        ]);
+        (client.fetchClasses as jest.Mock).mockImplementation(async (contextId: number) =>
+          filterResponseSchema.parse(contextId === 50 ? next : current),
+        );
+        return client;
+      }
+
+      // WebUntis lists the next school year weeks before it has classes. The
+      // whole run used to end 'empty' then, so for weeks no change to the
+      // current catalogue arrived. The entries sync already skipped it.
+      it('imports the other year instead of stopping', async () => {
+        const client = twoYears(all(), noClasses);
+        await service(client).syncContext();
+
+        const outcome = await service(client).syncGroups(asOf);
+
+        expect(outcome.status).toBe('success');
+        const { groups, activeGroups, contextLinks } = await counts();
+        expect(groups).toBe(all().classes.length);
+        expect(activeGroups).toBe(groups);
+        expect(contextLinks).toBe(groups);
+        const run = await prisma.timetableSyncRun.findFirstOrThrow({
+          where: { kind: 'groups' },
+          orderBy: { startedAt: 'desc' },
+        });
+        expect(run.errorMessage).toContain('1 school year(s) without classes skipped');
+      });
+
+      // An empty catalogue confirms nothing, so the groups of that year are
+      // neither retired nor unlinked: it may be the current year answering
+      // oddly once, not a year without classes.
+      it('keeps the groups and links of the empty year', async () => {
+        const some = { ...all(), classes: all().classes.slice(0, 2) };
+        const client = twoYears(all(), some);
+        await service(client).syncContext();
+        expect((await service(client).syncGroups(asOf)).status).toBe('success');
+        const before = await counts();
+
+        const outcome = await service(twoYears(noClasses, some)).syncGroups(asOf);
+
+        expect(outcome.status).toBe('success');
+        expect(await counts()).toMatchObject({
+          groups: before.groups,
+          activeGroups: before.activeGroups,
+          contextLinks: before.contextLinks,
+        });
+      });
+
+      it('still ends empty when no year has a class', async () => {
+        const client = twoYears(all(), noClasses);
+        await service(client).syncContext();
+        await service(client).syncGroups(asOf);
+        const before = await counts();
+
+        const outcome = await service(twoYears(noClasses, noClasses)).syncGroups(asOf);
+
+        expect(outcome.status).toBe('empty');
+        expect(await counts()).toMatchObject(before);
+      });
+    });
+
     it('retires a group only after a complete successful catalogue', async () => {
       await seedCatalogue();
       const all = filterResponseSchema.parse(fixture('filter-classes.json'));

@@ -580,8 +580,10 @@ Zwei getrennte Jobs, beide über `WEBUNTIS_ENABLED` schaltbar (Default `false`):
 - **Gruppenkatalog** (`WEBUNTIS_GROUP_SYNC_CRON`, Default `0 2 * * *`) — eine Gruppe wird erst
   nach einem **vollständig** erfolgreichen Katalogimport deaktiviert, nie aufgrund eines Teillaufs.
   Derselbe Lauf pflegt transaktional die Semester↔Gruppen-Zuordnung für
-  `GET /v1/timetable/periods`; eine verdächtig leere Semesterantwort lässt den letzten guten Stand
-  vollständig unangetastet.
+  `GET /v1/timetable/periods`. Ein Schuljahr mit leerem Katalog (WebUntis listet das nächste
+  Schuljahr Wochen, bevor es Klassen hat) wird übersprungen: Seine Gruppen und Zuordnungen bleiben
+  unverändert, die übrigen Schuljahre werden trotzdem aktualisiert. Erst wenn kein Schuljahr eine
+  Klasse liefert, endet der Lauf als `empty` und lässt den letzten guten Stand vollständig unangetastet.
 - **Einträge** (`WEBUNTIS_ENTRY_SYNC_CRON`, Default `15 2 * * *`) — die öffentliche Ansicht
   verlangt inzwischen genau eine Klasse pro Request. Der Worker lädt die Klassen aller Schuljahre,
   die das Zeitfenster schneiden, und übernimmt die Ergebnisse erst nach einem vollständigen Lauf.
