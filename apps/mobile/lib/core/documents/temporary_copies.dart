@@ -12,10 +12,16 @@ import 'document_share_service.dart';
 const String _uuidV4 =
     '[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}';
 
-/// Picker copies in the cache directory (Android `getCacheDir`):
-/// file_selector and image_picker copy a pick into a folder named by a UUID,
-/// and share_plus did the same for documents shared by earlier releases.
-final RegExp _uuidFolder = RegExp('^$_uuidV4\$');
+/// A random UUID or one derived from a name (version 3), as Java's
+/// `UUID.nameUUIDFromBytes` writes it.
+const String _uuidV3OrV4 =
+    '[0-9a-f]{8}-[0-9a-f]{4}-[34][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}';
+
+/// Picker copies in the cache directory (Android `getCacheDir`): image_picker
+/// copies a pick into a folder named by a random UUID, file_selector into one
+/// named by a UUID derived from the picked URI, and share_plus did the former
+/// for documents shared by earlier releases.
+final RegExp _uuidFolder = RegExp('^$_uuidV3OrV4\$');
 
 /// A camera photo or video: `File.createTempFile(uuid, suffix)`, or a photo
 /// image_picker scaled down.

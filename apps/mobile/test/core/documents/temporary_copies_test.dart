@@ -41,9 +41,12 @@ void main() {
     'removes what the Android pickers and share_plus left in the cache',
     () async {
       final List<FileSystemEntity> leftovers = <FileSystemEntity>[
-        // file_selector and image_picker copy a pick into a folder named by a
-        // random UUID; share_plus did the same for a shared document.
+        // image_picker copies a pick into a folder named by a random UUID;
+        // share_plus did the same for a shared document.
         file(cache, '$_uuid/Kontoauszug.pdf').parent,
+        // file_selector names it by a UUID derived from the picked URI
+        // (`UUID.nameUUIDFromBytes`, version 3).
+        file(cache, '25b2ca5b-b65a-3b99-9c1e-4f0d2a7e6b13/Anhang.pdf').parent,
         // A camera photo or video: File.createTempFile(uuid, suffix).
         file(cache, '${_uuid}8431295.jpg'),
         file(cache, '$_uuid-17.mp4'),
@@ -85,7 +88,7 @@ void main() {
       file(cache, 'pdfrx/cache.bin').parent,
       file(cache, '$_uuid.json'),
       file(cache, 'scaled.txt'),
-      // Not a version 4 UUID.
+      // A time-based (version 1) UUID, which none of these copies gets.
       file(cache, '3f2b8c1e-9d4a-1b7e-8c21-5a6f0e9d1b23/keep.bin').parent,
       file(systemTemp, 'image_picker.lock'),
       file(systemTemp, 'flutter_engine/keep.bin').parent,
