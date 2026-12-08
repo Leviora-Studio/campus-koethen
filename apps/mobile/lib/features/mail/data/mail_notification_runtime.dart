@@ -19,6 +19,7 @@ import '../domain/mail_credentials.dart';
 import '../domain/mail_notification_check.dart';
 import 'enough_mail_gateway.dart';
 import 'mail_local_data_coordinator.dart';
+import 'mail_login_rejection_marker.dart';
 import 'secure_mail_credential_store.dart';
 
 const MethodChannel _channel = MethodChannel(
@@ -107,47 +108,52 @@ Future<void> _check(String generation) async {
 
   final EnoughMailGateway mail = EnoughMailGateway(const HsaMailProfile());
   const String cursorKey = SecureMailCredentialStore.notificationCursorKey;
-  await checkMailNotifications(
-    readCursor: () async {
-      final String? raw = await storage.read(key: cursorKey);
-      final List<String>? parts = raw?.split(':');
-      if (parts == null || parts.length != 3 || parts.first != generation) {
-        return null;
-      }
-      final int? validity = int.tryParse(parts[1]);
-      final int? uid = int.tryParse(parts[2]);
-      if (validity == null ||
-          validity < 1 ||
-          validity > 0xffffffff ||
-          uid == null ||
-          uid < 0 ||
-          uid > 0xffffffff) {
-        return null;
-      }
-      return (uidValidity: validity, lastUid: uid);
-    },
-    readInbox: (MailNotificationCursor? cursor) =>
-        mail.fetchInboxChanges(credentials, cursor),
-    isCurrent: () async =>
-        !await wipeIntent.isPending() &&
-        await storage.read(key: SecureMailCredentialStore.emailKey) ==
-            credentials.emailAddress &&
-        (await _channel.invokeMethod<bool>('isCurrent', generation) ?? false),
-    saveCursor: (MailNotificationCursor cursor) => storage.write(
-      key: cursorKey,
-      value: '$generation:${cursor.uidValidity}:${cursor.lastUid}',
+  // A password the server rejected is not sent again by this check: every
+  // run would be one more failed login at the central account.
+  await MailLoginRejectionMarker(storage).guard(
+    credentials,
+    () => checkMailNotifications(
+      readCursor: () async {
+        final String? raw = await storage.read(key: cursorKey);
+        final List<String>? parts = raw?.split(':');
+        if (parts == null || parts.length != 3 || parts.first != generation) {
+          return null;
+        }
+        final int? validity = int.tryParse(parts[1]);
+        final int? uid = int.tryParse(parts[2]);
+        if (validity == null ||
+            validity < 1 ||
+            validity > 0xffffffff ||
+            uid == null ||
+            uid < 0 ||
+            uid > 0xffffffff) {
+          return null;
+        }
+        return (uidValidity: validity, lastUid: uid);
+      },
+      readInbox: (MailNotificationCursor? cursor) =>
+          mail.fetchInboxChanges(credentials, cursor),
+      isCurrent: () async =>
+          !await wipeIntent.isPending() &&
+          await storage.read(key: SecureMailCredentialStore.emailKey) ==
+              credentials.emailAddress &&
+          (await _channel.invokeMethod<bool>('isCurrent', generation) ?? false),
+      saveCursor: (MailNotificationCursor cursor) => storage.write(
+        key: cursorKey,
+        value: '$generation:${cursor.uidValidity}:${cursor.lastUid}',
+      ),
+      notify: (MailNotificationCursor cursor) {
+        // Reserve the negative range for mail. Offset the UID by mailbox epoch
+        // so switching accounts or resetting UIDVALIDITY does not reuse its IDs.
+        final int offset = notificationSystemId(
+          '$generation:${cursor.uidValidity}',
+        );
+        final int id = -1 - ((offset + cursor.lastUid) & 0x7fffffff);
+        return notifications.showNewMail(
+          id: id,
+          title: strings.notificationNewMailTitle,
+        );
+      },
     ),
-    notify: (MailNotificationCursor cursor) {
-      // Reserve the negative range for mail. Offset the UID by mailbox epoch
-      // so switching accounts or resetting UIDVALIDITY does not reuse its IDs.
-      final int offset = notificationSystemId(
-        '$generation:${cursor.uidValidity}',
-      );
-      final int id = -1 - ((offset + cursor.lastUid) & 0x7fffffff);
-      return notifications.showNewMail(
-        id: id,
-        title: strings.notificationNewMailTitle,
-      );
-    },
   );
 }

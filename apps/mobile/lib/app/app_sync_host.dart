@@ -160,9 +160,20 @@ class _AppSyncHostState extends ConsumerState<AppSyncHost>
   Future<void> _refreshMoodle() =>
       ref.read(moodleControllerProvider.notifier).maybeAutoSync();
 
+  /// The background new-mail check is asked for only after a sync that
+  /// signed in: it logs in on its own, and while the server rejects the
+  /// stored password each such login would be one more failed attempt at
+  /// the central university account.
   Future<void> _refreshMail() async {
-    unawaited(requestMailNotificationCheck());
     await ref.read(mailSyncControllerProvider.notifier).syncNow();
+    if (!mounted) return;
+    final MailSyncStatus status = ref.read(mailSyncControllerProvider);
+    if (status.lastSyncedAt == null ||
+        status.error != null ||
+        ref.read(mailCredentialsRejectionProvider) != null) {
+      return;
+    }
+    unawaited(requestMailNotificationCheck());
   }
 
   /// Only a chat list someone has already loaded is kept current; this
