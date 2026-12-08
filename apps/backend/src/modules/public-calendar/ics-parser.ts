@@ -1,3 +1,5 @@
+import { Script, createContext } from 'node:vm';
+
 import ICAL from 'ical.js';
 
 /**
@@ -10,10 +12,12 @@ import ICAL from 'ical.js';
  * this module only ever receives the already-downloaded, size-bounded text.
  *
  * On top of ical.js this module:
- *  - expands recurrences ONLY inside the requested window, with two hard caps
+ *  - expands recurrences ONLY inside the requested window, with hard caps
  *    that stop a "recurrence bomb" from exhausting CPU/memory: how many
- *    occurrences of one event may REACH the window, and how many iterator
- *    steps the whole feed may cost while getting there,
+ *    occurrences of one event may REACH the window, how many occurrences the
+ *    iterator may yield for the whole feed while getting there, and how long
+ *    the whole parse may take — the one cap that also ends a rule no date
+ *    satisfies, which ical.js searches forever inside a single step,
  *  - normalises every occurrence to absolute instants, with correct all-day
  *    (VALUE=DATE, exclusive DTEND) and time-zone (VTIMEZONE / UTC / floating)
  *    semantics,
@@ -92,6 +96,13 @@ export interface ParseOptions {
    */
   maxScannedOccurrences: number;
   maxTextLength: number;
+  /**
+   * Wall-clock limit for parsing and expanding the whole feed. ical.js tests
+   * candidate dates inside ONE iterator step until the rule's filters match;
+   * for a rule no date satisfies (`FREQ=DAILY;BYMONTH=2;BYMONTHDAY=30`) that
+   * step never ends, and none of the counts above is ever reached.
+   */
+  maxParseMilliseconds: number;
 }
 
 const dtfCache = new Map<string, Intl.DateTimeFormat>();
@@ -283,7 +294,40 @@ export function parseIcs(raw: string, options: ParseOptions): ParsedEvent[] {
   return parseIcsFeed(raw, options).events;
 }
 
+/**
+ * Calls the `parse` of the context it runs in. Run with a timeout, V8 stops
+ * the parse wherever it is — also inside a loop of ical.js, which no count of
+ * ours reaches — and the worker's event loop carries on.
+ */
+const BOUNDED_PARSE = new Script('parse()');
+
 export function parseIcsFeed(raw: string, options: ParseOptions): ParsedFeed {
+  const context = createContext({ parse: () => parseWithinLimits(raw, options) });
+  let parsed: unknown;
+  try {
+    parsed = BOUNDED_PARSE.runInContext(context, { timeout: options.maxParseMilliseconds });
+  } catch (error) {
+    if (isScriptTimeout(error)) {
+      throw new IcsParseError(
+        'recurrenceLimitExceeded',
+        'Parsing and expanding this feed passed its time limit.',
+      );
+    }
+    throw error;
+  }
+  return parsed as ParsedFeed;
+}
+
+function isScriptTimeout(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    error.code === 'ERR_SCRIPT_EXECUTION_TIMEOUT'
+  );
+}
+
+function parseWithinLimits(raw: string, options: ParseOptions): ParsedFeed {
   // Validate the fallback zone up front; an invalid one is a config error.
   try {
     getDateTimeFormat(options.fallbackTimeZone);

@@ -190,6 +190,13 @@ export const envSchema = z.object({
     .max(5_000_000)
     .default(250_000),
   PUBLIC_CALENDAR_MAX_TEXT_LENGTH: z.coerce.number().int().min(100).max(10_000).default(2_000),
+  /**
+   * Wall-clock limit for parsing and expanding one feed. ical.js searches the
+   * dates of a rule no date satisfies (`FREQ=DAILY;BYMONTH=2;BYMONTHDAY=30`)
+   * forever inside a single iterator step, beyond the reach of every count
+   * above. The default scan limit takes under two seconds.
+   */
+  PUBLIC_CALENDAR_MAX_PARSE_MS: z.coerce.number().int().min(1_000).max(120_000).default(15_000),
   PUBLIC_CALENDAR_LOOKBACK_DAYS: z.coerce.number().int().min(0).max(365).default(30),
   PUBLIC_CALENDAR_LOOKAHEAD_DAYS: z.coerce.number().int().min(1).max(730).default(400),
   PUBLIC_CALENDAR_STALE_AFTER_MINUTES: z.coerce.number().int().min(5).max(43_200).default(720),

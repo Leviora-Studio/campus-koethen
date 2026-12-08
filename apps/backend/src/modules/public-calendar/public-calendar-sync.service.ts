@@ -483,6 +483,7 @@ export class PublicCalendarSyncService {
         maxOccurrencesPerEvent: this.env.PUBLIC_CALENDAR_MAX_OCCURRENCES_PER_EVENT,
         maxScannedOccurrences: this.env.PUBLIC_CALENDAR_MAX_SCANNED_OCCURRENCES,
         maxTextLength: this.env.PUBLIC_CALENDAR_MAX_TEXT_LENGTH,
+        maxParseMilliseconds: this.env.PUBLIC_CALENDAR_MAX_PARSE_MS,
       });
 
       // Only a feed without a single event is suspect. One whose events all lie

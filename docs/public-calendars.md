@@ -65,15 +65,22 @@ verwendet** – ihm wird nur der bereits geladene, größenbegrenzte Text überg
 
 - **Wiederholungen** werden **nur** im Zielzeitfenster expandiert. Eine Serie ist an ihrem `DTSTART`
   verankert und lässt sich nicht vorspulen, also muss der Iterator bis zum Fenster laufen. Deshalb
-  greifen **zwei** getrennte Obergrenzen:
+  greifen **drei** getrennte Obergrenzen:
   - `PUBLIC_CALENDAR_MAX_OCCURRENCES_PER_EVENT` zählt nur Vorkommen **eines** Events, die das
     Fenster tatsächlich erreichen. Eine seit Jahren laufende Wochenserie wird dadurch normal
     expandiert, eine „recurrence bomb“ im Fenster (`FREQ=MINUTELY`) läuft weiterhin dagegen.
-  - `PUBLIC_CALENDAR_MAX_SCANNED_OCCURRENCES` begrenzt die **Iterationsschritte des gesamten Laufs**
-    inklusive der vor dem Fenster übersprungenen und stoppt damit eine Hochfrequenzserie, die lange
-    **vor** dem Fenster beginnt.
+  - `PUBLIC_CALENDAR_MAX_SCANNED_OCCURRENCES` begrenzt die **vom Iterator gelieferten Vorkommen des
+    gesamten Laufs** inklusive der vor dem Fenster übersprungenen und stoppt damit eine
+    Hochfrequenzserie, die lange **vor** dem Fenster beginnt. Kandidaten, die der Iterator innerhalb
+    eines Schritts verwirft, zählt sie nicht.
+  - `PUBLIC_CALENDAR_MAX_PARSE_MS` begrenzt die **Laufzeit** des gesamten Parsens (Standard 15 s;
+    die Standard-Scangrenze braucht unter zwei Sekunden). ical.js sucht für eine Regel, die kein
+    Datum erfüllt (etwa `FREQ=DAILY;BYMONTH=2;BYMONTHDAY=30`), innerhalb **eines** Schritts endlos
+    weiter; keine der beiden Zählgrenzen erreicht diese Schleife. Der Parser läuft deshalb in einem
+    `node:vm`-Kontext mit Zeitlimit, das V8 auch mitten in ical.js abbricht – die übrigen Jobs des
+    Workers laufen weiter.
 
-  Beide Verletzungen enden in `recurrenceLimitExceeded` und sind nie destruktiv.
+  Alle drei Verletzungen enden in `recurrenceLimitExceeded` und sind nie destruktiv.
 
 - **Ganztägig:** lokales Kalenderdatum, exklusives Enddatum, keine UTC-/Gerätezeitzonen-Verschiebung.
 - **Datenminimierung:** `ATTENDEE`/`ORGANIZER`/`CONTACT`/`ATTACH`/Konferenz/Alarme/`X-*` werden

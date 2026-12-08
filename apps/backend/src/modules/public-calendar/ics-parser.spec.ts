@@ -32,6 +32,7 @@ function baseOptions(overrides: Partial<ParseOptions> = {}): ParseOptions {
     maxOccurrencesPerEvent: 750,
     maxScannedOccurrences: 250_000,
     maxTextLength: 2000,
+    maxParseMilliseconds: 10_000,
     ...overrides,
   };
 }
@@ -1026,6 +1027,42 @@ describe('parseIcs — resource limits', () => {
       ),
     ).toThrow(IcsParseError);
   });
+  // ical.js tests candidate dates inside ONE iterator step until the rule's
+  // filters match. No date matches these, so the step never ends and no count
+  // of occurrences or steps is ever reached: a single calendar editor could
+  // stall every job of the worker for good.
+  it.each([
+    'FREQ=DAILY;BYMONTH=2;BYMONTHDAY=30;COUNT=3',
+    'FREQ=DAILY;BYMONTH=4;BYMONTHDAY=31',
+    'FREQ=HOURLY;BYMONTH=4;BYMONTHDAY=31',
+  ])('stops a rule no date satisfies at the time limit: %s', (rule) => {
+    const started = Date.now();
+    let thrown: unknown;
+    try {
+      parseIcs(
+        ics([
+          ...VCAL_OPEN,
+          'BEGIN:VEVENT',
+          'UID:evt-impossible',
+          'DTSTAMP:20260301T120000Z',
+          'DTSTART:20260101T100000Z',
+          'DTEND:20260101T110000Z',
+          `RRULE:${rule}`,
+          'SUMMARY:Nie',
+          'END:VEVENT',
+          ...VCAL_CLOSE,
+        ]),
+        baseOptions({ maxParseMilliseconds: 200 }),
+      );
+    } catch (error) {
+      thrown = error;
+    }
+
+    expect(thrown).toBeInstanceOf(IcsParseError);
+    expect((thrown as IcsParseError).kind).toBe('recurrenceLimitExceeded');
+    expect(Date.now() - started).toBeLessThan(2_000);
+  });
+
   it('expands a long-running weekly series that started years before the window', () => {
     // The iterator always starts at DTSTART. Occurrences BEFORE the window are
     // skipped, not charged against the per-event budget — otherwise an ordinary

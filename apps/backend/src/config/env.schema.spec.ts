@@ -19,6 +19,7 @@ describe('validateEnv', () => {
     expect(env.PUBLIC_CALENDAR_MAX_OCCURRENCES_PER_EVENT).toBe(2000);
     expect(env.PUBLIC_CALENDAR_MAX_OCCURRENCES).toBe(25000);
     expect(env.PUBLIC_CALENDAR_SYNC_ON_BOOT).toBe(true);
+    expect(env.PUBLIC_CALENDAR_MAX_PARSE_MS).toBe(15000);
     expect(env.WEBUNTIS_GROUP_SYNC_CRON).toBe('0 2 * * *');
     expect(env.WEBUNTIS_ENTRY_SYNC_CRON).toBe('15 2 * * *');
     expect(env.WEBUNTIS_STALE_AFTER_MINUTES).toBe(1800);

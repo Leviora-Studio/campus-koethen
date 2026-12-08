@@ -82,6 +82,77 @@ void main() {
       });
     }
 
+    // End tags the parser ignores or that close less than their name says —
+    // a phrase end above a block, a form end, a body end — leave the open
+    // elements growing where a scan of the tags sees them closed. Every
+    // stray `</p>` after them then searches them all: seconds of parsing.
+    for (final (String name, String source) in <(String, String)>[
+      (
+        'a phrase end above a block',
+        '${'<q><div></q>' * 4166}${'</p>' * 24990}',
+      ),
+      (
+        'a span end above a list',
+        '${'<span><ul></span>' * 3500}${'</p>' * 24990}',
+      ),
+      ('a form end', '${'<form><div></form>' * 3500}${'</p>' * 24990}'),
+      ('a body end', '${'<body><div></body>' * 3500}${'</p>' * 24990}'),
+    ]) {
+      test('elements left open by $name cost no more than a moment', () {
+        final Stopwatch watch = Stopwatch()..start();
+        final dom.DocumentFragment? fragment = parseBoundedHtmlFragment(source);
+
+        expect(fragment, isNull);
+        expect(watch.elapsed, lessThan(const Duration(milliseconds: 300)));
+      });
+    }
+
+    test('content moved out of a table costs no more than a moment', () {
+      final Stopwatch watch = Stopwatch()..start();
+      parseBoundedHtmlFragment('<table>${'x<br>' * 19000}');
+
+      expect(watch.elapsed, lessThan(const Duration(milliseconds: 300)));
+    });
+
+    test('tens of thousands of top-level nodes cost no more than a moment', () {
+      // The parser's own fragment parse moves each of them out of its root
+      // one at a time, searching the root's list every time.
+      final Stopwatch watch = Stopwatch()..start();
+      parseBoundedHtmlFragment('x<br>' * 19000);
+
+      expect(watch.elapsed, lessThan(const Duration(milliseconds: 200)));
+    });
+
+    test('a whole exported page keeps its title and styles where they stand, '
+        'as a fragment', () {
+      const String source =
+          '<!DOCTYPE html><html><head><title>Kapitel</title>'
+          '<style>p{color:red}</style></head><body><p>Text</p></body></html>';
+
+      expect(
+        parseBoundedHtmlFragment(source)!.outerHtml,
+        html_parser.parseFragment(source).outerHtml,
+      );
+    });
+
+    test('a long newsletter of deeply nested tables is parsed', () {
+      // Outlook nests a table in a cell of a table, dozens deep, and writes
+      // every tag on its own indented line.
+      final StringBuffer out = StringBuffer('<html><body>\n');
+      for (int i = 0; i < 12; i++) {
+        out.write('${'  ' * i}<table role="presentation">\n<tr>\n<td>\n');
+      }
+      for (int i = 0; i < 400; i++) {
+        out.write(
+          '<table>\n  <tr>\n    <td>\n      <p><span>Zeile $i</span></p>\n'
+          '    </td>\n  </tr>\n</table>\n',
+        );
+      }
+      out.write('${'</td>\n</tr>\n</table>\n' * 12}</body></html>');
+
+      expect(parseBoundedHtml(out.toString()), isNotNull);
+    });
+
     test('ruby and option groups where they belong parse as before', () {
       const String source =
           '<p><ruby>漢<rp>(</rp><rt>kan</rt><rp>)</rp>字<rp>(</rp><rt>ji</rt>'

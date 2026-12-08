@@ -207,28 +207,94 @@ int htmlMostParsedNodes(String html) {
 /// refuses the obvious cases first, for free.
 ///
 /// Neither the renaming nor the walk back recurses, so no tree is too deep
-/// for them. How long the parse takes still does not follow from the size of
-/// the source; mail parses large bodies in a background isolate with a time
-/// limit.
+/// for them. The parser itself is charged for its work as it goes
+/// ([maxHtmlParseSteps]) and stopped when it is spent: a scan of the tags
+/// cannot follow every rule by which it keeps elements open.
 dom.Document? parseBoundedHtml(String html) =>
-    _parseBounded(html, html_parser.parse);
+    _parseBounded(html, (String source) => _BoundedParser(source).parse());
 
 /// [parseBoundedHtml] for a fragment: HTML that is part of a page, such as a
 /// Moodle description, parsed without `html`, `head` and `body` around it.
 dom.DocumentFragment? parseBoundedHtmlFragment(String html) =>
-    _parseBounded(html, html_parser.parseFragment);
+    _parseBounded(html, (String source) {
+      // Parsed as the body of a document, which builds the same tree: after
+      // an explicit `<body>` the parser keeps a `title` or `style` where it
+      // stands, as a fragment parse does. The fragment parse itself moves
+      // every node out of its root one at a time and searches the root's
+      // list each time — seconds for tens of thousands of nodes; here they
+      // move in one go.
+      final dom.Element body = _BoundedParser('<body>$source').parse().body!;
+      final List<dom.Node> nodes = body.nodes.toList();
+      body.nodes.clear();
+      return dom.DocumentFragment()..nodes.addAll(nodes);
+    });
 
 T? _parseBounded<T extends dom.Node>(String html, T Function(String) parse) {
   if (htmlTagsNestDeeperThan(html, maxWork: maxHtmlParseWork) ||
       htmlMostParsedNodes(html) > maxHtmlParseNodes) {
     return null;
   }
-  final T root = parse(
-    html.replaceAllMapped(_renamed, (Match tag) => '<${tag[1]}$_alias'),
-  );
+  final T root;
+  try {
+    root = parse(
+      html.replaceAllMapped(_renamed, (Match tag) => '<${tag[1]}$_alias'),
+    );
+  } on _ParseTooCostly {
+    return null;
+  }
   if (domNestsDeeperThan(root, maxNodes: htmlNodeBudget(html))) return null;
   _nameBack(root);
   return root;
+}
+
+/// How much work the parser may do for one source, counted as it goes by
+/// [_BoundedParser]: the elements open at each token it reads.
+///
+/// For many tokens the parser searches its stack of open elements — the
+/// element an end tag closes, the paragraph a block closes before it starts —
+/// so its time grows with its tokens times their depth. Four million is a
+/// tenth of a second; a long newsletter of tables nested a dozen deep, every
+/// tag on its own line, spends a fraction of it.
+const int maxHtmlParseSteps = 4000000;
+
+/// Thrown inside the parse once it has spent [maxHtmlParseSteps].
+class _ParseTooCostly implements Exception {
+  const _ParseTooCostly();
+}
+
+/// The elements that content written straight into a table is moved out of,
+/// in front of the table ("foster parenting").
+const Set<String> _tableParts = <String>{
+  'table', 'tbody', 'tfoot', 'thead', 'tr', //
+};
+
+/// The parser, charged for its work as it reads each token: the elements it
+/// has open, which it may search, and — inside a table, where it moves
+/// content out in front of the table — the nodes beside the table, which it
+/// searches for the table's place. Stops with [_ParseTooCostly] once it has
+/// spent [maxHtmlParseSteps].
+class _BoundedParser extends html_parser.HtmlParser {
+  _BoundedParser(super.input);
+
+  int _steps = 0;
+
+  // The one method the parser calls for every token it reads, before it
+  // processes it; [token] is the package's own token type.
+  @override
+  bool inForeignContent(dynamic token, int type) {
+    final List<dom.Element> open = tree.openElements;
+    _steps += open.length + 1;
+    if (open.isNotEmpty && _tableParts.contains(open.last.localName)) {
+      for (int i = open.length - 1; i >= 0; i--) {
+        if (open[i].localName == 'table') {
+          _steps += open[i].parentNode?.nodes.length ?? 0;
+          break;
+        }
+      }
+    }
+    if (_steps > maxHtmlParseSteps) throw const _ParseTooCostly();
+    return super.inForeignContent(token, type);
+  }
 }
 
 /// Put in front of a renamed element's name; a name that already starts
