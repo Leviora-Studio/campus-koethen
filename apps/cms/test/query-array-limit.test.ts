@@ -45,8 +45,9 @@ test('a filter list as long as the Campus API sends reaches Strapi as a list', (
   // 101st value on, `filters[channels][slug][$in][n]` became an object, which
   // the database layer cannot read, and a feed filtered by 101 or more
   // channels or tags failed.
-  const env = ((_key: string, fallback?: unknown) =>
-    fallback) as Core.Config.Shared.ConfigParams['env'];
+  const env = Object.assign((_key: string, fallback?: unknown) => fallback, {
+    int: (_key: string, fallback?: number) => fallback,
+  }) as unknown as Core.Config.Shared.ConfigParams['env'];
   const entry = middlewares({ env }).find(
     (item) =>
       item === 'strapi::query' || (typeof item === 'object' && item.name === 'strapi::query'),
