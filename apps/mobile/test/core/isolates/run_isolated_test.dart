@@ -2,6 +2,7 @@
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
 import 'dart:async';
+import 'dart:io';
 
 import 'package:campus_koethen/core/isolates/run_isolated.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -56,5 +57,11 @@ void main() {
 
     expect(watch.elapsed, lessThan(const Duration(seconds: 2)));
     expect(ticks, greaterThan(5));
+  });
+
+  test('runs worker isolates inside runWithoutLogs', () {
+    final String source = File('lib/core/isolates/run_isolated.dart')
+        .readAsStringSync();
+    expect(source, contains('runWithoutLogs('));
   });
 }

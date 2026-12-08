@@ -3,6 +3,7 @@
 
 import 'dart:async';
 
+import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:hive_ce/hive.dart';
 
 /// Runs [body] so that nothing it prints reaches a log, now or after an
@@ -24,4 +25,5 @@ void silencePackageLogs() {
   // hive_ce warns about isolates and large numbers. Its last-resort messages
   // still print; [runWithoutLogs] catches those.
   HiveLogger.level = HiveLoggerLevel.error;
+  CacheManager.logLevel = CacheManagerLogLevel.none;
 }

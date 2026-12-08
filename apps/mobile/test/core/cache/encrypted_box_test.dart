@@ -32,6 +32,7 @@ void main() {
     FlutterSecureStorage storage = _storage,
     HiveInterface? hive,
     bool discardUnreadable = true,
+    bool opaqueKeys = false,
   }) => EncryptedBox(
     boxName: _boxName,
     keyStorageKey: _keyName,
@@ -39,6 +40,7 @@ void main() {
     hive: hive ?? Hive,
     initializeHive: () async {},
     discardUnreadable: discardUnreadable,
+    opaqueKeys: opaqueKeys,
   );
 
   test('checked writes replace and confirm the exact payload', () async {
@@ -184,6 +186,50 @@ void main() {
       expect(await store.read('k'), isNull);
       expect(await store.writeChecked('k', 'again'), isTrue);
     });
+  });
+
+  group('opaque Hive keys', () {
+    test(
+      'keeps sensitive logical keys out of the plaintext Hive key frame',
+      () async {
+        const String token = 'secretRoomToken42';
+        final EncryptedBox store = box(opaqueKeys: true);
+        expect(await store.writeChecked('chat.v1.$token', 'payload'), isTrue);
+        expect(await store.read('chat.v1.$token'), 'payload');
+
+        await Hive.close();
+        final List<int> diskBytes = File('${directory.path}/$_boxName.hive')
+            .readAsBytesSync();
+        expect(
+          String.fromCharCodes(diskBytes),
+          isNot(contains(token)),
+          reason:
+              'Hive keys are stored unencrypted; logical keys must be MACed',
+        );
+
+        // Reopen with the same key and confirm round-trip and deletion.
+        final EncryptedBox reopened = box(opaqueKeys: true);
+        expect(await reopened.read('chat.v1.$token'), 'payload');
+        await reopened.deleteChecked('chat.v1.$token');
+        expect(await reopened.read('chat.v1.$token'), isNull);
+      },
+    );
+
+    test(
+      'migrates legacy plaintext keys into opaque keys on first open',
+      () async {
+        const String logical = 'sections.99123';
+        final EncryptedBox legacy = box(opaqueKeys: false);
+        expect(await legacy.writeChecked(logical, 'legacy-value'), isTrue);
+        await Hive.close();
+
+        final EncryptedBox upgraded = box(opaqueKeys: true);
+        expect(await upgraded.read(logical), 'legacy-value');
+        final List<String> rawKeys = await upgraded.keysChecked();
+        expect(rawKeys, isNot(contains(logical)));
+        expect(rawKeys.every((String k) => k.startsWith('h:')), isTrue);
+      },
+    );
   });
 }
 

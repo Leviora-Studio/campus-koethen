@@ -18,7 +18,7 @@ import 'json.dart';
 /// It knows nothing about Strapi or any upstream data source — the app only
 /// ever talks to `/v1` of the Campus API.
 class ApiClient {
-  ApiClient({Dio? dio})
+  ApiClient({Dio? dio, bool? allowLoopback})
     : _dio =
           dio ??
           Dio(
@@ -26,11 +26,28 @@ class ApiClient {
               baseUrl: ApiConfig.root,
               connectTimeout: ApiConfig.connectTimeout,
               receiveTimeout: ApiConfig.receiveTimeout,
+              followRedirects: false,
+              maxRedirects: 0,
               responseType: ResponseType.json,
               headers: const <String, String>{'Accept': 'application/json'},
             ),
           ) {
-    _dio.interceptors.add(const _CleartextGuard());
+    // Enforce no-redirect at the Dio base-options level too so direct
+    // mutations (`client.dio.put(...)`) never silently follow server redirects.
+    _dio.options
+      ..followRedirects = false
+      ..maxRedirects = 0;
+    final bool permitsLoopback =
+        allowLoopback ??
+        (dio == null ? ApiConfig.allowLocalApi : _isLoopbackBaseUrl(dio));
+    _dio.interceptors.add(_CleartextGuard(allowLoopback: permitsLoopback));
+  }
+
+  static bool _isLoopbackBaseUrl(Dio dio) {
+    final Uri? base = Uri.tryParse(dio.options.baseUrl);
+    return base != null &&
+        base.scheme == 'http' &&
+        ApiConfig.isLoopbackHost(base.host);
   }
 
   final Dio _dio;
@@ -153,13 +170,37 @@ class ApiClient {
 /// votes sent through [ApiClient.dio], from sending plain HTTP to another
 /// machine. A development API on this device stays reachable.
 class _CleartextGuard extends Interceptor {
-  const _CleartextGuard();
+  const _CleartextGuard({required this.allowLoopback});
+
+  final bool allowLoopback;
 
   @override
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
+    if (options.followRedirects != false) {
+      handler.reject(
+        DioException(
+          requestOptions: options,
+          type: DioExceptionType.connectionError,
+          message: 'Redirects are refused on the Campus API client.',
+        ),
+      );
+      return;
+    }
     final Uri uri = options.uri;
+    if (uri.userInfo.isNotEmpty) {
+      handler.reject(
+        DioException(
+          requestOptions: options,
+          type: DioExceptionType.connectionError,
+          message: 'Credentials in Campus API URLs are refused.',
+        ),
+      );
+      return;
+    }
     if (uri.scheme == 'https' ||
-        (uri.scheme == 'http' && ApiConfig.isLoopbackHost(uri.host))) {
+        (uri.scheme == 'http' &&
+            allowLoopback &&
+            ApiConfig.isLoopbackHost(uri.host))) {
       handler.next(options);
       return;
     }

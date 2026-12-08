@@ -23,6 +23,15 @@ const int maxDecodedImagePixels = 1 << 25;
 /// phone's camera, but no picture that only pretends to be one.
 const int maxOpenedImagePixels = 1 << 26;
 
+/// Overflow-safe check for whether [width] × [height] exceeds [maxPixels] or
+/// has non-positive dimensions.
+bool imageDimensionsExceedMaxPixels(int width, int height, int maxPixels) =>
+    width <= 0 ||
+    height <= 0 ||
+    maxPixels <= 0 ||
+    width > maxPixels ||
+    height > maxPixels ~/ width;
+
 /// Why [BoundedImage] refused a picture: it declares more pixels than it may
 /// decode into.
 class ImageTooLargeException implements Exception {
@@ -84,7 +93,7 @@ class BoundedImage extends ImageProvider<BoundedImageKey> {
     }) => decode(
       buffer,
       getTargetSize: (int width, int height) {
-        if (width * height > maxPixels) {
+        if (imageDimensionsExceedMaxPixels(width, height, maxPixels)) {
           throw ImageTooLargeException(width, height);
         }
         return getTargetSize?.call(width, height) ?? const ui.TargetImageSize();
@@ -144,13 +153,21 @@ const int maxScaledOpenedImagePixels = 1 << 28;
 /// refused beyond the limit.
 ImageProvider openedImage(Uint8List bytes) {
   final ({int width, int height})? size = encodedImageSize(bytes);
-  final int pixels = size == null ? 0 : size.width * size.height;
   if (size == null ||
-      pixels <= maxOpenedImagePixels ||
-      pixels > maxScaledOpenedImagePixels ||
+      !imageDimensionsExceedMaxPixels(
+        size.width,
+        size.height,
+        maxOpenedImagePixels,
+      ) ||
+      imageDimensionsExceedMaxPixels(
+        size.width,
+        size.height,
+        maxScaledOpenedImagePixels,
+      ) ||
       !encodedImageDecodesScaled(bytes)) {
     return boundedMemoryImage(bytes, maxPixels: maxOpenedImagePixels);
   }
+  final int pixels = size.width * size.height;
   int divisor = 2;
   while (pixels > maxOpenedImagePixels * divisor * divisor) {
     divisor *= 2;

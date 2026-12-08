@@ -13,6 +13,7 @@ import 'package:campus_koethen/features/mail/application/mail_providers.dart';
 import 'package:campus_koethen/features/mail/data/mail_attachment_picker.dart';
 import 'package:campus_koethen/features/mail/data/mail_cache.dart';
 import 'package:campus_koethen/features/mail/data/mail_local_data_coordinator.dart';
+import 'package:campus_koethen/features/mail/data/mail_notification_runtime.dart';
 import 'package:campus_koethen/features/mail/domain/mail_cache_store.dart';
 import 'package:campus_koethen/features/mail/domain/mail_credentials.dart';
 import 'package:campus_koethen/features/mail/domain/mail_failure.dart';
@@ -187,6 +188,16 @@ MailMessageHeader _header({String id = '1'}) => MailMessageHeader(
 DateTime _testClock() => DateTime.utc(2026, 7, 26);
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(mailNotificationsChannel, (_) async => null);
+  });
+  tearDown(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(mailNotificationsChannel, null);
+  });
+
   group('MoreScreen', () {
     testWidgets('does not repeat mail, which is a default tab', (
       WidgetTester tester,

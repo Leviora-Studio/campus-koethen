@@ -3,11 +3,15 @@
 
 package dev.erikengler.campuskoethen
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
 import android.media.ExifInterface
 import android.os.Handler
 import android.os.Looper
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.concurrent.Executors
 
@@ -46,10 +50,27 @@ class PhotoLocationBridge(messenger: BinaryMessenger, private val cache: File) {
     fun dispose() = worker.shutdown()
 
     private fun hasLocation(path: String): Boolean = try {
+        val file = File(path)
         val exif = ExifInterface(path)
-        GPS_TAGS.any { exif.getAttribute(it) != null }
+        GPS_TAGS.any { exif.getAttribute(it) != null } || hasXmpGps(file)
     } catch (_: Exception) {
         false
+    }
+
+    /**
+     * Scans the image bytes for an XMP packet carrying GPS properties.
+     *
+     * Framework `android.media.ExifInterface` does not expose or remove XMP
+     * segments across all supported API levels, so we inspect the bytes directly.
+     */
+    private fun hasXmpGps(file: File): Boolean {
+        if (!file.isFile || file.length() <= 0L) return false
+        if (file.length() > MAX_SCAN_BYTES) return true
+        val text = String(file.readBytes(), Charsets.ISO_8859_1)
+        val hasXmpPacket = text.contains("x:xmpmeta", ignoreCase = true) ||
+            text.contains("http://ns.adobe.com/xap/", ignoreCase = true)
+        if (!hasXmpPacket) return false
+        return XMP_GPS_MARKERS.any { text.contains(it, ignoreCase = true) }
     }
 
     /** Same format, GPS removed; `null` when that was not possible. */
@@ -64,9 +85,20 @@ class PhotoLocationBridge(messenger: BinaryMessenger, private val cache: File) {
         return try {
             source.copyTo(copy, overwrite = true)
             val exif = ExifInterface(copy.absolutePath)
+            val orientation = exif.getAttributeInt(
+                ExifInterface.TAG_ORIENTATION,
+                ExifInterface.ORIENTATION_NORMAL,
+            )
             for (tag in GPS_TAGS) exif.setAttribute(tag, null)
             exif.saveAttributes()
-            if (hasLocation(copy.absolutePath)) null else copy.readBytes()
+            if (!hasLocation(copy.absolutePath)) {
+                return copy.readBytes()
+            }
+            // Framework ExifInterface leaves XMP segments intact; re-encode
+            // pixels into a metadata-free image and verify before returning.
+            val clean = reencodeWithoutMetadata(copy, source.extension, orientation) ?: return null
+            copy.writeBytes(clean)
+            if (hasLocation(copy.absolutePath)) null else clean
         } catch (_: Exception) {
             null
         } finally {
@@ -74,7 +106,66 @@ class PhotoLocationBridge(messenger: BinaryMessenger, private val cache: File) {
         }
     }
 
+    private fun reencodeWithoutMetadata(
+        file: File,
+        extension: String,
+        orientation: Int,
+    ): ByteArray? {
+        if (file.length() > MAX_SCAN_BYTES) return null
+        val decoded = BitmapFactory.decodeFile(file.absolutePath) ?: return null
+        val oriented = applyOrientation(decoded, orientation)
+        try {
+            val out = ByteArrayOutputStream()
+            val format = if (extension.equals("png", ignoreCase = true)) {
+                Bitmap.CompressFormat.PNG
+            } else {
+                Bitmap.CompressFormat.JPEG
+            }
+            val quality = if (format == Bitmap.CompressFormat.PNG) 100 else 92
+            if (!oriented.compress(format, quality, out)) return null
+            return out.toByteArray()
+        } finally {
+            if (oriented !== decoded) oriented.recycle()
+            decoded.recycle()
+        }
+    }
+
+    private fun applyOrientation(bitmap: Bitmap, orientation: Int): Bitmap {
+        val matrix = Matrix()
+        when (orientation) {
+            ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.setScale(-1f, 1f)
+            ExifInterface.ORIENTATION_ROTATE_180 -> matrix.setRotate(180f)
+            ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.setScale(1f, -1f)
+            ExifInterface.ORIENTATION_TRANSPOSE -> {
+                matrix.setRotate(90f)
+                matrix.postScale(-1f, 1f)
+            }
+            ExifInterface.ORIENTATION_ROTATE_90 -> matrix.setRotate(90f)
+            ExifInterface.ORIENTATION_TRANSVERSE -> {
+                matrix.setRotate(-90f)
+                matrix.postScale(-1f, 1f)
+            }
+            ExifInterface.ORIENTATION_ROTATE_270 -> matrix.setRotate(270f)
+            else -> return bitmap
+        }
+        return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+    }
+
     private companion object {
+        const val MAX_SCAN_BYTES = 25L * 1024L * 1024L
+        val XMP_GPS_MARKERS = listOf(
+            "GPSLatitude",
+            "GPSLongitude",
+            "GPSAltitude",
+            "GPSPosition",
+            "GPSDestLatitude",
+            "GPSDestLongitude",
+            "GPSTimeStamp",
+            "GPSImgDirection",
+            "GPSProcessingMethod",
+            "GPSAreaInformation",
+        )
+
         val GPS_TAGS = listOf(
             ExifInterface.TAG_GPS_ALTITUDE,
             ExifInterface.TAG_GPS_ALTITUDE_REF,

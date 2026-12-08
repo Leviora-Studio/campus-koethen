@@ -5,6 +5,7 @@ import 'dart:convert';
 
 import 'package:hive_ce_flutter/hive_flutter.dart';
 
+import '../../../core/cache/campus_hive.dart';
 import '../../../core/cache/encrypted_box.dart';
 import '../domain/request_drafts.dart';
 import '../domain/request_store.dart';
@@ -220,7 +221,7 @@ class LegacyDraftBox {
 
   Future<Box<String>?> _open() async {
     try {
-      await Hive.initFlutter();
+      await initCampusHive();
       if (!await Hive.boxExists(boxName)) return null;
       return await Hive.openBox<String>(boxName);
     } catch (_) {

@@ -22,7 +22,7 @@ import 'mail_local_data_coordinator.dart';
 import 'mail_login_rejection_marker.dart';
 import 'secure_mail_credential_store.dart';
 
-const MethodChannel _channel = MethodChannel(
+const MethodChannel mailNotificationsChannel = MethodChannel(
   'campus_koethen/mail_notifications',
 );
 
@@ -37,6 +37,8 @@ NotificationChannelSpec newMailChannel(AppLocalizations l10n) =>
 Future<void> configureMailNotifications(bool enabled) =>
     _invoke('configure', enabled);
 
+Future<void> drainMailNotificationDelivery() => _invoke('drainDelivery');
+
 Future<void> requestMailNotificationCheck() => _invoke('check');
 
 Future<void> _invoke(String method, [Object? argument]) async {
@@ -46,11 +48,13 @@ Future<void> _invoke(String method, [Object? argument]) async {
     return;
   }
   try {
-    await _channel.invokeMethod<void>(method, argument);
+    await mailNotificationsChannel.invokeMethod<void>(method, argument);
   } on MissingPluginException {
     // The native runner is absent in widget tests.
   } on PlatformException {
     // Native scheduling failures do not affect foreground mail.
+  } on FlutterError {
+    // Pure Dart unit tests without an initialized ServicesBinding.
   }
 }
 
@@ -60,13 +64,14 @@ Future<void> runMailNotificationCheck() async {
   WidgetsFlutterBinding.ensureInitialized();
   bool success = false;
   try {
-    final String? generation = await _channel.invokeMethod<String>('begin');
+    final String? generation = await mailNotificationsChannel
+        .invokeMethod<String>('begin');
     if (generation != null) await _check(generation);
     success = true;
   } catch (_) {
     // IMAP paths, credentials and platform exception text stay private.
   } finally {
-    await _channel.invokeMethod<void>('finish', success);
+    await mailNotificationsChannel.invokeMethod<void>('finish', success);
   }
 }
 
@@ -137,7 +142,11 @@ Future<void> _check(String generation) async {
           !await wipeIntent.isPending() &&
           await storage.read(key: SecureMailCredentialStore.emailKey) ==
               credentials.emailAddress &&
-          (await _channel.invokeMethod<bool>('isCurrent', generation) ?? false),
+          (await mailNotificationsChannel.invokeMethod<bool>(
+                'isCurrent',
+                generation,
+              ) ??
+              false),
       saveCursor: (MailNotificationCursor cursor) => storage.write(
         key: cursorKey,
         value: '$generation:${cursor.uidValidity}:${cursor.lastUid}',

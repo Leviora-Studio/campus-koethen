@@ -6,6 +6,9 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/prefs/settings_controller.dart';
+import '../../notifications/application/notification_providers.dart';
+import '../../notifications/domain/notification_category.dart';
+import '../data/mail_notification_runtime.dart';
 import '../domain/mail_credentials.dart';
 import '../domain/mail_failure.dart';
 import '../domain/mail_gateway.dart';
@@ -101,7 +104,10 @@ class MailAccountController extends AsyncNotifier<MailAccountState> {
         // given while no mailbox was connected (onboarding asks before mail
         // is set up) is for this one. Sign-out withdraws it before its wipe,
         // so no opt-in outlives a mailbox that is gone.
-        if (previous != null) await _withdrawExchangeCalendarConsent();
+        if (previous != null) {
+          await _withdrawExchangeCalendarConsent();
+          await _stopMailNotifications();
+        }
         await coordinator.wipe(onIntentRecorded: _invalidateMailSession);
       } else {
         // A password refresh for the same mailbox may keep its encrypted
@@ -180,10 +186,29 @@ class MailAccountController extends AsyncNotifier<MailAccountState> {
   /// Also wipes the offline mail cache so nothing survives for the next account.
   Future<void> signOut() async {
     await _withdrawExchangeCalendarConsent();
+    await configureMailNotifications(false);
+    final Future<void> notificationCleanup = _removeMailNotifications();
     await ref
         .read(mailLocalDataCoordinatorProvider)
         .wipe(onIntentRecorded: _invalidateMailSession);
+    await notificationCleanup;
     state = const AsyncData(MailAccountState());
+  }
+
+  Future<void> _stopMailNotifications() async {
+    await configureMailNotifications(false);
+    await _removeMailNotifications();
+  }
+
+  Future<void> _removeMailNotifications() async {
+    try {
+      await drainMailNotificationDelivery();
+      await ref
+          .read(notificationGatewayProvider)
+          .removeDelivered(NotificationCategory.newMail);
+    } catch (_) {
+      // Platform notification cleanup never blocks credential removal.
+    }
   }
 
   /// The opt-in to read Exchange appointments was given for one mailbox. It

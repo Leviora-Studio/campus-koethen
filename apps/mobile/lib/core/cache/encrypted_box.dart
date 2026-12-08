@@ -3,10 +3,12 @@
 
 import 'dart:convert';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:hive_ce_flutter/hive_flutter.dart';
 
 import '../security/app_secure_storage.dart';
+import 'campus_hive.dart';
 
 enum EncryptedBoxOpenFailure {
   secureStorageUnavailable,
@@ -70,12 +72,25 @@ class EncryptedBox {
     HiveInterface? hive,
     Future<void> Function()? initializeHive,
     this.discardUnreadable = true,
+    bool opaqueKeys = false,
   }) : _storage = storage ?? deviceSecureStorage(),
        _hive = hive ?? Hive,
-       _initializeHive = initializeHive ?? (() => Hive.initFlutter());
+       _initializeHive = initializeHive ?? initCampusHive,
+       // Private field keeps mock `implements EncryptedBox` classes untouched.
+       // ignore: prefer_initializing_formals
+       _opaqueKeys = opaqueKeys;
 
   final String boxName;
   final String keyStorageKey;
+
+  /// Whether logical keys are hashed with an HMAC derived from the box's
+  /// encryption key before being handed to Hive.
+  ///
+  /// Hive encrypts values, not key frames. Enabling this prevents sensitive
+  /// identifiers (such as Talk room tokens or Moodle course/module IDs) from
+  /// appearing in plaintext inside the `.hive` file. Existing plaintext keys
+  /// are migrated transparently on open.
+  final bool _opaqueKeys;
 
   /// Whether a box that its valid key cannot open may be deleted and
   /// recreated empty.
@@ -96,7 +111,10 @@ class EncryptedBox {
   final HiveInterface _hive;
   final Future<void> Function() _initializeHive;
 
+  static const String _opaqueKeyPrefix = 'h:';
+
   Box<String>? _box;
+  Hmac? _keyMac;
 
   /// The open attempt in flight, shared by every caller arriving meanwhile.
   Future<EncryptedBoxOpenResult>? _opening;
@@ -163,6 +181,7 @@ class EncryptedBox {
       return await _openUnguarded();
     } catch (_) {
       _box = null;
+      _keyMac = null;
       return const EncryptedBoxOpenResult.failed(
         EncryptedBoxOpenFailure.hiveUnavailable,
       );
@@ -240,14 +259,48 @@ class EncryptedBox {
 
   Future<bool> _openWithKey(List<int> key) async {
     try {
-      _box = await _hive.openBox<String>(
+      final Box<String> opened = await _hive.openBox<String>(
         boxName,
         encryptionCipher: HiveAesCipher(key),
       );
+      if (_opaqueKeys) {
+        final List<int> macKey = Hmac(
+          sha256,
+          key,
+        ).convert(utf8.encode('campi-hive-key-v1')).bytes;
+        _keyMac = Hmac(sha256, macKey);
+        await _migrateLegacyKeys(opened);
+      } else {
+        _keyMac = null;
+      }
+      _box = opened;
       return true;
     } catch (_) {
       _box = null;
+      _keyMac = null;
       return false;
+    }
+  }
+
+  String _storageKey(String key) {
+    if (!_opaqueKeys) return key;
+    return '$_opaqueKeyPrefix${_keyMac!.convert(utf8.encode(key))}';
+  }
+
+  Future<void> _migrateLegacyKeys(Box<String> box) async {
+    final List<String> legacy = box.keys
+        .whereType<String>()
+        .where((String k) => !k.startsWith(_opaqueKeyPrefix))
+        .toList(growable: false);
+    for (final String oldKey in legacy) {
+      final String? value = box.get(oldKey);
+      if (value != null) {
+        final String hashed = _storageKey(oldKey);
+        if (!box.containsKey(hashed)) {
+          await box.put(hashed, value);
+        }
+      }
+      await box.delete(oldKey);
     }
   }
 
@@ -265,6 +318,7 @@ class EncryptedBox {
     try {
       if (_box?.isOpen ?? false) await _box!.close();
       _box = null;
+      _keyMac = null;
       await _hive.deleteBoxFromDisk(boxName);
       return !await _hive.boxExists(boxName);
     } catch (_) {
@@ -283,7 +337,9 @@ class EncryptedBox {
 
   Future<String?> read(String key) async {
     try {
-      return (await _open())?.get(key);
+      final Box<String>? box = await _open();
+      if (box == null) return null;
+      return box.get(_storageKey(key));
     } catch (_) {
       return null;
     }
@@ -299,7 +355,7 @@ class EncryptedBox {
     final Box<String>? box = await _open();
     if (box == null) throw const EncryptedBoxUnavailable();
     try {
-      return box.get(key);
+      return box.get(_storageKey(key));
     } catch (_) {
       throw const EncryptedBoxUnavailable();
     }
@@ -316,7 +372,9 @@ class EncryptedBox {
 
   Future<void> write(String key, String value) async {
     try {
-      await (await _open())?.put(key, value);
+      final Box<String>? box = await _open();
+      if (box == null) return;
+      await box.put(_storageKey(key), value);
     } catch (_) {}
   }
 
@@ -328,8 +386,9 @@ class EncryptedBox {
     try {
       final Box<String>? box = await _open();
       if (box == null) return false;
-      await box.put(key, value);
-      return box.get(key) == value;
+      final String target = _storageKey(key);
+      await box.put(target, value);
+      return box.get(target) == value;
     } catch (_) {
       return false;
     }
@@ -343,13 +402,23 @@ class EncryptedBox {
   Future<void> writeAll(Map<String, String> entries) async {
     if (entries.isEmpty) return;
     try {
-      await (await _open())?.putAll(entries);
+      final Box<String>? box = await _open();
+      if (box == null) return;
+      final Map<String, String> target = _opaqueKeys
+          ? <String, String>{
+              for (final MapEntry<String, String> entry in entries.entries)
+                _storageKey(entry.key): entry.value,
+            }
+          : entries;
+      await box.putAll(target);
     } catch (_) {}
   }
 
   Future<void> delete(String key) async {
     try {
-      await (await _open())?.delete(key);
+      final Box<String>? box = await _open();
+      if (box == null) return;
+      await box.delete(_storageKey(key));
     } catch (_) {}
   }
 
@@ -376,8 +445,9 @@ class EncryptedBox {
     final Box<String>? box = await _open();
     if (box == null) throw const EncryptedBoxUnavailable();
     try {
-      await box.delete(key);
-      if (box.containsKey(key)) throw const EncryptedBoxUnavailable();
+      final String target = _storageKey(key);
+      await box.delete(target);
+      if (box.containsKey(target)) throw const EncryptedBoxUnavailable();
     } catch (_) {
       throw const EncryptedBoxUnavailable();
     }

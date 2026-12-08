@@ -10,6 +10,7 @@ import 'package:hive_ce_flutter/hive_flutter.dart';
 
 import '../network/json.dart';
 import 'cache_keys.dart';
+import 'campus_hive.dart';
 import 'content_cache.dart';
 
 /// `hive_ce` backed [ContentCache].
@@ -85,7 +86,7 @@ class HiveContentCache implements ContentCache {
   /// runs; writes still enforce the same budget immediately.
   static Future<ContentCache> open() async {
     try {
-      await Hive.initFlutter();
+      await initCampusHive();
       final Box<String> box = await openRecoveringBox(boxName);
       final HiveContentCache cache = HiveContentCache(box);
       unawaited(_maintainAfterOpen(cache, box));

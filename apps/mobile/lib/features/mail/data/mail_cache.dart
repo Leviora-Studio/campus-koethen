@@ -7,6 +7,7 @@ import 'dart:convert';
 import 'package:hive_ce_flutter/hive_flutter.dart';
 import 'package:meta/meta.dart' show visibleForTesting;
 
+import '../../../core/cache/campus_hive.dart';
 import '../../../core/cache/encrypted_box.dart';
 import '../domain/mail_cache_store.dart';
 import '../domain/mail_message.dart';
@@ -800,7 +801,7 @@ class MailCacheManager implements MailCacheStore {
     DateTime Function()? now,
   }) : _hive = hive ?? Hive,
        _now = now ?? DateTime.now,
-       _initializeHive = initializeHive ?? (() => Hive.initFlutter()),
+       _initializeHive = initializeHive ?? initCampusHive,
        _encryptedBox =
            encryptedBox ??
            EncryptedBox(

@@ -174,9 +174,35 @@ void main() {
         isNull,
       );
     });
+
+    test('rejects zero or out-of-spec PNG dimensions', () {
+      expect(encodedImageSize(hugePng(0, 10)), isNull);
+      expect(encodedImageSize(hugePng(10, 0)), isNull);
+      // PNG dimensions must not exceed 2^31 - 1 (0x7FFFFFFF).
+      expect(encodedImageSize(hugePng(0x80000000, 1)), isNull);
+    });
   });
 
   group('BoundedImage', () {
+    test('detects pixel overflow without 64-bit wraparound', () {
+      // (1 << 32) * (1 << 32) wraps to 0 in signed 64-bit arithmetic.
+      expect(
+        imageDimensionsExceedMaxPixels(1 << 32, 1 << 32, maxDecodedImagePixels),
+        isTrue,
+      );
+      expect(
+        imageDimensionsExceedMaxPixels(0, 10, maxDecodedImagePixels),
+        isTrue,
+      );
+      expect(
+        imageDimensionsExceedMaxPixels(-1, 10, maxDecodedImagePixels),
+        isTrue,
+      );
+      expect(
+        imageDimensionsExceedMaxPixels(4000, 3000, maxDecodedImagePixels),
+        isFalse,
+      );
+    });
     testWidgets('refuses a picture larger than it may decode, before '
         'decoding it', (WidgetTester tester) async {
       final Object outcome = await _resolve(

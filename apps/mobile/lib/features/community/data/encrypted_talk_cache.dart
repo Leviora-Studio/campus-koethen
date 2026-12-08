@@ -23,6 +23,7 @@ class EncryptedTalkCache implements TalkLocalStore {
           EncryptedBox(
             boxName: 'campus_talk_cache_v1',
             keyStorageKey: 'talk.cache.key.v1',
+            opaqueKeys: true,
           );
 
   final EncryptedBox _box;

@@ -7,6 +7,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/network/api_config.dart';
+import '../../../core/network/campus_media_cache.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimensions.dart';
 import '../../../core/theme/app_icons.dart';
@@ -134,6 +135,7 @@ class _ContainedPicture extends StatelessWidget {
 
             final Widget picture = CachedNetworkImage(
               imageUrl: url,
+              cacheManager: CampusMediaCacheManager.instance,
               fit: BoxFit.contain,
               width: double.infinity,
               height: double.infinity,
@@ -161,6 +163,7 @@ class _ContainedPicture extends StatelessWidget {
                         ),
                         child: CachedNetworkImage(
                           imageUrl: url,
+                          cacheManager: CampusMediaCacheManager.instance,
                           fit: BoxFit.cover,
                           memCacheWidth: _fillDecodeWidth,
                           fadeInDuration: Duration.zero,
@@ -316,6 +319,7 @@ class _ZoomableImageState extends State<_ZoomableImage> {
                 onDoubleTap: _onDoubleTap,
                 child: CachedNetworkImage(
                   imageUrl: widget.url,
+                  cacheManager: CampusMediaCacheManager.instance,
                   imageBuilder: (BuildContext _, ImageProvider provider) =>
                       Image(
                         image: provider,

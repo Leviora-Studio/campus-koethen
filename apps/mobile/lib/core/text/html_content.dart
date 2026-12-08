@@ -3,6 +3,7 @@
 
 import 'package:html/dom.dart';
 
+import '../links/safe_link_launcher.dart';
 import 'bounded_html.dart';
 
 final RegExp _horizontalWhitespace = RegExp(r'[ \t]+');
@@ -82,8 +83,8 @@ List<String> htmlLinkTargets(String? source) {
     final String href = (anchor.attributes['href'] ?? '').trim();
     if (href.isEmpty) continue;
     final Uri? uri = Uri.tryParse(href);
-    if (uri == null || !uri.hasScheme) continue;
-    if (uri.scheme != 'http' && uri.scheme != 'https') continue;
+    if (uri == null || uri.scheme.toLowerCase() != 'https') continue;
+    if (!SafeLinkLauncher.isAllowed(href)) continue;
     if (seen.add(href)) targets.add(href);
   }
   return List<String>.unmodifiable(targets);

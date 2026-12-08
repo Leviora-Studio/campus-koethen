@@ -24,10 +24,11 @@ const String _uuidV3OrV4 =
 /// for documents shared by earlier releases.
 final RegExp _uuidFolder = RegExp('^$_uuidV3OrV4\$');
 
-/// A camera photo or video: `File.createTempFile(uuid, suffix)`, or a photo
-/// image_picker scaled down.
+/// A camera photo or video: `File.createTempFile(uuid, suffix)`, a photo
+/// image_picker scaled down, or a temporary GPS-stripping copy from
+/// `PhotoLocationBridge.kt` (`photo-<num>[.<ext>]`).
 final RegExp _cacheFile = RegExp(
-  '^(?:$_uuidV4-?[0-9]+\\.[A-Za-z0-9]+|scaled_.+)\$',
+  '^(?:$_uuidV4-?[0-9]+\\.[A-Za-z0-9]+|scaled_.+|photo--?[0-9]+(?:\\.[A-Za-z0-9]+)?)\$',
 );
 
 /// iOS image_picker: `NSTemporaryDirectory()/image_picker_<GUID>.<ext>`.
@@ -110,10 +111,12 @@ Future<void> _removeMatching(
   await for (final FileSystemEntity entity in directory.list(
     followLinks: false,
   )) {
-    final String name = entity.uri.pathSegments.lastWhere(
-      (String segment) => segment.isNotEmpty,
-    );
     try {
+      final String name = entity.uri.pathSegments.lastWhere(
+        (String segment) => segment.isNotEmpty,
+        orElse: () => '',
+      );
+      if (name.isEmpty) continue;
       if (entity is Directory && folders.hasMatch(name)) {
         await entity.delete(recursive: true);
       } else if (entity is File &&
@@ -126,9 +129,10 @@ Future<void> _removeMatching(
   }
 }
 
-/// [clearTemporaryPlaintextCopies] for a complete deletion.
+/// [clearTemporaryPlaintextCopies] for a complete deletion (after active
+/// recordings have been cancelled).
 final Provider<Future<void> Function()>
 temporaryPlaintextCopiesCleanerProvider = Provider<Future<void> Function()>(
   (Ref ref) =>
-      () => clearTemporaryPlaintextCopies(),
+      () => clearTemporaryPlaintextCopies(voiceRecordings: true),
 );

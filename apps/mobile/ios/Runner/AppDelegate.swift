@@ -34,9 +34,10 @@ import flutter_local_notifications
     withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
   ) {
     super.userNotificationCenter(center, willPresent: notification) { options in
-      completionHandler(
-        self.backgroundRefresh.suppressesForegroundPresentation(of: notification) ? [] : options
-      )
+      let suppressed =
+        self.backgroundRefresh.suppressesForegroundPresentation(of: notification) ||
+        self.mailNotifications.suppressesForegroundPresentation(of: notification)
+      completionHandler(suppressed ? [] : options)
     }
   }
 
@@ -88,6 +89,19 @@ private enum BackupExclusion {
 /// AAC, mono, into a private temporary file that Dart sends or discards.
 private final class VoiceRecorder {
   private var recorder: AVAudioRecorder?
+  private var deactivation: NSObjectProtocol?
+
+  init() {
+    // Nothing is recorded in the background: leaving the foreground cancels
+    // and deletes any active recording immediately, matching MainActivity.onPause.
+    deactivation = NotificationCenter.default.addObserver(
+      forName: UIScene.willDeactivateNotification, object: nil, queue: .main
+    ) { [weak self] _ in self?.cancel() }
+  }
+
+  deinit {
+    if let deactivation { NotificationCenter.default.removeObserver(deactivation) }
+  }
 
   func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
     switch call.method {
@@ -204,8 +218,27 @@ private enum PhotoLocation {
          let gps = properties[kCGImagePropertyGPSDictionary] as? [CFString: Any], !gps.isEmpty {
         return true
       }
+      if let metadata = CGImageSourceCopyMetadataAtIndex(source, index, nil),
+         hasXmpGps(metadata) {
+        return true
+      }
     }
     return false
+  }
+
+  private static func hasXmpGps(_ metadata: CGImageMetadata) -> Bool {
+    var found = false
+    let options = [kCGImageMetadataEnumerateRecursively: true] as CFDictionary
+    CGImageMetadataEnumerateTagsUsingBlock(metadata, nil, options) { path, tag in
+      let pathLower = (path as String).lowercased()
+      let nameLower = (CGImageMetadataTagCopyName(tag) as String?)?.lowercased() ?? ""
+      if nameLower.hasPrefix("gps") || pathLower.contains(":gps") {
+        found = true
+        return false
+      }
+      return true
+    }
+    return found
   }
 
   /// Same format, GPS removed. First a lossless metadata rewrite; formats it
@@ -233,12 +266,18 @@ private enum PhotoLocation {
   private static func reencodedCopy(_ source: CGImageSource, type: CFString, count: Int) -> Data? {
     let output = NSMutableData()
     guard let destination = CGImageDestinationCreateWithData(output, type, count, nil) else { return nil }
-    let properties = [
-      kCGImagePropertyGPSDictionary: kCFNull as Any,
-      kCGImageDestinationLossyCompressionQuality: 0.92,
-    ] as CFDictionary
     for index in 0..<count {
-      CGImageDestinationAddImageFromSource(destination, source, index, properties)
+      guard let image = CGImageSourceCreateImageAtIndex(source, index, nil) else { return nil }
+      var properties: [CFString: Any] = [
+        kCGImagePropertyGPSDictionary: kCFNull as Any,
+        kCGImageMetadataShouldExcludeGPS: true,
+        kCGImageDestinationLossyCompressionQuality: 0.92,
+      ]
+      if let sourceProps = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any],
+         let orientation = sourceProps[kCGImagePropertyOrientation] {
+        properties[kCGImagePropertyOrientation] = orientation
+      }
+      CGImageDestinationAddImage(destination, image, properties as CFDictionary)
     }
     guard CGImageDestinationFinalize(destination) else { return nil }
     return output as Data

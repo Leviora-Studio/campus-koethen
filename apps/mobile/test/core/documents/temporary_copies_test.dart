@@ -52,6 +52,10 @@ void main() {
         file(cache, '$_uuid-17.mp4'),
         // A photo scaled down by image_picker.
         file(cache, 'scaled_IMG_2041.jpg'),
+        // A temporary copy written by Android PhotoLocationBridge.kt.
+        file(cache, 'photo-843129501.jpg'),
+        file(cache, 'photo--17.png'),
+        file(cache, 'photo-99123'),
         file(cache, 'campi_share/Notenspiegel.pdf').parent,
         file(cache, 'share_plus/Bericht.pdf').parent,
       ];

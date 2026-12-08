@@ -57,6 +57,7 @@ class MainActivity : FlutterActivity() {
         MailNotificationWork.isForeground = false
         BackgroundRefreshWork.isForeground = false
         moodleAudio?.stop()
+        voiceRecorder?.cancel()
         pendingScan?.let { finish(it, null, "cancelled") }
         super.onPause()
     }

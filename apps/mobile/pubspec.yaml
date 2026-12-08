@@ -79,6 +79,9 @@ dependencies:
   # Persistent disk cache for remote editorial images (RemoteImage), so a
   # cold app start does not re-download every previously-seen image.
   cached_network_image: ^4.1.1
+  # Transitively present via cached_network_image; declared because we supply
+  # our own single-origin, no-redirect, size- and pixel-bounded FileService.
+  flutter_cache_manager: ^3.6.0
   flutter_local_notifications: ^23.0.4
   timezone: ^0.11.1
   flutter_timezone: ^5.1.0

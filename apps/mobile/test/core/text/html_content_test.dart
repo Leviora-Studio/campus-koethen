@@ -91,6 +91,17 @@ void main() {
       expect(htmlLinkTargets('<a href="https://example.org/a">a</a>'), <String>[
         'https://example.org/a',
       ]);
+      expect(
+        htmlLinkTargets(
+          '<a href="http://example.org/plain">p</a>'
+          '<a href="https://user@example.org/phish">u</a>'
+          '<a href="https:///no-host">n</a>'
+          '<a href="https://example.org/\u202Ebad">b</a>'
+          '<a href="mailto:info@example.org">m</a>'
+          '<a href="https://example.org/good">g</a>',
+        ),
+        <String>['https://example.org/good'],
+      );
     });
   });
 }

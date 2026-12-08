@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:hive_ce_flutter/hive_flutter.dart';
 
+import '../../../core/cache/campus_hive.dart';
 import '../../../core/cache/encrypted_box.dart';
 import '../domain/talk_message.dart';
 import '../domain/talk_photo_store.dart';
@@ -27,7 +28,7 @@ class EncryptedTalkPhotoCache implements TalkPhotoStore {
     this.maxItemBytes = 12 * 1024 * 1024,
   }) : _storage = storage ?? EncryptedBox.deviceSecureStorage(),
        _hive = hive ?? Hive,
-       _initializeHive = initializeHive ?? (() => Hive.initFlutter());
+       _initializeHive = initializeHive ?? initCampusHive;
 
   static const String boxName = 'campus_talk_photos_v1';
   static const String keyStorageKey = 'talk.photos.key.v1';

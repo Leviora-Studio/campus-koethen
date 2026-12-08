@@ -67,12 +67,16 @@ Dio talkDio() => Dio(
   ),
 );
 
-/// Paths below the instance origin the Talk integration may call
-/// (AGENTS.md §2). Everything else is refused before a request leaves.
-/// WebDAV is not among them: see [talkAllows].
+/// Directory prefixes below the instance origin the Talk integration may call
+/// (AGENTS.md §2). Every prefix ends with `/` so sibling path names cannot
+/// slip past.
 const List<String> _allowedPathPrefixes = <String>[
   '/ocs/v2.php/apps/spreed/api/v1/',
   '/ocs/v2.php/apps/spreed/api/v4/',
+];
+
+/// Paths allowed either exactly or with a `/` subpath boundary.
+const List<String> _allowedSegmentPrefixes = <String>[
   '/ocs/v2.php/core/autocomplete/get',
   '/ocs/v2.php/apps/notifications/api/v2/notifications',
   '/ocs/v2.php/apps/files_sharing/api/v1/shares',
@@ -108,6 +112,10 @@ bool talkAllows(Uri uri, {String? ownUserId}) {
   if (segments.any((String s) => s == '..' || s == '.')) return false;
   return _allowedExactPaths.contains(uri.path) ||
       _allowedPathPrefixes.any(uri.path.startsWith) ||
+      _allowedSegmentPrefixes.any(
+        (String prefix) =>
+            uri.path == prefix || uri.path.startsWith('$prefix/'),
+      ) ||
       _isOwnFile(segments, ownUserId);
 }
 

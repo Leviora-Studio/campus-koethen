@@ -35,6 +35,7 @@ class EncryptedMoodleCache implements MoodleCacheStore {
            EncryptedBox(
              boxName: 'campus_moodle_cache_v1',
              keyStorageKey: 'moodle.cache.key.v1',
+             opaqueKeys: true,
            ),
        _blobAreaEncodedLimit = blobAreaEncodedLimit;
 

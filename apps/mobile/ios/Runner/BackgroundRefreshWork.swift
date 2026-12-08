@@ -203,7 +203,7 @@ final class BackgroundRefreshWork {
 
 /// Keeps the plugin's notification format and tap handling. Only registration
 /// of its background method handler is intercepted, on the platform main queue.
-private final class BackgroundNotificationRegistrar: NSObject, FlutterPluginRegistrar {
+final class BackgroundNotificationRegistrar: NSObject, FlutterPluginRegistrar {
   private let base: FlutterPluginRegistrar
   private let intercept: (FlutterMethodCall, @escaping FlutterResult, FlutterPlugin) -> Void
 

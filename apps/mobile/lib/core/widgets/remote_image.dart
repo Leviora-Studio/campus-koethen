@@ -5,6 +5,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../network/api_config.dart';
+import '../network/campus_media_cache.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_dimensions.dart';
 
@@ -59,6 +60,7 @@ class RemoteImage extends StatelessWidget {
 
       final Widget picture = CachedNetworkImage(
         imageUrl: resolved,
+        cacheManager: CampusMediaCacheManager.instance,
         fit: BoxFit.cover,
         width: double.infinity,
         memCacheWidth: cacheWidth,

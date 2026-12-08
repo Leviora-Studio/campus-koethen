@@ -9,6 +9,7 @@ import 'package:campus_koethen/core/prefs/settings_controller.dart';
 import 'package:campus_koethen/core/locale/locale_mode.dart';
 import 'package:campus_koethen/features/community/application/community_providers.dart';
 import 'package:campus_koethen/features/community/application/talk_account_controller.dart';
+import 'package:campus_koethen/features/community/data/voice_recorder.dart';
 import 'package:campus_koethen/features/community/domain/talk_room.dart';
 import 'package:campus_koethen/features/grades/application/grade_account_controller.dart';
 import 'package:campus_koethen/features/grades/application/grades_providers.dart';
@@ -17,6 +18,7 @@ import 'package:campus_koethen/features/mail/application/mail_account_controller
 import 'package:campus_koethen/features/mail/application/mail_providers.dart';
 import 'package:campus_koethen/features/mail/data/mail_cache.dart';
 import 'package:campus_koethen/features/mail/data/mail_local_data_coordinator.dart';
+import 'package:campus_koethen/features/mail/data/mail_notification_runtime.dart';
 import 'package:campus_koethen/features/mail/domain/mail_credentials.dart';
 import 'package:campus_koethen/features/moodle/application/moodle_account_controller.dart';
 import 'package:campus_koethen/features/moodle/application/moodle_providers.dart';
@@ -181,12 +183,24 @@ Future<ProviderContainer> _pump(
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() {
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(backgroundRefreshChannel, (_) async => null);
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+      backgroundRefreshChannel,
+      (_) async => null,
+    );
+    messenger.setMockMethodCallHandler(
+      mailNotificationsChannel,
+      (_) async => null,
+    );
+    messenger.setMockMethodCallHandler(voiceRecorderChannel, (_) async => null);
   });
   tearDown(() {
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(backgroundRefreshChannel, null);
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(backgroundRefreshChannel, null);
+    messenger.setMockMethodCallHandler(mailNotificationsChannel, null);
+    messenger.setMockMethodCallHandler(voiceRecorderChannel, null);
   });
 
   group('nobody signed in', () {

@@ -145,12 +145,20 @@ void main() {
         'https://cloud.hs-anhalt.de/ocs/v2.php/cloud/users/someone',
         'https://cloud.hs-anhalt.de/ocs/v2.php/cloud/users',
         'https://cloud.hs-anhalt.de/ocs/v2.php/cloud/capabilitiesx',
+        // Prefix boundary: sibling path names without a `/` separator stay closed.
+        'https://cloud.hs-anhalt.de/ocs/v2.php/core/autocomplete/getx',
+        'https://cloud.hs-anhalt.de/ocs/v2.php/apps/notifications/api/v2/notificationsx',
+        'https://cloud.hs-anhalt.de/ocs/v2.php/apps/files_sharing/api/v1/sharesx',
       ]) {
         expect(talkAllows(Uri.parse(bad)), isFalse, reason: bad);
       }
       for (final String ok in <String>[
         'https://cloud.hs-anhalt.de/ocs/v2.php/cloud/user?format=json',
         'https://cloud.hs-anhalt.de/ocs/v2.php/cloud/capabilities',
+        'https://cloud.hs-anhalt.de/ocs/v2.php/core/autocomplete/get?search=demo',
+        'https://cloud.hs-anhalt.de/ocs/v2.php/apps/notifications/api/v2/notifications',
+        'https://cloud.hs-anhalt.de/ocs/v2.php/apps/notifications/api/v2/notifications/42',
+        'https://cloud.hs-anhalt.de/ocs/v2.php/apps/files_sharing/api/v1/shares',
       ]) {
         expect(talkAllows(Uri.parse(ok)), isTrue, reason: ok);
       }

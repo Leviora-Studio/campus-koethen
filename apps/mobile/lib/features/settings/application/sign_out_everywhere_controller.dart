@@ -6,10 +6,12 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/documents/temporary_copies.dart';
+import '../../community/application/community_controllers.dart';
 import '../../community/application/talk_account_controller.dart';
 import '../../community/data/talk_notification_session.dart';
 import '../../grades/application/grade_account_controller.dart';
 import '../../mail/application/mail_account_controller.dart';
+import '../../mail/data/mail_notification_runtime.dart';
 import '../../moodle/application/moodle_account_controller.dart';
 import '../../nextcloud/application/nextcloud_account_controller.dart';
 import '../../university_account/application/university_account_controller.dart';
@@ -59,15 +61,29 @@ class SignOutEverywhereService {
     _ref.read(nextcloudAccountControllerProvider.notifier).cancelPendingLogin();
     _ref.read(talkAccountControllerProvider.notifier).cancelPendingLogin();
     final Future<void> talkDeliveryBlocked = setTalkNotificationDelivery(false);
+    final Future<void> mailDeliveryBlocked = configureMailNotifications(false);
+    final Future<void> recordingCancelled = _cancelVoiceRecordingQuietly();
     final UniversityServiceOperationGate gate = _ref.read(
       universityServiceOperationGateProvider,
     );
     await gate.beginCompleteDeletion();
     try {
-      await talkDeliveryBlocked;
+      await Future.wait<void>(<Future<void>>[
+        talkDeliveryBlocked,
+        mailDeliveryBlocked,
+        recordingCancelled,
+      ]);
       return await _signOutAllAfterPendingOperations();
     } finally {
       gate.finishCompleteDeletion();
+    }
+  }
+
+  Future<void> _cancelVoiceRecordingQuietly() async {
+    try {
+      await _ref.read(voiceRecorderProvider).cancel();
+    } catch (_) {
+      // Missing native runner in tests or no active recording.
     }
   }
 

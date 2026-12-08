@@ -43,13 +43,22 @@ int _uint32Be(Uint8List b, int i) =>
       b.length < 24) {
     return null;
   }
-  return (width: _uint32Be(b, 16), height: _uint32Be(b, 20));
+  final int width = _uint32Be(b, 16);
+  final int height = _uint32Be(b, 20);
+  // PNG spec limits width and height to 1 .. 2^31 - 1.
+  if (width <= 0 || height <= 0 || width > 0x7FFFFFFF || height > 0x7FFFFFFF) {
+    return null;
+  }
+  return (width: width, height: height);
 }
 
 /// The logical screen, which every frame is drawn into.
 ({int width, int height})? _gif(Uint8List b) {
   if (!_startsWith(b, 'GIF8'.codeUnits) || b.length < 10) return null;
-  return (width: _uint16Le(b, 6), height: _uint16Le(b, 8));
+  final int width = _uint16Le(b, 6);
+  final int height = _uint16Le(b, 8);
+  if (width <= 0 || height <= 0) return null;
+  return (width: width, height: height);
 }
 
 /// The first start-of-frame segment, found by skipping every segment before
@@ -81,7 +90,10 @@ int _uint32Be(Uint8List b, int i) =>
     if (frame) {
       // Length, sample precision, then height and width.
       if (i + 7 > b.length) return null;
-      return (width: _uint16Be(b, i + 5), height: _uint16Be(b, i + 3));
+      final int width = _uint16Be(b, i + 5);
+      final int height = _uint16Be(b, i + 3);
+      if (width <= 0 || height <= 0) return null;
+      return (width: width, height: height);
     }
     i += length;
   }
@@ -117,10 +129,10 @@ int _uint32Be(Uint8List b, int i) =>
         !_startsWith(b, const <int>[0x9D, 0x01, 0x2A], payload + 3)) {
       return null;
     }
-    return (
-      width: _uint16Le(b, payload + 6) & 0x3FFF,
-      height: _uint16Le(b, payload + 8) & 0x3FFF,
-    );
+    final int width = _uint16Le(b, payload + 6) & 0x3FFF;
+    final int height = _uint16Le(b, payload + 8) & 0x3FFF;
+    if (width <= 0 || height <= 0) return null;
+    return (width: width, height: height);
   }
   return null;
 }

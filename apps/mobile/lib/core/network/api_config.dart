@@ -43,7 +43,7 @@ abstract final class ApiConfig {
   /// still installable on a real phone, where `localhost` points at the phone
   /// itself; being a debug build must not silently make an invalid endpoint
   /// trustworthy.
-  static const bool _allowLocalApi = bool.fromEnvironment(
+  static const bool allowLocalApi = bool.fromEnvironment(
     'ALLOW_LOCAL_API',
     defaultValue: false,
   );
@@ -58,7 +58,7 @@ abstract final class ApiConfig {
   static ApiConfigProblem? get configurationProblem => validateBaseUrl(
     baseUrl,
     isExplicitlyConfigured: _hasExplicitBaseUrl,
-    allowLoopback: _allowLocalApi,
+    allowLoopback: allowLocalApi,
   );
 
   /// Validates that [value] is one exact Campus API origin.
@@ -133,9 +133,21 @@ abstract final class ApiConfig {
   /// even when it uses HTTPS: public/editorial data has exactly one network
   /// boundary, and letting a response name another host would permit tracking
   /// pixels and silently reintroduce a direct third-party data path.
-  static String? resolveMediaUrl(String? value) {
+  static String? resolveMediaUrl(
+    String? value, {
+    String baseUrl = ApiConfig.baseUrl,
+  }) {
     final String path = (value ?? '').trim();
     if (path.isEmpty) return null;
+
+    if (validateBaseUrl(
+          baseUrl,
+          isExplicitlyConfigured: true,
+          allowLoopback: true,
+        ) !=
+        null) {
+      return null;
+    }
 
     const String mediaPrefix = '$basePath/media/uploads/';
     if (!path.startsWith(mediaPrefix) || path.length > 512) return null;

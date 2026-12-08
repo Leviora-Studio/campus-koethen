@@ -75,7 +75,8 @@ class TalkChatScreen extends ConsumerStatefulWidget {
   ConsumerState<TalkChatScreen> createState() => _TalkChatScreenState();
 }
 
-class _TalkChatScreenState extends ConsumerState<TalkChatScreen> {
+class _TalkChatScreenState extends ConsumerState<TalkChatScreen>
+    with WidgetsBindingObserver {
   final TextEditingController _input = TextEditingController();
   final FocusNode _focus = FocusNode();
   TalkMessage? _replyTo;
@@ -105,11 +106,22 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _scroll.addListener(_onScroll);
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Nothing is recorded in the background: leaving the foreground ends and
+    // discards any active voice recording immediately.
+    if (state != AppLifecycleState.resumed && _recording) {
+      unawaited(_discardRecording());
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _mentionDebounce?.cancel();
     _recordTicker?.cancel();
     // Leaving the chat ends a recording; nothing is kept or sent.

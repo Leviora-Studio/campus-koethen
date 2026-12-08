@@ -272,6 +272,7 @@ class LocalNotificationGateway implements NotificationGateway {
           icon: androidSmallIcon,
           onlyAlertOnce: true,
           visibility: fln.NotificationVisibility.private,
+          tag: category.key,
         ),
         iOS: const fln.DarwinNotificationDetails(
           presentAlert: true,

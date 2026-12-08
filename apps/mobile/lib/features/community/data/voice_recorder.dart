@@ -58,15 +58,17 @@ abstract interface class VoiceRecorder {
   Future<void> cancel();
 }
 
+const MethodChannel voiceRecorderChannel = MethodChannel(
+  'campus_koethen/voice_recorder',
+);
+
 /// AAC in an MP4 container (`.m4a`), mono; iOS AVAudioRecorder, Android
 /// MediaRecorder (`AppDelegate.swift`, `VoiceRecorderBridge.kt`). The file
 /// lies in the app's temporary directory.
 class PlatformVoiceRecorder implements VoiceRecorder {
   const PlatformVoiceRecorder();
 
-  static const MethodChannel _channel = MethodChannel(
-    'campus_koethen/voice_recorder',
-  );
+  static const MethodChannel _channel = voiceRecorderChannel;
 
   @override
   Future<void> start() async {

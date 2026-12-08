@@ -124,8 +124,10 @@ void main() {
       expect(find.byType(AlertDialog), findsNothing);
     });
 
-    testWidgets('does not pass off a user name as its host', (tester) async {
-      await _pumpHtml(
+    testWidgets('refuses a link carrying credentials / userinfo outright', (
+      tester,
+    ) async {
+      final _FakeLauncher launcher = await _pumpHtml(
         tester,
         '<p><a href="https://moodle.hs-anhalt.de@attacker.example/">Moodle</a></p>',
       );
@@ -133,8 +135,8 @@ void main() {
       await _tapStartOf(tester, 'Moodle');
       await tester.pumpAndSettle();
 
-      expect(_inDialog('attacker.example'), findsOneWidget);
-      expect(_inDialog('moodle.hs-anhalt.de'), findsNothing);
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(launcher.opened, isEmpty);
     });
 
     testWidgets('shows a look-alike letter from another script', (

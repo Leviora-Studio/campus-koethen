@@ -4,6 +4,8 @@
 import 'dart:async';
 import 'dart:isolate';
 
+import '../logging/no_logs.dart';
+
 /// Why [runIsolated] has no result: the work took longer than its time
 /// limit, or its isolate ended without an answer.
 class IsolatedWorkFailed implements Exception {
@@ -85,12 +87,13 @@ final class _Failed {
 }
 
 void _run<A, R>(_Request<A, R> request) {
-  Object answer;
-  try {
-    answer = _Done<R>(request.work(request.argument));
-  } catch (error, stack) {
-    answer = _Failed(error, stack.toString());
-  }
+  final Object answer = runWithoutLogs(() {
+    try {
+      return _Done<R>(request.work(request.argument));
+    } catch (error, stack) {
+      return _Failed(error, stack.toString());
+    }
+  });
   // Hands the answer over without copying it, and ends the isolate.
   Isolate.exit(request.reply, answer);
 }
