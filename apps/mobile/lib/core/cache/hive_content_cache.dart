@@ -61,6 +61,20 @@ class HiveContentCache implements ContentCache {
   bool _accessDirty = false;
   DateTime? _accessFlushedAt;
 
+  /// Writes, deletions and [prune] passes, one after another.
+  ///
+  /// A pass decides what to delete from what it read first, and it awaits
+  /// between entries. A write landing meanwhile, such as one while the pass
+  /// at open was still running, was deleted on the strength of the entry it
+  /// had replaced.
+  Future<void> _mutations = Future<void>.value();
+
+  Future<T> _serialized<T>(Future<T> Function() mutation) {
+    final Future<T> result = _mutations.then((_) => mutation());
+    _mutations = result.then<void>((_) {}, onError: (Object _) {});
+    return result;
+  }
+
   /// Opens the cache box. Returns a [MemoryContentCache] when Hive is not
   /// usable on this device, so the app keeps working without persistence.
   ///
@@ -118,8 +132,10 @@ class HiveContentCache implements ContentCache {
     Box<String> box,
   ) async {
     try {
-      await _deleteLegacyNewsKeys(box);
-      await cache.prune();
+      await cache._serialized(() async {
+        await _deleteLegacyNewsKeys(box);
+        await cache._prune();
+      });
     } catch (_) {
       // A cache cleanup is an optimisation. A later write will make another
       // bounded prune attempt; neither outcome may affect app availability.
@@ -160,9 +176,13 @@ class HiveContentCache implements ContentCache {
   }
 
   @override
-  Future<void> write(String key, Map<String, dynamic> payload) async {
+  Future<void> write(String key, Map<String, dynamic> payload) {
     // Not cached at all rather than written into a box that will not open.
-    if (!_storable(key)) return;
+    if (!_storable(key)) return Future<void>.value();
+    return _serialized(() => _write(key, payload));
+  }
+
+  Future<void> _write(String key, Map<String, dynamic> payload) async {
     final DateTime now = _now().toUtc();
     final String raw = jsonEncode(<String, dynamic>{
       _cachedAtKey: now.toIso8601String(),
@@ -178,7 +198,7 @@ class HiveContentCache implements ContentCache {
     await _box.put(key, raw);
     _remember(key, size);
     await _touch(key, now, force: true);
-    if (_needsPrune(now)) await prune();
+    if (_needsPrune(now)) await _prune();
   }
 
   /// Whether the full [prune] pass is due after a write.
@@ -239,9 +259,13 @@ class HiveContentCache implements ContentCache {
   }
 
   @override
-  Future<void> delete(String key) async {
+  Future<void> delete(String key) {
     // A deletion writes the key too. A key that is too long was never stored.
-    if (!_storable(key)) return;
+    if (!_storable(key)) return Future<void>.value();
+    return _serialized(() => _delete(key));
+  }
+
+  Future<void> _delete(String key) async {
     _ensureSizes();
     await _box.delete(key);
     _forget(key);
@@ -256,7 +280,9 @@ class HiveContentCache implements ContentCache {
     return ContentCacheStats(entryCount: sizes.length, byteCount: _totalBytes);
   }
 
-  Future<void> prune() async {
+  Future<void> prune() => _serialized(_prune);
+
+  Future<void> _prune() async {
     final DateTime now = _now().toUtc();
     _lastPrunedAt = now;
     final Map<String, String> access = _accessMap();

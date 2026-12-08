@@ -236,6 +236,38 @@ void main() {
     },
   );
 
+  // The pass decides what to delete from what it read first. A write
+  // landing while it ran (the pass at open runs while the first screens
+  // load) was deleted on the strength of the entry it replaced.
+  test('a write during a prune pass is not deleted by it', () async {
+    DateTime now = DateTime.utc(2026, 1, 1);
+    final HiveContentCache bounded = HiveContentCache(
+      box,
+      now: () => now,
+      budget: const ContentCacheBudget(
+        maxEntries: 20,
+        maxBytes: 1024 * 1024,
+        rangeRetention: Duration(days: 30),
+      ),
+    );
+    const String oldKey = 'timetable.entries.de.group.2025-12-01.2025-12-07';
+    const String newestKey = 'timetable.entries.de.group.2025-12-08.2025-12-14';
+    await bounded.write(oldKey, <String, dynamic>{'value': 'old'});
+    now = now.add(const Duration(days: 1));
+    await bounded.write(newestKey, <String, dynamic>{'value': 'newest'});
+    now = now.add(const Duration(days: 40));
+
+    final Future<void> pass = bounded.prune();
+    await bounded.write(oldKey, <String, dynamic>{'value': 'fresh'});
+    await pass;
+
+    expect((await bounded.read(oldKey))?.payload, <String, dynamic>{
+      'value': 'fresh',
+    });
+    expect(await bounded.read(newestKey), isNotNull);
+    expect((await bounded.stats()).entryCount, 2);
+  });
+
   group('keys past Hive\'s 255-byte limit', () {
     // Hive stores a key's UTF-8 length in ONE byte. Its own check runs only
     // inside an assert and counts UTF-16 units, so 150 umlauts (300 bytes)
