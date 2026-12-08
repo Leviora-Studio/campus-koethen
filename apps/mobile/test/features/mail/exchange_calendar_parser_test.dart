@@ -34,6 +34,18 @@ void main() {
     );
   });
 
+  test('a document whose tags do not match is an invalid response', () {
+    // The XML parser reports mismatched or unclosed tags with its own
+    // exception type; it must not escape as an unclassified error.
+    for (final String source in <String>['<a></b>', '<a>']) {
+      expect(
+        () => parseExchangeCalendarResponse(source),
+        throwsA(isA<ExchangeCalendarResponseException>()),
+        reason: source,
+      );
+    }
+  });
+
   test('rejects malformed items instead of inventing calendar data', () {
     expect(
       () => parseExchangeCalendarResponse(

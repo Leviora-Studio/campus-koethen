@@ -31,7 +31,8 @@ List<ExchangeCalendarEvent> parseExchangeCalendarResponse(String source) {
   final XmlDocument document;
   try {
     document = XmlDocument.parse(source);
-  } on XmlParserException {
+  } on XmlException {
+    // Covers mismatched tags (`XmlTagException`) as well as syntax errors.
     throw const ExchangeCalendarResponseException();
   }
 
