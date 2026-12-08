@@ -87,9 +87,11 @@ bool htmlTagsNestDeeperThan(
   final Map<String, int> openByName = <String, int>{};
   int work = 0;
   for (final RegExpMatch tag in _tagPattern.allMatches(html)) {
-    work += open.length;
-    if (maxWork != null && work > maxWork) return true;
     final String name = tag.group(2)!.toLowerCase();
+    work += tag.group(1)!.isNotEmpty && _headings.contains(name)
+        ? _headingEndWalks * open.length
+        : open.length;
+    if (maxWork != null && work > maxWork) return true;
     if (_voidElements.contains(name) || _closesOnItsOwn(name, openByName)) {
       continue;
     }
@@ -277,12 +279,13 @@ const Set<String> _tableParts = <String>{
 };
 
 /// The parser, charged for its work as it reads each token: the elements it
-/// has open, which it may search, and — inside a table, where it moves
-/// content out in front of the table — the nodes beside the table, which it
-/// searches for the table's place. Inside SVG or MathML it is charged for
-/// the names it lowercases on its way down the open elements, and for the
-/// encoding of an `annotation-xml`, lowercased for every token inside it.
-/// Stops with [_ParseTooCostly] once it has spent [maxHtmlParseSteps].
+/// has open, which it may search — twelve times over for a heading's end
+/// tag — and, inside a table, where it moves content out in front of the
+/// table, the nodes beside the table, which it searches for the table's
+/// place. Inside SVG or MathML it is charged for the names it lowercases on
+/// its way down the open elements, and for the encoding of an
+/// `annotation-xml`, lowercased for every token inside it. Stops with
+/// [_ParseTooCostly] once it has spent [maxHtmlParseSteps].
 ///
 /// It keeps no parse errors: nothing reads them, and a single tag can
 /// report one for each of a million repeated attributes.
@@ -297,6 +300,9 @@ class _BoundedParser extends html_parser.HtmlParser {
   bool inForeignContent(dynamic token, int type) {
     final List<dom.Element> open = tree.openElements;
     _steps += open.length + 1;
+    if (type == _endTagKind && _headings.contains(token.name)) {
+      _steps += (_headingEndWalks - 1) * open.length;
+    }
     if (open.isNotEmpty) {
       final dom.Element current = open.last;
       if (_tableParts.contains(current.localName)) {
@@ -327,6 +333,19 @@ class _BoundedParser extends html_parser.HtmlParser {
 }
 
 const String _htmlNamespace = 'http://www.w3.org/1999/xhtml';
+
+/// The kind of token the parser passes [_BoundedParser.inForeignContent]
+/// for an end tag (`TokenKind.endTag` in the package's `src/token.dart`,
+/// which is not exported). The tests of heading end tags fail should the
+/// package ever number its kinds differently.
+const int _endTagKind = 3;
+
+const Set<String> _headings = <String>{'h1', 'h2', 'h3', 'h4', 'h5', 'h6'};
+
+/// How often the parser walks its open elements for a heading's end tag:
+/// it searches them for each of the six headings, then again for each to
+/// close it.
+const int _headingEndWalks = 12;
 
 /// The longest name of a tag that untrusted HTML may hold. The longest an
 /// HTML, SVG or Office tag has is about twenty-five characters.

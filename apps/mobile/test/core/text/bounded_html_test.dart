@@ -189,6 +189,43 @@ void main() {
       });
     }
 
+    // For a heading's end tag the parser searches its open elements for
+    // each of the six headings, twice: twelve walks of its whole stack for
+    // one token. A list item nested in a list, which the scan of the tags
+    // takes for closed, doubles the stack. A second for 26 kB; an end tag
+    // with `<` in an attribute hides from the scan altogether.
+    for (final (String name, String source) in <(String, String)>[
+      ('under nested lists', '${'<li><ul>' * 400}${'</h1>' * 4601}'),
+      ('under blocks', '${'<div>' * 511}${'</h1>' * 3658}'),
+      (
+        'hidden from the scan of the tags',
+        '${'<div>' * 511}${'</h1 x=<>' * 4000}',
+      ),
+    ]) {
+      test('stray heading end tags $name cost no more than a moment', () {
+        for (final void Function(String) parse in <void Function(String)>[
+          parseBoundedHtml,
+          parseBoundedHtmlFragment,
+        ]) {
+          final Stopwatch watch = Stopwatch()..start();
+          parse(source);
+
+          expect(watch.elapsed, lessThan(const Duration(milliseconds: 300)));
+        }
+      });
+    }
+
+    test('a page of headings is not refused for them', () {
+      final String source = <String>[
+        for (int i = 0; i < 300; i++)
+          '<div class="a"><div class="b"><h2>Abschnitt $i</h2>'
+              '<h3>Unterabschnitt</h3><p>Text</p></div></div>',
+      ].join();
+
+      expect(parseBoundedHtmlFragment(source), isNotNull);
+      expect(parseBoundedHtml(source), isNotNull);
+    });
+
     test('end tags walking long names of SVG elements cost no more than a '
         'moment', () {
       // For an end tag inside SVG the parser lowercases the name of every
