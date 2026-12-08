@@ -82,6 +82,10 @@ class EwsExchangeCalendarGateway implements ExchangeCalendarGateway {
       throw const ExchangeCalendarFailure(
         ExchangeCalendarFailureKind.invalidCredentials,
       );
+    } on EwsEndpointRefused {
+      throw const ExchangeCalendarFailure(
+        ExchangeCalendarFailureKind.tlsOrHostRejected,
+      );
     } on EwsDeadlineExceeded {
       throw const ExchangeCalendarFailure(ExchangeCalendarFailureKind.timeout);
     } on EwsResponseTooLarge {

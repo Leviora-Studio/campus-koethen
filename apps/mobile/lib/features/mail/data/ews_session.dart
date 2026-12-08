@@ -35,6 +35,11 @@ class EwsDeadlineExceeded implements Exception {
   const EwsDeadlineExceeded();
 }
 
+/// Not sent: the address is not the pinned EWS endpoint.
+class EwsEndpointRefused implements Exception {
+  const EwsEndpointRefused();
+}
+
 /// Every request of the app to the pinned EWS endpoint, one after the other.
 ///
 /// The university account locks after a few failed logins, and each EWS
@@ -57,6 +62,9 @@ class EwsSession {
   /// Posts [body] to [uri] with Basic authentication. Refuses an answer of
   /// more than [maxBytes] while it arrives and cancels the whole request
   /// after [deadline]; a redirect is returned as its status, never followed.
+  ///
+  /// [uri] must be the pinned endpoint exactly; any other address fails with
+  /// [EwsEndpointRefused] before the credentials are used at all.
   Future<EwsReply> post(
     Dio dio,
     Uri uri,
@@ -66,6 +74,7 @@ class EwsSession {
     required int maxBytes,
     required Duration deadline,
   }) => _serial(() async {
+    if (!_isPinnedEndpoint(uri)) throw const EwsEndpointRefused();
     final Digest fingerprint = _fingerprintOf(credentials);
     final refused = _refused;
     if (refused != null &&
@@ -154,6 +163,21 @@ class EwsSession {
   static Digest _fingerprintOf(MailCredentials credentials) => sha256.convert(
     utf8.encode('${credentials.emailAddress}\u0000${credentials.password}'),
   );
+
+  /// The one address the Basic header may go to (AGENTS.md §2).
+  ///
+  /// Spelled out here rather than read from `HsaMailProfile`: a profile is an
+  /// overridable class, and the check that keeps the university password on
+  /// the university's own server must not take its answer from the value it
+  /// checks.
+  static bool _isPinnedEndpoint(Uri uri) =>
+      uri.scheme == 'https' &&
+      uri.userInfo.isEmpty &&
+      uri.host == 'mail.hs-anhalt.de' &&
+      uri.port == 443 &&
+      uri.path == '/EWS/Exchange.asmx' &&
+      !uri.hasQuery &&
+      !uri.hasFragment;
 
   Future<T> _serial<T>(Future<T> Function() action) {
     final Future<T> result = _tail.then((_) => action());
