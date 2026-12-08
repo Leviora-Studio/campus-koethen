@@ -174,22 +174,31 @@ class _GradesUniversityServiceAdapter implements UniversityServiceAdapter {
 
   /// A changed password for the account already set up here is checked
   /// against its own portal only. Setup looks for a portal again and starts
-  /// with an empty report, which would cost a legacy account its grades. An
-  /// account whose state could not be read is set up again, as before.
+  /// with an empty report, which would cost a legacy account its grades.
+  ///
+  /// A failed read of the account state is read once more first: a keychain
+  /// hiccup stays in the provider until something reads again. An account
+  /// whose state still cannot be read is set up again, as before.
   @override
   Future<void> connect(
     UniversityIdentity identity, {
     String? displayName,
   }) async {
-    final GradeAccountController controller = _ref.read(
-      gradeAccountControllerProvider.notifier,
-    );
     GradeAccountState? account;
     try {
       account = await _ref.read(gradeAccountControllerProvider.future);
     } catch (_) {
-      account = null;
+      _ref.invalidate(gradeAccountControllerProvider);
+      try {
+        account = await _ref.read(gradeAccountControllerProvider.future);
+      } catch (_) {
+        account = null;
+      }
     }
+    // Read after the state: a new read may have rebuilt the controller.
+    final GradeAccountController controller = _ref.read(
+      gradeAccountControllerProvider.notifier,
+    );
     final String? current = account?.username;
     if (current != null &&
         current.toLowerCase() ==

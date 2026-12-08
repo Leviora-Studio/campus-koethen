@@ -1155,6 +1155,29 @@ void main() {
       expect(container.read(gradesControllerProvider).value?.error, isNull);
     });
 
+    // A keychain hiccup when the state was first read left the error in the
+    // provider. The password change then set the account up again, which
+    // looked for a portal anew and threw the grades on the device away.
+    test('a state read that failed once is read again first', () async {
+      final ProviderContainer container = await legacyAccount(
+        <DirectService, _RecordingAdapter>{},
+        connected: <DirectService>{DirectService.grades},
+      );
+      gradeStore.readError = StateError('demo keystore failure');
+      container.invalidate(gradeAccountControllerProvider);
+      await expectLater(
+        container.read(gradeAccountControllerProvider.future),
+        throwsA(anything),
+      );
+      gradeStore.readError = null;
+
+      await container
+          .read(universityServiceConnectorProvider)
+          .replaceIdentityAndReconnect(DirectService.grades, newPassword);
+
+      expectPortalAndReportKept(container);
+    });
+
     test('an account whose state could not be read is set up again', () async {
       final ProviderContainer container = await legacyAccount(
         <DirectService, _RecordingAdapter>{},
