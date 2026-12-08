@@ -5,6 +5,7 @@
 /// grade report, a mail attachment. It must not stay on the device for good.
 library;
 
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -56,6 +57,53 @@ void main() {
     expect(File(first).existsSync(), isFalse);
     expect(pluginCopies.existsSync(), isFalse);
     expect(File(shared.last.files!.single.path).existsSync(), isTrue);
+  });
+
+  test('a second share waits until the first share sheet is closed', () async {
+    // A double tap shared twice: the second share emptied the folder while
+    // the first share sheet was still handing its copy to another app.
+    final Completer<void> firstSheet = Completer<void>();
+    final List<String> handedOut = <String>[];
+    final DocumentShareService slow = DocumentShareService(
+      temporaryDirectory: () async => temp,
+      share: (ShareParams params) async {
+        handedOut.add(params.files!.single.path);
+        if (handedOut.length == 1) await firstSheet.future;
+      },
+    );
+
+    final Future<void> first = slow.share(document('erste.pdf'));
+    await pumpEventQueue();
+    final Future<void> second = DocumentShareService(
+      temporaryDirectory: () async => temp,
+      share: (ShareParams params) async =>
+          handedOut.add(params.files!.single.path),
+    ).share(document('zweite.pdf'));
+    await pumpEventQueue();
+
+    expect(handedOut, hasLength(1));
+    expect(File(handedOut.single).existsSync(), isTrue);
+
+    firstSheet.complete();
+    await Future.wait(<Future<void>>[first, second]);
+    expect(handedOut, hasLength(2));
+    expect(File(handedOut.last).existsSync(), isTrue);
+  });
+
+  test('a failed share does not hold up the next one', () async {
+    final DocumentShareService failing = DocumentShareService(
+      temporaryDirectory: () async => temp,
+      share: (ShareParams params) async =>
+          throw const FileSystemException('demo'),
+    );
+
+    await expectLater(
+      failing.share(document('erste.pdf')),
+      throwsA(isA<FileSystemException>()),
+    );
+    await service.share(document('zweite.pdf'));
+
+    expect(shared, hasLength(1));
   });
 
   test('clearing removes every copy and tolerates none being there', () async {

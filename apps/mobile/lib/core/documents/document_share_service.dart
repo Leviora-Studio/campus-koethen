@@ -1,6 +1,7 @@
 // Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:path_provider/path_provider.dart';
@@ -31,7 +32,25 @@ class DocumentShareService {
   final Future<Directory> Function()? _temporaryDirectory;
   final Future<void> Function(ShareParams params)? _share;
 
+  /// The share still running. A second share (a double tap) waits for it:
+  /// it would otherwise empty the folder while the first share sheet is
+  /// still handing its copy to another app.
+  static Future<void>? _running;
+
   Future<void> share(AppDocument document) async {
+    final Future<void>? previous = _running;
+    final Completer<void> done = Completer<void>();
+    _running = done.future;
+    try {
+      if (previous != null) await previous;
+      await _shareNow(document);
+    } finally {
+      done.complete();
+      if (identical(_running, done.future)) _running = null;
+    }
+  }
+
+  Future<void> _shareNow(AppDocument document) async {
     final Future<Directory> Function() temporary =
         _temporaryDirectory ?? getTemporaryDirectory;
     await clearSharedDocumentCopies(temporary);
