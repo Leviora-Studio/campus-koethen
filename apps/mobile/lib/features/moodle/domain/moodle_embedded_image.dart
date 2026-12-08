@@ -10,7 +10,7 @@ final _xmlDeclaration = RegExp(
 );
 
 /// Restricts SVG to passive geometry. It cannot reference files, CSS, fonts,
-/// scripts, external resources or entity declarations.
+/// scripts, external resources or entity declarations, nor dash a stroke.
 bool isSafeMoodleSvg(String source) {
   if (source.length > 512 * 1024) return false;
   // Only a plain leading XML declaration is inert; every other processing
@@ -66,8 +66,10 @@ bool isSafeMoodleSvg(String source) {
       'stroke-linecap',
       'stroke-linejoin',
       'stroke-miterlimit',
-      'stroke-dasharray',
-      'stroke-dashoffset',
+      // No `stroke-dasharray` or `stroke-dashoffset`: the renderer cuts a
+      // dashed stroke into its dashes itself, with no limit — a dash of a
+      // thousandth along a scaled-up path is millions of pieces, and a
+      // negative or zero one never ends.
       'opacity',
       'transform',
     };

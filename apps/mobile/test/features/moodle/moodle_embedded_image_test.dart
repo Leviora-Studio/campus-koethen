@@ -56,6 +56,12 @@ void main() {
       '<svg xmlns="http://www.w3.org/2000/svg"><image href="https://example.org/x"/></svg>',
       '<svg xmlns="http://www.w3.org/2000/svg"><path onload="alert(1)" d="M0 0"/></svg>',
       '<svg xmlns="http://www.w3.org/2000/svg"><path fill="url(https://example.org/x)" d="M0 0"/></svg>',
+      // The renderer cuts a dashed stroke into its dashes itself, with no
+      // limit: a dash of a thousandth along a scaled-up path is millions of
+      // pieces, a negative or zero one never ends.
+      '<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0 L10 10" stroke="black" stroke-dasharray="0.001"/></svg>',
+      '<svg xmlns="http://www.w3.org/2000/svg"><line x2="10" stroke="black" stroke-dasharray="-1"/></svg>',
+      '<svg xmlns="http://www.w3.org/2000/svg"><line x2="10" stroke="black" stroke-dashoffset="5"/></svg>',
     ]) {
       expect(isSafeMoodleSvg(svg), isFalse, reason: svg);
     }
