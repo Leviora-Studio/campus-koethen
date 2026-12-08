@@ -10,10 +10,12 @@ import "package:campus_koethen/core/theme/app_icons.dart";
 import '../../../core/documents/app_document.dart';
 import '../../../core/documents/document_share_service.dart';
 import '../../../core/documents/document_viewer_screen.dart';
+import '../../../core/images/bounded_image.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimensions.dart';
 import '../../../l10n/l10n.dart';
 import '../domain/mail_failure.dart';
+import '../domain/mail_image_source.dart';
 import '../domain/mail_message.dart';
 import 'mail_error_messages.dart';
 
@@ -186,6 +188,13 @@ class _FileBadge extends StatelessWidget {
     Widget icon(IconData data) =>
         Icon(data, size: AppSizes.iconSmall, color: colors.onPrimaryContainer);
     final Uint8List? bytes = attachment.isImage ? attachment.bytes : null;
+    // A picture too large to decode for a thumbnail keeps its icon. Bytes
+    // that declare no size are tried, and fail, as the broken picture.
+    final Uint8List? thumbnail =
+        bytes != null &&
+            (mailPicturePixels(bytes) ?? 0) <= maxMailThumbnailPixels
+        ? bytes
+        : null;
     return ExcludeSemantics(
       child: SizedBox.square(
         dimension: AppSizes.listAvatar,
@@ -193,11 +202,14 @@ class _FileBadge extends StatelessWidget {
           borderRadius: BorderRadius.circular(AppRadius.badge),
           child: ColoredBox(
             color: colors.primaryContainer,
-            child: bytes != null
-                ? Image.memory(
-                    bytes,
+            child: thumbnail != null
+                ? Image(
+                    image: boundedMemoryImage(
+                      thumbnail,
+                      cacheWidth: _thumbnailPixels(context),
+                      maxPixels: maxMailThumbnailPixels,
+                    ),
                     fit: BoxFit.cover,
-                    cacheWidth: _thumbnailPixels(context),
                     errorBuilder: (
                       BuildContext context,
                       Object error,

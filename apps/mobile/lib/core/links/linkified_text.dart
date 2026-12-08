@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/l10n.dart';
+import '../text/unbroken_runs.dart';
 import '../theme/app_colors.dart';
 import 'safe_link_launcher.dart';
 
@@ -24,6 +25,11 @@ final RegExp _linkPattern = RegExp(
 /// recognizer and a span of its own: tens of thousands of them froze the
 /// message view for seconds.
 const int maxLinkifiedLinks = 500;
+
+/// The most occurrences one text is searched for links at all, links or
+/// not: refusing `https://[` costs an exception each time, and a mebibyte of
+/// them took seconds.
+const int maxLinkifiedCandidates = 4 * maxLinkifiedLinks;
 
 /// Trailing characters that are almost never part of a URL but commonly
 /// follow one in prose — a sentence-ending period, a closing bracket that
@@ -118,7 +124,10 @@ class _LinkifiedTextState extends ConsumerState<LinkifiedText> {
     final TextStyle baseStyle =
         widget.style ?? DefaultTextStyle.of(context).style;
     if (_recognizers.isEmpty) {
-      return SelectableText(widget.text, style: baseStyle);
+      return SelectableText(
+        _runs.map((_TextRun run) => run.text).join(),
+        style: baseStyle,
+      );
     }
 
     final AppColors colors = context.colors;
@@ -153,25 +162,32 @@ class _LinkifiedTextState extends ConsumerState<LinkifiedText> {
 @immutable
 class _TextRun {
   const _TextRun.plain(this.text) : url = null;
-  const _TextRun.link(this.text) : url = text;
+  const _TextRun.link(this.text, {required String this.url});
 
+  /// The text as shown: with a break opportunity in every run too long to
+  /// lay out ([UnbrokenRunBreaker]).
   final String text;
 
-  /// The URL to open, or `null` for prose.
+  /// The URL to open, as written, or `null` for prose.
   final String? url;
 }
 
-/// Splits [text] into prose and up to [maxLinkifiedLinks] links.
+/// Splits [text] into prose and up to [maxLinkifiedLinks] links, found
+/// among its first [maxLinkifiedCandidates] candidates.
 ///
 /// A recognised occurrence whose scheme [SafeLinkLauncher] does not allow is
 /// deliberately NOT skipped over: the cursor stays put, so the raw text
 /// remains part of the prose around it, exactly as inert text.
 List<_TextRun> _runsOf(String text) {
   final List<_TextRun> runs = <_TextRun>[];
+  final UnbrokenRunBreaker breaker = UnbrokenRunBreaker();
   int cursor = 0;
   int links = 0;
+  int candidates = 0;
   for (final RegExpMatch match in _linkPattern.allMatches(text)) {
-    if (links == maxLinkifiedLinks) break;
+    if (links == maxLinkifiedLinks || candidates++ == maxLinkifiedCandidates) {
+      break;
+    }
     final String raw = match.group(0)!;
     final int trimEnd = _trimTrailingLength(raw);
     final String candidate = raw.substring(0, trimEnd);
@@ -179,14 +195,18 @@ List<_TextRun> _runsOf(String text) {
     if (!SafeLinkLauncher.isAllowed(candidate)) continue;
 
     if (match.start > cursor) {
-      runs.add(_TextRun.plain(text.substring(cursor, match.start)));
+      runs.add(
+        _TextRun.plain(breaker.apply(text.substring(cursor, match.start))),
+      );
     }
-    runs.add(_TextRun.link(candidate));
+    runs.add(_TextRun.link(breaker.apply(candidate), url: candidate));
     links++;
-    if (trailer.isNotEmpty) runs.add(_TextRun.plain(trailer));
+    if (trailer.isNotEmpty) runs.add(_TextRun.plain(breaker.apply(trailer)));
     cursor = match.end;
   }
-  if (cursor < text.length) runs.add(_TextRun.plain(text.substring(cursor)));
+  if (cursor < text.length) {
+    runs.add(_TextRun.plain(breaker.apply(text.substring(cursor))));
+  }
   return runs;
 }
 

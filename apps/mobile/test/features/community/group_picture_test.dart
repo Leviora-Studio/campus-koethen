@@ -8,6 +8,8 @@ import 'package:campus_koethen/features/community/data/group_picture.dart';
 import 'package:campus_koethen/features/community/domain/talk_failure.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../support/crafted_images.dart';
+
 /// A synthetic, single-colour demo image of the given size, as PNG.
 Future<Uint8List> _demoPng(int width, int height) async {
   final ui.PictureRecorder recorder = ui.PictureRecorder();
@@ -45,6 +47,18 @@ void main() {
         await _demoPng(900, 1400),
       );
       expect(await _size(out), (512, 512));
+    });
+  });
+
+  testWidgets('a picture that would decode into more pixels than a phone '
+      'photo is refused before it is decoded', (WidgetTester tester) async {
+    // A contact card's picture comes from whoever made the card: a few
+    // kilobytes of PNG declaring 9000 × 9000 pixels would take 324 MB.
+    await tester.runAsync(() async {
+      await expectLater(
+        prepareGroupPicture(hugePng(9000, 9000)),
+        throwsA(const TalkFailure(TalkFailureKind.invalidImage)),
+      );
     });
   });
 

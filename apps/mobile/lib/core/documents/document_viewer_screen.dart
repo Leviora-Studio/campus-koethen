@@ -9,6 +9,7 @@ import "package:campus_koethen/core/theme/app_icons.dart";
 
 import '../../app/full_screen_route.dart';
 import '../../l10n/l10n.dart';
+import '../images/bounded_image.dart';
 import '../theme/app_dimensions.dart';
 import 'app_document.dart';
 import 'document_share_service.dart';
@@ -87,8 +88,13 @@ class _DocumentViewerScreenState extends State<DocumentViewerScreen> {
       return InteractiveViewer(
         maxScale: 5,
         child: Center(
-          child: Image.memory(
-            doc.bytes,
+          // Opened on purpose, so as large as a phone camera's photo — but
+          // no picture that only declares that many pixels.
+          child: Image(
+            image: boundedMemoryImage(
+              doc.bytes,
+              maxPixels: maxOpenedImagePixels,
+            ),
             errorBuilder: (_, _, _) =>
                 _Centered(text: l10n.documentPreviewUnavailable),
           ),

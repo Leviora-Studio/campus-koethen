@@ -12,6 +12,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../../core/images/bounded_image.dart';
 import '../../../core/documents/app_document.dart';
 import '../../../core/documents/document_viewer_screen.dart';
 import '../../../core/media/memory_audio_player.dart';

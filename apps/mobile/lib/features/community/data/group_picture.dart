@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 
 import 'package:image_picker/image_picker.dart';
 
+import '../../../core/images/bounded_image.dart';
 import '../domain/talk_failure.dart';
 
 /// Edge length Talk group pictures are sent with.
@@ -13,6 +14,12 @@ const int kGroupPictureSize = 512;
 
 /// Photos larger than this are refused before decoding.
 const int _maxInputBytes = 30 * 1024 * 1024;
+
+/// Photos that would decode into more pixels than this are refused once the
+/// decoder has read their size, before it decodes them: a contact card's
+/// picture comes from whoever made the card, and a few kilobytes of PNG can
+/// declare a gigabyte of pixels.
+const int _maxInputPixels = maxOpenedImagePixels;
 
 /// Turns any photo the platform can decode (JPEG, PNG, HEIC, …) into the
 /// centred square PNG Talk requires, at most [kGroupPictureSize] pixels.
@@ -25,7 +32,15 @@ Future<Uint8List> prepareGroupPicture(Uint8List input) async {
   }
   final ui.Image source;
   try {
-    final ui.Codec codec = await ui.instantiateImageCodec(input);
+    final ui.Codec codec = await ui.instantiateImageCodecWithSize(
+      await ui.ImmutableBuffer.fromUint8List(input),
+      getTargetSize: (int width, int height) {
+        if (width * height > _maxInputPixels) {
+          throw const TalkFailure(TalkFailureKind.invalidImage);
+        }
+        return const ui.TargetImageSize();
+      },
+    );
     source = (await codec.getNextFrame()).image;
     codec.dispose();
   } catch (_) {

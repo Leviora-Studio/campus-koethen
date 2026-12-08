@@ -1,11 +1,14 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:campus_koethen/core/images/bounded_image.dart';
+import 'package:campus_koethen/features/mail/domain/mail_image_source.dart';
 import 'package:campus_koethen/features/mail/domain/mail_message.dart';
 import 'package:campus_koethen/features/mail/presentation/mail_html_body.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../support/crafted_images.dart';
 import '../../support/pump_app.dart';
 
 final Uint8List _png = base64Decode(
@@ -105,6 +108,74 @@ void main() {
     expect(_text('Tabelle'), findsOneWidget);
   });
 
+  testWidgets('a data table too large to measure every column of is laid '
+      'out as rows', (tester) async {
+    // Every cell of a table measures its content for the column widths:
+    // 10,000 of them took a frame of seconds, and again on every rebuild.
+    await _pumpHtml(
+      tester,
+      '<p>Tabelle</p><table border="1">'
+      '${'<tr>${'<td>z</td>' * 100}</tr>' * 100}</table>',
+    );
+    await _untilShown(tester, _text('Tabelle'));
+
+    expect(find.byType(Table), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a mebibyte of text with no place to break, spread over many '
+      'elements, is laid out at once', (tester) async {
+    final Stopwatch watch = Stopwatch()..start();
+    await _pumpHtml(
+      tester,
+      '<p>Lang ${'<span>${'A' * 1000}</span>' * 1000}</p>',
+    );
+    await _untilShown(tester, _text('Lang'));
+
+    expect(watch.elapsed, lessThan(const Duration(seconds: 5)));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('embedded pictures larger than a message may decode are left '
+      'out, with their description', (tester) async {
+    // A few kilobytes each, but 64 million pixels — a quarter gigabyte —
+    // once decoded, and a message lays out all its pictures at once.
+    await _pumpHtml(
+      tester,
+      '<p>Bilder</p><img src="cid:a@demo" alt="Bombe A">'
+      '<img src="cid:b@demo" alt="Bombe B"><img src="cid:ok@demo">',
+      images: <String, Uint8List>{
+        'a@demo': hugePng(8000, 8000),
+        'b@demo': hugePng(8000, 8000),
+        'ok@demo': _png,
+      },
+    );
+
+    expect(find.byType(Image), findsOneWidget);
+    expect(_text('Bombe A'), findsOneWidget);
+    expect(_text('Bombe B'), findsOneWidget);
+  });
+
+  testWidgets('the pictures of one message share one budget of pixels', (
+    tester,
+  ) async {
+    // Each fits on its own; together they would not.
+    await _pumpHtml(
+      tester,
+      '<p>Bilder</p><img src="cid:a@demo"><img src="cid:b@demo">'
+      '<img src="cid:c@demo" alt="Zu viel">',
+      images: <String, Uint8List>{
+        'a@demo': hugePng(4096, 4096),
+        'b@demo': hugePng(4096, 4096),
+        'c@demo': hugePng(4096, 4096),
+      },
+    );
+
+    expect(4096 * 4096 * 2, maxMailPicturePixels);
+    expect(find.byType(Image), findsNWidgets(2));
+    expect(_text('Zu viel'), findsOneWidget);
+  });
+
   testWidgets('a large body shows its text at once and its layout once '
       'parsed off the UI isolate', (tester) async {
     // Parsing time does not follow size: a few kilobytes of end tags the
@@ -148,7 +219,13 @@ void main() {
       ),
     );
     expect(find.byType(Image), findsOneWidget);
-    expect(tester.widget<Image>(find.byType(Image)).image, isA<MemoryImage>());
+    // From the message's own bytes, decoded no larger than it declares.
+    expect(
+      tester.widget<Image>(find.byType(Image)).image,
+      isA<BoundedImage>()
+          .having((BoundedImage i) => i.inner, 'inner', isA<MemoryImage>())
+          .having((BoundedImage i) => i.maxPixels, 'maxPixels', 1),
+    );
     expect(
       find.textContaining('Demo message', findRichText: true),
       findsOneWidget,

@@ -12,8 +12,10 @@ import 'package:html/dom.dart' as dom;
 
 import '../../../core/documents/app_document.dart';
 import '../../../core/documents/document_viewer_screen.dart';
+import '../../../core/images/bounded_image.dart';
 import '../../../core/links/linkified_text.dart';
 import '../../../core/links/safe_link_launcher.dart';
+import '../../../core/text/unbroken_runs.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimensions.dart';
 import '../../../core/theme/app_icons.dart';
@@ -385,6 +387,24 @@ class _MailHtmlRenderer {
   /// Pictures hosted elsewhere that were left unloaded.
   int blockedImages = 0;
 
+  /// The pixels the message's pictures may still decode into.
+  int _pictureBudget = maxMailPicturePixels;
+
+  /// The pictures admitted so far, by identity: a picture shown twice is
+  /// decoded once.
+  final Map<Uint8List, int> _admitted = Map<Uint8List, int>.identity();
+
+  /// The pixels [bytes] decode into, taken from the message's budget — or
+  /// `null` when the picture is not to be decoded: it declares no size,
+  /// none at all, or more than is left of [maxMailPicturePixels].
+  int? admitPicture(Uint8List bytes) {
+    if (_admitted[bytes] case final int pixels) return pixels;
+    final int? pixels = mailPicturePixels(bytes);
+    if (pixels == null || pixels <= 0 || pixels > _pictureBudget) return null;
+    _pictureBudget -= pixels;
+    return _admitted[bytes] = pixels;
+  }
+
   double get baseSize => baseStyle.fontSize ?? 16;
 
   List<Widget> render(List<dom.Node> nodes) {
@@ -486,6 +506,9 @@ class _Flow {
   bool _trailingSpace = false;
   bool _blankLine = false;
 
+  /// Cuts runs too long to lay out, counted across the paragraph's spans.
+  final UnbrokenRunBreaker _runs = UnbrokenRunBreaker();
+
   List<Widget> build(Iterable<dom.Node> nodes, _Ctx ctx) {
     for (final dom.Node node in nodes) {
       _visit(node, ctx);
@@ -532,6 +555,7 @@ class _Flow {
       );
     }
     _spans.clear();
+    _runs.reset();
     _lineStart = true;
     _trailingSpace = false;
     _blankLine = false;
@@ -549,7 +573,7 @@ class _Flow {
     final String? link = ctx.link;
     _spans.add(
       TextSpan(
-        text: value,
+        text: _runs.apply(value),
         style: link == null
             ? ctx.style
             : ctx.style.copyWith(
@@ -786,7 +810,19 @@ class _Flow {
         ? decodeMailDataImage(source)
         : r.inlineImages[id];
     if (bytes != null) {
-      _localImage(bytes, alt: alt, width: width, height: height, ctx: ctx);
+      final int? pixels = r.admitPicture(bytes);
+      if (pixels != null) {
+        _localImage(
+          bytes,
+          pixels: pixels,
+          alt: alt,
+          width: width,
+          height: height,
+          ctx: ctx,
+        );
+      } else if (alt.isNotEmpty) {
+        _write(alt, ctx);
+      }
       return;
     }
 
@@ -817,6 +853,7 @@ class _Flow {
 
   void _localImage(
     Uint8List bytes, {
+    required int pixels,
     required String alt,
     required double? width,
     required double? height,
@@ -827,8 +864,10 @@ class _Flow {
     // stand on their own line and never grow past the screen width.
     final bool small =
         (width != null && width <= 64) || (height != null && height <= 64);
-    final Widget image = Image.memory(
-      bytes,
+    // Decoded only at the size its header declared: that size is what the
+    // message's budget was charged.
+    final Widget image = Image(
+      image: BoundedImage(MemoryImage(bytes), maxPixels: pixels),
       width: width,
       height: width == null ? height : null,
       fit: BoxFit.contain,
@@ -1086,8 +1125,11 @@ class _Flow {
     // Every row is padded to the widest. A grid that would be mostly padding
     // — one row of hundreds of cells above hundreds of rows of one — builds
     // a cell for each of hundreds of thousands of places the source never
-    // filled: laid out as rows instead.
-    if (grid.length * columns > 2 * cells + 64) {
+    // filled: laid out as rows instead. So is a grid too large to lay out at
+    // once: a table measures every cell of a column to size it, all in one
+    // frame, and ten thousand cells froze the app for over a second.
+    if (grid.length * columns > 2 * cells + 64 ||
+        cells > maxMailDataTableCells) {
       return _layoutTable(rows, cellsOf, ctx);
     }
     final TextStyle cellStyle = ctx.style.copyWith(

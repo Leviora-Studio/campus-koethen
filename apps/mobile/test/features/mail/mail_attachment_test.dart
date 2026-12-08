@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import "package:campus_koethen/core/theme/app_dimensions.dart";
 import "package:campus_koethen/core/theme/app_icons.dart";
 
+import '../../support/crafted_images.dart';
 import '../../support/pump_app.dart';
 
 /// A valid 1×1 transparent PNG, so Image.memory decodes without error.
@@ -119,6 +120,28 @@ void main() {
       );
     });
 
+    testWidgets('a picture too large to decode gets no thumbnail', (
+      WidgetTester tester,
+    ) async {
+      final Uint8List bytes = hugePng(8000, 8000);
+      final attachment = MailAttachment(
+        filename: 'bombe.png',
+        mediaType: 'image/png',
+        bytes: bytes,
+        sizeBytes: bytes.length,
+      );
+
+      await pumpScreen(
+        tester,
+        Scaffold(body: MailAttachmentView(attachment: attachment)),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('bombe.png'), findsOneWidget);
+      expect(find.byType(Image), findsNothing);
+      expect(find.byIcon(AppIcons.image_outlined), findsOneWidget);
+    });
+
     testWidgets('shows understandable placeholder for corrupt image bytes', (
       WidgetTester tester,
     ) async {
@@ -201,6 +224,34 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(DocumentViewerScreen), findsOneWidget);
+    });
+
+    testWidgets('a picture too large to decode opens as one without a '
+        'preview', (WidgetTester tester) async {
+      // Opened on purpose, a picture may be as large as a phone's camera
+      // takes it; 9000 × 9000 pixels from a 20 KB PNG are no photo.
+      final Uint8List bytes = hugePng(9000, 9000);
+      final attachment = MailAttachment(
+        filename: 'bombe.png',
+        mediaType: 'image/png',
+        bytes: bytes,
+        sizeBytes: bytes.length,
+      );
+
+      await pumpScreen(
+        tester,
+        Scaffold(body: MailAttachmentView(attachment: attachment)),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('bombe.png'));
+      await tester.pumpAndSettle();
+      final Finder unavailable = find.text(
+        'Für diese Datei ist keine Vorschau möglich.',
+      );
+      await decodeUntil(tester, unavailable);
+
+      expect(find.byType(DocumentViewerScreen), findsOneWidget);
+      expect(unavailable, findsOneWidget);
     });
 
     testWidgets('a missing download callback shows a retryable failure', (

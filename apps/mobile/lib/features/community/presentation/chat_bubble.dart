@@ -56,10 +56,9 @@ class _ChatPhoto extends ConsumerWidget {
             borderRadius: radius,
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxHeight: _maxHeight),
-              child: Image.memory(
-                doc.bytes,
+              child: Image(
+                image: boundedMemoryImage(doc.bytes, cacheWidth: 800),
                 fit: BoxFit.contain,
-                cacheWidth: 800,
                 gaplessPlayback: true,
                 frameBuilder: (_, Widget image, int? frame, bool sync) =>
                     sync || frame != null ? image : const _PhotoPlate(),

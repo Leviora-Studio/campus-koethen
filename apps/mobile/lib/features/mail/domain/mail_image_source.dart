@@ -3,6 +3,27 @@
 
 import 'dart:typed_data';
 
+import '../../../core/images/bounded_image.dart';
+import '../../../core/images/encoded_image_size.dart';
+
+/// The most pixels all pictures of one message may decode into together:
+/// [maxDecodedImagePixels], 128 MiB. A message lays out every picture it
+/// carries at once, and a few kilobytes of PNG can declare a quarter of a
+/// gigabyte; one budget per message keeps hundreds of such pictures from
+/// adding up. A newsletter's banners and logos take a few megapixels.
+const int maxMailPicturePixels = maxDecodedImagePixels;
+
+/// The most pixels the thumbnail of an attached picture may decode from:
+/// 16 megapixels. A larger picture is shown with its icon until opened.
+const int maxMailThumbnailPixels = 1 << 24;
+
+/// The pixels [bytes] declare in their header ([encodedImageSize]), or
+/// `null` when they declare none.
+int? mailPicturePixels(Uint8List bytes) {
+  final ({int width, int height})? size = encodedImageSize(bytes);
+  return size == null ? null : size.width * size.height;
+}
+
 String? mailImageContentId(String? source) {
   if (source == null || !source.toLowerCase().startsWith('cid:')) return null;
   try {

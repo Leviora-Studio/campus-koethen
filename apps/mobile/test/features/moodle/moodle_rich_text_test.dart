@@ -15,6 +15,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../support/crafted_images.dart';
 import '../../support/pump_app.dart';
 import '../../support/fake_moodle.dart';
 
@@ -42,6 +43,13 @@ class _ImageDownloader implements MoodleFileDownloader {
         ),
       );
     }
+    if (fileName == 'bombe.png') {
+      return AppDocument(
+        filename: fileName,
+        mediaType: 'image/png',
+        bytes: hugePng(8000, 8000),
+      );
+    }
     return AppDocument(
       filename: fileName,
       mediaType: 'image/png',
@@ -63,6 +71,24 @@ class _Launcher extends SafeLinkLauncher {
 }
 
 void main() {
+  testWidgets('HTML nested too deep to walk shows its fallback text', (
+    tester,
+  ) async {
+    await pumpScreen(
+      tester,
+      Scaffold(
+        body: MoodleRichText(
+          fallback: 'Demo Ersatztext',
+          htmlSource: '${'<span>' * 100000}Tief${'</span>' * 100000}',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('Demo Ersatztext'), findsOneWidget);
+  });
+
   testWidgets(
     'unsupported embeds remain visible with a deliberate browser link',
     (tester) async {
@@ -272,6 +298,34 @@ void main() {
     expect(find.byType(Image), findsNothing);
     expect(find.text('Bild laden'), findsNothing);
   });
+  testWidgets('a picture too large to decode is not decoded', (tester) async {
+    // A course editor's PNG of a few kilobytes that declares 8000 × 8000
+    // pixels: decoded whole before it is scaled to 1200, 256 MB.
+    await pumpScreen(
+      tester,
+      const Scaffold(
+        body: SingleChildScrollView(
+          child: MoodleRichText(
+            fallback: '',
+            htmlSource: '<img src="/pluginfile.php/42/mod_page/content/1/bombe.png" alt="Demo-Bombe">',
+          ),
+        ),
+      ),
+      overrides: [
+        moodleFileDownloaderProvider.overrideWithValue(_ImageDownloader()),
+        moodleTokenStoreProvider.overrideWithValue(
+          InMemoryMoodleTokenStore()
+            ..token = const MoodleToken(value: 'fake-token', userId: 7),
+        ),
+        moodleCacheStoreProvider.overrideWithValue(InMemoryMoodleCacheStore()),
+      ],
+    );
+    await tester.pumpAndSettle();
+    final Finder unavailable = find.textContaining('Bild kann hier nicht');
+    await decodeUntil(tester, unavailable);
+
+    expect(unavailable, findsOneWidget);
+  });
   testWidgets(
     'unknown MathML reports a browser fallback instead of flattening',
     (tester) async {
@@ -413,5 +467,52 @@ void main() {
     await tester.pumpAndSettle();
     expect(launcher.opened, <String>['https://example.org/path']);
     expect(find.byType(SnackBar), findsOneWidget);
+  });
+
+  testWidgets('half a million letters with no place to break are laid out '
+      'at once', (tester) async {
+    // A forum post by anyone in the course. The line breaker searches an
+    // unbreakable run again for every line it cuts: the square of its length.
+    final String run = 'A' * (512 * 1024);
+    final Stopwatch watch = Stopwatch()..start();
+    await pumpScreen(
+      tester,
+      Scaffold(
+        body: SingleChildScrollView(
+          child: MoodleRichText(fallback: '', htmlSource: '<p>$run</p>'),
+        ),
+      ),
+    );
+
+    expect(watch.elapsed, lessThan(const Duration(seconds: 2)));
+    final String shown = tester
+        .widget<RichText>(find.byType(RichText).first)
+        .text
+        .toPlainText();
+    expect(shown.replaceAll('\u200b', ''), run);
+  });
+
+  testWidgets('formatting a block closed is not reopened in every block '
+      'after it', (tester) async {
+    final Stopwatch watch = Stopwatch()..start();
+    await pumpScreen(
+      tester,
+      Scaffold(
+        body: SingleChildScrollView(
+          child: MoodleRichText(
+            fallback: '',
+            htmlSource:
+                '<div>${<String>[for (int i = 0; i < 500; i++) '<b id="b$i">'].join()}'
+                '</div>${'<p>x</p>' * 6000}<p>Ende</p>',
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // As written: well under a second. Multiplied — 500 elements in each
+    // of 6000 paragraphs — the parse and the walk took seconds.
+    expect(watch.elapsed, lessThan(const Duration(seconds: 1)));
+    expect(find.textContaining('Ende', findRichText: true), findsOneWidget);
   });
 }

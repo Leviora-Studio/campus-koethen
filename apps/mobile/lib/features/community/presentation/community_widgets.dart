@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/images/bounded_image.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimensions.dart';
 import '../../../core/theme/app_icons.dart';
@@ -282,8 +283,8 @@ class TalkRoomAvatar extends ConsumerWidget {
     if (bytes == null) return fallback;
     return ExcludeSemantics(
       child: ClipOval(
-        child: Image.memory(
-          bytes,
+        child: Image(
+          image: BoundedImage(MemoryImage(bytes)),
           width: size,
           height: size,
           fit: BoxFit.cover,

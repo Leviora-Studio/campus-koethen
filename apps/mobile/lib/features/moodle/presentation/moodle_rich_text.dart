@@ -2,6 +2,7 @@
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
 import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -10,12 +11,14 @@ import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:html/dom.dart' as dom;
-import 'package:html/parser.dart' as html;
 
+import '../../../core/images/bounded_image.dart';
 import '../../../core/links/safe_link_launcher.dart';
 import '../../../core/locale/formatters.dart';
 import '../../../core/media/memory_audio_player.dart';
 import '../../../core/theme/app_dimensions.dart';
+import '../../../core/text/bounded_html.dart';
+import '../../../core/text/unbroken_runs.dart';
 import '../../../core/theme/app_icons.dart';
 import '../../../l10n/l10n.dart';
 import '../application/moodle_providers.dart';
@@ -43,14 +46,18 @@ class MoodleRichText extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final String? source = htmlSource;
     if (source == null || source.isEmpty) return Text(fallback);
-    final dom.DocumentFragment fragment = html.parseFragment(source);
+    final dom.DocumentFragment? fragment = _parsed(source);
+    if (fragment == null) return Text(fallback);
     final List<InlineSpan> spans = <InlineSpan>[];
     final List<Widget> blocks = <Widget>[];
     final Set<String> links = <String>{};
     bool blockedLinks = false;
     int imageIndex = 0;
     final generation = ref.watch(moodleSessionGenerationProvider);
+    // Cuts runs too long to lay out, counted across a paragraph's spans.
+    final UnbrokenRunBreaker runs = UnbrokenRunBreaker();
     void flushText() {
+      runs.reset();
       if (spans.isEmpty) return;
       blocks.add(Text.rich(TextSpan(children: List<InlineSpan>.of(spans))));
       spans.clear();
@@ -65,9 +72,11 @@ class MoodleRichText extends ConsumerWidget {
       if (node is dom.Text) {
         spans.add(
           TextSpan(
-            text: preDepth > 0
-                ? node.text
-                : node.text.replaceAll(RegExp(r'[\t\r\n ]+'), ' '),
+            text: runs.apply(
+              preDepth > 0
+                  ? node.text
+                  : node.text.replaceAll(RegExp(r'[\t\r\n ]+'), ' '),
+            ),
             style: style,
           ),
         );
@@ -270,6 +279,25 @@ class MoodleRichText extends ConsumerWidget {
   }
 }
 
+/// The fragments parsed last, by source: a rebuild walks the tree again but
+/// does not parse it again. The walk only reads them.
+final LinkedHashMap<String, dom.DocumentFragment?> _parsedSources =
+    LinkedHashMap<String, dom.DocumentFragment?>();
+
+/// [source] parsed, or `null` when any course editor could have written it
+/// to build a tree too deep or too large ([parseBoundedHtmlFragment]).
+dom.DocumentFragment? _parsed(String source) {
+  if (_parsedSources.containsKey(source)) {
+    // Most recently used last.
+    final dom.DocumentFragment? fragment = _parsedSources.remove(source);
+    return _parsedSources[source] = fragment;
+  }
+  if (_parsedSources.length >= 16) {
+    _parsedSources.remove(_parsedSources.keys.first);
+  }
+  return _parsedSources[source] = parseBoundedHtmlFragment(source);
+}
+
 class _MoodleEmbeddedAudio extends ConsumerStatefulWidget {
   const _MoodleEmbeddedAudio({required this.uri, super.key});
   final Uri uri;
@@ -438,11 +466,15 @@ class _MoodleEmbeddedImageState extends ConsumerState<_MoodleEmbeddedImage> {
           _svg = utf8.decode(document.document.bytes);
         } else {
           _svg = null;
-          _image = ResizeImage(
-            MemoryImage(document.document.bytes),
-            width: 1200,
-            height: 1200,
-            policy: ResizeImagePolicy.fit,
+          // Scaled to 1200 only after decoding whole: refused first when
+          // the whole is more than a picture may decode into.
+          _image = BoundedImage(
+            ResizeImage(
+              MemoryImage(document.document.bytes),
+              width: 1200,
+              height: 1200,
+              policy: ResizeImagePolicy.fit,
+            ),
           );
         }
         _offlineAt = document.isOffline ? document.fetchedAt : null;

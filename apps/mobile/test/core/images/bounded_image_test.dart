@@ -1,0 +1,168 @@
+// Campi Anhalt App · AGPL-3.0-only
+// Copyright © 2026 Leviora Studio and Jona Loreen Sommer
+
+import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:campus_koethen/core/images/bounded_image.dart';
+import 'package:campus_koethen/core/images/encoded_image_size.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../support/crafted_images.dart';
+
+final Uint8List _onePixelPng = base64Decode(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2xUAAAAASUVORK5CYII=',
+);
+
+/// Resolves [provider] for real and reports what came of it.
+Future<Object> _resolve(WidgetTester tester, ImageProvider provider) async {
+  final Object? outcome = await tester.runAsync(() {
+    final Completer<Object> done = Completer<Object>();
+    final ImageStream stream = provider.resolve(ImageConfiguration.empty);
+    late final ImageStreamListener listener;
+    listener = ImageStreamListener(
+      (ImageInfo image, bool _) {
+        done.complete(
+          Size(image.image.width.toDouble(), image.image.height.toDouble()),
+        );
+        stream.removeListener(listener);
+      },
+      onError: (Object error, StackTrace? _) {
+        done.complete(error);
+        stream.removeListener(listener);
+      },
+    );
+    stream.addListener(listener);
+    return done.future;
+  });
+  return outcome!;
+}
+
+void main() {
+  group('the size a picture declares', () {
+    test('is read from a PNG header without decoding', () {
+      expect(encodedImageSize(hugePng(8000, 6000)), (
+        width: 8000,
+        height: 6000,
+      ));
+      expect(encodedImageSize(_onePixelPng), (width: 1, height: 1));
+    });
+
+    test('is read from GIF, JPEG and the three kinds of WebP', () {
+      final Uint8List gif = Uint8List.fromList(<int>[
+        ...'GIF89a'.codeUnits, 0x40, 0x1F, 0x70, 0x17, 0, 0, 0, //
+      ]);
+      expect(encodedImageSize(gif), (width: 8000, height: 6000));
+
+      final Uint8List jpeg = Uint8List.fromList(<int>[
+        0xFF, 0xD8, // start of image
+        0xFF, 0xE0, 0x00, 0x04, 0x4A, 0x46, // APP0, skipped by its length
+        0xFF, 0xC2, 0x00, 0x0B, 0x08, 0x17, 0x70, 0x1F, 0x40, 0x01, 0, 0, 0,
+      ]);
+      expect(encodedImageSize(jpeg), (width: 8000, height: 6000));
+
+      Uint8List webp(String kind, List<int> payload) =>
+          Uint8List.fromList(<int>[
+            ...'RIFF'.codeUnits,
+            0,
+            0,
+            0,
+            0,
+            ...'WEBP'.codeUnits,
+            ...kind.codeUnits,
+            payload.length,
+            0,
+            0,
+            0,
+            ...payload,
+          ]);
+      // VP8X: flags, three reserved bytes, width - 1 and height - 1 in 24 bit.
+      expect(
+        encodedImageSize(
+          webp('VP8X', <int>[0, 0, 0, 0, 0x3F, 0x1F, 0, 0x6F, 0x17, 0]),
+        ),
+        (width: 8000, height: 6000),
+      );
+      // VP8L: signature, then width - 1 and height - 1 in 14 bit each.
+      const int bits = (8000 - 1) | ((6000 - 1) << 14);
+      expect(
+        encodedImageSize(
+          webp('VP8L', <int>[
+            0x2F,
+            bits & 0xFF,
+            (bits >> 8) & 0xFF,
+            (bits >> 16) & 0xFF,
+            (bits >> 24) & 0xFF,
+          ]),
+        ),
+        (width: 8000, height: 6000),
+      );
+      // VP8: frame tag, start code, then width and height in 14 bit.
+      expect(
+        encodedImageSize(
+          webp('VP8 ', <int>[
+            0,
+            0,
+            0,
+            0x9D,
+            0x01,
+            0x2A,
+            0x40,
+            0x1F,
+            0x70,
+            0x17,
+          ]),
+        ),
+        (width: 8000, height: 6000),
+      );
+    });
+
+    test('is unknown for anything else or a header cut short', () {
+      expect(encodedImageSize(Uint8List.fromList(<int>[1, 2, 3])), isNull);
+      expect(encodedImageSize(hugePng(10, 10).sublist(0, 20)), isNull);
+      expect(
+        encodedImageSize(Uint8List.fromList(<int>[0xFF, 0xD8, 0xFF, 0xD9])),
+        isNull,
+      );
+    });
+  });
+
+  group('BoundedImage', () {
+    testWidgets('refuses a picture larger than it may decode, before '
+        'decoding it', (WidgetTester tester) async {
+      final Object outcome = await _resolve(
+        tester,
+        BoundedImage(MemoryImage(hugePng(8000, 8000))),
+      );
+
+      expect(outcome, isA<ImageTooLargeException>());
+    });
+
+    testWidgets('decodes an ordinary picture as before, resized on request', (
+      WidgetTester tester,
+    ) async {
+      expect(
+        await _resolve(tester, BoundedImage(MemoryImage(hugePng(1, 1)))),
+        const Size(1, 1),
+      );
+      expect(
+        await _resolve(
+          tester,
+          boundedMemoryImage(hugePng(400, 200), cacheWidth: 100),
+        ),
+        const Size(100, 50),
+      );
+    });
+
+    test('keeps the limit in its cache key', () {
+      final MemoryImage inner = MemoryImage(_onePixelPng);
+      expect(
+        BoundedImage(inner, maxPixels: 10),
+        isNot(BoundedImage(inner, maxPixels: 20)),
+      );
+      expect(BoundedImage(inner), BoundedImage(inner));
+    });
+  });
+}

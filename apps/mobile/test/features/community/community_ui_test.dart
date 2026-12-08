@@ -56,6 +56,7 @@ import 'package:campus_koethen/features/campusmap/domain/room_mention.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../support/crafted_images.dart';
 import '../../support/fake_gremio.dart';
 import '../../support/fake_http_adapter.dart';
 import '../../support/fake_nextcloud.dart';
@@ -1210,6 +1211,46 @@ void main() {
       expect(find.byType(DocumentViewerScreen), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
       // The photo stays in memory for two minutes after it leaves the screen.
+      await tester.pump(const Duration(minutes: 3));
+    });
+
+    testWidgets('a photo too large to decode stays a file', (
+      WidgetTester tester,
+    ) async {
+      // Anyone in a group can share a PNG of a few kilobytes that declares
+      // 8000 × 8000 pixels: 256 MB once decoded, for every bubble showing it.
+      final Uint8List bomb = hugePng(8000, 8000);
+      api.chat = <TalkMessage>[
+        TalkMessage(
+          id: 7,
+          actorId: 'demo-other',
+          authorName: 'Demo Person',
+          timestamp: DateTime.utc(2026, 12, 5, 10),
+          text: 'IMG_20261205_100000.png',
+          file: TalkSharedFile(
+            name: 'IMG_20261205_100000.png',
+            path: '/Talk/IMG_20261205_100000.png',
+            mediaType: 'image/png',
+            sizeBytes: bomb.length,
+          ),
+        ),
+      ];
+      api.files['/Talk/IMG_20261205_100000.png'] = bomb;
+      await pumpScreen(
+        tester,
+        const TalkChatScreen(token: 'demober1'),
+        overrides: overrides(),
+      );
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      final Finder file = find.widgetWithText(
+        OutlinedButton,
+        'IMG_20261205_100000.png',
+      );
+      await decodeUntil(tester, file);
+
+      expect(file, findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(minutes: 3));
     });
 
