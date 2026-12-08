@@ -496,6 +496,29 @@ class _BoundedParser extends QuietHtmlParser {
   }
 }
 
+/// Removes [nodes] from their parents with one rebuild of each parent's
+/// children. Removing them one by one searches and shifts the sibling list
+/// every time: thousands of siblings take the square of their number.
+void removeHtmlNodes(Iterable<dom.Node> nodes) {
+  final Map<dom.Node, Set<dom.Node>> byParent =
+      Map<dom.Node, Set<dom.Node>>.identity();
+  for (final dom.Node node in nodes) {
+    final dom.Node? parent = node.parentNode;
+    if (parent != null) {
+      (byParent[parent] ??= Set<dom.Node>.identity()).add(node);
+    }
+  }
+  byParent.forEach((dom.Node parent, Set<dom.Node> gone) {
+    final List<dom.Node> kept = <dom.Node>[
+      for (final dom.Node child in parent.nodes)
+        if (!gone.contains(child)) child,
+    ];
+    parent.nodes
+      ..clear()
+      ..addAll(kept);
+  });
+}
+
 /// An HTML parser that keeps no list of the errors in its input: nothing
 /// reads them, and any sender can fill a body with them — a single tag can
 /// report one for each of a million repeated attributes, every one kept

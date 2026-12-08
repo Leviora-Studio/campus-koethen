@@ -49,9 +49,7 @@ String htmlToSafeText(String? source) {
 
 /// The text of [fragment] without scripts and styles, a line per block.
 String _textOf(DocumentFragment fragment) {
-  for (final Element node in fragment.querySelectorAll('script, style')) {
-    node.remove();
-  }
+  removeHtmlNodes(fragment.querySelectorAll('script, style'));
   // Turn block boundaries into newlines before flattening to text.
   for (final Element node in fragment.querySelectorAll(
     'br, p, div, li, tr, h1, h2, h3, h4',
@@ -77,9 +75,7 @@ List<String> htmlLinkTargets(String? source) {
   // HTML too deep or too large to parse safely names no links.
   final DocumentFragment? fragment = parseBoundedHtmlFragment(source);
   if (fragment == null) return const <String>[];
-  for (final Element node in fragment.querySelectorAll('script, style')) {
-    node.remove();
-  }
+  removeHtmlNodes(fragment.querySelectorAll('script, style'));
   final List<String> targets = <String>[];
   final Set<String> seen = <String>{};
   for (final Element anchor in fragment.querySelectorAll('a[href]')) {

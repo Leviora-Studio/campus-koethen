@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'package:html/dom.dart' as dom;
 import 'package:meta/meta.dart';
 
+import '../../../core/text/bounded_html.dart';
 import '../../../core/text/html_in_background.dart';
 import '../data/mail_html_parsing.dart';
 import '../data/mail_html_vetting.dart';
@@ -145,7 +146,7 @@ _Prepared _prepareDocument(
   if (body == null) {
     return (html: '', images: const <OutgoingInlineImage>[]);
   }
-  _removeAll(body.querySelectorAll(_inactive));
+  removeHtmlNodes(body.querySelectorAll(_inactive));
   final Map<String, OutgoingInlineImage> images =
       <String, OutgoingInlineImage>{};
   final List<dom.Element> unresolved = <dom.Element>[];
@@ -166,31 +167,8 @@ _Prepared _prepareDocument(
       bytes: bytes,
     );
   }
-  _removeAll(unresolved);
+  removeHtmlNodes(unresolved);
   return (html: body.innerHtml, images: images.values.toList());
-}
-
-/// Removes [nodes] with one rebuild of each parent's children. Removing them
-/// one by one searches and shifts the sibling list every time: a body of
-/// tens of thousands of `<meta>` took half a minute.
-void _removeAll(Iterable<dom.Node> nodes) {
-  final Map<dom.Node, Set<dom.Node>> byParent =
-      Map<dom.Node, Set<dom.Node>>.identity();
-  for (final dom.Node node in nodes) {
-    final dom.Node? parent = node.parentNode;
-    if (parent != null) {
-      (byParent[parent] ??= Set<dom.Node>.identity()).add(node);
-    }
-  }
-  byParent.forEach((dom.Node parent, Set<dom.Node> gone) {
-    final List<dom.Node> kept = <dom.Node>[
-      for (final dom.Node child in parent.nodes)
-        if (!gone.contains(child)) child,
-    ];
-    parent.nodes
-      ..clear()
-      ..addAll(kept);
-  });
 }
 
 /// Elements that would act rather than show; none of them belongs in a quote.

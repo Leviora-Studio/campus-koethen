@@ -50,6 +50,18 @@ void main() {
       expect(_quick(() => htmlLinkTargets(deep)), isEmpty);
     });
 
+    test('thousands of scripts and styles are dropped in one go', () {
+      // Each removed on its own shifted all its siblings after it: the
+      // square of their number, for every field of every course.
+      final String source = '<p>a</p>${'<style></style>' * 12000}<p>b</p>';
+      const Duration moment = Duration(milliseconds: 120);
+
+      // The first parse of a run warms up the parser.
+      htmlToSafeText('<p>a</p>${'<style></style>' * 1000}<p>b</p>');
+      expect(_quick(() => htmlToSafeText(source), limit: moment), 'a\nb');
+      expect(_quick(() => htmlLinkTargets(source), limit: moment), isEmpty);
+    });
+
     test('a long encoding of a MathML annotation is read in a moment', () {
       // Lowercased again for every token inside it: 100 kB took half a
       // minute, during the sync.
