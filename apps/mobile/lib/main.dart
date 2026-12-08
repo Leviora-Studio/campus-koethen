@@ -12,7 +12,7 @@ import 'app/app_bootstrap.dart';
 import 'app/campus_app.dart';
 import 'core/background/background_refresh.dart';
 import 'core/background/background_refresh_tasks.dart';
-import 'core/documents/document_share_service.dart';
+import 'core/documents/temporary_copies.dart';
 import 'features/mail/data/mail_notification_runtime.dart';
 
 /// Entry point.
@@ -22,8 +22,9 @@ import 'features/mail/data/mail_notification_runtime.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   _disableRuntimeLogging();
-  // A document shared last time is a plaintext copy; it is not kept.
-  unawaited(clearSharedDocumentCopies());
+  // A document shared or a file picked last time left a plaintext copy;
+  // it is not kept.
+  unawaited(clearTemporaryPlaintextCopies());
   LicenseRegistry.addLicense(() async* {
     final license = await rootBundle.loadString(
       'assets/licenses/flutter_zxing-native.txt',
