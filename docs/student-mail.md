@@ -15,6 +15,11 @@ Hochschule Anhalt verbindet. Es gibt bewusst **keinen** serverseitigen Mail-Prox
     `Exchange2010_SP2`. Der Kalenderabruf erfordert ein ausdrückliches Opt-in. Angefordert
     werden nur ID, Betreff, Beginn, Ende, Ganztags-/Absagestatus und Ort aus dem eigenen
     Standardkalender.
+  - Die gemeinsame EWS-Sitzung prüft die Adresse selbst, bevor sie den Basic-Header mit dem
+    Hochschulpasswort bildet: Jede Abweichung von genau diesem Endpunkt (Schema, Host, Port,
+    Pfad, Query, Fragment, Nutzerinfo) wird ohne Netzwerkzugriff abgelehnt. Die Prüfung hängt
+    nicht vom überschreibbaren Mailprofil ab, gilt also auch für einen Aufrufer, der selbst
+    nichts prüft.
   - Alle EWS-Anfragen der App laufen nacheinander. Das Hochschulkonto wird nach einigen
     Fehlversuchen gesperrt, und jede EWS-Anfrage mit einem veralteten Passwort zählt als einer.
     Lehnt Exchange ein Passwort ab (`401`), sendet die App genau dieses Passwort 15 Minuten
@@ -320,6 +325,9 @@ flutter test test/features/mail/
   `OutgoingMessage.attachments` (Default leer, mehrere Anhänge).
 - `exchange_calendar_*_test.dart` — EWS-Requestvertrag und Host-/Redirect-Grenze, strikter
   XML-Parser, Zeitfenster und Schutz gegen verspätete Antworten nach dem Abmelden.
+- `ews_session_test.dart` — serialisierte EWS-Anfragen, 15-Minuten-Sperre für ein abgelehntes
+  Passwort, Größen- und Zeitgrenzen sowie die feste Endpunktbindung: Keine andere Adresse und
+  kein abweichendes Mailprofil erhält den Basic-Header.
 - `mail_mime_builder_test.dart` — MIME-Aufbau mit und ohne Anhänge: Dateiname, Media-Type und
   Bytes überleben byteidentisch den Roundtrip, mehrere Anhänge gleichzeitig, Text bleibt neben
   Anhängen erhalten, zweimaliger Aufbau aus derselben Nachricht liefert identischen Anhangsinhalt
