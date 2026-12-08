@@ -37,6 +37,19 @@ final RegExp _iosPickerFile = RegExp(
 /// iOS file_selector imports a document into `tmp/<bundle id>-Inbox`.
 final RegExp _iosInboxFolder = RegExp(r'^.+-Inbox$');
 
+/// A voice message being recorded: `File.createTempFile("voice-", ".m4a")`
+/// in the Android cache (`VoiceRecorderBridge.kt`); older Android releases
+/// may write a negative number …
+final RegExp _androidVoiceRecording = RegExp(r'^voice--?[0-9]+\.m4a$');
+
+/// … and `tmp/voice-<UUID>.m4a` on iOS (`AppDelegate.swift`).
+final RegExp _iosVoiceRecording = RegExp(
+  r'^voice-[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}\.m4a$',
+);
+
+/// Matches nothing; stands in for a kind of copy the sweep leaves alone.
+final RegExp _nothing = RegExp(r'(?!)');
+
 /// The iOS `tmp` directory of the app's container. Elsewhere (desktop, the
 /// test runner) the system temporary directory is shared with every other
 /// program and is left alone.
@@ -52,9 +65,14 @@ Directory? _iosTemporaryDirectory() =>
 /// composer may still hold a picked file until it is sent. Only names these
 /// copies get are touched. Never fails: a copy that cannot be removed now goes
 /// with the next try.
+///
+/// [voiceRecordings] also removes voice messages an earlier run was
+/// recording when it ended. Only at app start: a complete deletion runs in a
+/// live app, where one may be recording right now.
 Future<void> clearTemporaryPlaintextCopies({
   Future<Directory> Function() temporaryDirectory = getTemporaryDirectory,
   Directory? Function() systemTemporaryDirectory = _iosTemporaryDirectory,
+  bool voiceRecordings = false,
 }) async {
   await clearSharedDocumentCopies(temporaryDirectory);
   try {
@@ -62,6 +80,7 @@ Future<void> clearTemporaryPlaintextCopies({
       await temporaryDirectory(),
       folders: _uuidFolder,
       files: _cacheFile,
+      alsoFiles: voiceRecordings ? _androidVoiceRecording : _nothing,
     );
   } catch (_) {
     // Missing platform support (tests) or a file in use; see above.
@@ -73,6 +92,7 @@ Future<void> clearTemporaryPlaintextCopies({
       systemTemporary,
       folders: _iosInboxFolder,
       files: _iosPickerFile,
+      alsoFiles: voiceRecordings ? _iosVoiceRecording : _nothing,
     );
   } catch (_) {
     // See above.
@@ -83,6 +103,7 @@ Future<void> _removeMatching(
   Directory directory, {
   required RegExp folders,
   required RegExp files,
+  required RegExp alsoFiles,
 }) async {
   if (!await directory.exists()) return;
   await for (final FileSystemEntity entity in directory.list(
@@ -94,7 +115,8 @@ Future<void> _removeMatching(
     try {
       if (entity is Directory && folders.hasMatch(name)) {
         await entity.delete(recursive: true);
-      } else if (entity is File && files.hasMatch(name)) {
+      } else if (entity is File &&
+          (files.hasMatch(name) || alsoFiles.hasMatch(name))) {
         await entity.delete();
       }
     } on FileSystemException {

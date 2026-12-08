@@ -22,9 +22,9 @@ import 'features/mail/data/mail_notification_runtime.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   _disableRuntimeLogging();
-  // A document shared or a file picked last time left a plaintext copy;
-  // it is not kept.
-  unawaited(clearTemporaryPlaintextCopies());
+  // A document shared, a file picked or a voice message recorded last time
+  // left a plaintext copy; it is not kept.
+  unawaited(clearTemporaryPlaintextCopies(voiceRecordings: true));
   LicenseRegistry.addLicense(() async* {
     final license = await rootBundle.loadString(
       'assets/licenses/flutter_zxing-native.txt',

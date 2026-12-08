@@ -82,6 +82,57 @@ void main() {
     }
   });
 
+  // A voice message is recorded into a temporary file and removed once it
+  // was sent or discarded. A crash in between left the recording behind.
+  group('voice recordings', () {
+    late File android;
+    late File ios;
+
+    setUp(() {
+      // Android: File.createTempFile("voice-", ".m4a", cacheDir).
+      android = file(cache, 'voice-4183920571734329.m4a');
+      // iOS: tmp/voice-<UUID>.m4a.
+      ios = file(systemTemp, 'voice-6F2C1E8A-4B3D-4E1F-9A2B-7C8D9E0F1A2B.m4a');
+    });
+
+    test('left by an earlier run go at app start', () async {
+      await clearTemporaryPlaintextCopies(
+        temporaryDirectory: () async => cache,
+        systemTemporaryDirectory: () => systemTemp,
+        voiceRecordings: true,
+      );
+
+      expect(android.existsSync(), isFalse);
+      expect(ios.existsSync(), isFalse);
+    });
+
+    // Signing out everywhere runs while a recording may be going on.
+    test('stay when the sweep runs in a running app', () async {
+      await sweep();
+
+      expect(android.existsSync(), isTrue);
+      expect(ios.existsSync(), isTrue);
+    });
+
+    test('only by their own names', () async {
+      final List<File> kept = <File>[
+        file(cache, 'voice-notes.m4a'),
+        file(cache, 'voice-123.mp3'),
+        file(systemTemp, 'voice-demo.m4a'),
+      ];
+
+      await clearTemporaryPlaintextCopies(
+        temporaryDirectory: () async => cache,
+        systemTemporaryDirectory: () => systemTemp,
+        voiceRecordings: true,
+      );
+
+      for (final File entity in kept) {
+        expect(entity.existsSync(), isTrue, reason: entity.path);
+      }
+    });
+  });
+
   test('leaves every other file and folder alone', () async {
     final List<FileSystemEntity> kept = <FileSystemEntity>[
       file(cache, 'libCachedImageData/a.png').parent,
