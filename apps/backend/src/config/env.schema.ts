@@ -270,6 +270,14 @@ export const envSchema = z.object({
   POST_ENGAGEMENT_CLEANUP_ENABLED: booleanFromEnv.default(true),
   /** Once a night, outside the timetable and canteen runs. */
   POST_ENGAGEMENT_CLEANUP_CRON: z.string().min(1).default('40 3 * * *'),
+  /**
+   * The most reactions a post takes, and the most votes each of its polls
+   * takes. Installation IDs are chosen by the client, so without a ceiling
+   * every made-up ID added a row for good. It counts installations, not
+   * addresses: students behind one campus NAT address are unaffected. The
+   * default is several times the expected audience of 3,000 students.
+   */
+  POST_ENGAGEMENT_MAX_PER_POST: z.coerce.number().int().min(100).max(1_000_000).default(10_000),
 
   // --- Worker scheduling --------------------------------------------------
   /** Explicit wall-clock zone for every cron expression. */

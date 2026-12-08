@@ -104,6 +104,7 @@ Upstream-URLs oder Tokens ausgegeben.
 | `POST_NOT_FOUND` / `CONTACT_AREA_NOT_FOUND` / `CANTEEN_NOT_FOUND`            | 404    |
 | `TIMETABLE_GROUP_NOT_FOUND` / `PUBLIC_CALENDAR_NOT_FOUND` / `ROOM_NOT_FOUND` | 404    |
 | `MEDIA_NOT_FOUND`                                                            | 404    |
+| `ENGAGEMENT_LIMIT_REACHED` (Reaktionen und Stimmen, siehe Architektur)       | 409    |
 | `UPSTREAM_UNAVAILABLE`                                                       | 503    |
 | `UPSTREAM_TIMEOUT`                                                           | 504    |
 | `INTERNAL_ERROR`                                                             | 500    |

@@ -751,6 +751,14 @@ sichtbarer Beiträge nach einer Auswahl und während der Anzeige alle fünf Seku
 Schreibzugang liegt außerhalb der öffentlichen API-Dokumentation. Die Installationskennung
 identifiziert die Auswahl und kann von einem eigenen HTTP-Client nachgebildet werden.
 
+Weil jede neue Kennung eine Zeile anlegt, nimmt ein Beitrag höchstens
+`POST_ENGAGEMENT_MAX_PER_POST` Reaktionen an (Standard 10.000, ein Mehrfaches der erwarteten 3.000
+Studierenden), jede Umfrage ebenso viele Stimmen. Darüber hinaus antwortet die API neuen Kennungen
+mit `409 ENGAGEMENT_LIMIT_REACHED`; bereits gezählte Installationen können ihre Auswahl weiter
+ändern oder zurücknehmen. Die Grenze zählt Installationen, keine Adressen: Studierende hinter einer
+gemeinsamen Campus-NAT-Adresse bremst sie nicht. Die Schreibgrenze pro Adresse am Edge ist aus
+demselben Grund großzügig bemessen (30 Anfragen pro Sekunde, Burst 300).
+
 Der Worker entfernt einmal pro Nacht (`POST_ENGAGEMENT_CLEANUP_CRON`, Standard `40 3 * * *`;
 abschaltbar mit `POST_ENGAGEMENT_CLEANUP_ENABLED=false`) die Reaktionen und Stimmen von Beiträgen,
 die Strapi nicht mehr veröffentlicht. Ein zurückgezogener Beitrag zählt dabei als gelöscht: Wird er

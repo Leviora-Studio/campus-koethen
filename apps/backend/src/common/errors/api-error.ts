@@ -19,6 +19,7 @@ export type ApiErrorCode =
   | 'PUBLIC_CALENDAR_NOT_FOUND'
   | 'ROOM_NOT_FOUND'
   | 'MEDIA_NOT_FOUND'
+  | 'ENGAGEMENT_LIMIT_REACHED'
   | 'UPSTREAM_UNAVAILABLE'
   | 'UPSTREAM_TIMEOUT'
   | 'INTERNAL_ERROR';
@@ -66,6 +67,10 @@ const MESSAGES: Record<ApiErrorCode, Messages> = {
     de: 'Das angeforderte Bild wurde nicht gefunden.',
     en: 'The requested image was not found.',
   },
+  ENGAGEMENT_LIMIT_REACHED: {
+    de: 'Dieser Beitrag nimmt keine weiteren Reaktionen oder Stimmen an.',
+    en: 'This post accepts no further reactions or votes.',
+  },
   UPSTREAM_UNAVAILABLE: {
     de: 'Die Inhalte sind derzeit nicht verfügbar. Bitte später erneut versuchen.',
     en: 'Content is currently unavailable. Please try again later.',
@@ -91,6 +96,7 @@ const STATUS: Record<ApiErrorCode, HttpStatus> = {
   PUBLIC_CALENDAR_NOT_FOUND: HttpStatus.NOT_FOUND,
   ROOM_NOT_FOUND: HttpStatus.NOT_FOUND,
   MEDIA_NOT_FOUND: HttpStatus.NOT_FOUND,
+  ENGAGEMENT_LIMIT_REACHED: HttpStatus.CONFLICT,
   UPSTREAM_UNAVAILABLE: HttpStatus.SERVICE_UNAVAILABLE,
   UPSTREAM_TIMEOUT: HttpStatus.GATEWAY_TIMEOUT,
   INTERNAL_ERROR: HttpStatus.INTERNAL_SERVER_ERROR,
