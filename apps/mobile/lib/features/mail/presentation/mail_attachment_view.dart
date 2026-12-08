@@ -188,11 +188,8 @@ class _FileBadge extends StatelessWidget {
     Widget icon(IconData data) =>
         Icon(data, size: AppSizes.iconSmall, color: colors.onPrimaryContainer);
     final Uint8List? bytes = attachment.isImage ? attachment.bytes : null;
-    // A picture too large to decode for a thumbnail keeps its icon. Bytes
-    // that declare no size are tried, and fail, as the broken picture.
-    final Uint8List? thumbnail =
-        bytes != null &&
-            (mailPicturePixels(bytes) ?? 0) <= maxMailThumbnailPixels
+    // A picture too large to decode for a thumbnail keeps its icon.
+    final Uint8List? thumbnail = bytes != null && mailThumbnailAllowed(bytes)
         ? bytes
         : null;
     return ExcludeSemantics(
@@ -207,7 +204,7 @@ class _FileBadge extends StatelessWidget {
                     image: boundedMemoryImage(
                       thumbnail,
                       cacheWidth: _thumbnailPixels(context),
-                      maxPixels: maxMailThumbnailPixels,
+                      maxPixels: mailThumbnailPixelLimit(thumbnail),
                     ),
                     fit: BoxFit.cover,
                     errorBuilder: (

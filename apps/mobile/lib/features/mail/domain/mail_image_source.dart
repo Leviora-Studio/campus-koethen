@@ -13,9 +13,17 @@ import '../../../core/images/encoded_image_size.dart';
 /// adding up. A newsletter's banners and logos take a few megapixels.
 const int maxMailPicturePixels = maxDecodedImagePixels;
 
-/// The most pixels the thumbnail of an attached picture may decode from:
-/// 16 megapixels. A larger picture is shown with its icon until opened.
+/// The most pixels the thumbnail of an attached JPEG or WebP may decode
+/// from: 16 megapixels. The decoder reads these straight at a fraction of
+/// their size when a small one is asked for. A larger picture is shown with
+/// its icon until opened.
 const int maxMailThumbnailPixels = 1 << 24;
+
+/// The most pixels the thumbnail of an attached picture of any other format
+/// may decode from: 8 megapixels, 32 MiB — a phone's screenshot. A PNG or
+/// GIF is decoded at full size before it is scaled down to a thumbnail,
+/// whatever size is asked for.
+const int maxWholeMailThumbnailPixels = 1 << 23;
 
 /// The pixels [bytes] declare in their header ([encodedImageSize]), or
 /// `null` when they declare none.
@@ -23,6 +31,17 @@ int? mailPicturePixels(Uint8List bytes) {
   final ({int width, int height})? size = encodedImageSize(bytes);
   return size == null ? null : size.width * size.height;
 }
+
+/// The most pixels the thumbnail of the picture in [bytes] may decode from
+/// ([maxMailThumbnailPixels], [maxWholeMailThumbnailPixels]).
+int mailThumbnailPixelLimit(Uint8List bytes) => encodedImageDecodesScaled(bytes)
+    ? maxMailThumbnailPixels
+    : maxWholeMailThumbnailPixels;
+
+/// Whether the picture in [bytes] may be decoded for a thumbnail. Bytes that
+/// declare no size are tried, and fail, as a broken picture.
+bool mailThumbnailAllowed(Uint8List bytes) =>
+    (mailPicturePixels(bytes) ?? 0) <= mailThumbnailPixelLimit(bytes);
 
 String? mailImageContentId(String? source) {
   if (source == null || !source.toLowerCase().startsWith('cid:')) return null;

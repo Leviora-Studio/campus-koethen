@@ -93,10 +93,7 @@ class _DocumentViewerScreenState extends State<DocumentViewerScreen> {
           // Opened on purpose, so as large as a phone camera's photo — but
           // no picture that only declares that many pixels.
           child: Image(
-            image: boundedMemoryImage(
-              doc.bytes,
-              maxPixels: maxOpenedImagePixels,
-            ),
+            image: openedImage(doc.bytes),
             errorBuilder: (_, _, _) =>
                 _Centered(text: l10n.documentPreviewUnavailable),
           ),

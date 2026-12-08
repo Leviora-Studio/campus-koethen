@@ -41,6 +41,53 @@ Future<Object> _resolve(WidgetTester tester, ImageProvider provider) async {
 }
 
 void main() {
+  group('a picture opened on purpose', () {
+    Uint8List jpeg(int width, int height) => Uint8List.fromList(<int>[
+      0xFF, 0xD8, 0xFF, 0xC0, 0x00, 0x0B, 0x08, //
+      height >> 8, height & 0xFF, width >> 8, width & 0xFF, 0x01, 0, 0, 0,
+    ]);
+    Future<Object> keyOf(ImageProvider provider) =>
+        provider.obtainKey(ImageConfiguration.empty);
+
+    test('a JPEG of more pixels than may be decoded — a 108-megapixel '
+        'photo — is decoded at a fraction of its size', () async {
+      final Uint8List photo = jpeg(12000, 9000);
+      expect(
+        await keyOf(openedImage(photo)),
+        await keyOf(
+          boundedMemoryImage(
+            photo,
+            cacheWidth: 5880,
+            maxPixels: maxScaledOpenedImagePixels,
+          ),
+        ),
+      );
+    });
+
+    test('one within the limit is decoded at its own size', () async {
+      final Uint8List photo = jpeg(8000, 6000);
+      expect(
+        await keyOf(openedImage(photo)),
+        await keyOf(boundedMemoryImage(photo, maxPixels: maxOpenedImagePixels)),
+      );
+    });
+
+    test('a PNG, decoded whole, and a JPEG past any photo are held to the '
+        'limit', () async {
+      for (final Uint8List picture in <Uint8List>[
+        hugePng(12000, 9000),
+        jpeg(20000, 16000),
+      ]) {
+        expect(
+          await keyOf(openedImage(picture)),
+          await keyOf(
+            boundedMemoryImage(picture, maxPixels: maxOpenedImagePixels),
+          ),
+        );
+      }
+    });
+  });
+
   group('the size a picture declares', () {
     test('is read from a PNG header without decoding', () {
       expect(encodedImageSize(hugePng(8000, 6000)), (

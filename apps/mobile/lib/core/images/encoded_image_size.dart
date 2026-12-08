@@ -14,6 +14,14 @@ import 'dart:typed_data';
 ({int width, int height})? encodedImageSize(Uint8List bytes) =>
     _png(bytes) ?? _gif(bytes) ?? _jpeg(bytes) ?? _webp(bytes);
 
+/// Whether [bytes] are a JPEG or WebP: pictures the decoders read straight
+/// at a fraction of their size when a smaller one is asked for. A PNG or GIF
+/// is decoded at full size first, whatever size is asked for.
+bool encodedImageDecodesScaled(Uint8List bytes) =>
+    _startsWith(bytes, const <int>[0xFF, 0xD8, 0xFF]) ||
+    (_startsWith(bytes, 'RIFF'.codeUnits) &&
+        _startsWith(bytes, 'WEBP'.codeUnits, 8));
+
 bool _startsWith(Uint8List bytes, List<int> signature, [int offset = 0]) {
   if (bytes.length < offset + signature.length) return false;
   for (int i = 0; i < signature.length; i++) {

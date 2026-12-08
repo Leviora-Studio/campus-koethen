@@ -7,6 +7,8 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 
+import 'encoded_image_size.dart';
+
 /// The most pixels one picture from someone else may decode into: 32
 /// megapixels, 128 MiB. A photo from a phone has twelve.
 ///
@@ -123,6 +125,41 @@ class BoundedImageKey {
 
   @override
   int get hashCode => Object.hash(_inner, _maxPixels);
+}
+
+/// The most pixels a JPEG or WebP opened on purpose may declare: 256
+/// megapixels — a 108- or 200-megapixel photo from a phone's camera. It is
+/// decoded at half its size, or less, within [maxOpenedImagePixels]
+/// ([openedImage]).
+const int maxScaledOpenedImagePixels = 1 << 28;
+
+/// [bytes], a picture the user opens on purpose, as an image that decodes
+/// into at most [maxOpenedImagePixels] pixels.
+///
+/// A JPEG or WebP that declares more, up to [maxScaledOpenedImagePixels], is
+/// decoded at a power-of-two fraction of its size that fits: the decoder
+/// reads these straight at that size ([encodedImageDecodesScaled]). It is
+/// asked for a little less than the fraction, which it rounds up to the
+/// fraction itself. A picture of any other format is decoded whole, so it is
+/// refused beyond the limit.
+ImageProvider openedImage(Uint8List bytes) {
+  final ({int width, int height})? size = encodedImageSize(bytes);
+  final int pixels = size == null ? 0 : size.width * size.height;
+  if (size == null ||
+      pixels <= maxOpenedImagePixels ||
+      pixels > maxScaledOpenedImagePixels ||
+      !encodedImageDecodesScaled(bytes)) {
+    return boundedMemoryImage(bytes, maxPixels: maxOpenedImagePixels);
+  }
+  int divisor = 2;
+  while (pixels > maxOpenedImagePixels * divisor * divisor) {
+    divisor *= 2;
+  }
+  return boundedMemoryImage(
+    bytes,
+    cacheWidth: (size.width * 0.98 / divisor).floor(),
+    maxPixels: maxScaledOpenedImagePixels,
+  );
 }
 
 /// [bytes] as a picture of at most [maxPixels] pixels, decoded at

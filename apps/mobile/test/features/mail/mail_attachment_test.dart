@@ -4,6 +4,7 @@
 import 'dart:typed_data';
 
 import 'package:campus_koethen/core/documents/document_viewer_screen.dart';
+import 'package:campus_koethen/features/mail/domain/mail_image_source.dart';
 import 'package:campus_koethen/features/mail/domain/mail_message.dart';
 import 'package:campus_koethen/features/mail/presentation/mail_attachment_view.dart';
 import 'package:material_ui/material_ui.dart';
@@ -140,6 +141,63 @@ void main() {
       expect(find.text('bombe.png'), findsOneWidget);
       expect(find.byType(Image), findsNothing);
       expect(find.byIcon(AppIcons.image_outlined), findsOneWidget);
+    });
+
+    testWidgets('a picture decoded whole before it is scaled down gets a '
+        'thumbnail only when small: a JPEG is decoded small', (
+      WidgetTester tester,
+    ) async {
+      // A PNG is decoded at full size, whatever size is asked for; a JPEG
+      // straight at a fraction of it. Nine megapixels of PNG are 36 MiB.
+      final Uint8List png = hugePng(3000, 3000);
+      final Uint8List jpeg = Uint8List.fromList(<int>[
+        0xFF, 0xD8, // start of image
+        0xFF, 0xC0, 0x00, 0x0B, 0x08, 0x0B, 0xB8, 0x0F, 0xA0, 0x01, 0, 0, 0,
+      ]);
+      expect(mailPicturePixels(jpeg), 4000 * 3000);
+
+      await pumpScreen(
+        tester,
+        Scaffold(
+          body: Column(
+            children: <Widget>[
+              MailAttachmentView(
+                attachment: MailAttachment(
+                  filename: 'bildschirm.png',
+                  mediaType: 'image/png',
+                  bytes: png,
+                  sizeBytes: png.length,
+                ),
+              ),
+              MailAttachmentView(
+                attachment: MailAttachment(
+                  filename: 'foto.jpg',
+                  mediaType: 'image/jpeg',
+                  bytes: jpeg,
+                  sizeBytes: jpeg.length,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.descendant(
+          of: find.widgetWithText(ListTile, 'bildschirm.png'),
+          matching: find.byType(Image),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: find.widgetWithText(ListTile, 'foto.jpg'),
+          matching: find.byType(Image),
+        ),
+        findsOneWidget,
+      );
+      expect(mailThumbnailAllowed(hugePng(2000, 2000)), isTrue);
     });
 
     testWidgets('shows understandable placeholder for corrupt image bytes', (
