@@ -14,6 +14,12 @@ import 'community_providers.dart';
 /// the instance has no such app. Held in memory only, never cached: the
 /// status lives on the account at the instance (AGENTS.md § 2).
 class TalkOwnStatusController extends AsyncNotifier<TalkUserStatus?> {
+  /// Forgets the status before another Talk session begins, see
+  /// `TalkAccountController`.
+  void forgetSession() {
+    state = const AsyncData<TalkUserStatus?>(null);
+  }
+
   @override
   Future<TalkUserStatus?> build() async {
     ref.watch(talkSessionGenerationProvider);

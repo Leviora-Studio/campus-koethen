@@ -203,6 +203,14 @@ class TalkRoomsController extends AsyncNotifier<TalkRoomsState> {
     await future;
   }
 
+  /// Empties the list before another Talk session begins, see
+  /// `TalkAccountController`.
+  void forgetSession() {
+    state = const AsyncData<TalkRoomsState>(
+      TalkRoomsState(rooms: <TalkRoom>[]),
+    );
+  }
+
   /// Asks Talk for the list again in place: no loading state, and a failure
   /// leaves what is shown untouched. Overlapping calls are dropped.
   Future<void> sync() async {
@@ -413,6 +421,12 @@ class TalkTagsState {
 /// to Talk once — tags matched by name, a chat's existing tags kept — and
 /// deleted locally only after everything arrived.
 class ChatFoldersController extends AsyncNotifier<TalkTagsState> {
+  /// Empties the sections before another Talk session begins, see
+  /// `TalkAccountController`.
+  void forgetSession() {
+    state = const AsyncData<TalkTagsState>(TalkTagsState());
+  }
+
   @override
   Future<TalkTagsState> build() async {
     ref.watch(talkSessionGenerationProvider);

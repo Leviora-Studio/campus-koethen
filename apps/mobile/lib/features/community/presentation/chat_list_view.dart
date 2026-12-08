@@ -323,7 +323,8 @@ class _ChatListBodyState extends ConsumerState<ChatListBody> {
     final ChatListView view = ref.watch(chatListViewProvider);
     return rooms.when(
       skipLoadingOnRefresh: true,
-      skipLoadingOnReload: true,
+      // Reloaded only for another Talk session: its list is still loading.
+      skipLoadingOnReload: false,
       loading: () => const LoadingView(),
       error: (Object error, StackTrace _) => EmptyView(
         icon: AppIcons.error_outline,
