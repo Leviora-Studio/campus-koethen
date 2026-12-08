@@ -77,11 +77,10 @@ function harness(
       createMany: jest.fn().mockResolvedValue({ count: 0 }),
     },
   };
-  const prisma = {
-    $transaction: jest.fn(async (operation: (transaction: typeof tx) => Promise<number>) =>
-      operation(tx),
-    ),
-  } as unknown as PrismaService;
+  const transaction = jest.fn(async (operation: (transaction: typeof tx) => Promise<number>) =>
+    operation(tx),
+  );
+  const prisma = { $transaction: transaction } as unknown as PrismaService;
 
   const service = new CanteenSyncService(prisma, {} as MeineMensaClient, {} as Env) as unknown as {
     persist: (
@@ -92,7 +91,7 @@ function harness(
     ) => Promise<number>;
   };
 
-  return { service, tx, prisma };
+  return { service, tx, transaction };
 }
 
 describe('CanteenSyncService persistence boundary', () => {
@@ -100,11 +99,11 @@ describe('CanteenSyncService persistence boundary', () => {
   // (a vacuum, the API's reads) pushed a fortnight of menus past that: rolled
   // back, so nothing was lost, but the menu stayed stale until the next tick.
   it('gives its transaction the time a busy database needs', async () => {
-    const { service, prisma } = harness();
+    const { service, transaction } = harness();
 
     await service.persist('canteen-id', [meal(123)], []);
 
-    expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Function), SYNC_TRANSACTION);
+    expect(transaction).toHaveBeenCalledWith(expect.any(Function), SYNC_TRANSACTION);
   });
 
   it('preserves meals on dates with blank-name placeholders while withdrawing confirmed meals', async () => {
