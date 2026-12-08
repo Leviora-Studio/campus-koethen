@@ -732,10 +732,13 @@ export class TimetableSyncService {
       const days: EntriesResponse['days'] = [];
       const requestedGroupIds = new Set<string>();
       // A class is CONFIRMED only by its own clean answer: no upstream
-      // `errors`, and at least one day object for exactly that class. Only a
-      // confirmed class may lose links below. Anything else leaves its stored
+      // `errors`, and at least one lesson in a day object for exactly that
+      // class. A class answering with NO_DATA days only is an empty answer,
+      // and an empty answer never deletes the last good plan (AGENTS.md §4).
+      // Only a confirmed class may lose links below, and only on the dates
+      // its answer carried a day object for. Anything else leaves its stored
       // plan untouched — without aborting the run for every other class.
-      const confirmedRanges = new Map<string, Array<{ from: string; to: string }>>();
+      const confirmedDays = new Map<string, Set<string>>();
       const unconfirmedGroupIds = new Set<string>();
       for (const context of contexts) {
         const catalogue = await this.client.fetchClasses(context.id);
@@ -759,17 +762,18 @@ export class TimetableSyncService {
             continue;
           }
           days.push(...classEntries.days);
-          if (classEntries.days.some((day) => day.resource.id === classId)) {
-            const ranges = confirmedRanges.get(externalId) ?? [];
-            ranges.push({ from: context.from, to: context.to });
-            confirmedRanges.set(externalId, ranges);
+          const own = classEntries.days.filter((day) => day.resource.id === classId);
+          if (own.some((day) => day.gridEntries.length > 0)) {
+            const covered = confirmedDays.get(externalId) ?? new Set<string>();
+            for (const day of own) covered.add(day.date);
+            confirmedDays.set(externalId, covered);
           } else {
             unconfirmedGroupIds.add(externalId);
           }
         }
       }
       // A class confirmed for one semester but not for another is not confirmed.
-      for (const externalId of unconfirmedGroupIds) confirmedRanges.delete(externalId);
+      for (const externalId of unconfirmedGroupIds) confirmedDays.delete(externalId);
 
       const { entries, rejected, unreadable } = this.normalize(days);
       const received = days.reduce((sum, day) => sum + day.gridEntries.length, 0);
@@ -813,14 +817,14 @@ export class TimetableSyncService {
 
       const rangeStart = new Date(`${from}T00:00:00.000Z`);
       const rangeEnd = new Date(`${to}T00:00:00.000Z`);
-      // Confirmed groups, each with the (semester-clipped) ranges its own clean
-      // answer actually covered.
-      const confirmedRangesByGroup = new Map<string, Array<{ from: string; to: string }>>();
-      for (const [externalId, ranges] of confirmedRanges) {
+      // Confirmed groups, each with the dates its own clean answer actually
+      // carried a day object for.
+      const confirmedDaysByGroup = new Map<string, Set<string>>();
+      for (const [externalId, covered] of confirmedDays) {
         const groupId = groupIdByExternal.get(externalId);
-        if (groupId) confirmedRangesByGroup.set(groupId, ranges);
+        if (groupId) confirmedDaysByGroup.set(groupId, covered);
       }
-      const confirmedGroupIds = [...confirmedRangesByGroup.keys()];
+      const confirmedGroupIds = [...confirmedDaysByGroup.keys()];
 
       const removed = await this.prisma.$transaction(
         async (tx) => {
@@ -981,10 +985,7 @@ export class TimetableSyncService {
           for (const link of storedLinks) {
             if (current.has(linkKey(link.entryId, link.groupId))) continue;
             const day = link.entry.date.toISOString().slice(0, 10);
-            const covered = (confirmedRangesByGroup.get(link.groupId) ?? []).some(
-              (range) => day >= range.from && day <= range.to,
-            );
-            if (!covered) continue;
+            if (!confirmedDaysByGroup.get(link.groupId)?.has(day)) continue;
             const externalId = externalIdByGroup.get(link.groupId);
             if (externalId && unreadable.get(link.entry.externalKey)?.has(externalId)) continue;
             const stale = staleByGroup.get(link.groupId) ?? [];

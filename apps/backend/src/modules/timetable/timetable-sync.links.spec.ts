@@ -454,6 +454,49 @@ describe('TimetableSyncService group links', () => {
       expect(store.groupsOf('8001')).toEqual(['group-b']);
     });
 
+    it('keeps the stored plan of a class whose clean response lists no lesson at all', async () => {
+      // One NO_DATA day for the class: an empty answer, not evidence that
+      // every lesson of the class is gone (AGENTS.md §4). Class A's lessons
+      // keep the run out of the whole-window "empty" branch.
+      const { store, service } = harness({
+        [CLASS_A]: response([day(CLASS_A, [lesson(7001)])]),
+        [CLASS_B]: response([day(CLASS_B, [])]),
+      });
+      store.seed('8001', ['group-b']);
+
+      const outcome = await service.syncEntries(RANGE.from, RANGE.to);
+
+      expect(outcome.status).toBe('success');
+      expect(store.groupsOf('8001')).toEqual(['group-b']);
+      expect(store.entry('8001')).toBeDefined();
+      expect(store.runUpdate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ status: 'success', groupsUnconfirmed: 1 }),
+        }),
+      );
+    });
+
+    it('withdraws only on the dates the class response actually covered', async () => {
+      const later = '2026-07-23';
+      const { store, service } = harness({
+        [CLASS_A]: response([day(CLASS_A, [lesson(7001)])]),
+        // Class B answers for the first date only and no longer lists 8001
+        // there; it says nothing at all about the later date.
+        [CLASS_B]: response([day(CLASS_B, [lesson(8002)])]),
+      });
+      store.seed('8001', ['group-b']);
+      store.seed('8003', ['group-b'], {
+        startsAt: new Date(`${later}T08:00:00.000Z`),
+        endsAt: new Date(`${later}T09:30:00.000Z`),
+        date: new Date(`${later}T00:00:00.000Z`),
+      });
+
+      await service.syncEntries(RANGE.from, RANGE.to);
+
+      expect(store.entry('8001')).toBeUndefined();
+      expect(store.groupsOf('8003')).toEqual(['group-b']);
+    });
+
     it('records how many classes stayed unconfirmed on an otherwise successful run', async () => {
       const { store, service } = harness({
         [CLASS_A]: response([day(CLASS_A, [lesson(7001)])]),
