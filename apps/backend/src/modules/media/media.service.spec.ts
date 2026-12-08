@@ -63,6 +63,26 @@ describe('MediaService', () => {
     });
   });
 
+  it.each([
+    ['a 404', 404, 'image/png', {}],
+    ['a server error', 503, 'image/png', {}],
+    ['a type it will not serve', 200, 'application/pdf', {}],
+    ['a declared size above the limit', 200, 'image/png', { 'content-length': '99999999' }],
+  ])('releases the upstream body it refuses on %s', async (_label, status, type, extra) => {
+    let cancelled = false;
+    const stream = new ReadableStream<Uint8Array>({
+      cancel() {
+        cancelled = true;
+      },
+    });
+    stubFetch(
+      async () => new Response(stream, { status, headers: { 'content-type': type, ...extra } }),
+    );
+
+    await expect(new MediaService(env).fetch('/uploads/x.png')).rejects.toBeInstanceOf(MediaError);
+    expect(cancelled).toBe(true);
+  });
+
   it('stops the download instead of buffering an oversized image first', async () => {
     // No content-length, so the declared-size pre-check cannot help.
     let pulled = 0;
