@@ -169,10 +169,16 @@ export class CommunityService {
       const parsed = pagedListSchema.safeParse(body);
       if (!parsed.success) throw new ApiError('UPSTREAM_UNAVAILABLE');
       entries.push(...parsed.data.data);
-      const pageCount = parsed.data.meta?.pagination?.pageCount ?? 1;
-      if (page >= pageCount) break;
+      const pageCount = parsed.data.meta?.pagination?.pageCount;
+      // A full page without pagination metadata may have a successor; only a
+      // short one is known to be the last.
+      if (pageCount === undefined && parsed.data.data.length >= PAGE_SIZE) break;
+      if (page >= (pageCount ?? 1)) return entries;
     }
-    return entries;
+    // Cut off by the page limit, or of unknown length: an incomplete list is
+    // not a smaller list. A hidden group flag past the cut would fail open, so
+    // the caller's last good answer stands instead.
+    throw new ApiError('UPSTREAM_UNAVAILABLE');
   }
 
   /** The published single type of one locale, or null when there is none. */

@@ -89,6 +89,32 @@ describe('CommunityService.groupFlags', () => {
     expect(get).toHaveBeenCalledTimes(2);
   });
 
+  it('never serves a flag list cut off by the page limit', async () => {
+    // A hidden flag on page 11 is still a moderation decision: dropping it
+    // would let a hidden group reappear.
+    let pages = 1;
+    const { service } = setup((_path, query) => {
+      const page = (query['pagination'] as { page: number }).page;
+      return {
+        data: [{ joinUrl: `https://cloud.hs-anhalt.de/call/page${page}aaa`, kind: 'hidden' }],
+        meta: { pagination: { pageCount: pages } },
+      };
+    }, 0);
+    const complete = await service.groupFlags();
+    pages = 11;
+    expect(await service.groupFlags()).toEqual(complete);
+  });
+
+  it('refuses a full page without pagination metadata as incomplete', async () => {
+    const { service } = setup(() => ({
+      data: Array.from({ length: 100 }, (_, i) => ({
+        joinUrl: `https://cloud.hs-anhalt.de/call/flag${i}aaa`,
+        kind: 'hidden',
+      })),
+    }));
+    await expect(service.groupFlags()).rejects.toMatchObject({ code: 'UPSTREAM_UNAVAILABLE' });
+  });
+
   it('never loses the last successful flags to a failure', async () => {
     let down = false;
     const { service } = setup(() => {
