@@ -615,6 +615,64 @@ describe('PublicCalendarSyncService lifecycle', () => {
       });
     });
 
+    it.each([
+      [
+        'a feed it cannot parse',
+        (google: FakeGoogle) =>
+          google.feeds.set(ID_A, { body: 'BEGIN:VCALENDAR\r\nkaputt', etag: '"v2"' }),
+      ],
+      [
+        'a feed too large to read',
+        (google: FakeGoogle) => {
+          google.fetchCalendar = () =>
+            Promise.reject(new IcsClientError('feedTooLarge', 'The feed exceeds the size limit.'));
+        },
+      ],
+      [
+        'a body that is not calendar data',
+        (google: FakeGoogle) => {
+          google.fetchCalendar = () =>
+            Promise.reject(
+              new IcsClientError('invalidContentType', 'The feed did not return calendar data.'),
+            );
+        },
+      ],
+    ])('%s still shows the feed is public, and ends the suspicion', async (_label, serve) => {
+      // Refusals must last the whole grace period. A feed Google delivered in
+      // between — unusable or not — is public again; a later refusal starts
+      // a new grace period instead of withdrawing the calendar at once.
+      await seedReady();
+      google.feeds.delete(ID_A);
+      await sync.syncCalendarEvents(SLUG);
+      graceElapsed();
+
+      serve(google);
+      const served = await sync.syncCalendarEvents(SLUG);
+
+      expect(served.status).toBe('stale');
+      expect(store.calendar(SLUG)['revocationSuspectedAt']).toBeNull();
+      expect(store.eventsOf(SLUG)).toHaveLength(1);
+    });
+
+    it.each([
+      ['timeout', 'The calendar feed request timed out.'],
+      ['network', 'The calendar feed is unreachable.'],
+      ['upstreamUnavailable', 'The feed is temporarily unavailable.'],
+      ['rateLimited', 'The feed is rate limiting requests.'],
+    ] as const)('a %s between refusals keeps the first refusal', async (kind, message) => {
+      // No answer is no evidence: the calendar may well still be private, and
+      // its events must not outlive the grace period because Google was slow.
+      await seedReady();
+      google.feeds.delete(ID_A);
+      await sync.syncCalendarEvents(SLUG);
+      const first = store.calendar(SLUG)['revocationSuspectedAt'] as Date;
+
+      google.fetchCalendar = () => Promise.reject(new IcsClientError(kind, message));
+      await sync.syncCalendarEvents(SLUG);
+
+      expect(store.calendar(SLUG)['revocationSuspectedAt']).toEqual(first);
+    });
+
     it('a calendar already withdrawn is not served again by a further refusal', async () => {
       await seedReady();
       google.feeds.delete(ID_A);

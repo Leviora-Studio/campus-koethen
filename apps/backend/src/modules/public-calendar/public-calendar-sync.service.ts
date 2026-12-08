@@ -5,7 +5,11 @@ import { ENV } from '../../config/app-config.module';
 import { Env } from '../../config/env.schema';
 import { PrismaService } from '../../prisma/prisma.service';
 import { StrapiClient, StrapiListResponse } from '../strapi/strapi.client';
-import { GooglePublicIcsClient, IcsClientError } from './google-public-ics.client';
+import {
+  GooglePublicIcsClient,
+  IcsClientError,
+  IcsClientErrorKind,
+} from './google-public-ics.client';
 import { IcsParseError, ParsedEvent, parseIcsFeed } from './ics-parser';
 import { CalendarDefinition } from './public-calendar.types';
 import { validateCatalog } from './public-calendar.strapi';
@@ -792,6 +796,10 @@ export class PublicCalendarSyncService {
     let errorCode = 'unknown';
     let nextStatus = currentStatus;
     let runStatus: EventOutcome['status'] = 'failed';
+    // Google delivered the feed, only not in a usable form: it is public, so
+    // a suspected revocation is over and a later refusal starts a new grace
+    // period. No answer at all — a timeout, a 5xx, a 429 — proves nothing.
+    let feedWasServed = false;
 
     if (error instanceof IcsClientError) {
       errorCode = error.kind;
@@ -871,21 +879,33 @@ export class PublicCalendarSyncService {
         // Temporary transport error: keep the last good events, mark stale.
         nextStatus = hadSuccess ? 'stale' : 'pending';
         runStatus = 'stale';
+        feedWasServed = PublicCalendarSyncService.servedKinds.has(error.kind);
       }
     } else if (error instanceof IcsParseError) {
       errorCode = error.kind;
       // Corrupt / oversized / recurrence-bomb: never destructive. Keep events.
       nextStatus = hadSuccess ? 'stale' : 'invalid';
       runStatus = 'stale';
+      feedWasServed = true;
     }
 
     await this.prisma.publicCalendar.updateMany({
       where: shape,
-      data: { operationalStatus: nextStatus },
+      data: {
+        operationalStatus: nextStatus,
+        ...(feedWasServed ? { revocationSuspectedAt: null } : {}),
+      },
     });
     await this.finishRun(runId, { status: runStatus, errorCode, errorMessage: this.redact(error) });
     return { slug, status: runStatus, received: 0, written: 0, removed: 0, errorCode };
   }
+
+  /** Client failures that come with a feed Google did deliver. */
+  private static readonly servedKinds: ReadonlySet<IcsClientErrorKind> = new Set([
+    'feedTooLarge',
+    'invalidContentType',
+    'invalidResponse',
+  ]);
 
   /**
    * Whether a refusal may still be a glitch: only for a calendar that is

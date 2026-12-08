@@ -150,7 +150,10 @@ alte Daten nicht bis zum nächsten Worker-Lauf ungeprüft ausgeliefert werden (K
   `stale`): Eine einzelne Ablehnung kann eine Störung bei Google sein. Der Kalender wird `stale`, die
   letzten Termine und Validatoren bleiben erhalten und werden weiter ausgeliefert. Der Zeitpunkt der
   ersten Ablehnung steht in `revocationSuspectedAt`; jeder erfolgreiche Abruf (auch 304 oder
-  unveränderter Hash) und jeder Quellenwechsel setzt ihn zurück. Die Dauer regelt
+  unveränderter Hash), jeder von Google ausgelieferte, aber unbrauchbare Feed (beschädigt, zu groß,
+  kein Kalenderinhalt) und jeder Quellenwechsel setzt ihn zurück. Ein Timeout, ein Netzfehler, 5xx
+  oder 429 belegen nichts und lassen ihn stehen, damit Termine eines tatsächlich entzogenen Kalenders
+  die Schonfrist nicht überdauern. Die Dauer regelt
   `PUBLIC_CALENDAR_REVOCATION_GRACE_HOURS` (Standard 24, höchstens 168; `0` löscht sofort).
 - **Freigabe entzogen** (404/410/403 nach Ablauf der Schonfrist oder bei einem Kalender, der noch
   nie ausgeliefert wurde): Google-Status `revoked`/`unavailable`, importierte Termine gelöscht, aus dem
