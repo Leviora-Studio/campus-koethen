@@ -734,12 +734,13 @@ export class TimetableSyncService {
       // A class is CONFIRMED only by its own clean answer: no upstream
       // `errors`, and at least one lesson in a day object for exactly that
       // class. A class answering with NO_DATA days only is an empty answer,
-      // and an empty answer never deletes the last good plan (AGENTS.md §4).
-      // Only a confirmed class may lose links below, and only on the dates
-      // its answer carried a day object for. Anything else leaves its stored
+      // and an empty answer never deletes the last good plan (AGENTS.md §4):
+      // it confirms no date, in that school year or any other. Only a
+      // confirmed class may lose links below, and only on the dates its
+      // answer carried a day object for. Anything else leaves its stored
       // plan untouched — without aborting the run for every other class.
       const confirmedDays = new Map<string, Set<string>>();
-      const unconfirmedGroupIds = new Set<string>();
+      const faultyGroupIds = new Set<string>();
       for (const context of contexts) {
         const catalogue = await this.client.fetchClasses(context.id);
         if (catalogue.classes.length === 0) {
@@ -758,7 +759,7 @@ export class TimetableSyncService {
           if ((classEntries.errors?.length ?? 0) > 0) {
             // A response the source itself flags as faulty is not evidence of
             // anything, including the lessons it does carry.
-            unconfirmedGroupIds.add(externalId);
+            faultyGroupIds.add(externalId);
             continue;
           }
           days.push(...classEntries.days);
@@ -767,13 +768,15 @@ export class TimetableSyncService {
             const covered = confirmedDays.get(externalId) ?? new Set<string>();
             for (const day of own) covered.add(day.date);
             confirmedDays.set(externalId, covered);
-          } else {
-            unconfirmedGroupIds.add(externalId);
           }
         }
       }
-      // A class confirmed for one semester but not for another is not confirmed.
-      for (const externalId of unconfirmedGroupIds) confirmedDays.delete(externalId);
+      // A faulty answer in one school year leaves the class unconfirmed in
+      // every year: the source may reuse a class id across them.
+      for (const externalId of faultyGroupIds) confirmedDays.delete(externalId);
+      const unconfirmedGroupIds = new Set(
+        [...requestedGroupIds].filter((externalId) => !confirmedDays.has(externalId)),
+      );
 
       const { entries, rejected, unreadable } = this.normalize(days);
       const received = days.reduce((sum, day) => sum + day.gridEntries.length, 0);

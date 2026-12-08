@@ -83,7 +83,7 @@ function matchesValue(value: unknown, condition: unknown): boolean {
   });
 }
 
-function createStore(groups: StoredGroup[]) {
+function createStore(groups: StoredGroup[], yearIds: number[] = [49]) {
   const entries = new Map<string, StoredEntry>();
   let links: StoredLink[] = [];
   let created = 0;
@@ -220,14 +220,14 @@ function createStore(groups: StoredGroup[]) {
       update: runUpdate,
     },
     timetableContext: {
-      findMany: jest.fn().mockResolvedValue([
-        {
-          id: 'context-49',
-          externalId: '49',
+      findMany: jest.fn().mockResolvedValue(
+        yearIds.map((yearId) => ({
+          id: `context-${yearId}`,
+          externalId: String(yearId),
           validFrom: new Date('2026-04-07T00:00:00.000Z'),
           validTo: new Date('2026-09-30T00:00:00.000Z'),
-        },
-      ]),
+        })),
+      ),
     },
     timetableGroup: {
       // Catalogue rows carry no public names here, so the derived alias
@@ -344,8 +344,15 @@ const GROUPS: StoredGroup[] = [
   { id: 'group-b', source: 'webuntis', externalId: String(CLASS_B), active: true },
 ];
 
-function harness(responses: Record<number, EntriesResponse>) {
-  const store = createStore(GROUPS);
+/**
+ * [responses] answer for each class in the one school year; [byYear], when
+ * given, answers per school year instead, each covering the whole window.
+ */
+function harness(
+  responses: Record<number, EntriesResponse>,
+  byYear?: Record<number, Record<number, EntriesResponse>>,
+) {
+  const store = createStore(GROUPS, byYear ? Object.keys(byYear).map(Number) : undefined);
   const client = {
     fetchClasses: jest.fn(async () => ({
       resourceType: 'CLASS',
@@ -355,8 +362,8 @@ function harness(responses: Record<number, EntriesResponse>) {
       })),
     })),
     fetchEntries: jest.fn(
-      async (_yearId: number, _from: string, _to: string, classId: number) =>
-        responses[classId] ?? response([day(classId, [])]),
+      async (yearId: number, _from: string, _to: string, classId: number) =>
+        (byYear ? byYear[yearId] : responses)?.[classId] ?? response([day(classId, [])]),
     ),
   } as unknown as WebUntisClient;
   const service = new TimetableSyncService(store.prisma, client, {
@@ -495,6 +502,61 @@ describe('TimetableSyncService group links', () => {
 
       expect(store.entry('8001')).toBeUndefined();
       expect(store.groupsOf('8003')).toEqual(['group-b']);
+    });
+
+    it('withdraws a lesson of a class whose other school year lists none of its lessons', async () => {
+      // Two school years overlap the window and reuse the class ids. An empty
+      // answer in one of them says nothing about the other, where the class
+      // confirmed its plan and no longer lists 7009.
+      const { store, service } = harness(
+        {},
+        {
+          49: {
+            [CLASS_A]: response([day(CLASS_A, [lesson(7001)])]),
+            [CLASS_B]: response([day(CLASS_B, [lesson(8001)])]),
+          },
+          51: {
+            [CLASS_A]: response([day(CLASS_A, [])]),
+            [CLASS_B]: response([day(CLASS_B, [])]),
+          },
+        },
+      );
+      store.seed('7009', ['group-a']);
+
+      const outcome = await service.syncEntries(RANGE.from, RANGE.to);
+
+      expect(outcome.status).toBe('success');
+      expect(store.entry('7009')).toBeUndefined();
+      expect(store.groupsOf('7001')).toEqual(['group-a']);
+      expect(store.runUpdate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ status: 'success', groupsUnconfirmed: 0 }),
+        }),
+      );
+    });
+
+    it('keeps the plan of a class whose answer in another school year reports errors', async () => {
+      const { store, service } = harness(
+        {},
+        {
+          49: {
+            [CLASS_A]: response([day(CLASS_A, [lesson(7001)])]),
+            [CLASS_B]: response([day(CLASS_B, [lesson(8001)])]),
+          },
+          51: {
+            [CLASS_A]: response(
+              [day(CLASS_A, [])],
+              [{ code: 'SOME_UPSTREAM_ERROR', message: 'synthetic upstream error for tests' }],
+            ),
+            [CLASS_B]: response([day(CLASS_B, [lesson(8001)])]),
+          },
+        },
+      );
+      store.seed('7009', ['group-a']);
+
+      await service.syncEntries(RANGE.from, RANGE.to);
+
+      expect(store.groupsOf('7009')).toEqual(['group-a']);
     });
 
     it('records how many classes stayed unconfirmed on an otherwise successful run', async () => {
