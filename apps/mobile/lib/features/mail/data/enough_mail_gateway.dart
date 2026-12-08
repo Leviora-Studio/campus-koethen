@@ -19,10 +19,8 @@ import '../domain/mail_notification_check.dart';
 import 'html_to_text.dart';
 import 'mime_content_id.dart';
 
-import 'package:html/parser.dart' as html_parser;
-
 import '../domain/mail_image_source.dart';
-import '../domain/mail_html_limits.dart';
+import 'mail_html_vetting.dart';
 import 'mail_mime_builder.dart';
 
 /// The single boundary to enough_mail.
@@ -519,7 +517,7 @@ class EnoughMailGateway implements MailGateway {
         if (message == null) {
           throw const MailFailure(MailFailureKind.protocol);
         }
-        return _toDetail(message, includeAttachmentBytes);
+        return await _toDetail(message, includeAttachmentBytes);
       });
     });
   }
@@ -564,7 +562,7 @@ class EnoughMailGateway implements MailGateway {
               includeAttachmentBytes: includeAttachmentBytes,
             );
             if (message != null) {
-              details[uid] = _toDetail(message, includeAttachmentBytes);
+              details[uid] = await _toDetail(message, includeAttachmentBytes);
             }
           } catch (error) {
             // A refused or unparseable message only costs itself: it is
@@ -1249,10 +1247,10 @@ class EnoughMailGateway implements MailGateway {
       model.MailAddress(email: address.email, name: address.personalName),
   ];
 
-  model.MailMessageDetail _toDetail(
+  Future<model.MailMessageDetail> _toDetail(
     MimeMessage m,
     bool includeAttachmentBytes,
-  ) {
+  ) async {
     final MailAddress? from = m.from?.firstOrNull ?? m.sender;
     final String? plain = m.decodeTextPlainPart();
     final String? decodedHtml = m.decodeTextHtmlPart();
@@ -1262,17 +1260,21 @@ class EnoughMailGateway implements MailGateway {
             decodedHtml.length <= 1024 * 1024
         ? decodedHtml
         : null;
-    // Only HTML of sane depth is parsed into a DOM — here for its pictures,
-    // later by the renderer. Deeper HTML still yields the text body, through
-    // the linear stripper, and is shown as that text.
-    final String? html =
-        boundedHtml != null && !exceedsMailHtmlNesting(boundedHtml)
-        ? boundedHtml
-        : null;
+    // Only HTML whose parsed tree the background check found sane is kept —
+    // for its pictures here, for the renderer later. Anything else still
+    // yields the text body, through the linear stripper, and is shown as
+    // that text.
+    final List<String>? imageSources = boundedHtml == null
+        ? null
+        : await vetMailHtml(boundedHtml);
+    final String? html = imageSources == null ? null : boundedHtml;
     final String body = (plain != null && plain.trim().isNotEmpty)
         ? normalizeMailBody(plain)
         : htmlToPlainText(boundedHtml);
-    final Map<String, Uint8List> inlineImages = _inlineImages(m, html);
+    final Map<String, Uint8List> inlineImages = _inlineImages(
+      m,
+      imageSources ?? const <String>[],
+    );
     return model.MailMessageDetail(
       id: (m.uid ?? m.sequenceId ?? 0).toString(),
       subject: m.decodeSubject() ?? '',
@@ -1295,12 +1297,14 @@ class EnoughMailGateway implements MailGateway {
     );
   }
 
-  Map<String, Uint8List> _inlineImages(MimeMessage message, String? html) {
-    if (html == null) return const {};
+  Map<String, Uint8List> _inlineImages(
+    MimeMessage message,
+    List<String> imageSources,
+  ) {
     final images = <String, Uint8List>{};
     int remainingBytes = 8 * 1024 * 1024;
-    for (final image in html_parser.parse(html).querySelectorAll('img')) {
-      final String? id = mailImageContentId(image.attributes['src']);
+    for (final String source in imageSources) {
+      final String? id = mailImageContentId(source);
       if (id == null || images.containsKey(id)) continue;
       final MimePart? part = findMimePartByContentId(message, id);
       if (!isSupportedMailImage(part?.mediaType.text)) continue;

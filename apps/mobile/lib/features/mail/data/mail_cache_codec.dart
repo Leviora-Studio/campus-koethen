@@ -74,6 +74,9 @@ abstract final class MailCacheCodec {
     'richBodyChecked': d.richBodyChecked,
     'inlineImagesResolved': true,
     if (d.html != null) 'html': d.html,
+    // A detail only ever carries HTML whose parsed tree was checked: the
+    // gateway keeps no other, and entries without this mark lose theirs.
+    if (d.html != null) 'htmlTreeChecked': true,
     if (d.inlineImages.isNotEmpty)
       'inlineImages': d.inlineImages.map(
         (key, value) => MapEntry(key, base64Encode(value)),
@@ -93,14 +96,23 @@ abstract final class MailCacheCodec {
         cc: _list(json['cc']).map(addressFrom).toList(),
         date: _date(json['date']),
         body: (json['body'] as String?) ?? '',
-        html: json['html'] as String?,
+        html: _hasUncheckedHtml(json) ? null : json['html'] as String?,
         richBodyChecked:
             (json['richBodyChecked'] == true || json['html'] is String) &&
-            !_hasUnresolvedInlineImages(json),
+            !_hasUnresolvedInlineImages(json) &&
+            !_hasUncheckedHtml(json),
         inlineImages: _map(json['inlineImages'])
             .map((key, value) => MapEntry(key, base64Decode(value as String))),
         attachments: _list(json['attachments']).map(attachmentFrom).toList(),
       );
+
+  /// Entries written before the gateway checked the parsed tree of a mail's
+  /// HTML in the background may carry a body any sender built to freeze the
+  /// parser. Their HTML is never handed out — the text body still is — and
+  /// opening the message loads it once more from the server, where it is
+  /// checked and stored with the mark.
+  static bool _hasUncheckedHtml(Map<String, dynamic> json) =>
+      json['html'] is String && json['htmlTreeChecked'] != true;
 
   /// Entries written before embedded `cid:` pictures could be resolved
   /// carry HTML that references them but no picture bytes. Reporting such an

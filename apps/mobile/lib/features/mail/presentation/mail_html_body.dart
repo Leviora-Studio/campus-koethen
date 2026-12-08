@@ -50,15 +50,22 @@ class _MailHtmlBodyState extends ConsumerState<MailHtmlBody> {
   bool _showHistory = false;
 
   static MailHtmlSplit _parse(String? source) {
-    // A message cached before the gateway refused such HTML can still carry
-    // it. Nothing to render means the plain text body is shown instead.
-    if (source != null && exceedsMailHtmlNesting(source)) {
-      return (main: const <dom.Node>[], history: const <dom.Node>[]);
+    // The gateway parsed this HTML in the background and kept it only when
+    // its tree was sane. The same measure, iterative and cheap, runs again
+    // before the recursive walk, so nothing it missed can overflow the
+    // stack. Nothing to render means the plain text body is shown instead.
+    const MailHtmlSplit nothing = (main: <dom.Node>[], history: <dom.Node>[]);
+    if (source == null) return nothing;
+    if (exceedsMailHtmlNesting(source)) return nothing;
+    final dom.Document document = html.parse(source);
+    if (domExceedsMailHtmlNesting(
+      document,
+      maxNodes: mailHtmlNodeBudget(source),
+    )) {
+      return nothing;
     }
-    final dom.Element? body = html.parse(source ?? '').body;
-    return body == null
-        ? (main: const <dom.Node>[], history: const <dom.Node>[])
-        : splitHtmlHistory(body);
+    final dom.Element? body = document.body;
+    return body == null ? nothing : splitHtmlHistory(body);
   }
 
   @override

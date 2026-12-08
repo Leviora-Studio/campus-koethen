@@ -43,6 +43,17 @@ void main() {
       );
     });
 
+    test('quotes an original too deep to parse safely as its text', () {
+      final String html = _quote(
+        html: <String>[
+          for (int i = 0; i < 600; i++) '<div><b data-n="$i"></div>',
+        ].join(),
+      ).html('Danke');
+
+      expect(html, contains('Zeile eins<br>Zeile zwei'));
+      expect(html, isNot(contains('data-n')));
+    });
+
     test('quotes a plain-text original line by line', () {
       final String html = _quote().html('Danke');
 

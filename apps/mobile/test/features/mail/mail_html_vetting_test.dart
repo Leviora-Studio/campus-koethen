@@ -1,0 +1,87 @@
+// Campi Anhalt App · AGPL-3.0-only
+// Copyright © 2026 Leviora Studio and Jona Loreen Sommer
+
+import 'package:campus_koethen/features/mail/data/mail_html_vetting.dart';
+import 'package:campus_koethen/features/mail/domain/mail_html_limits.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:html/dom.dart' as dom;
+import 'package:html/parser.dart' as html_parser;
+
+/// Bodies whose tree the parser builds far deeper than their tags suggest.
+/// Any sender can mail them; a scan of the tags alone is fooled by each.
+final Map<String, String> _fooling = <String, String>{
+  'end tags hidden in comments': '<div><!--</div>-->' * 600,
+  'end tags hidden in quoted attributes': '<div title="</div>">' * 600,
+  'end tags hidden in style blocks': '<div><style></div></style>' * 600,
+  'an end tag the parser ignores past a block': '<span><div></span>' * 300,
+  'formatting elements the parser reopens': <String>[
+    for (int i = 0; i < 600; i++) '<div><b data-n="$i"></div>',
+  ].join(),
+};
+
+void main() {
+  test('an ordinary newsletter is kept, with the pictures it names', () async {
+    expect(
+      await vetMailHtml(
+        '<table><tr><td><p>Demo<img src="cid:logo@demo"></td></tr></table>'
+        '<img src="https://example.test/x.png"><img alt="none">',
+      ),
+      <String>['cid:logo@demo', 'https://example.test/x.png'],
+    );
+  });
+
+  test('a body the linear estimate already refuses is not parsed', () async {
+    expect(await vetMailHtml('${'<div>' * 20000}x'), isNull);
+  });
+
+  group('the tree the parser really builds decides', () {
+    _fooling.forEach((String name, String body) {
+      test(name, () async {
+        expect(
+          domExceedsMailHtmlNesting(html_parser.parse(body)),
+          isTrue,
+          reason: 'the fixture must really be too deep',
+        );
+        expect(await vetMailHtml(body), isNull);
+      });
+    });
+  });
+
+  test('a body the parser multiplies into far more nodes than it has '
+      'characters is not kept', () async {
+    // Each `</div>` closes the `<b>` inside it; the parser reopens every one
+    // of them in the next div. The tree stays shallow and grows quadratic.
+    final String body = <String>[
+      for (int i = 0; i < 400; i++) '<div><b data-n="$i"></div>',
+    ].join();
+    expect(
+      domExceedsMailHtmlNesting(html_parser.parse(body)),
+      isFalse,
+      reason: 'shallow enough: only the number of nodes is at fault',
+    );
+
+    expect(await vetMailHtml(body), isNull);
+  });
+
+  test('HTML that outlasts its time limit is not kept', () async {
+    expect(
+      await vetMailHtml('<p>Demo</p>' * 20000, timeLimit: Duration.zero),
+      isNull,
+    );
+  });
+
+  test('measuring a tree too deep to walk recursively is safe', () {
+    final dom.Element root = dom.Element.tag('div');
+    dom.Element current = root;
+    for (int i = 0; i < 100000; i++) {
+      final dom.Element child = dom.Element.tag('div');
+      current.append(child);
+      current = child;
+    }
+    expect(domExceedsMailHtmlNesting(root), isTrue);
+    expect(
+      domExceedsMailHtmlNesting(html_parser.parse('<p>a</p><p>b</p>')),
+      isFalse,
+    );
+  });
+}

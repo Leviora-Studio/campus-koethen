@@ -1,6 +1,8 @@
 // Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
+import 'package:html/dom.dart' as dom;
+
 /// How deep a mail's HTML may nest before it is shown as plain text.
 ///
 /// Any sender can choose a body, and it arrives with the automatic prefetch.
@@ -11,9 +13,19 @@
 /// dozen levels.
 const int maxMailHtmlNesting = 512;
 
-// Linear by construction: `[^<>]` stops at the next angle bracket, so no
-// character is scanned from more than one start position.
-final RegExp _tagPattern = RegExp(r'<(/?)([A-Za-z][A-Za-z0-9:-]*)[^<>]*>');
+/// The nodes the parser may add beyond one per character of the source: the
+/// `html`, `head` and `body` it always creates, the `tbody` and `tr` of a
+/// table written without them.
+const int mailHtmlImpliedNodeAllowance = 1024;
+
+// Linear: the lookahead lets a tag name end in one place only, and `[^<>]`
+// stops at the next angle bracket, so a start position scans no further than
+// the next bracket. Without the lookahead, `<d` followed by a long run of
+// letters is tried at every split between the name and the rest — seconds
+// for a few ten thousand letters.
+final RegExp _tagPattern = RegExp(
+  r'<(/?)([A-Za-z][A-Za-z0-9:-]*)(?![A-Za-z0-9:-])[^<>]*>',
+);
 
 /// Elements that never contain anything.
 const Set<String> _voidElements = <String>{
@@ -28,24 +40,75 @@ const Set<String> _optionalEndElements = <String>{
   'colgroup', 'option', 'optgroup', 'rb', 'rt', 'rtc', 'rp',
 };
 
-/// Whether [html] nests deeper than [limit] levels, judged in one linear pass
-/// over its tags without building a DOM.
+/// Whether [html] obviously nests deeper than [limit] levels, judged in one
+/// linear pass over its tags without building a DOM.
 ///
-/// An estimate on the safe side: an unclosed container counts as open for the
-/// rest of the body, so sloppy markup can only make it refuse earlier.
+/// A cheap first refusal, not the authority: the parser builds its tree by
+/// rules no scan of the tags can follow — it reopens formatting elements,
+/// ignores end tags inside comments, quoted attributes and style blocks.
+/// Whether a tree is sane is decided on the parsed tree itself
+/// ([domExceedsMailHtmlNesting]).
 bool exceedsMailHtmlNesting(String html, {int limit = maxMailHtmlNesting}) {
-  int depth = 0;
+  final List<String> open = <String>[];
+  final Map<String, int> openByName = <String, int>{};
   for (final RegExpMatch tag in _tagPattern.allMatches(html)) {
     final String name = tag.group(2)!.toLowerCase();
     if (_voidElements.contains(name) || _optionalEndElements.contains(name)) {
       continue;
     }
-    if (tag.group(0)!.endsWith('/>')) continue;
     if (tag.group(1)!.isNotEmpty) {
-      if (depth > 0) depth--;
-    } else if (++depth > limit) {
-      return true;
+      // The parser ignores an end tag with nothing of its name open; one
+      // that matches closes everything opened inside that element as well.
+      if ((openByName[name] ?? 0) == 0) continue;
+      String closed;
+      do {
+        closed = open.removeLast();
+        openByName[closed] = openByName[closed]! - 1;
+      } while (closed != name);
+      continue;
+    }
+    // A slash closes an element only inside SVG or MathML: `<div/>` opens a
+    // div like any `<div>`.
+    if (tag.group(0)!.endsWith('/>') &&
+        ((openByName['svg'] ?? 0) > 0 || (openByName['math'] ?? 0) > 0)) {
+      continue;
+    }
+    open.add(name);
+    openByName[name] = (openByName[name] ?? 0) + 1;
+    if (open.length > limit) return true;
+  }
+  return false;
+}
+
+/// Whether the parsed tree under [root] nests deeper than [limit] levels or,
+/// when [maxNodes] is given, holds more nodes than that.
+///
+/// The parser can build far more than its source spells out: it reopens the
+/// formatting elements a block closed in every block that follows, so a
+/// shallow-looking body of a few kilobytes can become a hundred thousand
+/// nodes. Ordinary HTML yields at most a node per character of its source
+/// and a few the parser adds ([mailHtmlImpliedNodeAllowance]).
+///
+/// Iterative, so measuring a tree too deep to walk recursively cannot itself
+/// overflow the stack; it stops at the first node over either limit.
+bool domExceedsMailHtmlNesting(
+  dom.Node root, {
+  int limit = maxMailHtmlNesting,
+  int? maxNodes,
+}) {
+  final List<(dom.Node, int)> pending = <(dom.Node, int)>[(root, 0)];
+  int seen = 0;
+  while (pending.isNotEmpty) {
+    final (dom.Node node, int depth) = pending.removeLast();
+    if (depth > limit) return true;
+    if (maxNodes != null && ++seen > maxNodes) return true;
+    for (final dom.Node child in node.nodes) {
+      pending.add((child, depth + 1));
     }
   }
   return false;
 }
+
+/// The node budget of a mail whose HTML source is [html].
+int mailHtmlNodeBudget(String html) =>
+    html.length + mailHtmlImpliedNodeAllowance;

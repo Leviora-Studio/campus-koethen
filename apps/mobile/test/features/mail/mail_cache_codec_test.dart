@@ -99,7 +99,52 @@ void main() {
     );
   });
 
+  group('HTML cached before its parsed tree was checked', () {
+    final Map<String, dynamic> unchecked = <String, dynamic>{
+      'id': '7',
+      'subject': 'Demo',
+      'from': <String, dynamic>{'email': 'demo@example.test'},
+      'to': <dynamic>[],
+      'cc': <dynamic>[],
+      'body': 'Demo',
+      'richBodyChecked': true,
+      'inlineImagesResolved': true,
+      'html': '<p>Demo</p>',
+      'attachments': <dynamic>[],
+    };
+
+    test('is never rendered and makes the message load once more', () {
+      final MailMessageDetail decoded = MailCacheCodec.detailFrom(unchecked);
+
+      expect(decoded.html, isNull, reason: 'any sender chose this HTML');
+      expect(decoded.richBodyChecked, isFalse);
+      expect(decoded.body, 'Demo', reason: 'the text stays readable offline');
+    });
+
+    test('is kept once a checked copy has been stored', () {
+      const MailMessageDetail checked = MailMessageDetail(
+        id: '7',
+        subject: 'Demo',
+        from: MailAddress(email: 'demo@example.test'),
+        to: <MailAddress>[],
+        date: null,
+        body: 'Demo',
+        html: '<p>Demo</p>',
+      );
+      final MailMessageDetail decoded = MailCacheCodec.detailFrom(
+        Map<String, dynamic>.from(
+          jsonDecode(jsonEncode(MailCacheCodec.detail(checked))) as Map,
+        ),
+      );
+
+      expect(decoded.html, '<p>Demo</p>');
+      expect(decoded.richBodyChecked, isTrue);
+    });
+  });
+
   group('embedded pictures cached before they could be resolved', () {
+    // These entries already carry the tree check, so only the picture rule
+    // is under test here.
     Map<String, dynamic> legacy(String html) => <String, dynamic>{
       'id': '7',
       'subject': 'Demo',
@@ -109,6 +154,7 @@ void main() {
       'body': 'Demo',
       'richBodyChecked': true,
       'html': html,
+      'htmlTreeChecked': true,
       'attachments': <dynamic>[],
     };
 

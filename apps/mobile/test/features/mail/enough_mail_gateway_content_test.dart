@@ -369,6 +369,27 @@ void main() {
     },
   );
 
+  test('a body whose parsed tree is too deep loads as text, however its tags '
+      'read', () async {
+    // `</span>` seems to close the div inside it; the parser ignores it, as
+    // a div stands in the way. The tree grows two levels per repetition.
+    final String deep =
+        '${'<span><div></span>' * 300}'
+        '<p>Demo Text</p><img src="cid:image001.png@01DA0000.00000000">';
+    final EnoughMailGateway gateway = await gatewayFor(<int, _Message>{
+      10: _signature(withPdf: false, html: deep),
+    });
+
+    final MailMessageDetail detail = await gateway.fetchMessage(
+      _credentials,
+      id: '10',
+    );
+
+    expect(detail.body, 'Demo Text');
+    expect(detail.html, isNull);
+    expect(detail.inlineImages, isEmpty);
+  });
+
   group('embedded signature images', () {
     for (final bool download in <bool>[true, false]) {
       test('show inline and are no attachment '

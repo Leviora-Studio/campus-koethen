@@ -132,5 +132,33 @@ void main() {
     test('unclosed containers do add up', () {
       expect(exceedsMailHtmlNesting('${'<span>' * 5000}x'), isTrue);
     });
+
+    test('a tag name that never ends is judged in linear time', () {
+      expect(
+        _linear(() => exceedsMailHtmlNesting('<d${'a' * 200000}')),
+        isFalse,
+      );
+    });
+
+    test('a slash does not close an ordinary element: <div/> opens a div', () {
+      expect(exceedsMailHtmlNesting('<div/>' * 1000), isTrue);
+      expect(exceedsMailHtmlNesting('<br/>' * 1000), isFalse);
+      expect(
+        exceedsMailHtmlNesting('<svg>${'<path d="M0 0"/>' * 1000}</svg>'),
+        isFalse,
+        reason: 'inside SVG a slash does close the element',
+      );
+    });
+
+    test('an end tag with nothing of its name open closes nothing', () {
+      expect(exceedsMailHtmlNesting('<div></b>' * 1000), isTrue);
+    });
+
+    test('an end tag closes what was opened inside its element', () {
+      expect(
+        exceedsMailHtmlNesting('<div><span><a href="x">y</div>' * 1000),
+        isFalse,
+      );
+    });
   });
 }

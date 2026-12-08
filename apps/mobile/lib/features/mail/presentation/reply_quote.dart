@@ -8,6 +8,7 @@ import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html_parser;
 import 'package:meta/meta.dart';
 
+import '../domain/mail_html_limits.dart';
 import '../domain/mail_image_source.dart';
 import '../domain/mail_message.dart';
 import 'compose_draft.dart' show quotedBody;
@@ -73,13 +74,23 @@ class ReplyQuote {
   /// or left out — never a reference the recipient cannot resolve.
   ({String html, List<OutgoingInlineImage> images}) _prepared() {
     final String? source = original.html;
-    if (source == null) {
+    final dom.Document? document =
+        source == null || exceedsMailHtmlNesting(source)
+        ? null
+        : html_parser.parse(source);
+    // Measured before the recursive walks below; a tree too deep or too
+    // large to walk is quoted as the original's text.
+    if (document == null ||
+        domExceedsMailHtmlNesting(
+          document,
+          maxNodes: mailHtmlNodeBudget(source!),
+        )) {
       return (
         html: '<div>${_textToHtml(original.body)}</div>',
         images: const <OutgoingInlineImage>[],
       );
     }
-    final dom.Element? body = html_parser.parse(source).body;
+    final dom.Element? body = document.body;
     if (body == null) {
       return (html: '', images: const <OutgoingInlineImage>[]);
     }

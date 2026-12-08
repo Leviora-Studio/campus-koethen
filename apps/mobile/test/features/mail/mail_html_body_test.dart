@@ -52,6 +52,32 @@ void main() {
     expect(_text('Tief'), findsNothing);
   });
 
+  testWidgets('a body whose parsed tree is too deep falls back to its text', (
+    tester,
+  ) async {
+    // The tags read shallow: `</span>` seems to close the div inside it,
+    // but the parser ignores it.
+    await _pumpHtml(tester, '${'<span><div></span>' * 300}Tief');
+
+    expect(tester.takeException(), isNull);
+    expect(_text('Demo'), findsOneWidget);
+    expect(_text('Tief'), findsNothing);
+  });
+
+  testWidgets('a body the parser multiplies into far more nodes than it '
+      'has characters falls back to its text', (tester) async {
+    // A `</div>` closes the `<b>` inside it, and the parser reopens all of
+    // them in the next div: 400 lines become some 80,000 elements.
+    await _pumpHtml(
+      tester,
+      '${<String>[for (int i = 0; i < 400; i++) '<div><b data-n="$i"></div>'].join()}Tief',
+    );
+
+    expect(tester.takeException(), isNull);
+    expect(_text('Demo'), findsOneWidget);
+    expect(_text('Tief'), findsNothing);
+  });
+
   testWidgets('shows an embedded banner and signature link in the mail body', (
     tester,
   ) async {
