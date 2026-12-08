@@ -222,11 +222,12 @@ gebaut.
 
 - News entstehen ausschließlich in Strapi und werden über Draft & Publish veröffentlicht.
 - Eine News kann mehreren Kanälen zugeordnet sein und erscheint dennoch **nur einmal** in der Liste.
-- Startkanäle: `campus-news` („Campus News“) und `fb5-news` („FB5 News“), beide
-  `defaultSubscribed = true`.
+- Startkanäle: `campus-news` („Campus News“) und `fb5-news` („FB5 News“), beide standardmäßig
+  abonniert.
 - Ein **neuer Kanal in Strapi erscheint ohne Flutter-Codeänderung** in der App.
-- `defaultSubscribed` wird pro Kanal **genau einmal** ausgewertet — beim erstmaligen Auftauchen.
-  Bewusst deaktivierte Kanäle bleiben deaktiviert, auch über App-Neustarts hinweg.
+- Jeder Kanal wird beim erstmaligen Auftauchen **genau einmal** angewählt; `defaultSubscribed`
+  bleibt zur Kompatibilität im DTO, wird aber nicht mehr ausgewertet. Bewusst deaktivierte Kanäle
+  bleiben deaktiviert, auch über App-Neustarts hinweg.
 - Sind **alle** Kanäle deaktiviert, zeigt die App einen klaren Empty State und lädt **nicht**
   stillschweigend „alle News“.
 - Inaktive Kanäle verschwinden aus der Auswahl, ohne gespeicherte Präferenzen zu beschädigen. Die
@@ -320,8 +321,9 @@ gebaut.
   Daten und wird nie an das Backend übertragen.
 - Eine neue Quelle bedeutet: ein Wert in `CalendarSource`, ein Mapper und eine Verdrahtung im
   Aggregator. Mehr nicht.
-- **Kalenderauswahl:** `defaultSubscribed` wird pro Slug **genau einmal** ausgewertet — beim
-  erstmaligen Auftauchen. Bewusst deaktivierte Kalender bleiben deaktiviert; ein Backend-Update
+- **Kalenderauswahl:** Öffentliche Kalender folgen der gemeinsamen Kanalauswahl; ein Kanal wird
+  beim erstmaligen Auftauchen **genau einmal** angewählt, `defaultSubscribed` wird nicht mehr
+  ausgewertet. Bewusst deaktivierte Kalender bleiben deaktiviert; ein Backend-Update
   überschreibt die Auswahl nie; keine Auswahl bedeutet keine öffentlichen Termine, niemals „alle".
 - Ein neuer öffentlicher Kalender erscheint **ohne App- und ohne Backend-Änderung**, sobald er in
   Strapi veröffentlicht und einmal erfolgreich synchronisiert wurde.

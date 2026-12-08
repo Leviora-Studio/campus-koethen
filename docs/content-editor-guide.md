@@ -69,7 +69,7 @@ Oben rechts im Editor wird die Locale umgeschaltet. Wichtig:
 | `colorHex`          | `#RRGGBB`; Farbe der Beiträge **und** der Kalendertermine                                 |
 | `sortOrder`         | kleinere Zahl steht weiter oben                                                           |
 | `isActive`          | sichtbar in der App                                                                       |
-| `defaultSubscribed` | beim **ersten** Auftauchen automatisch abonniert                                          |
+| `defaultSubscribed` | ohne Wirkung in der aktuellen App (jeder neue Kanal ist zunächst abonniert)               |
 | `publicCalendar`    | optional, 1:1-Zuordnung zu einem redaktionellen Kalender (Google-Import optional)         |
 | `location`          | optional, Standort des Kanals (z. B. Köthen); siehe [Standort anlegen](#standort-anlegen) |
 
@@ -88,9 +88,10 @@ Ein neuer Kanal erscheint **ohne App-Update und ohne Code-Änderung**. Vor der
 Veröffentlichung die englische Beschreibung ergänzen und beide Sprachfassungen
 prüfen.
 
-> `defaultSubscribed` wirkt pro Kanal **genau einmal** — beim ersten Mal, wenn
-> die App den Slug sieht. Wer den Kanal danach abwählt, behält das. Ein
-> nachträgliches Umschalten holt niemanden zurück.
+> Die App abonniert jeden Kanal **genau einmal** — beim ersten Mal, wenn sie
+> den Slug sieht, unabhängig von `defaultSubscribed`. Wer den Kanal danach
+> abwählt, behält das. Ein neuer Kanal erscheint daher bei allen zunächst
+> ausgewählt.
 
 ### Kanal stilllegen
 

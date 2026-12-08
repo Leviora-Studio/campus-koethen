@@ -208,8 +208,9 @@ Nur **aktive** Kanäle, sortiert nach `sortOrder`, dann `name`.
 }
 ```
 
-`slug` ist stabil und **nicht** lokalisiert. `defaultSubscribed` wird vom Client pro Slug
-**genau einmal** ausgewertet — beim erstmaligen Auftauchen. `publicCalendarSlug` verknüpft einen
+`slug` ist stabil und **nicht** lokalisiert. Die App wählt jeden Kanal beim erstmaligen Auftauchen
+**genau einmal** an; eine bewusste Abwahl bleibt erhalten. `defaultSubscribed` bleibt zur
+Kompatibilität im DTO, wird von der aktuellen App aber nicht mehr ausgewertet. `publicCalendarSlug` verknüpft einen
 Kanal 1:1 mit einem öffentlichen Google-Kalender.
 
 `location` ist der Standort des Kanals, oder `null`, solange keiner (oder nur ein stillgelegter)
