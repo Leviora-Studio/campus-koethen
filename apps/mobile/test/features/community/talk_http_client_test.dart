@@ -285,6 +285,12 @@ void main() {
       expect(request.followRedirects, isFalse);
     });
 
+    test('names the login "Campi Anhalt (Chats)"', () {
+      // Login Flow v2 shows this name in the browser and names the app
+      // password after it, so it stays short.
+      expect(kTalkUserAgent, 'Campi Anhalt (Chats)');
+    });
+
     test('sends a user agent of printable ASCII only', () {
       // dart:io writes each UTF-16 code unit of a header as one byte, so
       // "ö" leaves the device as the Latin-1 byte 0xF6. The university's

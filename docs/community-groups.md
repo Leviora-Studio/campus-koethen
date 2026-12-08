@@ -193,7 +193,7 @@ Wie bei Moodle ([`moodle.md`](moodle.md) § 3), zentral und nicht umgehbar:
   Downloads bilden ihre Adresse ohnehin ausschließlich aus der eigenen, geprüften Nutzer-ID.
 - **Redirects werden nie mit Zugangsdaten verfolgt**; ein `3xx` wird abgelehnt.
 - Header `OCS-APIRequest: true`, `Accept: application/json`, Basic-Auth mit Login-Name und
-  App-Passwort. Ein aussagekräftiger User-Agent (`Campi Anhalt (Community-Gruppen)`), damit
+  App-Passwort. Ein aussagekräftiger User-Agent (`Campi Anhalt (Chats)`), damit
   das Gerät in Nextcloud unter „Geräte & Sitzungen“ erkennbar ist. Der User-Agent besteht nur
   aus druckbarem ASCII: `dart:io` sendet ein „ö“ als einzelnes Latin-1-Byte, und die
   Hochschul-Nextcloud beantwortet den Start von Login Flow v2 darauf mit `500`.

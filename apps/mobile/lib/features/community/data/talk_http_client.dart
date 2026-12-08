@@ -32,9 +32,9 @@ import 'talk_parsers.dart';
 /// "Devices & sessions" in Nextcloud. Login Flow v2 names the app password
 /// after the user agent of the starting request.
 ///
-/// ASCII only, hence "Koethen": dart:io sends a header's code units as raw
-/// bytes, and the university's Nextcloud answers a Latin-1 "ö" with 500.
-const String kTalkUserAgent = 'Campi Anhalt (Community-Gruppen)';
+/// ASCII only: dart:io sends a header's code units as raw bytes, and the
+/// university's Nextcloud answers a Latin-1 "ö" with 500.
+const String kTalkUserAgent = 'Campi Anhalt (Chats)';
 
 const Duration kTalkConnectTimeout = Duration(seconds: 15);
 const Duration kTalkReceiveTimeout = Duration(seconds: 30);
