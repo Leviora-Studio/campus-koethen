@@ -6,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html_parser;
 
+import '../../support/parse_time.dart';
+
 /// Every node under [root], counted without recursion.
 int _nodes(dom.Node root) {
   int count = 0;
@@ -16,6 +18,13 @@ int _nodes(dom.Node root) {
   }
   return count;
 }
+
+/// A moment, in parses of 42 kB of ordinary HTML (see `parse_time.dart`).
+///
+/// With their guards, the inputs below take up to 50 such parses; without,
+/// the fastest of them took about 200 and most took thousands. A budget in
+/// milliseconds failed whenever the whole suite ran on a busy machine.
+const int _moment = 150;
 
 void main() {
   test('a quiet parser keeps no list of the errors in its input', () {
@@ -87,11 +96,11 @@ void main() {
       ),
     ]) {
       test('$name are refused before the parse', () {
-        final Stopwatch watch = Stopwatch()..start();
-        final dom.DocumentFragment? fragment = parseBoundedHtmlFragment(source);
-
-        expect(fragment, isNull);
-        expect(watch.elapsed, lessThan(const Duration(milliseconds: 300)));
+        expect(parseBoundedHtmlFragment(source), isNull);
+        expectWithinReferenceParses(
+          () => parseBoundedHtmlFragment(source),
+          parses: _moment,
+        );
       });
     }
 
@@ -112,28 +121,28 @@ void main() {
       ('a body end', '${'<body><div></body>' * 3500}${'</p>' * 24990}'),
     ]) {
       test('elements left open by $name cost no more than a moment', () {
-        final Stopwatch watch = Stopwatch()..start();
-        final dom.DocumentFragment? fragment = parseBoundedHtmlFragment(source);
-
-        expect(fragment, isNull);
-        expect(watch.elapsed, lessThan(const Duration(milliseconds: 300)));
+        expect(parseBoundedHtmlFragment(source), isNull);
+        expectWithinReferenceParses(
+          () => parseBoundedHtmlFragment(source),
+          parses: _moment,
+        );
       });
     }
 
     test('content moved out of a table costs no more than a moment', () {
-      final Stopwatch watch = Stopwatch()..start();
-      parseBoundedHtmlFragment('<table>${'x<br>' * 19000}');
-
-      expect(watch.elapsed, lessThan(const Duration(milliseconds: 300)));
+      expectWithinReferenceParses(
+        () => parseBoundedHtmlFragment('<table>${'x<br>' * 19000}'),
+        parses: _moment,
+      );
     });
 
     test('tens of thousands of top-level nodes cost no more than a moment', () {
       // The parser's own fragment parse moves each of them out of its root
       // one at a time, searching the root's list every time.
-      final Stopwatch watch = Stopwatch()..start();
-      parseBoundedHtmlFragment('x<br>' * 19000);
-
-      expect(watch.elapsed, lessThan(const Duration(milliseconds: 200)));
+      expectWithinReferenceParses(
+        () => parseBoundedHtmlFragment('x<br>' * 19000),
+        parses: _moment,
+      );
     });
 
     test('a whole exported page keeps its title and styles where they stand, '
@@ -194,11 +203,10 @@ void main() {
       ),
     ]) {
       test('$name costs no more than a moment', () {
-        final Stopwatch watch = Stopwatch()..start();
-        parseBoundedHtmlFragment(source);
-        parseBoundedHtml(source);
-
-        expect(watch.elapsed, lessThan(const Duration(milliseconds: 300)));
+        expectWithinReferenceParses(() {
+          parseBoundedHtmlFragment(source);
+          parseBoundedHtml(source);
+        }, parses: _moment);
       });
     }
 
@@ -220,10 +228,7 @@ void main() {
           parseBoundedHtml,
           parseBoundedHtmlFragment,
         ]) {
-          final Stopwatch watch = Stopwatch()..start();
-          parse(source);
-
-          expect(watch.elapsed, lessThan(const Duration(milliseconds: 300)));
+          expectWithinReferenceParses(() => parse(source), parses: _moment);
         }
       });
     }
@@ -245,10 +250,10 @@ void main() {
       // element it passes on its way down the open elements.
       final String name = 'x' * 128;
       final String source = '<svg>${'<$name>' * 500}${'</y>' * 3900}';
-      final Stopwatch watch = Stopwatch()..start();
-      parseBoundedHtmlFragment(source);
-
-      expect(watch.elapsed, lessThan(const Duration(milliseconds: 300)));
+      expectWithinReferenceParses(
+        () => parseBoundedHtmlFragment(source),
+        parses: _moment,
+      );
     });
 
     test('ordinary names, doctypes and annotations are not refused', () {
