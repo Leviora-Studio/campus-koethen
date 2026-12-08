@@ -32,6 +32,7 @@ Map<String, dynamic> _canteen(String slug) => <String, dynamic>{
 class _Server {
   Object? body;
   bool fail = false;
+  int statusCode = 200;
 
   FakeHttpAdapter get adapter => FakeHttpAdapter((RequestOptions options) {
     if (fail) {
@@ -40,9 +41,13 @@ class _Server {
         type: DioExceptionType.connectionError,
       );
     }
-    return FakeHttpResponse(body);
+    return FakeHttpResponse(body, statusCode: statusCode);
   });
 }
+
+Map<String, dynamic> _error(String code) => <String, dynamic>{
+  'error': <String, dynamic>{'status': 404, 'code': code, 'message': 'Demo'},
+};
 
 Future<Loaded<List<Canteen>>> _load(_Server server, ContentCache cache) =>
     CachedEndpoint(
@@ -114,6 +119,42 @@ void main() {
     expect(loaded.value, isEmpty);
     final CacheEntry? stored = await cache.read(_cacheKey);
     expect(stored!.payload['data'], isEmpty);
+  });
+
+  test(
+    'a resource the API says is gone is dropped, not served offline',
+    () async {
+      // A contact area taken down in the CMS: its staff data must not stay
+      // visible under an "offline" notice until the cache happens to evict it.
+      server
+        ..statusCode = 404
+        ..body = _error('CANTEEN_NOT_FOUND');
+
+      await expectLater(
+        _load(server, cache),
+        throwsA(
+          isA<ApiFailure>().having(
+            (ApiFailure f) => f.kind,
+            'kind',
+            ApiFailureKind.notFound,
+          ),
+        ),
+      );
+      expect(await cache.read(_cacheKey), isNull);
+    },
+  );
+
+  test('a 404 that names no resource still falls back to the cache', () async {
+    // A route the edge or an older API does not know says nothing about
+    // the content; the last good copy stays.
+    server
+      ..statusCode = 404
+      ..body = _error('NOT_FOUND');
+
+    final Loaded<List<Canteen>> loaded = await _load(server, cache);
+
+    expect(loaded.fromCache, isTrue);
+    expect(loaded.value, hasLength(2));
   });
 
   test('a broken cached envelope is not served as an empty list', () async {

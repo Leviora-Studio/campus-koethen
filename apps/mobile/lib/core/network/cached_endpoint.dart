@@ -3,6 +3,7 @@
 
 import '../cache/content_cache.dart';
 import 'api_client.dart';
+import 'api_failure.dart';
 import 'api_meta.dart';
 import 'json.dart';
 import 'loaded.dart';
@@ -66,6 +67,13 @@ class CachedEndpoint {
       if (writeToCache) await _writeCache(cacheKey, response);
       return loaded;
     } catch (error) {
+      if (_isGone(error)) {
+        // The API named this resource and said it does not exist — taken
+        // down in the CMS, say. That is an answer, not an outage: the copy
+        // goes, rather than staying visible as "offline" until evicted.
+        await _deleteCache(cacheKey);
+        rethrow;
+      }
       if (!allowCacheFallback) rethrow;
       final Loaded<T>? cached = await _readCache<T>(cacheKey, parse);
       if (cached != null) return cached;
@@ -88,6 +96,24 @@ class CachedEndpoint {
       throw const FormatException('List payload is not a JSON array');
     }
     return value;
+  }
+
+  /// A 404 with a resource-specific code (`CONTACT_AREA_NOT_FOUND`, …). The
+  /// generic `NOT_FOUND` of an unknown route — the edge's default deny, an
+  /// older API — says nothing about the content and keeps the fallback.
+  static bool _isGone(Object error) =>
+      error is ApiFailure &&
+      error.kind == ApiFailureKind.notFound &&
+      error.code != null &&
+      error.code != 'NOT_FOUND' &&
+      error.code!.endsWith('_NOT_FOUND');
+
+  Future<void> _deleteCache(String cacheKey) async {
+    try {
+      await cache.delete(cacheKey);
+    } catch (_) {
+      // Best effort, like every cache access here.
+    }
   }
 
   Future<void> _writeCache(
