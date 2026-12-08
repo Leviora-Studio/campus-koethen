@@ -3,6 +3,7 @@
 
 import 'dart:async';
 
+import 'package:campus_koethen/core/documents/temporary_copies.dart';
 import 'package:campus_koethen/core/prefs/settings_controller.dart';
 import 'package:campus_koethen/core/locale/locale_mode.dart';
 import 'package:campus_koethen/features/community/application/community_providers.dart';
@@ -513,6 +514,34 @@ void main() {
       );
     },
   );
+
+  // The copies of shared documents and picked files used to be swept while
+  // the services were still signing out, so a copy written meanwhile stayed.
+  test('the plaintext copies go once every service is signed out', () async {
+    final _Fixtures fixtures = _Fixtures();
+    await fixtures.signInAll();
+    final List<String> steps = <String>[];
+    final ProviderContainer container = ProviderContainer(
+      overrides: <Override>[
+        ...fixtures.overrides,
+        universityIdentityStoreProvider.overrideWithValue(
+          fixtures.identityStore,
+        ),
+        temporaryPlaintextCopiesCleanerProvider.overrideWithValue(() async {
+          steps.add(
+            'sweep after mail ${fixtures.mailStore.clears}, '
+            'Moodle ${fixtures.moodleStore.clears}, '
+            'grades ${fixtures.gradeStore.clears}',
+          );
+        }),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await container.read(signOutEverywhereServiceProvider).signOutAll();
+
+    expect(steps, <String>['sweep after mail 1, Moodle 1, grades 1']);
+  });
 
   test(
     'complete deletion waits for an in-flight + and wipes its result',

@@ -3,6 +3,7 @@
 
 import 'dart:io';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'document_share_service.dart';
@@ -124,3 +125,10 @@ Future<void> _removeMatching(
     }
   }
 }
+
+/// [clearTemporaryPlaintextCopies] for a complete deletion.
+final Provider<Future<void> Function()>
+temporaryPlaintextCopiesCleanerProvider = Provider<Future<void> Function()>(
+  (Ref ref) =>
+      () => clearTemporaryPlaintextCopies(),
+);

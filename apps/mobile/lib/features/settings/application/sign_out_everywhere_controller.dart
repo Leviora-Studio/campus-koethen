@@ -68,10 +68,18 @@ class SignOutEverywhereService {
   }
 
   Future<SignOutEverywhereResult> _signOutAllAfterPendingOperations() async {
-    // Copies of shared documents (grade reports, attachments) and of picked
-    // files belong to no single service. Removing them is best effort and
-    // never fails.
-    unawaited(clearTemporaryPlaintextCopies());
+    try {
+      return await _signOutServices();
+    } finally {
+      // Copies of shared documents (grade reports, attachments) and of
+      // picked files belong to no single service. They go once every
+      // service has signed out, so a copy written meanwhile goes too. Best
+      // effort and never fails; a large cache is not waited for.
+      unawaited(_ref.read(temporaryPlaintextCopiesCleanerProvider)());
+    }
+  }
+
+  Future<SignOutEverywhereResult> _signOutServices() async {
     final List<DirectServiceSignOutOutcome> outcomes =
         <DirectServiceSignOutOutcome>[];
     for (final DirectService service in DirectService.values) {
