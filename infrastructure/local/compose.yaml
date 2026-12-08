@@ -60,6 +60,9 @@ services:
     image: campus-app-cms:local
     restart: unless-stopped
     logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
     depends_on:
       postgres:
         condition: service_healthy
@@ -111,6 +114,9 @@ services:
     image: campus-app-backend:local
     restart: unless-stopped
     logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
     depends_on:
       postgres:
         condition: service_healthy
@@ -156,6 +162,9 @@ services:
     image: campus-app-backend:local
     restart: unless-stopped
     logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
     command: ['node', 'dist/worker.js']
     # The worker shares the API image but serves no HTTP, so the image's
     # liveness probe would always fail. Disable it rather than report a
@@ -203,6 +212,8 @@ services:
       WEBUNTIS_LOOKAHEAD_DAYS: ${WEBUNTIS_LOOKAHEAD_DAYS:-28}
       WEBUNTIS_STALE_AFTER_MINUTES: ${WEBUNTIS_STALE_AFTER_MINUTES:-1800}
       CANTEEN_SYNC_ON_BOOT: ${CANTEEN_SYNC_ON_BOOT:-true}
+      SPORTS_ENABLED: ${SPORTS_ENABLED:-false}
+      SPORTS_SYNC_ON_BOOT: ${SPORTS_SYNC_ON_BOOT:-false}
 
 volumes:
   postgres-data:

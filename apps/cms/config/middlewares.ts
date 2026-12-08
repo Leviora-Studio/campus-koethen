@@ -19,6 +19,7 @@ import { UPLOAD_SIZE_LIMIT_BYTES, validatedUploadSizeLimit } from './plugins';
  */
 const config = ({ env }: Core.Config.Shared.ConfigParams): Core.Config.Middlewares => [
   'strapi::errors',
+  'global::security-response',
   'strapi::security',
   {
     name: 'strapi::cors',
