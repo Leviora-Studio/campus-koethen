@@ -20,6 +20,8 @@ import 'package:campus_koethen/features/nextcloud/domain/nextcloud_account.dart'
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../support/paced_body.dart';
+
 // Synthetic demo credential — never a real account.
 const NextcloudCredential _credential = NextcloudCredential(
   server: 'https://cloud.hs-anhalt.de',
@@ -296,6 +298,71 @@ void main() {
         client.rooms(_credential),
         throwsA(const TalkFailure(TalkFailureKind.invalidResponse)),
       );
+    });
+
+    // Talk answers used to be read in full and only then measured, so a
+    // broken or hostile answer filled the memory of a phone, and of the
+    // background isolate that fetches chat hints, before it was refused.
+    group('an answer larger than any Talk list', () {
+      TalkHttpClient pacedClient(PacedBody body, {int status = 200}) {
+        final Dio dio = talkDio()
+          ..httpClientAdapter = PacedAdapter(
+            (_) => body.response(status, 'application/json'),
+          );
+        return TalkHttpClient(dio: dio);
+      }
+
+      test('is refused while it is still arriving', () async {
+        final PacedBody body = PacedBody(chunks: 200);
+
+        await expectLater(
+          pacedClient(body).rooms(_credential),
+          throwsA(const TalkFailure(TalkFailureKind.invalidResponse)),
+        );
+        expect(await body.stoppedAfterRefusal(), isTrue);
+      });
+
+      test('is refused unread when it says so up front', () async {
+        final PacedBody body = PacedBody(chunks: 200);
+        final Dio dio = talkDio()
+          ..httpClientAdapter = PacedAdapter(
+            (_) =>
+                body.response(200, 'application/json', length: 200 * 64 * 1024),
+          );
+
+        await expectLater(
+          TalkHttpClient(dio: dio).rooms(_credential),
+          throwsA(const TalkFailure(TalkFailureKind.invalidResponse)),
+        );
+        expect(await body.stoppedAfterRefusal(), isTrue);
+        // Dio may have taken a chunk or two from the network already; a read
+        // up to the limit would have taken 128.
+        expect(body.sent, lessThan(16));
+      });
+
+      test('as a group picture is refused while it is arriving', () async {
+        final PacedBody body = PacedBody(chunks: 100);
+        final Dio dio = talkDio()
+          ..httpClientAdapter = PacedAdapter(
+            (_) => body.response(200, 'image/png'),
+          );
+
+        await expectLater(
+          TalkHttpClient(dio: dio).avatar(_credential, 'abcd2345'),
+          throwsA(const TalkFailure(TalkFailureKind.tooLarge)),
+        );
+        expect(await body.stoppedAfterRefusal(), isTrue);
+      });
+
+      test('stops arriving when its status already refuses it', () async {
+        final PacedBody body = PacedBody(chunks: 200);
+
+        await expectLater(
+          pacedClient(body, status: 503).rooms(_credential),
+          throwsA(const TalkFailure(TalkFailureKind.serviceUnavailable)),
+        );
+        expect(await body.stoppedAfterRefusal(), isTrue);
+      });
     });
 
     test('leaving as the last moderator is classified', () async {

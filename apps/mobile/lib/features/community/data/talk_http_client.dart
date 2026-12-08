@@ -44,7 +44,11 @@ const Duration kTalkLongPollTimeout = Duration(seconds: 45);
 const int kTalkLongPollSeconds = 30;
 
 /// Upper bound of one JSON answer. Talk lists are far smaller.
-const int _maxBodyCharacters = 8 * 1024 * 1024;
+const int _maxBodyBytes = 8 * 1024 * 1024;
+
+/// Upper bound of an answer the client does not read, such as an error page.
+/// Anything longer is cut off rather than taken in.
+const int _maxDiscardedBytes = 64 * 1024;
 
 /// Talk scales group pictures down; anything larger is not one.
 const int _maxAvatarBytes = 4 * 1024 * 1024;
@@ -177,38 +181,37 @@ class TalkHttpClient implements TalkApi {
       throw const TalkFailure(TalkFailureKind.tlsOrHostRejected);
     }
     _checkCredential(credential);
-    final Response<String> response;
-    try {
-      response = await _dio.requestUri<String>(
-        uri,
-        data: form ?? (body == null ? null : jsonEncode(body)),
-        cancelToken: cancelToken,
-        options: Options(
-          method: method,
-          responseType: ResponseType.plain,
-          contentType: body == null ? null : Headers.jsonContentType,
-          receiveTimeout: receiveTimeout,
-          followRedirects: false,
-          headers: _headers(credential),
-        ),
-      );
-    } on DioException catch (error) {
-      throw _mapDio(error);
-    }
+    final (Response<ResponseBody> response, CancelToken transfer) = await _send(
+      uri,
+      Options(
+        method: method,
+        contentType: body == null ? null : Headers.jsonContentType,
+        receiveTimeout: receiveTimeout,
+        headers: _headers(credential),
+      ),
+      data: form ?? (body == null ? null : jsonEncode(body)),
+      cancelToken: cancelToken,
+    );
     final int status = response.statusCode ?? 0;
     if (emptyStatuses.contains(status)) {
+      await _discard(response, transfer);
       return (data: null, headers: response.headers, status: status);
     }
     final TalkFailureKind? special = statusFailures[status];
-    if (special != null) throw TalkFailure(special);
-    _checkStatus(status);
-    final String text = response.data ?? '';
-    if (text.length > _maxBodyCharacters) {
-      throw const TalkFailure(TalkFailureKind.invalidResponse);
+    if (special != null || status < 200 || status >= 300) {
+      await _discard(response, transfer);
+      if (special != null) throw TalkFailure(special);
+      _checkStatus(status);
     }
+    final Uint8List bytes = await _readCapped(
+      response,
+      transfer,
+      _maxBodyBytes,
+      const TalkFailure(TalkFailureKind.invalidResponse),
+    );
     try {
       return (
-        data: ocsData(jsonDecode(text)),
+        data: ocsData(jsonDecode(utf8.decode(bytes))),
         headers: response.headers,
         status: status,
       );
@@ -216,6 +219,102 @@ class TalkHttpClient implements TalkApi {
       rethrow;
     } catch (_) {
       throw const TalkFailure(TalkFailureKind.invalidResponse);
+    }
+  }
+
+  /// Sends one request whose answer arrives as a stream.
+  ///
+  /// The answer is read by [_readCapped] or [_discard], never in full by Dio:
+  /// a broken or hostile answer would otherwise fill the memory of the phone,
+  /// or of the background isolate that fetches chat hints, before anything
+  /// could measure it. The returned token stops the transfer; it follows
+  /// [cancelToken], so the caller can still cancel.
+  Future<(Response<ResponseBody>, CancelToken)> _send(
+    Uri uri,
+    Options options, {
+    Object? data,
+    CancelToken? cancelToken,
+  }) async {
+    final CancelToken transfer = CancelToken();
+    if (cancelToken != null) {
+      if (cancelToken.isCancelled) transfer.cancel();
+      unawaited(
+        cancelToken.whenCancel.then((_) {
+          if (!transfer.isCancelled) transfer.cancel();
+        }),
+      );
+    }
+    try {
+      final Response<ResponseBody> response = await _dio
+          .requestUri<ResponseBody>(
+            uri,
+            data: data,
+            cancelToken: transfer,
+            options: options.copyWith(
+              responseType: ResponseType.stream,
+              followRedirects: false,
+            ),
+          );
+      return (response, transfer);
+    } on DioException catch (error) {
+      throw _mapDio(error);
+    }
+  }
+
+  /// Reads at most [max] bytes of [response]. A longer answer is refused
+  /// with [tooLarge] while it is still arriving: Dio keeps reading a body it
+  /// handed out until its request is canceled, so [transfer] is what stops
+  /// the transfer.
+  static Future<Uint8List> _readCapped(
+    Response<ResponseBody> response,
+    CancelToken transfer,
+    int max,
+    TalkFailure tooLarge,
+  ) async {
+    final ResponseBody? body = response.data;
+    if (body == null) return Uint8List(0);
+    final int? declared = int.tryParse(
+      response.headers.value(Headers.contentLengthHeader)?.trim() ?? '',
+    );
+    final BytesBuilder bytes = BytesBuilder(copy: false);
+    try {
+      if (declared != null && declared > max) throw tooLarge;
+      await for (final Uint8List chunk in body.stream) {
+        if (bytes.length + chunk.length > max) throw tooLarge;
+        bytes.add(chunk);
+      }
+    } on TalkFailure {
+      transfer.cancel('refused');
+      rethrow;
+    } on DioException catch (error) {
+      transfer.cancel('refused');
+      throw _mapDio(error);
+    } catch (error) {
+      transfer.cancel('refused');
+      throw TalkFailure(
+        error is SocketException || error is HttpException
+            ? TalkFailureKind.networkUnavailable
+            : TalkFailureKind.unknown,
+      );
+    }
+    return bytes.takeBytes();
+  }
+
+  /// Lets a short unread answer finish, so its connection can be used again,
+  /// and cuts off a long one.
+  static Future<void> _discard(
+    Response<ResponseBody> response,
+    CancelToken transfer,
+  ) async {
+    try {
+      await _readCapped(
+        response,
+        transfer,
+        _maxDiscardedBytes,
+        const TalkFailure(TalkFailureKind.invalidResponse),
+      );
+    } on TalkFailure {
+      // Nothing of it was needed.
     }
   }
 
@@ -415,29 +514,28 @@ class TalkHttpClient implements TalkApi {
       throw const TalkFailure(TalkFailureKind.tlsOrHostRejected);
     }
     _checkCredential(credential);
-    final Response<List<int>> response;
-    try {
-      response = await _dio.requestUri<List<int>>(
-        uri,
-        options: Options(
-          method: 'GET',
-          responseType: ResponseType.bytes,
-          followRedirects: false,
-          headers: <String, String>{
-            ..._headers(credential),
-            HttpHeaders.acceptHeader: 'image/png, image/jpeg',
-          },
-        ),
-      );
-    } on DioException catch (error) {
-      throw _mapDio(error);
+    final (Response<ResponseBody> response, CancelToken transfer) = await _send(
+      uri,
+      Options(
+        method: 'GET',
+        headers: <String, String>{
+          ..._headers(credential),
+          HttpHeaders.acceptHeader: 'image/png, image/jpeg',
+        },
+      ),
+    );
+    final int status = response.statusCode ?? 0;
+    if (status < 200 || status >= 300) {
+      await _discard(response, transfer);
+      _checkStatus(status);
     }
-    _checkStatus(response.statusCode ?? 0);
-    final List<int> bytes = response.data ?? const <int>[];
-    if (bytes.length > _maxAvatarBytes) {
-      throw const TalkFailure(TalkFailureKind.tooLarge);
-    }
-    return _isRasterImage(bytes) ? Uint8List.fromList(bytes) : null;
+    final Uint8List bytes = await _readCapped(
+      response,
+      transfer,
+      _maxAvatarBytes,
+      const TalkFailure(TalkFailureKind.tooLarge),
+    );
+    return _isRasterImage(bytes) ? bytes : null;
   }
 
   /// PNG or JPEG by signature; the declared content type is not trusted.
@@ -1144,22 +1242,14 @@ class TalkHttpClient implements TalkApi {
     if (!talkAllows(uri)) {
       throw const TalkFailure(TalkFailureKind.tlsOrHostRejected);
     }
-    try {
-      final Response<String> response = await _dio.requestUri<String>(
-        uri,
-        options: Options(
-          method: 'MKCOL',
-          responseType: ResponseType.plain,
-          followRedirects: false,
-          headers: _headers(credential),
-        ),
-      );
-      final int status = response.statusCode ?? 0;
-      // 405: the folder exists already.
-      if (status != 201 && status != 405) _checkStatus(status);
-    } on DioException catch (error) {
-      throw _mapDio(error);
-    }
+    final (Response<ResponseBody> response, CancelToken transfer) = await _send(
+      uri,
+      Options(method: 'MKCOL', headers: _headers(credential)),
+    );
+    await _discard(response, transfer);
+    final int status = response.statusCode ?? 0;
+    // 405: the folder exists already.
+    if (status != 201 && status != 405) _checkStatus(status);
   }
 
   static String _numbered(String name, int n) {
