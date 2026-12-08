@@ -1,4 +1,4 @@
-import { mergeCalendarEntries, parseEditorialEntry } from './calendar-entries';
+import { calendarPeriod, mergeCalendarEntries, parseEditorialEntry } from './calendar-entries';
 
 describe('editorial calendar entries', () => {
   const raw = {
@@ -49,6 +49,55 @@ describe('editorial calendar entries', () => {
       end: '2026-11-16T12:00:00Z',
     };
     expect(mergeCalendarEntries([editorial, post])).toEqual([post]);
+  });
+  describe('an all-day post entered as a Berlin time', () => {
+    // Strapi stores the 00:00 the editors enter as 22:00Z (CEST) or 23:00Z
+    // (CET) the evening before; its UTC date was a day early.
+    it.each([
+      ['CEST', '2026-06-30T22:00:00.000Z', '2026-07-01', '2026-07-02'],
+      ['CET', '2026-11-30T23:00:00.000Z', '2026-12-01', '2026-12-02'],
+    ])('lands on its own day (%s)', (_zone, start, day, next) => {
+      expect(calendarPeriod(start, start, true)).toEqual({
+        start: `${day}T00:00:00.000Z`,
+        end: `${next}T00:00:00.000Z`,
+      });
+    });
+
+    it('keeps the last day of an event ending 23:59', () => {
+      expect(calendarPeriod('2026-06-30T22:00:00.000Z', '2026-07-02T21:59:00.000Z', true)).toEqual({
+        start: '2026-07-01T00:00:00.000Z',
+        end: '2026-07-03T00:00:00.000Z',
+      });
+    });
+
+    it('reads an end at the next Berlin midnight as exclusive', () => {
+      expect(calendarPeriod('2026-06-30T22:00:00.000Z', '2026-07-02T22:00:00.000Z', true)).toEqual({
+        start: '2026-07-01T00:00:00.000Z',
+        end: '2026-07-03T00:00:00.000Z',
+      });
+    });
+
+    it('keeps a UTC-midnight date marker as it is', () => {
+      expect(calendarPeriod('2026-11-16T00:00:00Z', '2026-11-17T00:00:00Z', true)).toEqual({
+        start: '2026-11-16T00:00:00.000Z',
+        end: '2026-11-17T00:00:00.000Z',
+      });
+    });
+
+    it('matches its public-calendar twin', () => {
+      const google = parseEditorialEntry(
+        { ...raw, start: '2026-07-01T00:00:00Z', end: '2026-07-02T00:00:00Z', allDay: true },
+        'demo',
+        'cal',
+      )!;
+      const post = {
+        ...google,
+        id: 'post',
+        source: 'post' as const,
+        ...calendarPeriod('2026-06-30T22:00:00.000Z', '2026-06-30T22:00:00.000Z', true),
+      };
+      expect(mergeCalendarEntries([google, post])).toEqual([post]);
+    });
   });
   it('maps media through the Campus API and never exposes Strapi internals', () => {
     const entry = parseEditorialEntry(

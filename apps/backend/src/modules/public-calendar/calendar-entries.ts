@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { isAllowedAttachmentType, isAllowedMediaType, publicMediaUrl } from '../media/media.path';
+import { campusDayStart, campusToday } from '../../common/time/campus-date';
 import { computeEventKey } from './public-calendar.service';
 import { PublicCalendarEventDto } from './public-calendar.types';
 
@@ -83,14 +84,36 @@ export function parseEditorialEntry(
   };
 }
 
+const DAY_MS = 86_400_000;
+
+/**
+ * The civil date an all-day boundary stands for, as a UTC-midnight marker.
+ *
+ * A UTC-midnight value already is such a marker (Google, editorial calendar
+ * entries) and is kept. Any other instant is a Berlin time — an event post's
+ * 00:00 arrives as 22:00Z/23:00Z the evening before, whose UTC date was a day
+ * early — and is read as the Berlin day it falls on. An end inside its day
+ * (23:59) includes that day; an end at a Berlin midnight is exclusive already.
+ */
+function civilBoundary(value: Date, end: boolean): Date {
+  const marker = new Date(
+    Date.UTC(value.getUTCFullYear(), value.getUTCMonth(), value.getUTCDate()),
+  );
+  if (marker.getTime() === value.getTime()) return value;
+  const day = campusToday(value);
+  const civil = new Date(`${day}T00:00:00.000Z`);
+  if (!end || campusDayStart(day).getTime() === value.getTime()) return civil;
+  return new Date(civil.getTime() + DAY_MS);
+}
+
 /** All-day dates are civil dates; a missing/zero end means one full day. */
 export function calendarPeriod(start: string, end: string, allDay: boolean) {
   let from = new Date(start),
     to = new Date(end);
   if (allDay) {
-    from = new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth(), from.getUTCDate()));
-    to = new Date(Date.UTC(to.getUTCFullYear(), to.getUTCMonth(), to.getUTCDate()));
-    if (to <= from) to = new Date(from.getTime() + 86_400_000);
+    from = civilBoundary(from, false);
+    to = civilBoundary(to, true);
+    if (to <= from) to = new Date(from.getTime() + DAY_MS);
   }
   return { start: from.toISOString(), end: to.toISOString() };
 }
