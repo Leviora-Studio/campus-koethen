@@ -114,14 +114,19 @@ services:
       timeout: 5s
       retries: 10
       start_period: 10s
+    # Runs as the image's postgres user from the start (AGENTS.md §3), so no
+    # process in the container is root and it needs no capability at all. The
+    # entrypoint's root step only hands the data and socket directories to
+    # postgres; the named volume already belongs to it, from the image or
+    # from an earlier root start, and the socket tmpfs is world-writable.
+    # Verified with the pinned image on a fresh volume and on one first
+    # initialised the old way.
+    user: postgres
     security_opt:
       - no-new-privileges:true
-    # The image's entrypoint starts as root only to hand the data and socket
-    # directories to the postgres user, then drops to it: exactly these
-    # capabilities, nothing else. The root filesystem is read-only; Postgres
-    # writes only to its volume, its socket directory and /tmp.
+    # The root filesystem is read-only; Postgres writes only to its volume,
+    # its socket directory and /tmp.
     cap_drop: [ALL]
-    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
     read_only: true
     tmpfs:
       - /var/run/postgresql:size=1m

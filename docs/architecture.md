@@ -672,9 +672,10 @@ Digest ihres Multi-Plattform-Index gepinnt, nicht nur über den Tag; Tag und Dig
 gemeinsam geändert. Alle Dienste der Server-Compose-Dateien laufen mit `no-new-privileges`, ohne
 Linux-Capabilities (`cap_drop: [ALL]`) und auf einem schreibgeschützten Root-Dateisystem. Schreiben
 dürfen sie nur in ihre Volumes und in begrenzte `tmpfs`-Verzeichnisse: `/tmp` überall, zusätzlich
-`/opt/app/.tmp` im CMS und das Socket-Verzeichnis von Postgres. Allein der Postgres-Container
-erhält zurück, was sein Entrypoint braucht, um Daten- und Socket-Verzeichnis dem Benutzer
-`postgres` zu übergeben (`CHOWN`, `DAC_OVERRIDE`, `FOWNER`, `SETGID`, `SETUID`). Geprüft mit der
+`/opt/app/.tmp` im CMS und das Socket-Verzeichnis von Postgres. Auch Postgres läuft von Anfang an
+als Benutzer `postgres` (`user: postgres`) statt mit einem Root-Entrypoint und braucht damit keine
+einzige Capability mehr; geprüft mit dem gepinnten Image auf einem frischen Volume und auf einem,
+das noch mit Root-Entrypoint angelegt wurde (Daten bleiben erhalten). Geprüft mit der
 Server-Compose-Datei und lokal gebauten Images: Erstinitialisierung und Neustart der Datenbank,
 `db-init`, Migration, API, Worker, CMS mit Bild-Upload samt Bildvarianten, `rooms-sync --dry-run`
 und der Testdaten-Dry-Run.

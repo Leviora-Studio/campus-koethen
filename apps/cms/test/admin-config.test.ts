@@ -23,3 +23,12 @@ test('the admin NPS survey, which answers to Strapi’s analytics service, is of
   // does not cover the in-admin survey, so its flag must default to off too.
   assert.equal(adminConfig({ env: fakeEnv({}) }).flags?.nps, false);
 });
+
+test('Strapi AI is off, so no upload request carries more than one file', () => {
+  // Strapi AI sends content to a provider outside this deployment, and its
+  // upload dialog is the one admin path that puts several files into one
+  // request. The body limit (config/middlewares.ts) counts all files of a
+  // request together, so that dialog would refuse files the plain one takes.
+  // Strapi's own default for `admin.ai.enabled` is true.
+  assert.equal(adminConfig({ env: fakeEnv({}) }).ai?.enabled, false);
+});

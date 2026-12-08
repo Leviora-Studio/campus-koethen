@@ -46,8 +46,10 @@ const config = ({ env }: Core.Config.Shared.ConfigParams): Core.Config.Middlewar
     name: 'strapi::body',
     // Formidable's default allows 200 MiB. In formidable 2 the limit counts
     // the file data of the whole request, all files together, not each file:
-    // no request carries more than one upload may be. Formidable removes the
-    // partial file of a refused request itself.
+    // no request carries more than one upload may be. The admin (Strapi 5.65)
+    // sends one request per file; only the Strapi AI dialog bundles several,
+    // and Strapi AI is off (config/admin.ts). Formidable removes the partial
+    // file of a refused request itself.
     config: {
       formidable: {
         maxFileSize: validatedUploadSizeLimit(

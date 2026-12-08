@@ -33,12 +33,12 @@ services:
       timeout: 5s
       retries: 10
       start_period: 10s
+    # Same hardening as infrastructure/vps/compose.yaml: the postgres user
+    # from the start, no root process and no capability.
+    user: postgres
     security_opt:
       - no-new-privileges:true
-    # Same hardening as infrastructure/vps/compose.yaml: the entrypoint needs
-    # exactly these capabilities to hand its directories to postgres.
     cap_drop: [ALL]
-    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
     read_only: true
     tmpfs:
       - /var/run/postgresql:size=1m
