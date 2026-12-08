@@ -1,4 +1,5 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <!-- Die App ist ohne Netz funktionslos: sie lädt die Campus API und spricht
          für Mail, Noten, Moodle und Anträge direkt mit den offiziellen Anbietern.
          Ohne diese Zeile fehlt Release-Builds jede Netzwerkverbindung — die
@@ -10,6 +11,13 @@
     <!-- Requested when the user opens the contact-card QR scanner. -->
     <uses-permission android:name="android.permission.CAMERA"/>
     <uses-feature android:name="android.hardware.camera" android:required="false"/>
+    <!-- The camera plugin requires `camera.any` and asks for external storage,
+         from which the manifest merger adds read access without an SDK limit.
+         The scanner needs neither: no camera is required to install the app,
+         and nothing is read from or written to shared storage. -->
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" tools:replace="android:required"/>
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" tools:node="remove"/>
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" tools:node="remove"/>
     <!-- Only while the user records a chat voice message. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <uses-feature android:name="android.hardware.nfc" android:required="false"/>

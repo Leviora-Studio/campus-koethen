@@ -548,6 +548,16 @@ werden:
     Talk-Login und Widerruf, Verzeichnis, Beitritt, Chat, Erstellen mit Regeln und zweitem
     Moderator, Tags bearbeiten, Melden, Hintergrundhinweis. Offen sind außerdem der
     Feedback-Bereich „Gruppe melden“ im Gremiensystem sowie Kategorien und Rollenrechte in Strapi.
+11. **App-Store-Datenschutzangaben** — welche Daten im Sinne von Apple als „erhoben“ gelten
+    (etwa Name und Text im Feedback an das Gremiensystem, Reaktionen und Abstimmungen mit der
+    zufälligen Installationskennung) und wie sie im Privacy-Manifest
+    (`NSPrivacyCollectedDataTypes`) und in App Store Connect anzugeben sind. Die
+    Privacy-Manifeste von App und Widget deklarieren bisher nur die Gründe für `UserDefaults`
+    und `NSPrivacyTracking = false`.
+12. **Exportkontrolle (iOS)** — `ITSAppUsesNonExemptEncryption` ist bewusst nicht gesetzt. Die App
+    nutzt nicht nur die Verschlüsselung des Betriebssystems: TLS aus Dart läuft über das in Flutter
+    gebündelte BoringSSL, lokale Daten verschlüsselt hive_ce mit AES in Dart. Ob die Ausnahmen der
+    Exportkontrolle greifen, wird vor dem Setzen des Schlüssels geklärt.
 
 Der About-Screen verlinkt den [Quellcode](https://github.com/Leviora-Studio/campus-koethen) unter AGPL-3.0-only.
 
