@@ -147,8 +147,9 @@ class CaseDocumentDownloader {
         ),
       );
     } on DioException catch (error) {
-      // A type name, never the URL.
-      return DocumentUnavailable('dio-${error.type.name}');
+      // A 5xx is thrown here with its body already being read; a type name,
+      // never the URL.
+      return refuse(DocumentUnavailable('dio-${error.type.name}'));
     }
   }
 

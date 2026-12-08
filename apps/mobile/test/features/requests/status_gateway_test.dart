@@ -326,7 +326,7 @@ void main() {
         );
       }
 
-      for (final int status in <int>[302, 404]) {
+      for (final int status in <int>[302, 404, 503]) {
         test('a document answered $status', () async {
           final PacedBody body = PacedBody();
           final DocumentResult result = await fetchPaced(body, status);
