@@ -463,6 +463,18 @@ describe('PublicCalendarSyncService (integration)', () => {
       expect(await prisma.publicCalendarEvent.count()).toBe(1);
       expect(await sync.syncEvents()).toEqual([]);
     });
+    it('retires a removed Google calendar when only editorial calendars remain', async () => {
+      await seedReadyCalendar();
+      // The Google calendar is gone from Strapi; another calendar without a
+      // feed is still published, so the catalogue is complete and not empty.
+      strapi.de = [strapiEntry({ slug: 'nur-redaktionell', googleShareUrl: null })];
+      const outcome = await sync.syncCatalog();
+
+      expect(outcome.status).toBe('success');
+      const row = await prisma.publicCalendar.findUnique({ where: { slug: 'beispielkalender-a' } });
+      expect(row?.isActive).toBe(false);
+      expect(await sync.syncEvents()).toEqual([]);
+    });
     it('invalidates Google cache validators and readiness after a source change', async () => {
       await seedReadyCalendar();
       await prisma.publicCalendar.updateMany({

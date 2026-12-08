@@ -114,11 +114,14 @@ export class PublicCalendarSyncService {
       // An empty (or fully-rejected) catalogue is treated as suspect: it keeps
       // the last good read-model instead of deactivating every calendar.
       if (definitions.length === 0) {
-        // A catalogue made up only of editorial calendars is not suspect: those
-        // calendars simply have no Google feed, so their feed rows retire.
+        // A catalogue made up only of editorial calendars is not suspect: it
+        // was read completely and nothing in it names a Google feed. Every
+        // feed row Strapi owns retires — the editorial calendars' own and any
+        // Google calendar editors removed — exactly as the general branch
+        // below retires what is no longer published.
         if (editorialOnlySlugs.length && !rejected) {
           const stopped = await this.prisma.publicCalendar.updateMany({
-            where: { slug: { in: editorialOnlySlugs }, isActive: true, source: STRAPI_SOURCE },
+            where: { isActive: true, source: STRAPI_SOURCE },
             data: { isActive: false },
           });
           await this.finishRun(run.id, {
