@@ -200,6 +200,79 @@ void main() {
     expect(ticks, greaterThan(5));
   });
 
+  test('every answer is decoded in the background, within the time limit: '
+      'the token, a page, forums and a reply too', () async {
+    // A decoded answer of Moodle is a structure of any size anyone in a
+    // course can grow. With no time at all, nothing can be read anywhere —
+    // and nothing is read on the app's own isolate instead.
+    final FakeHtmlAdapter adapter = FakeHtmlAdapter((RequestOptions o) {
+      final Map<String, dynamic> data = o.data as Map<String, dynamic>;
+      return FakeHtmlResponse(switch (data['wsfunction']) {
+        null => '{"token":"tok-123"}',
+        'mod_page_get_pages_by_courses' =>
+          '{"pages":[{"id":3,"coursemodule":2,"course":1,'
+              '"content":"<p>Demo</p>","contentformat":1}]}',
+        'mod_forum_get_forums_by_courses' => '[]',
+        'mod_forum_add_discussion_post' =>
+          '{"postid":91,"post":{"id":91,"parentid":12,"discussionid":7},'
+              '"warnings":[]}',
+        _ => '{}',
+      });
+    });
+    final MoodleHttpClient client = MoodleHttpClient(
+      dio: Dio()..httpClientAdapter = adapter,
+      parseTimeLimit: Duration.zero,
+    );
+    final Matcher unread = throwsA(
+      const MoodleFailure(MoodleFailureKind.invalidResponse),
+    );
+
+    await expectLater(
+      client.requestToken(username: 'demo', password: 'demo'),
+      unread,
+    );
+    await expectLater(
+      client.getCoursePage(
+        token: 'demo',
+        courseId: 1,
+        moduleId: 2,
+        instanceId: 3,
+      ),
+      unread,
+    );
+    await expectLater(
+      client.getAnnouncements(token: 'demo', courseId: 1),
+      unread,
+    );
+    await expectLater(
+      client.replyToForumPost(
+        token: 'demo',
+        postId: 12,
+        discussionId: 7,
+        subject: 'Demo',
+        message: 'Demo',
+      ),
+      unread,
+    );
+
+    // Given time, the same answers read as before.
+    final MoodleHttpClient timely = clientWith(adapter);
+    expect(
+      await timely.requestToken(username: 'demo', password: 'demo'),
+      'tok-123',
+    );
+    expect(
+      await timely.getCoursePage(
+        token: 'demo',
+        courseId: 1,
+        moduleId: 2,
+        instanceId: 3,
+      ),
+      contains('Demo'),
+    );
+    expect(await timely.getAnnouncements(token: 'demo', courseId: 1), isEmpty);
+  });
+
   test('courses are read in the background as before', () async {
     final FakeHtmlAdapter adapter = FakeHtmlAdapter(
       (RequestOptions o) => const FakeHtmlResponse(

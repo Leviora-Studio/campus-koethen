@@ -73,7 +73,7 @@ class MoodleHttpClient implements MoodleApiClient {
         message.length > 50000) {
       throw const MoodleFailure(MoodleFailureKind.invalidResponse);
     }
-    final json = await _rest(token, 'mod_forum_add_discussion_post', {
+    final Object? answer = await _rest(token, 'mod_forum_add_discussion_post', {
       'postid': '$postId',
       'subject': subject.trim(),
       'message': message,
@@ -81,21 +81,10 @@ class MoodleHttpClient implements MoodleApiClient {
       'options[0][name]': 'discussionsubscribe',
       'options[0][value]': '0',
     });
-    if (json is! Map ||
-        json['postid'] is! int ||
-        (json['postid'] as int) <= 0 ||
-        json['warnings'] is! List ||
-        (json['warnings'] as List).isNotEmpty ||
-        json['post'] is! Map) {
-      throw const MoodleFailure(MoodleFailureKind.invalidResponse);
-    }
-    final post = json['post'] as Map;
-    if (post['id'] != json['postid'] ||
-        post['parentid'] != postId ||
-        post['discussionid'] != discussionId) {
-      throw const MoodleFailure(MoodleFailureKind.invalidResponse);
-    }
-    return json['postid'] as int;
+    return _readWith(answer, (
+      postId: postId,
+      discussionId: discussionId,
+    ), _replyPostIdOf);
   }
 
   @override
@@ -107,12 +96,12 @@ class MoodleHttpClient implements MoodleApiClient {
     if (forumId <= 0 || page < 0) {
       throw const MoodleFailure(MoodleFailureKind.invalidResponse);
     }
-    final json = await _rest(token, 'mod_forum_get_forum_discussions', {
-      'forumid': '$forumId',
-      'page': '$page',
-      'perpage': '25',
-    });
-    return _read(parseForumDiscussions, json);
+    final Object? answer = await _rest(
+      token,
+      'mod_forum_get_forum_discussions',
+      {'forumid': '$forumId', 'page': '$page', 'perpage': '25'},
+    );
+    return _read(answer, parseForumDiscussions);
   }
 
   @override
@@ -125,18 +114,21 @@ class MoodleHttpClient implements MoodleApiClient {
     if (courseId <= 0 || forumId <= 0 || discussionId <= 0) {
       throw const MoodleFailure(MoodleFailureKind.invalidResponse);
     }
-    final json = await _rest(token, 'mod_forum_get_discussion_posts', {
-      'discussionid': '$discussionId',
-      'sortby': 'created',
-      'sortdirection': 'ASC',
-      'includeinlineattachments': '0',
-    });
-    return _read(_forumPostsOf, (
-      json: json,
+    final Object? answer = await _rest(
+      token,
+      'mod_forum_get_discussion_posts',
+      {
+        'discussionid': '$discussionId',
+        'sortby': 'created',
+        'sortdirection': 'ASC',
+        'includeinlineattachments': '0',
+      },
+    );
+    return _readWith(answer, (
       courseId: courseId,
       forumId: forumId,
       discussionId: discussionId,
-    ));
+    ), _forumPostsOf);
   }
 
   static Dio _defaultDio() {
@@ -159,28 +151,28 @@ class MoodleHttpClient implements MoodleApiClient {
     required String username,
     required String password,
   }) async {
-    final Object? json = await _postForm(profile.tokenUrl, <String, String>{
+    final Object? answer = await _postForm(profile.tokenUrl, <String, String>{
       'username': username,
       'password': password,
       'service': profile.service,
     });
-    return parseToken(json);
+    return _read(answer, parseToken);
   }
 
   @override
   Future<MoodleSiteInfo> getSiteInfo(String token) async {
-    final Object? json = await _rest(token, 'core_webservice_get_site_info');
-    return _read(parseSiteInfo, json);
+    final Object? answer = await _rest(token, 'core_webservice_get_site_info');
+    return _read(answer, parseSiteInfo);
   }
 
   @override
   Future<List<MoodleCourse>> getCourses({required String token}) async {
-    final Object? json = await _rest(
+    final Object? answer = await _rest(
       token,
       'core_course_get_enrolled_courses_by_timeline_classification',
       <String, String>{'classification': 'inprogress'},
     );
-    return _read(parseCourses, json);
+    return _read(answer, parseCourses);
   }
 
   @override
@@ -188,12 +180,12 @@ class MoodleHttpClient implements MoodleApiClient {
     required String token,
     required int courseId,
   }) async {
-    final Object? json = await _rest(
+    final Object? answer = await _rest(
       token,
       'core_course_get_contents',
       <String, String>{'courseid': '$courseId'},
     );
-    return _read(parseSections, json);
+    return _read(answer, parseSections);
   }
 
   @override
@@ -206,17 +198,16 @@ class MoodleHttpClient implements MoodleApiClient {
     if (courseId <= 0 || moduleId <= 0 || instanceId <= 0) {
       throw const MoodleFailure(MoodleFailureKind.invalidResponse);
     }
-    final Object? json = await _rest(
+    final Object? answer = await _rest(
       token,
       'mod_page_get_pages_by_courses',
       <String, String>{'courseids[0]': '$courseId'},
     );
-    return parseCoursePage(
-      json,
+    return _readWith(answer, (
       courseId: courseId,
       moduleId: moduleId,
       instanceId: instanceId,
-    );
+    ), _coursePageOf);
   }
 
   @override
@@ -228,12 +219,12 @@ class MoodleHttpClient implements MoodleApiClient {
     for (int i = 0; i < courseIds.length; i++) {
       params['courseids[$i]'] = '${courseIds[i]}';
     }
-    final Object? json = await _rest(
+    final Object? answer = await _rest(
       token,
       'mod_assign_get_assignments',
       params,
     );
-    return _read(parseAssignments, json);
+    return _read(answer, parseAssignments);
   }
 
   @override
@@ -241,12 +232,12 @@ class MoodleHttpClient implements MoodleApiClient {
     required String token,
     required int assignmentId,
   }) async {
-    final Object? json = await _rest(
+    final Object? answer = await _rest(
       token,
       'mod_assign_get_submission_status',
       <String, String>{'assignid': '$assignmentId'},
     );
-    return _read(parseSubmissionStatus, json);
+    return _read(answer, parseSubmissionStatus);
   }
 
   @override
@@ -254,25 +245,20 @@ class MoodleHttpClient implements MoodleApiClient {
     required String token,
     required int courseId,
   }) async {
-    final Object? forumsJson = await _rest(
+    final Object? forums = await _rest(
       token,
       'mod_forum_get_forums_by_courses',
       <String, String>{'courseids[0]': '$courseId'},
     );
-    final List<int> newsForumIds = parseNewsForumIds(forumsJson);
+    final List<int> newsForumIds = await _read(forums, parseNewsForumIds);
     final List<MoodleAnnouncement> out = <MoodleAnnouncement>[];
     for (final int forumId in newsForumIds) {
-      final Object? discussionsJson = await _rest(
+      final Object? discussions = await _rest(
         token,
         'mod_forum_get_forum_discussions',
         <String, String>{'forumid': '$forumId'},
       );
-      out.addAll(
-        await _read(_discussionsOf, (
-          json: discussionsJson,
-          courseId: courseId,
-        )),
-      );
+      out.addAll(await _readWith(discussions, courseId, _discussionsOf));
     }
     return out;
   }
@@ -285,7 +271,7 @@ class MoodleHttpClient implements MoodleApiClient {
   }) async {
     final int fromSeconds =
         (from ?? DateTime.now()).millisecondsSinceEpoch ~/ 1000;
-    final Object? json = await _rest(
+    final Object? answer = await _rest(
       token,
       'core_calendar_get_action_events_by_timesort',
       <String, String>{
@@ -294,21 +280,37 @@ class MoodleHttpClient implements MoodleApiClient {
         'limittononsuspendedevents': '1',
       },
     );
-    return _read(parseDeadlines, json);
+    return _read(answer, parseDeadlines);
   }
 
-  /// [argument] — an answer from Moodle — read by [parse] in a background
-  /// isolate ([runIsolated]), or a [MoodleFailure] when that takes longer
-  /// than [parseTimeLimit].
+  /// [answer] — the body of a response from Moodle, as it arrived — decoded
+  /// and read by [parse] in a background isolate ([runIsolated]), or a
+  /// [MoodleFailure] when that takes longer than [parseTimeLimit].
   ///
-  /// Course editors write the HTML in descriptions, intros and posts, and
-  /// every field of it is reduced to text while it is read: at worst a
-  /// twentieth of a second each, several times that on a phone, for as many
-  /// fields as a course has. On the app's own isolate that froze it for the
-  /// whole sync.
-  Future<R> _read<A, R>(R Function(A) parse, A argument) async {
+  /// Everything about an answer is read there, from the JSON on: anyone in
+  /// a course can grow an answer, and course editors write the HTML in
+  /// descriptions, intros and posts, every field of which is reduced to text
+  /// while it is read — at worst a twentieth of a second each, several times
+  /// that on a phone, for as many fields as a course has. On the app's own
+  /// isolate that froze it for the whole sync. A failure Moodle reports in
+  /// the answer is thrown here as it was classified there.
+  Future<R> _read<R>(Object? answer, R Function(Object? json) parse) =>
+      _inBackground(_decodeThen<R>, (answer: answer, parse: parse));
+
+  /// [_read] for a [parse] that also needs what the request asked for.
+  Future<R> _readWith<A, R>(
+    Object? answer,
+    A request,
+    R Function(Object? json, A request) parse,
+  ) => _inBackground(_decodeThenWith<A, R>, (
+    answer: answer,
+    request: request,
+    parse: parse,
+  ));
+
+  Future<R> _inBackground<A, R>(R Function(A) work, A argument) async {
     try {
-      return await runIsolated(parse, argument, timeLimit: parseTimeLimit);
+      return await runIsolated(work, argument, timeLimit: parseTimeLimit);
     } on IsolatedWorkFailed {
       throw const MoodleFailure(MoodleFailureKind.invalidResponse);
     }
@@ -375,32 +377,8 @@ class MoodleHttpClient implements MoodleApiClient {
       throw const MoodleFailure(MoodleFailureKind.invalidResponse);
     }
 
-    final Object? json = _decode(response.data);
-    // Moodle delivers many errors as HTTP 200 with an exception envelope.
-    final MoodleFailure? exception = moodleExceptionOf(json);
-    if (exception != null) throw exception;
-    return json;
-  }
-
-  Object? _decode(Object? data) {
-    // Every whitelisted function answers with a JSON structure. A missing or
-    // blank 200 body is therefore a broken answer, never an empty result —
-    // reading it as one let it replace good cached data (AGENTS §4).
-    if (data == null) {
-      throw const MoodleFailure(MoodleFailureKind.invalidResponse);
-    }
-    if (data is String) {
-      if (data.trim().isEmpty) {
-        throw const MoodleFailure(MoodleFailureKind.invalidResponse);
-      }
-      try {
-        return jsonDecode(data);
-      } on FormatException {
-        throw const MoodleFailure(MoodleFailureKind.invalidResponse);
-      }
-    }
-    // Already-decoded structures (defensive).
-    return data;
+    // Decoded in the background, with what it is read into ([_read]).
+    return response.data;
   }
 
   MoodleFailure _mapDioException(DioException e) {
@@ -426,15 +404,77 @@ class MoodleHttpClient implements MoodleApiClient {
 
 // Top-level, so that nothing but the answer goes to the isolate with them.
 
+R _decodeThen<R>(({Object? answer, R Function(Object? json) parse}) work) =>
+    work.parse(_decodedAnswer(work.answer));
+
+R _decodeThenWith<A, R>(
+  ({Object? answer, A request, R Function(Object? json, A request) parse}) work,
+) => work.parse(_decodedAnswer(work.answer), work.request);
+
+/// The JSON of an answer, or the [MoodleFailure] it stands for.
+Object? _decodedAnswer(Object? data) {
+  // Every whitelisted function answers with a JSON structure. A missing or
+  // blank 200 body is therefore a broken answer, never an empty result —
+  // reading it as one let it replace good cached data (AGENTS §4).
+  if (data == null) {
+    throw const MoodleFailure(MoodleFailureKind.invalidResponse);
+  }
+  Object? json = data;
+  if (data is String) {
+    if (data.trim().isEmpty) {
+      throw const MoodleFailure(MoodleFailureKind.invalidResponse);
+    }
+    try {
+      json = jsonDecode(data);
+    } on FormatException {
+      throw const MoodleFailure(MoodleFailureKind.invalidResponse);
+    }
+  }
+  // Moodle delivers many errors as HTTP 200 with an exception envelope.
+  final MoodleFailure? exception = moodleExceptionOf(json);
+  if (exception != null) throw exception;
+  return json;
+}
+
 List<MoodleForumPost> _forumPostsOf(
-  ({Object? json, int courseId, int forumId, int discussionId}) answer,
+  Object? json,
+  ({int courseId, int forumId, int discussionId}) request,
 ) => parseForumPosts(
-  answer.json,
-  courseId: answer.courseId,
-  forumId: answer.forumId,
-  discussionId: answer.discussionId,
+  json,
+  courseId: request.courseId,
+  forumId: request.forumId,
+  discussionId: request.discussionId,
 );
 
-List<MoodleAnnouncement> _discussionsOf(
-  ({Object? json, int courseId}) answer,
-) => parseDiscussions(answer.json, courseId: answer.courseId);
+List<MoodleAnnouncement> _discussionsOf(Object? json, int courseId) =>
+    parseDiscussions(json, courseId: courseId);
+
+String _coursePageOf(
+  Object? json,
+  ({int courseId, int moduleId, int instanceId}) request,
+) => parseCoursePage(
+  json,
+  courseId: request.courseId,
+  moduleId: request.moduleId,
+  instanceId: request.instanceId,
+);
+
+/// The id of the post Moodle created as a reply to `postId` in
+/// `discussionId` — any other answer is refused.
+int _replyPostIdOf(Object? json, ({int postId, int discussionId}) request) {
+  if (json is! Map ||
+      json['postid'] is! int ||
+      (json['postid'] as int) <= 0 ||
+      json['warnings'] is! List ||
+      (json['warnings'] as List).isNotEmpty ||
+      json['post'] is! Map) {
+    throw const MoodleFailure(MoodleFailureKind.invalidResponse);
+  }
+  final Map<Object?, Object?> post = json['post'] as Map;
+  if (post['id'] != json['postid'] ||
+      post['parentid'] != request.postId ||
+      post['discussionid'] != request.discussionId) {
+    throw const MoodleFailure(MoodleFailureKind.invalidResponse);
+  }
+  return json['postid'] as int;
+}
