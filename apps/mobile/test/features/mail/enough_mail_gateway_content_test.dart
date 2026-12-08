@@ -5,6 +5,7 @@ import 'dart:convert';
 
 import 'package:campus_koethen/features/mail/data/enough_mail_gateway.dart';
 import 'package:campus_koethen/features/mail/data/html_to_text.dart';
+import 'package:campus_koethen/features/mail/data/mail_html_vetting.dart';
 import 'package:campus_koethen/features/mail/domain/hsa_mail_profile.dart';
 import 'package:campus_koethen/features/mail/domain/mail_credentials.dart';
 import 'package:campus_koethen/features/mail/domain/mail_gateway.dart';
@@ -344,10 +345,16 @@ void main() {
   late FakeImapServer server;
   late List<String> log;
 
-  Future<EnoughMailGateway> gatewayFor(Map<int, _Message> messages) async {
+  Future<EnoughMailGateway> gatewayFor(
+    Map<int, _Message> messages, {
+    Duration htmlCheckTimeLimit = mailHtmlVettingTimeLimit,
+  }) async {
     log = <String>[];
     server = await FakeImapServer.start(_mailbox(messages, log));
-    return EnoughMailGateway(_LoopbackMailProfile(server.port));
+    return EnoughMailGateway(
+      _LoopbackMailProfile(server.port),
+      htmlCheckTimeLimit: htmlCheckTimeLimit,
+    );
   }
 
   tearDown(() => server.close());
@@ -429,6 +436,43 @@ void main() {
     expect(detail.body, 'Demo Text');
     expect(detail.html, isNull);
     expect(detail.inlineImages, isEmpty);
+  });
+
+  test('a body whose check ran out of time loads as text and is checked '
+      'again next time', () async {
+    final EnoughMailGateway gateway = await gatewayFor(<int, _Message>{
+      10: _signature(withPdf: false, html: '<p>Demo Text</p>'),
+    }, htmlCheckTimeLimit: Duration.zero);
+
+    final MailMessageDetail detail = await gateway.fetchMessage(
+      _credentials,
+      id: '10',
+    );
+
+    expect(detail.body, 'Demo Text');
+    expect(detail.html, isNull);
+    expect(detail.richBodyChecked, isFalse);
+  });
+
+  test('a body the check decided on is not checked again', () async {
+    final EnoughMailGateway gateway = await gatewayFor(<int, _Message>{
+      10: _signature(withPdf: false, html: '<p>Demo Text</p>'),
+      11: _signature(withPdf: false, html: '${'<span><div></span>' * 300}x'),
+    });
+
+    final MailMessageDetail sane = await gateway.fetchMessage(
+      _credentials,
+      id: '10',
+    );
+    final MailMessageDetail refused = await gateway.fetchMessage(
+      _credentials,
+      id: '11',
+    );
+
+    expect(sane.html, isNotNull);
+    expect(sane.richBodyChecked, isTrue);
+    expect(refused.html, isNull);
+    expect(refused.richBodyChecked, isTrue);
   });
 
   group('embedded signature images', () {

@@ -15,13 +15,13 @@ import '../../../core/documents/document_viewer_screen.dart';
 import '../../../core/images/bounded_image.dart';
 import '../../../core/links/linkified_text.dart';
 import '../../../core/links/safe_link_launcher.dart';
+import '../../../core/text/html_in_background.dart';
 import '../../../core/text/unbroken_runs.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimensions.dart';
 import '../../../core/theme/app_icons.dart';
 import '../../../core/theme/contrast.dart';
 import '../../../l10n/l10n.dart';
-import '../data/mail_html_parsing.dart';
 import '../data/mail_html_vetting.dart';
 import '../domain/mail_html_limits.dart';
 import '../domain/mail_image_source.dart';
@@ -45,12 +45,6 @@ class MailHtmlBody extends ConsumerStatefulWidget {
   @override
   ConsumerState<MailHtmlBody> createState() => _MailHtmlBodyState();
 }
-
-/// Sources up to this size are parsed while the message opens; anything
-/// larger in the background. How long a parse takes does not follow from
-/// size — a few kilobytes of end tags the parser walks its whole stack for
-/// take seconds — but below this even such a body stays a short wait.
-const int _inlineParseLimit = 8 * 1024;
 
 const MailHtmlSplit _nothing = (main: <dom.Node>[], history: <dom.Node>[]);
 
@@ -78,27 +72,30 @@ class _MailHtmlBodyState extends ConsumerState<MailHtmlBody> {
   }
 
   /// The gateway parsed this HTML in the background and kept it only when
-  /// its tree was sane. The same measure, iterative and cheap, runs again
-  /// before the recursive walk, so nothing it missed can overflow the stack.
-  /// Nothing to render means the plain text body is shown instead.
+  /// its tree was sane. It is parsed once more to be shown: on the spot when
+  /// it is short and cheap ([parseHtmlInline]), otherwise in the background,
+  /// with its text shown meanwhile. Either parse measures the tree before
+  /// the recursive walk, so nothing can overflow the stack. Nothing to
+  /// render means the plain text body is shown instead.
   void _load(String? source) {
     final int parse = ++_parses;
-    if (source == null || exceedsMailHtmlNesting(source)) {
+    if (source == null) {
       _split = _nothing;
-    } else if (source.length <= _inlineParseLimit) {
-      final dom.Document? document = parseMailHtml(source);
-      _split = document == null ? _nothing : _splitDocument(document);
-    } else {
-      _split = null;
-      unawaited(
-        parseMailHtmlInBackground(source, _splitDocument).then((
-          MailHtmlSplit? split,
-        ) {
-          if (!mounted || parse != _parses) return;
-          setState(() => _split = split ?? _nothing);
-        }),
-      );
+      return;
     }
+    if (parseHtmlInline(source) case (tree: final dom.Document? document)) {
+      _split = document == null ? _nothing : _splitDocument(document);
+      return;
+    }
+    _split = null;
+    unawaited(
+      parseMailHtmlInBackground(source, _splitDocument).then((
+        MailHtmlSplit? split,
+      ) {
+        if (!mounted || parse != _parses) return;
+        setState(() => _split = split ?? _nothing);
+      }),
+    );
   }
 
   @override

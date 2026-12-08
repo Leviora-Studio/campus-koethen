@@ -2,44 +2,74 @@
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
 import 'dart:async';
-import 'dart:isolate';
 
 import 'package:html/dom.dart' as dom;
 
-import '../domain/mail_html_limits.dart';
-import 'mail_html_parsing.dart';
+import '../../../core/isolates/run_isolated.dart';
+import '../../../core/text/html_in_background.dart';
 
 /// How long the background parse of one mail's HTML may take. A large
 /// newsletter parses in well under a second even on a slow phone.
-const Duration mailHtmlVettingTimeLimit = Duration(seconds: 10);
+const Duration mailHtmlVettingTimeLimit = htmlParseTimeLimit;
 
-/// Decides whether a mail's [html] may be parsed and rendered, and returns
-/// the `src` of every picture in it — or `null` when it is to be shown as
-/// its text instead.
+/// What the background check made of a mail's HTML.
+final class MailHtmlVetting {
+  /// The HTML may be rendered; [imageSources] are the `src` of its pictures.
+  const MailHtmlVetting.sane(List<String> this.imageSources) : decided = true;
+
+  /// The HTML is to be shown as its text.
+  const MailHtmlVetting.refused() : imageSources = null, decided = true;
+
+  /// The check ran out of time, or its isolate ended: nothing is known about
+  /// the HTML. Shown as text for now, and checked again next time.
+  const MailHtmlVetting.undecided() : imageSources = null, decided = false;
+
+  final List<String>? imageSources;
+
+  /// False only when the check could not finish.
+  final bool decided;
+}
+
+/// Decides whether a mail's [html] may be parsed and rendered.
 ///
 /// Any sender chooses the body, and it arrives with the automatic prefetch.
-/// Only the parser knows the tree it will build, so the parser decides
-/// ([parseMailHtmlInBackground]).
+/// Only the parser knows the tree it will build, so the parser decides, in
+/// the background ([parseHtmlInBackground]). A check that runs out of
+/// [timeLimit] — on a phone busy with something else, say — decides nothing
+/// ([MailHtmlVetting.undecided]).
+Future<MailHtmlVetting> checkMailHtml(
+  String html, {
+  Duration timeLimit = mailHtmlVettingTimeLimit,
+}) async {
+  try {
+    final List<String>? sources = await parseHtmlInBackground(
+      html,
+      _imageSources,
+      timeLimit: timeLimit,
+    );
+    return sources == null
+        ? const MailHtmlVetting.refused()
+        : MailHtmlVetting.sane(sources);
+  } on IsolatedWorkFailed {
+    return const MailHtmlVetting.undecided();
+  }
+}
+
+/// The `src` of every picture in a mail's [html] — or `null` when it is to
+/// be shown as its text, for now or for good ([checkMailHtml]).
 Future<List<String>?> vetMailHtml(
   String html, {
   Duration timeLimit = mailHtmlVettingTimeLimit,
-}) => parseMailHtmlInBackground(html, _imageSources, timeLimit: timeLimit);
+}) async => (await checkMailHtml(html, timeLimit: timeLimit)).imageSources;
 
 List<String> _imageSources(dom.Document document) => <String>[
   for (final dom.Element image in document.querySelectorAll('img'))
     if (image.attributes['src'] case final String source) source,
 ];
 
-/// Parses a mail's [html] in a background isolate and returns what [work]
-/// makes of the tree there — or `null` when the HTML is not to be rendered.
-///
-/// In the background a crafted body can neither freeze the app nor overflow
-/// its stack, and how long a parse takes does not follow from the size of
-/// the source: a few kilobytes of end tags the parser walks its whole stack
-/// for take seconds. HTML is refused when [parseMailHtml] refuses it, cannot
-/// be parsed, or takes longer than [timeLimit]; the isolate is then stopped.
-/// [exceedsMailHtmlNesting] and [mailHtmlMostParsedNodes] refuse the obvious
-/// cases first, for free.
+/// What [work] makes of the tree of a mail's [html], parsed in the
+/// background ([parseHtmlInBackground]) — or `null` when the HTML is not to
+/// be rendered, also when the parse takes longer than [timeLimit].
 ///
 /// [work] runs in the isolate, and its result comes back without being
 /// copied — the parsed tree itself, if that is what it returns.
@@ -48,53 +78,9 @@ Future<R?> parseMailHtmlInBackground<R extends Object>(
   R Function(dom.Document document) work, {
   Duration timeLimit = mailHtmlVettingTimeLimit,
 }) async {
-  if (exceedsMailHtmlNesting(html) ||
-      mailHtmlMostParsedNodes(html) > maxMailHtmlParseNodes) {
+  try {
+    return await parseHtmlInBackground(html, work, timeLimit: timeLimit);
+  } on IsolatedWorkFailed {
     return null;
   }
-  final ReceivePort answers = ReceivePort();
-  // Listening, and the clock, start before the isolate does.
-  final Future<Object?> answer = answers.first.timeout(
-    timeLimit,
-    onTimeout: () => null,
-  );
-  final Isolate isolate;
-  try {
-    isolate = await Isolate.spawn<_ParseRequest>(
-      _parseInBackground,
-      (reply: answers.sendPort, html: html, work: work),
-      // An isolate that dies without an answer sends this `null` instead.
-      onExit: answers.sendPort,
-    );
-  } catch (_) {
-    answers.close();
-    answer.ignore();
-    return null;
-  }
-  try {
-    final Object? result = await answer;
-    return result is R ? result : null;
-  } finally {
-    answers.close();
-    isolate.kill(priority: Isolate.immediate);
-  }
-}
-
-typedef _ParseRequest = ({
-  SendPort reply,
-  String html,
-  Object Function(dom.Document document) work,
-});
-
-void _parseInBackground(_ParseRequest request) {
-  Object? result;
-  try {
-    final dom.Document? document = parseMailHtml(request.html);
-    if (document != null) result = request.work(document);
-  } catch (_) {
-    // Unparseable, or deeper than this isolate's stack: not rendered.
-    result = null;
-  }
-  // Hands the result over without copying it, and ends the isolate.
-  Isolate.exit(request.reply, result);
 }

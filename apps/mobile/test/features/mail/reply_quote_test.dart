@@ -3,6 +3,7 @@
 
 import 'dart:typed_data';
 
+import 'package:campus_koethen/core/text/html_in_background.dart';
 import 'package:campus_koethen/features/mail/domain/mail_message.dart';
 import 'package:campus_koethen/features/mail/presentation/reply_quote.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -102,6 +103,22 @@ void main() {
       expect(parts.html, isNot(contains('missing@demo')));
       expect(parts.inlineImages.single.contentId, 'logo@demo');
       expect(parts.html, quote.html('Danke'));
+    });
+
+    test('formats a short original too costly to parse on the spot, in the '
+        'background', () async {
+      final StringBuffer costly = StringBuffer('<div>' * 60);
+      while (costly.length < inlineHtmlParseLimit - 40) {
+        costly.write('</h1>');
+      }
+      costly.write('<p>Original</p>');
+      expect(parseHtmlInline(costly.toString()), isNull);
+
+      final ReplyQuoteParts parts = await _quote(html: costly.toString())
+          .formatted('Danke');
+
+      expect(parts.html, contains('<p>Original</p>'));
+      expect(parts.html, isNot(contains('Zeile eins')));
     });
 
     test('formats an original too deep to parse as its text', () async {

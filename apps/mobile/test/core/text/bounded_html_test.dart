@@ -280,5 +280,44 @@ void main() {
 
       expect(parseBoundedHtmlFragment(source), isNotNull);
     });
+
+    test('markup that trips one of the parser\'s own assertions is shown as '
+        'text, not thrown', () {
+      // `<html>` inside SVG inside a table ends the parse with `html` open in
+      // table mode, which the parser asserts cannot happen: in a debug build
+      // that threw out of the widget being built.
+      for (final String source in <String>[
+        '<table><svg><html>',
+        '<table><math><html>x',
+      ]) {
+        expect(() => parseBoundedHtml(source), returnsNormally, reason: source);
+        expect(
+          () => parseBoundedHtmlFragment(source),
+          returnsNormally,
+          reason: source,
+        );
+      }
+      expect(
+        parseBoundedHtml('<table><tr><td>Demo</td></tr></table>'),
+        isNotNull,
+      );
+    });
+
+    test('a smaller budget reports a costly parse instead of refusing it', () {
+      final String costly = '${'<ul><li>' * 125}${'</h1>' * 200}';
+      expect(parseBoundedHtmlWithin(costly, maxSteps: 1000), isNull);
+      expect(parseBoundedHtmlFragmentWithin(costly, maxSteps: 1000), isNull);
+      expect(
+        parseBoundedHtmlWithin(costly, maxSteps: maxHtmlParseSteps)?.tree,
+        isNotNull,
+      );
+      // Refused before the parse: refused, whatever the budget.
+      final ({Object? tree})? refused = parseBoundedHtmlWithin(
+        '<p${'x' * 300}>',
+        maxSteps: 1000,
+      );
+      expect(refused, isNotNull);
+      expect(refused!.tree, isNull);
+    });
   });
 }

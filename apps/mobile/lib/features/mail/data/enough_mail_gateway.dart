@@ -9,6 +9,7 @@ import 'dart:typed_data';
 import 'package:enough_mail/enough_mail.dart';
 import 'package:meta/meta.dart';
 
+import '../../../core/isolates/run_isolated.dart';
 import '../domain/hsa_mail_profile.dart';
 import '../domain/mail_credentials.dart' as domain;
 import '../domain/mail_failure.dart';
@@ -53,6 +54,7 @@ class EnoughMailGateway implements MailGateway {
     int minTransferBytesPerSecond = kMailMinTransferBytesPerSecond,
     @visibleForTesting SmtpClient Function()? smtpClientFactory,
     @visibleForTesting ImapClient Function()? imapClientFactory,
+    @visibleForTesting Duration htmlCheckTimeLimit = mailHtmlVettingTimeLimit,
   }) => EnoughMailGateway._(
     profile,
     connectionTimeout,
@@ -62,6 +64,7 @@ class EnoughMailGateway implements MailGateway {
     minTransferBytesPerSecond,
     smtpClientFactory,
     imapClientFactory,
+    htmlCheckTimeLimit,
   );
 
   EnoughMailGateway._(
@@ -73,6 +76,7 @@ class EnoughMailGateway implements MailGateway {
     this._minTransferBytesPerSecond,
     this._smtpClientFactory,
     this._imapClientFactory,
+    this._htmlCheckTimeLimit,
   );
 
   final HsaMailProfile _profile;
@@ -83,6 +87,10 @@ class EnoughMailGateway implements MailGateway {
   final int _minTransferBytesPerSecond;
   final SmtpClient Function()? _smtpClientFactory;
   final ImapClient Function()? _imapClientFactory;
+
+  /// How long the background check of one message's HTML may take
+  /// ([checkMailHtml]).
+  final Duration _htmlCheckTimeLimit;
 
   /// No onBadCertificate, no isLogEnabled: defaults give full TLS validation
   /// and silence.
@@ -1263,14 +1271,20 @@ class EnoughMailGateway implements MailGateway {
     // Only HTML whose parsed tree the background check found sane is kept —
     // for its pictures here, for the renderer later. Anything else still
     // yields the text body, through the linear stripper, and is shown as
-    // that text.
-    final List<String>? imageSources = boundedHtml == null
-        ? null
-        : await vetMailHtml(boundedHtml);
+    // that text. Both read up to a mebibyte any sender chose, so both run
+    // in the background, side by side. A check that could not finish
+    // decides nothing: the message is shown as text and checked again the
+    // next time it is opened.
+    final bool hasPlain = plain != null && plain.trim().isNotEmpty;
+    final (MailHtmlVetting vetting, String? htmlText) = await (
+      boundedHtml == null
+          ? Future<MailHtmlVetting>.value(const MailHtmlVetting.refused())
+          : checkMailHtml(boundedHtml, timeLimit: _htmlCheckTimeLimit),
+      hasPlain ? Future<String?>.value() : _plainTextOf(boundedHtml),
+    ).wait;
+    final List<String>? imageSources = vetting.imageSources;
     final String? html = imageSources == null ? null : boundedHtml;
-    final String body = (plain != null && plain.trim().isNotEmpty)
-        ? normalizeMailBody(plain)
-        : htmlToPlainText(boundedHtml);
+    final String body = hasPlain ? normalizeMailBody(plain) : htmlText ?? '';
     final Map<String, Uint8List> inlineImages = _inlineImages(
       m,
       imageSources ?? const <String>[],
@@ -1288,6 +1302,7 @@ class EnoughMailGateway implements MailGateway {
       date: m.decodeDate(),
       body: body,
       html: html,
+      richBodyChecked: vetting.decided && (hasPlain || htmlText != null),
       inlineImages: inlineImages,
       attachments: _attachmentsOf(
         m,
@@ -1295,6 +1310,21 @@ class EnoughMailGateway implements MailGateway {
         shownInline: inlineImages.keys.toSet(),
       ),
     );
+  }
+
+  /// The text of a message's [html] ([htmlToPlainText]), read in the
+  /// background — or `null` when that could not finish.
+  Future<String?> _plainTextOf(String? html) async {
+    if (html == null) return '';
+    try {
+      return await runIsolated(
+        htmlToPlainText,
+        html,
+        timeLimit: mailHtmlVettingTimeLimit,
+      );
+    } on IsolatedWorkFailed {
+      return null;
+    }
   }
 
   Map<String, Uint8List> _inlineImages(

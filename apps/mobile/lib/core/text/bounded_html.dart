@@ -213,23 +213,63 @@ int htmlMostParsedNodes(String html) {
 /// ([maxHtmlParseSteps]) and stopped when it is spent: a scan of the tags
 /// cannot follow every rule by which it keeps elements open.
 dom.Document? parseBoundedHtml(String html) =>
-    _parseBounded(html, (String source) => _BoundedParser(source).parse());
+    _parseBounded(html, _parseDocument, maxHtmlParseSteps).tree;
 
 /// [parseBoundedHtml] for a fragment: HTML that is part of a page, such as a
 /// Moodle description, parsed without `html`, `head` and `body` around it.
 dom.DocumentFragment? parseBoundedHtmlFragment(String html) =>
-    _parseBounded(html, (String source) {
-      // Parsed as the body of a document, which builds the same tree: after
-      // an explicit `<body>` the parser keeps a `title` or `style` where it
-      // stands, as a fragment parse does. The fragment parse itself moves
-      // every node out of its root one at a time and searches the root's
-      // list each time — seconds for tens of thousands of nodes; here they
-      // move in one go.
-      final dom.Element body = _BoundedParser('<body>$source').parse().body!;
-      final List<dom.Node> nodes = body.nodes.toList();
-      body.nodes.clear();
-      return dom.DocumentFragment()..nodes.addAll(nodes);
-    });
+    _parseBounded(html, _parseFragment, maxHtmlParseSteps).tree;
+
+/// [parseBoundedHtml] within [maxSteps] of parser work: `(tree: …)` with the
+/// document, or with `null` when [html] is refused — or `null` itself when
+/// the parse needs more than [maxSteps]. Then it may still be parsed, with
+/// the full budget, somewhere it cannot hold up what the user sees.
+({dom.Document? tree})? parseBoundedHtmlWithin(
+  String html, {
+  required int maxSteps,
+}) {
+  final ({dom.Document? tree, bool tooCostly}) outcome = _parseBounded(
+    html,
+    _parseDocument,
+    maxSteps,
+  );
+  return outcome.tooCostly && maxSteps < maxHtmlParseSteps
+      ? null
+      : (tree: outcome.tree);
+}
+
+/// [parseBoundedHtmlWithin] for a fragment ([parseBoundedHtmlFragment]).
+({dom.DocumentFragment? tree})? parseBoundedHtmlFragmentWithin(
+  String html, {
+  required int maxSteps,
+}) {
+  final ({dom.DocumentFragment? tree, bool tooCostly}) outcome = _parseBounded(
+    html,
+    _parseFragment,
+    maxSteps,
+  );
+  return outcome.tooCostly && maxSteps < maxHtmlParseSteps
+      ? null
+      : (tree: outcome.tree);
+}
+
+dom.Document _parseDocument(String source, int maxSteps) =>
+    _BoundedParser(source, maxSteps).parse();
+
+dom.DocumentFragment _parseFragment(String source, int maxSteps) {
+  // Parsed as the body of a document, which builds the same tree: after an
+  // explicit `<body>` the parser keeps a `title` or `style` where it stands,
+  // as a fragment parse does. The fragment parse itself moves every node out
+  // of its root one at a time and searches the root's list each time —
+  // seconds for tens of thousands of nodes; here they move in one go.
+  final dom.Element body = _BoundedParser(
+    '<body>$source',
+    maxSteps,
+  ).parse().body!;
+  final List<dom.Node> nodes = body.nodes.toList();
+  body.nodes.clear();
+  return dom.DocumentFragment()..nodes.addAll(nodes);
+}
 
 /// Whether [parseBoundedHtml] and [parseBoundedHtmlFragment] refuse [html]
 /// before they parse it: in a few linear passes, without building anything.
@@ -238,23 +278,34 @@ bool htmlRefusedBeforeParse(String html) =>
     htmlTagsNestDeeperThan(html, maxWork: maxHtmlParseWork) ||
     htmlMostParsedNodes(html) > maxHtmlParseNodes;
 
-T? _parseBounded<T extends dom.Node>(String html, T Function(String) parse) {
-  if (htmlRefusedBeforeParse(html)) return null;
+({T? tree, bool tooCostly}) _parseBounded<T extends dom.Node>(
+  String html,
+  T Function(String source, int maxSteps) parse,
+  int maxSteps,
+) {
+  if (htmlRefusedBeforeParse(html)) return (tree: null, tooCostly: false);
   final T root;
   try {
     root = parse(
       withoutOverlongCharacterReferences(html)
           .replaceAllMapped(_renamed, (Match tag) => '<${tag[1]}$_alias'),
+      maxSteps,
     );
   } on _ParseTooCostly {
-    return null;
+    return (tree: null, tooCostly: true);
   } on FormatException {
     // Anything else the tokenizer cannot read: shown as text.
-    return null;
+    return (tree: null, tooCostly: false);
+  } on AssertionError {
+    // Only in a debug build: the parser asserts things malformed markup can
+    // break (`<table><svg><html>` ends with `html` open in a table).
+    return (tree: null, tooCostly: false);
   }
-  if (domNestsDeeperThan(root, maxNodes: htmlNodeBudget(html))) return null;
+  if (domNestsDeeperThan(root, maxNodes: htmlNodeBudget(html))) {
+    return (tree: null, tooCostly: false);
+  }
   _nameBack(root);
-  return root;
+  return (tree: root, tooCostly: false);
 }
 
 /// How much work the parser may do for one source, counted as it goes by
@@ -285,13 +336,15 @@ const Set<String> _tableParts = <String>{
 /// place. Inside SVG or MathML it is charged for the names it lowercases on
 /// its way down the open elements, and for the encoding of an
 /// `annotation-xml`, lowercased for every token inside it. Stops with
-/// [_ParseTooCostly] once it has spent [maxHtmlParseSteps].
+/// [_ParseTooCostly] once it has spent its budget: [maxHtmlParseSteps],
+/// unless it is given less.
 ///
 /// It keeps no parse errors: nothing reads them, and a single tag can
 /// report one for each of a million repeated attributes.
 class _BoundedParser extends html_parser.HtmlParser {
-  _BoundedParser(super.input);
+  _BoundedParser(super.input, this._maxSteps);
 
+  final int _maxSteps;
   int _steps = 0;
 
   // The one method the parser calls for every token it reads, before it
@@ -320,7 +373,7 @@ class _BoundedParser extends html_parser.HtmlParser {
         }
       }
     }
-    if (_steps > maxHtmlParseSteps) throw const _ParseTooCostly();
+    if (_steps > _maxSteps) throw const _ParseTooCostly();
     return super.inForeignContent(token, type);
   }
 

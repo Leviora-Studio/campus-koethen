@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:campus_koethen/core/images/bounded_image.dart';
+import 'package:campus_koethen/core/text/html_in_background.dart';
 import 'package:campus_koethen/features/mail/domain/mail_image_source.dart';
 import 'package:campus_koethen/features/mail/domain/mail_message.dart';
 import 'package:campus_koethen/features/mail/presentation/mail_html_body.dart';
@@ -43,6 +44,17 @@ Future<void> _pumpHtml(
 
 Finder _text(String text) => find.textContaining(text, findRichText: true);
 
+/// A body of at most two kilobytes ending in [tail]: heading end tags inside
+/// nested divs, for each of which the parser walks its open elements twelve
+/// times.
+String _costlyButShort(String tail) {
+  final StringBuffer out = StringBuffer('<div>' * 60);
+  while (out.length + 5 + tail.length <= inlineHtmlParseLimit) {
+    out.write('</h1>');
+  }
+  return (out..write(tail)).toString();
+}
+
 /// Lets a background isolate finish, pumping until [finder] shows.
 Future<void> _untilShown(WidgetTester tester, Finder finder) async {
   for (int i = 0; i < 100 && finder.evaluate().isEmpty; i++) {
@@ -54,12 +66,26 @@ Future<void> _untilShown(WidgetTester tester, Finder finder) async {
   expect(finder, findsWidgets);
 }
 
+/// Lets a background parse whose HTML is refused finish: the text body shows
+/// before and after, so there is nothing to wait for on screen. Gives the
+/// isolate a moment, then lets a time limit still running expire.
+Future<void> _afterBackgroundParse(WidgetTester tester) async {
+  for (int i = 0; i < 20; i++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
+    await tester.pump();
+  }
+  await tester.pump(htmlParseTimeLimit);
+}
+
 void main() {
   testWidgets('a body nested too deep to render falls back to its text', (
     tester,
   ) async {
     // An older cached message can still carry such HTML.
     await _pumpHtml(tester, '${'<div>' * 20000}Tief${'</div>' * 20000}');
+    await _afterBackgroundParse(tester);
 
     expect(tester.takeException(), isNull);
     expect(_text('Demo'), findsOneWidget);
@@ -72,6 +98,7 @@ void main() {
     // The tags read shallow: `</span>` seems to close the div inside it,
     // but the parser ignores it.
     await _pumpHtml(tester, '${'<span><div></span>' * 300}Tief');
+    await _afterBackgroundParse(tester);
 
     expect(tester.takeException(), isNull);
     expect(_text('Demo'), findsOneWidget);
@@ -93,6 +120,29 @@ void main() {
     expect(_text('Demo'), findsNothing);
   });
 
+  testWidgets('a body over two kilobytes is parsed in the background: its '
+      'text shows meanwhile', (tester) async {
+    await _pumpHtml(tester, '${'<p>Absatz</p>' * 300}<p>Ende</p>');
+
+    expect(_text('Demo'), findsOneWidget);
+    await _untilShown(tester, _text('Ende'));
+    expect(_text('Demo'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a short body that would keep the parser busy is parsed in '
+      'the background too', (tester) async {
+    final String costly = _costlyButShort('<p>Ende</p>');
+    expect(costly.length, lessThanOrEqualTo(inlineHtmlParseLimit));
+    expect(parseHtmlInline(costly), isNull, reason: 'the fixture is costly');
+
+    await _pumpHtml(tester, costly);
+
+    expect(_text('Demo'), findsOneWidget);
+    await _untilShown(tester, _text('Ende'));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a data table of one long row above many short ones is laid '
       'out without padding every row to the longest', (tester) async {
     // 650 header cells and 650 rows of one cell: a grid padded to its
@@ -102,6 +152,7 @@ void main() {
       '<p>Tabelle</p><table><tr>${'<th>' * 650}</tr>${'<tr><td>' * 650}'
       '</table>',
     );
+    await _untilShown(tester, _text('Tabelle'));
 
     expect(tester.allElements.length, lessThan(20000));
     expect(tester.takeException(), isNull);

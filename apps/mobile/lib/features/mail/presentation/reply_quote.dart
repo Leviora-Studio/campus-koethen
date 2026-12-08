@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'package:html/dom.dart' as dom;
 import 'package:meta/meta.dart';
 
+import '../../../core/text/html_in_background.dart';
 import '../data/mail_html_parsing.dart';
 import '../data/mail_html_vetting.dart';
 import '../domain/mail_image_source.dart';
@@ -42,30 +43,42 @@ class ReplyQuote {
       : '${reply.trimRight()}${quotedBody(original.body, attribution)}';
 
   /// The formatted message: the answer as text, then the original in a
-  /// `blockquote` the way common mail clients mark quoted history.
+  /// `blockquote` the way common mail clients mark quoted history. Parses
+  /// the original on the spot; sending uses [formatted].
+  @visibleForTesting
   String html(String reply) => _compose(reply, _prepared().html);
 
   /// The pictures the quoted original shows, to send along as inline parts.
+  /// Parses the original on the spot; sending uses [formatted].
+  @visibleForTesting
   List<OutgoingInlineImage> get inlineImages => _prepared().images;
 
   /// The formatted message and its pictures, with the original prepared
-  /// once — off the UI isolate when it is large, where parsing a body any
-  /// sender chose can take seconds.
+  /// once — on the spot only when it is short and cheap to parse
+  /// ([parseHtmlInline]), otherwise off the UI isolate, where parsing a body
+  /// any sender chose can take seconds.
   Future<ReplyQuoteParts> formatted(String reply) async {
-    final String? source = original.html;
-    final Map<String, Uint8List> pictures = original.inlineImages;
-    final _Prepared prepared =
-        source != null && source.length > _inlineParseLimit
-        ? await parseMailHtmlInBackground(
-                source,
-                (dom.Document document) => _prepareDocument(document, pictures),
-              ) ??
-              _asText()
-        : _prepared();
+    final _Prepared prepared = await _preparedOffTheUi();
     return (
       html: _compose(reply, prepared.html),
       inlineImages: prepared.images,
     );
+  }
+
+  Future<_Prepared> _preparedOffTheUi() async {
+    final String? source = original.html;
+    if (source == null) return _asText();
+    final Map<String, Uint8List> pictures = original.inlineImages;
+    if (parseHtmlInline(source) case (tree: final dom.Document? document)) {
+      return document == null
+          ? _asText()
+          : _prepareDocument(document, pictures);
+    }
+    return await parseMailHtmlInBackground(
+          source,
+          (dom.Document document) => _prepareDocument(document, pictures),
+        ) ??
+        _asText();
   }
 
   String _compose(String reply, String quoted) {
@@ -91,9 +104,11 @@ class ReplyQuote {
     return out.toString();
   }
 
-  /// The original's body, cleaned for sending ([_prepareDocument]). The tree
-  /// is measured before the recursive walks there; one too deep or too large
-  /// to walk is quoted as the original's text ([parseMailHtml]).
+  /// The original's body, cleaned for sending ([_prepareDocument]), parsed on
+  /// the spot whatever its size: for [html] and [inlineImages]; sending uses
+  /// [formatted]. The tree is measured before the recursive walks there; one
+  /// too deep or too large to walk is quoted as the original's text
+  /// ([parseMailHtml]).
   _Prepared _prepared() {
     final String? source = original.html;
     final dom.Document? document = source == null
@@ -117,10 +132,6 @@ typedef ReplyQuoteParts = ({
 });
 
 typedef _Prepared = ({String html, List<OutgoingInlineImage> images});
-
-/// Originals up to this size are prepared on the spot; larger ones in the
-/// background, like the message view parses them.
-const int _inlineParseLimit = 8 * 1024;
 
 /// The original's body, cleaned for sending: no active content, and each
 /// embedded picture either pointing at a part that travels with the reply

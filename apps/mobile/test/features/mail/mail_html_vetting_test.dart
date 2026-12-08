@@ -85,6 +85,25 @@ void main() {
     );
   });
 
+  test('a check that runs out of time is undecided, not a refusal', () async {
+    final MailHtmlVetting outOfTime = await checkMailHtml(
+      '<p>Demo</p>' * 20000,
+      timeLimit: Duration.zero,
+    );
+    expect(outOfTime.imageSources, isNull);
+    expect(outOfTime.decided, isFalse);
+
+    final MailHtmlVetting refused = await checkMailHtml('${'<div>' * 20000}x');
+    expect(refused.imageSources, isNull);
+    expect(refused.decided, isTrue);
+
+    final MailHtmlVetting sane = await checkMailHtml(
+      '<p>Demo</p>' * 2000 + '<img src="cid:demo">',
+    );
+    expect(sane.imageSources, <String>['cid:demo']);
+    expect(sane.decided, isTrue);
+  });
+
   test('measuring a tree too deep to walk recursively is safe', () {
     final dom.Element root = dom.Element.tag('div');
     dom.Element current = root;
