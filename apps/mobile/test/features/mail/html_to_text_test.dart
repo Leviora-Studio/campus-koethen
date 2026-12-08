@@ -1,5 +1,18 @@
 import 'package:campus_koethen/features/mail/data/html_to_text.dart';
+import 'package:campus_koethen/features/mail/domain/mail_html_limits.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+/// Runs [work] and fails when it takes longer than a linear pass may.
+T _linear<T>(T Function() work) {
+  final Stopwatch watch = Stopwatch()..start();
+  final T result = work();
+  expect(
+    watch.elapsed,
+    lessThan(const Duration(seconds: 2)),
+    reason: 'any sender can mail this body; it must not freeze the app',
+  );
+  return result;
+}
 
 void main() {
   test('normalizes excessive blank lines in a plain-text mail', () {
@@ -54,6 +67,70 @@ void main() {
 
     test('a non-breaking space still becomes an ordinary space', () {
       expect(htmlToPlainText('<p>Raum&nbsp;A&#160;101</p>'), 'Raum A 101');
+    });
+  });
+
+  group('bodies built to stall the parser stay linear', () {
+    test('a long run of unclosed angle brackets', () {
+      final String body = '<' * 200000;
+      expect(_linear(() => htmlToPlainText(body)), body);
+    });
+
+    test('a long run of spaces before the last word', () {
+      expect(_linear(() => normalizeMailBody('${' ' * 200000}x')), 'x');
+    });
+
+    test('a long run of spaces inside an HTML body', () {
+      expect(
+        _linear(() => htmlToPlainText('<p>a${' ' * 200000}b</p>')),
+        startsWith('a'),
+      );
+    });
+
+    test('many unclosed script openers', () {
+      expect(_linear(() => htmlToPlainText('${'<script>' * 20000}x')), 'x');
+    });
+
+    test('still drops a closed script or style block with its content', () {
+      expect(
+        htmlToPlainText(
+          '<p>a</p><SCRIPT type="x">evil()</script ><style>p{}</STYLE><p>b</p>',
+        ),
+        'a\n  b',
+      );
+    });
+
+    test('still trims trailing spaces and tabs on every line', () {
+      expect(normalizeMailBody('a \t\nb\t \n c'), 'a\nb\n c');
+    });
+  });
+
+  group('HTML nesting the renderer accepts', () {
+    String nested(int depth) => '${'<div>' * depth}x${'</div>' * depth}';
+
+    test('a deeply nested body is refused', () {
+      expect(_linear(() => exceedsMailHtmlNesting(nested(20000))), isTrue);
+    });
+
+    test('an ordinary newsletter layout is accepted', () {
+      expect(exceedsMailHtmlNesting(nested(60)), isFalse);
+      expect(
+        exceedsMailHtmlNesting(
+          '<table><tbody><tr><td><p>a<br><img src="x"><p>b</td></tr></table>',
+        ),
+        isFalse,
+      );
+    });
+
+    test('elements whose end tag may be omitted do not add up', () {
+      expect(
+        exceedsMailHtmlNesting('${'<p>a' * 5000}${'<li>b' * 5000}'),
+        isFalse,
+      );
+    });
+
+    test('unclosed containers do add up', () {
+      expect(exceedsMailHtmlNesting('${'<span>' * 5000}x'), isTrue);
     });
   });
 }

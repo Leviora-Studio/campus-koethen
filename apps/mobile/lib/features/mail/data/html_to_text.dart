@@ -3,9 +3,18 @@
 
 import 'package:html/parser.dart' as html_parser;
 
-final RegExp _scriptStylePattern = RegExp(
-  r'<(script|style)[^>]*>.*?</\1>',
-  dotAll: true,
+// Every pattern here runs over a body any sender chooses, on the UI isolate,
+// during the automatic prefetch. Each one must therefore be linear: no
+// character may be rescanned from a later start position. `[^<>]` stops at
+// the next angle bracket for that reason, and trailing whitespace is trimmed
+// by hand — `[^>]+` and `[ \t]+$` turned a run of unclosed brackets or spaces
+// into seconds per 32 KiB, growing with the square of its length.
+final RegExp _scriptStyleOpenPattern = RegExp(
+  r'<(script|style)[^<>]*>',
+  caseSensitive: false,
+);
+final RegExp _scriptStyleClosePattern = RegExp(
+  r'</(script|style)\s*>',
   caseSensitive: false,
 );
 final RegExp _brPattern = RegExp(r'<\s*br\s*/?>', caseSensitive: false);
@@ -13,9 +22,8 @@ final RegExp _blockClosePattern = RegExp(
   r'</\s*(p|div|tr|li|h[1-6])\s*>',
   caseSensitive: false,
 );
-final RegExp _allTagsPattern = RegExp(r'<[^>]+>');
-final RegExp _lineWhitespacePattern = RegExp(r'[ \t]+$', multiLine: true);
-final RegExp _blankLinesPattern = RegExp(r'\n[ \t]*\n(?:[ \t]*\n)+');
+final RegExp _allTagsPattern = RegExp(r'<[^<>]+>');
+final RegExp _blankLinesPattern = RegExp(r'\n\n\n+');
 
 /// Keeps paragraph breaks while removing transport line endings and excess
 /// whitespace from both plain and HTML-derived mail bodies.
@@ -23,9 +31,59 @@ String normalizeMailBody(String text) => text
     .replaceAll('\r\n', '\n')
     .replaceAll('\r', '\n')
     .replaceAll('\u00a0', ' ')
-    .replaceAll(_lineWhitespacePattern, '')
+    .split('\n')
+    .map(_trimLineEnd)
+    .join('\n')
     .replaceAll(_blankLinesPattern, '\n\n')
     .trim();
+
+/// Drops spaces and tabs at the end of [line].
+String _trimLineEnd(String line) {
+  int end = line.length;
+  while (end > 0) {
+    final int unit = line.codeUnitAt(end - 1);
+    if (unit != 0x20 && unit != 0x09) break;
+    end--;
+  }
+  return end == line.length ? line : line.substring(0, end);
+}
+
+/// Replaces every closed `<script>` or `<style>` block, content included,
+/// with a space. An opener without its closer is left to the tag stripper,
+/// as before. One pass over the openers and one per closer kind: a pointer
+/// only ever moves forward, so unclosed openers cannot each rescan the rest.
+String _dropScriptsAndStyles(String html) {
+  final Map<String, List<RegExpMatch>> closers = <String, List<RegExpMatch>>{
+    'script': <RegExpMatch>[],
+    'style': <RegExpMatch>[],
+  };
+  for (final RegExpMatch closer in _scriptStyleClosePattern.allMatches(html)) {
+    closers[closer.group(1)!.toLowerCase()]!.add(closer);
+  }
+  if (closers.values.every((List<RegExpMatch> list) => list.isEmpty)) {
+    return html;
+  }
+  final Map<String, int> next = <String, int>{'script': 0, 'style': 0};
+  final StringBuffer out = StringBuffer();
+  int cursor = 0;
+  for (final RegExpMatch opener in _scriptStyleOpenPattern.allMatches(html)) {
+    if (opener.start < cursor) continue;
+    final String name = opener.group(1)!.toLowerCase();
+    final List<RegExpMatch> candidates = closers[name]!;
+    int index = next[name]!;
+    while (index < candidates.length && candidates[index].start < opener.end) {
+      index++;
+    }
+    next[name] = index;
+    if (index == candidates.length) continue;
+    out
+      ..write(html.substring(cursor, opener.start))
+      ..write(' ');
+    cursor = candidates[index].end;
+  }
+  out.write(html.substring(cursor));
+  return out.toString();
+}
 
 /// Reduces an HTML mail body to safe plain text.
 ///
@@ -36,7 +94,7 @@ String htmlToPlainText(String? html) {
   if (html == null || html.trim().isEmpty) return '';
   String text = html;
   // Drop script/style blocks entirely, including their content.
-  text = text.replaceAll(_scriptStylePattern, ' ');
+  text = _dropScriptsAndStyles(text);
   // Turn common block/line breaks into newlines before stripping tags.
   text = text.replaceAll(_brPattern, '\n');
   text = text.replaceAll(_blockClosePattern, '\n');

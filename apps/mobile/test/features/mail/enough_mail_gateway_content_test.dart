@@ -241,9 +241,11 @@ final _Message _imageAndPdf = _Message(
 
 /// Demo message as Outlook sends a signature: the HTML body and its logo in
 /// a `multipart/related` part (logo referenced by `cid:`), plus a PDF.
-_Message _signature({bool withPdf = true}) {
-  const String html =
-      '<p>Demo Text</p><p><img src="cid:image001.png@01DA0000.00000000"></p>';
+_Message _signature({
+  bool withPdf = true,
+  String html =
+      '<p>Demo Text</p><p><img src="cid:image001.png@01DA0000.00000000"></p>',
+}) {
   return _Message(
     raw: _crlf(<String>[
       'From: Demo Absender <demo@hs-anhalt.de>',
@@ -341,6 +343,31 @@ void main() {
     ]);
     expect(detail.replyTo.single.name, 'Demo Sekretariat');
   });
+
+  test(
+    'a body nested deep enough to stall the parser still loads as text',
+    () async {
+      // Any sender can mail this; it arrives with the automatic prefetch.
+      final String deep =
+          '${'<div>' * 20000}<p>Demo Text</p>'
+          '<img src="cid:image001.png@01DA0000.00000000">${'</div>' * 20000}';
+      final EnoughMailGateway gateway = await gatewayFor(<int, _Message>{
+        10: _signature(withPdf: false, html: deep),
+      });
+
+      final Stopwatch watch = Stopwatch()..start();
+      final MailMessageDetail detail = await gateway.fetchMessage(
+        _credentials,
+        id: '10',
+      );
+
+      expect(watch.elapsed, lessThan(const Duration(seconds: 5)));
+      expect(detail.body, 'Demo Text');
+      // Too deep to be parsed into a DOM or rendered: shown as plain text.
+      expect(detail.html, isNull);
+      expect(detail.inlineImages, isEmpty);
+    },
+  );
 
   group('embedded signature images', () {
     for (final bool download in <bool>[true, false]) {

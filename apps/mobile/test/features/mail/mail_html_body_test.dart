@@ -41,6 +41,17 @@ Future<void> _pumpHtml(
 Finder _text(String text) => find.textContaining(text, findRichText: true);
 
 void main() {
+  testWidgets('a body nested too deep to render falls back to its text', (
+    tester,
+  ) async {
+    // An older cached message can still carry such HTML.
+    await _pumpHtml(tester, '${'<div>' * 20000}Tief${'</div>' * 20000}');
+
+    expect(tester.takeException(), isNull);
+    expect(_text('Demo'), findsOneWidget);
+    expect(_text('Tief'), findsNothing);
+  });
+
   testWidgets('shows an embedded banner and signature link in the mail body', (
     tester,
   ) async {

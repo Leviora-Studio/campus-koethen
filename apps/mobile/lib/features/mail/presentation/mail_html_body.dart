@@ -20,6 +20,7 @@ import '../../../core/theme/app_dimensions.dart';
 import '../../../core/theme/app_icons.dart';
 import '../../../core/theme/contrast.dart';
 import '../../../l10n/l10n.dart';
+import '../domain/mail_html_limits.dart';
 import '../domain/mail_image_source.dart';
 import '../domain/mail_message.dart';
 import 'mail_history_split.dart';
@@ -49,6 +50,11 @@ class _MailHtmlBodyState extends ConsumerState<MailHtmlBody> {
   bool _showHistory = false;
 
   static MailHtmlSplit _parse(String? source) {
+    // A message cached before the gateway refused such HTML can still carry
+    // it. Nothing to render means the plain text body is shown instead.
+    if (source != null && exceedsMailHtmlNesting(source)) {
+      return (main: const <dom.Node>[], history: const <dom.Node>[]);
+    }
     final dom.Element? body = html.parse(source ?? '').body;
     return body == null
         ? (main: const <dom.Node>[], history: const <dom.Node>[])
@@ -418,6 +424,12 @@ const Set<String> _blocks = <String>{
 };
 
 final RegExp _whiteSpace = RegExp(r'[\t\r\n\f ]+');
+
+/// The text of a `<pre>` block without its first newline and trailing
+/// whitespace. Trimmed by hand: `\s+$` rescans every whitespace run from each
+/// of its positions, quadratic in a run any sender can make long.
+String _preText(String text) =>
+    (text.startsWith('\n') ? text.substring(1) : text).trimRight();
 
 /// One column of blocks. Inline content collects into the current paragraph
 /// until a block boundary ends it.
@@ -906,7 +918,7 @@ class _Flow {
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.all(AppSpacing.md),
         child: Text(
-          element.text.replaceAll(RegExp(r'^\n|\s+$'), ''),
+          _preText(element.text),
           style: r.monospace.copyWith(color: r.colors.onSurfaceVariant),
         ),
       ),

@@ -22,6 +22,7 @@ import 'mime_content_id.dart';
 import 'package:html/parser.dart' as html_parser;
 
 import '../domain/mail_image_source.dart';
+import '../domain/mail_html_limits.dart';
 import 'mail_mime_builder.dart';
 
 /// The single boundary to enough_mail.
@@ -1255,15 +1256,22 @@ class EnoughMailGateway implements MailGateway {
     final MailAddress? from = m.from?.firstOrNull ?? m.sender;
     final String? plain = m.decodeTextPlainPart();
     final String? decodedHtml = m.decodeTextHtmlPart();
-    final String? html =
+    final String? boundedHtml =
         decodedHtml != null &&
             decodedHtml.trim().isNotEmpty &&
             decodedHtml.length <= 1024 * 1024
         ? decodedHtml
         : null;
+    // Only HTML of sane depth is parsed into a DOM — here for its pictures,
+    // later by the renderer. Deeper HTML still yields the text body, through
+    // the linear stripper, and is shown as that text.
+    final String? html =
+        boundedHtml != null && !exceedsMailHtmlNesting(boundedHtml)
+        ? boundedHtml
+        : null;
     final String body = (plain != null && plain.trim().isNotEmpty)
         ? normalizeMailBody(plain)
-        : htmlToPlainText(html);
+        : htmlToPlainText(boundedHtml);
     final Map<String, Uint8List> inlineImages = _inlineImages(m, html);
     return model.MailMessageDetail(
       id: (m.uid ?? m.sequenceId ?? 0).toString(),
