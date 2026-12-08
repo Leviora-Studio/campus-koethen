@@ -60,6 +60,11 @@ void main() {
         expect(text, isNot(contains('does not store any emails permanently')));
       }
 
+      // The calendar exports and shares nothing (AGENTS.md): the copy
+      // promises no export of the merged appointments.
+      expect(de.privacyMailBody, isNot(contains('Kalenderexport')));
+      expect(en.privacyMailBody, isNot(contains('calendar export')));
+
       expect(
         de.mailAccountRemoveConfirmBody,
         contains('offline gespeicherte Maildaten'),
