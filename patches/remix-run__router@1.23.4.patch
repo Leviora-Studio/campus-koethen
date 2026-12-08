@@ -1,5 +1,5 @@
 diff --git a/dist/router.cjs.js b/dist/router.cjs.js
-index 1cfb9d830fe72439f057747cd0c6587550457087..07077dcf74511f7a7b67607f22ecaeb6b56e4b1d 100644
+index 1cfb9d830fe72439f057747cd0c6587550457087..dde8cfbbb5d2ba3e54b109f7a3bec05c2c8b70e9 100644
 --- a/dist/router.cjs.js
 +++ b/dist/router.cjs.js
 @@ -1080,7 +1080,7 @@ function matchPath(pattern, pathname) {
@@ -20,6 +20,15 @@ index 1cfb9d830fe72439f057747cd0c6587550457087..07077dcf74511f7a7b67607f22ecaeb6
      }
      const value = captureGroups[index];
      if (isOptional && !value) {
+@@ -1195,7 +1195,7 @@ function resolvePath(to, fromPathname) {
+   let pathname;
+   if (toPathname) {
+     toPathname = removeDoubleSlashes(toPathname);
+-    if (toPathname.startsWith("/")) {
++    if (toPathname.startsWith("/") || toPathname.startsWith("\\")) {
+       pathname = resolvePathname(toPathname.substring(1), "/");
+     } else {
+       pathname = resolvePathname(toPathname, fromPathname);
 @@ -1210,7 +1210,7 @@ function resolvePath(to, fromPathname) {
    };
  }
@@ -29,7 +38,17 @@ index 1cfb9d830fe72439f057747cd0c6587550457087..07077dcf74511f7a7b67607f22ecaeb6
    let relativeSegments = relativePath.split("/");
    relativeSegments.forEach(segment => {
      if (segment === "..") {
-@@ -1344,7 +1344,16 @@ const joinPaths = paths => removeDoubleSlashes(paths.join("/"));
+@@ -1334,7 +1334,8 @@ function getToPathname(to) {
+   // Empty strings should be treated the same as / paths
+   return to === "" || to.pathname === "" ? "/" : typeof to === "string" ? parsePath(to).pathname : to.pathname;
+ }
+-const removeDoubleSlashes = path => path.replace(/\/\/+/g, "/");
++// Backport of GHSA-wrjc-x8rr-h8h6 (react-router 7.18.0): browsers read "\" as "/".
++const removeDoubleSlashes = path => path.replace(/[\\/]{2,}/g, "/");
+ 
+ /**
+  * @private
+@@ -1344,7 +1345,16 @@ const joinPaths = paths => removeDoubleSlashes(paths.join("/"));
  /**
   * @private
   */
@@ -47,8 +66,82 @@ index 1cfb9d830fe72439f057747cd0c6587550457087..07077dcf74511f7a7b67607f22ecaeb6
  
  /**
   * @private
+@@ -1750,7 +1760,43 @@ const IDLE_BLOCKER = {
+   reset: undefined,
+   location: undefined
+ };
+-const ABSOLUTE_URL_REGEX = /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i;
++const ABSOLUTE_URL_REGEX = /^(?:[a-z][a-z0-9+.-]*:|[\\/]{2})/i;
++const PROTOCOL_RELATIVE_URL_REGEX = /^[\\/]{2}/;
++// Backport of GHSA-7m2v-44vx-v55w (react-router 7.18.3): a target such as
++// "/\t/evil.com" only becomes "//evil.com" when the URL parser drops the tab,
++// after the path checks have run. Compare the origins the browser would see.
++function isSameNavigationOrigin(a, b) {
++  return a.origin === b.origin && (a.origin !== "null" || a.protocol === b.protocol && a.host === b.host);
++}
++function isExplicitNavigationUrl(destination, target) {
++  if (destination.startsWith("//")) {
++    return true;
++  }
++  let protocol = target.protocol.toLowerCase();
++  if (!destination.toLowerCase().startsWith(protocol)) {
++    return false;
++  }
++  return target.host === "" || destination.slice(protocol.length).startsWith("//");
++}
++function validateNavigationTarget(original, resolved, currentUrl, externalPolicy) {
++  let originalUrl = null;
++  try {
++    originalUrl = original == null ? null : new URL(original, currentUrl);
++  } catch (e) {}
++  let resolvedUrl = new URL(resolved, currentUrl);
++  let originalIsExternal = originalUrl != null && !isSameNavigationOrigin(originalUrl, currentUrl);
++  let resolvedIsExternal = !isSameNavigationOrigin(resolvedUrl, currentUrl);
++  if (externalPolicy === "reject") {
++    if (originalIsExternal || resolvedIsExternal) {
++      throw new Error("External navigation is not allowed");
++    }
++  } else if (resolvedIsExternal) {
++    if (originalUrl == null || !isExplicitNavigationUrl(original, originalUrl) || !isSameNavigationOrigin(originalUrl, resolvedUrl)) {
++      throw new Error("External navigation is not allowed");
++    }
++  }
++}
++
+ const defaultMapRouteProperties = route => ({
+   hasErrorBoundary: Boolean(route.hasErrorBoundary)
+ });
+@@ -2280,6 +2326,7 @@ function createRouter(init) {
+     // the same encoding we'd get from a history.pushState/window.location read
+     // without having to touch history
+     nextLocation = _extends({}, nextLocation, init.history.encodeLocation(nextLocation));
++    validateNavigationTarget(to == null ? init.history.createHref(state.location) : typeof to === "string" ? to : createPath(to), init.history.createHref(nextLocation), init.history.createURL("/"), "reject");
+     let userReplace = opts && opts.replace != null ? opts.replace : undefined;
+     let historyAction = Action.Push;
+     if (userReplace === true) {
+@@ -3222,7 +3269,10 @@ function createRouter(init) {
+     }
+     let location = redirect.response.headers.get("Location");
+     invariant(location, "Expected a Location header on the redirect Response");
+-    location = normalizeRedirectLocation(location, new URL(request.url), basename, init.history);
++    let originalLocation = location;
++    let redirectFromUrl = new URL(request.url);
++    location = normalizeRedirectLocation(location, redirectFromUrl, basename, init.history);
++    validateNavigationTarget(originalLocation, location, redirectFromUrl, "allow-explicit");
+     let redirectLocation = createLocation(state.location, location, {
+       _isRedirect: true
+     });
+@@ -5014,7 +5064,7 @@ function normalizeRedirectLocation(location, currentUrl, basename, historyInstan
+   if (ABSOLUTE_URL_REGEX.test(location)) {
+     // Strip off the protocol+origin for same-origin + same-basename absolute redirects
+     let normalizedLocation = location;
+-    let url = normalizedLocation.startsWith("//") ? new URL(currentUrl.protocol + normalizedLocation) : new URL(normalizedLocation);
++    let url = PROTOCOL_RELATIVE_URL_REGEX.test(normalizedLocation) ? new URL(currentUrl.protocol + normalizedLocation.replace(/\\/g, "/")) : new URL(normalizedLocation);
+     if (invalidProtocols.includes(url.protocol)) {
+       throw new Error("Invalid redirect location");
+     }
 diff --git a/dist/router.js b/dist/router.js
-index 086c347a5f130f1f349f10955bd869b4a6198e60..32fab996b986f7a8443471a2505910fc23fba4ee 100644
+index 086c347a5f130f1f349f10955bd869b4a6198e60..8576d2aa7d49fd864e452320d30f76e024873a2f 100644
 --- a/dist/router.js
 +++ b/dist/router.js
 @@ -786,7 +786,7 @@ function matchPath(pattern, pathname) {
@@ -69,6 +162,15 @@ index 086c347a5f130f1f349f10955bd869b4a6198e60..32fab996b986f7a8443471a2505910fc
      }
      const value = captureGroups[index];
      if (isOptional && !value) {
+@@ -898,7 +898,7 @@ function resolvePath(to, fromPathname) {
+   let pathname;
+   if (toPathname) {
+     toPathname = removeDoubleSlashes(toPathname);
+-    if (toPathname.startsWith("/")) {
++    if (toPathname.startsWith("/") || toPathname.startsWith("\\")) {
+       pathname = resolvePathname(toPathname.substring(1), "/");
+     } else {
+       pathname = resolvePathname(toPathname, fromPathname);
 @@ -913,7 +913,7 @@ function resolvePath(to, fromPathname) {
    };
  }
@@ -78,7 +180,17 @@ index 086c347a5f130f1f349f10955bd869b4a6198e60..32fab996b986f7a8443471a2505910fc
    let relativeSegments = relativePath.split("/");
    relativeSegments.forEach(segment => {
      if (segment === "..") {
-@@ -1037,7 +1037,16 @@ const joinPaths = paths => removeDoubleSlashes(paths.join("/"));
+@@ -1029,7 +1029,8 @@ function getToPathname(to) {
+   // Empty strings should be treated the same as / paths
+   return to === "" || to.pathname === "" ? "/" : typeof to === "string" ? parsePath(to).pathname : to.pathname;
+ }
+-const removeDoubleSlashes = path => path.replace(/\/\/+/g, "/");
++// Backport of GHSA-wrjc-x8rr-h8h6 (react-router 7.18.0): browsers read "\" as "/".
++const removeDoubleSlashes = path => path.replace(/[\\/]{2,}/g, "/");
+ /**
+  * @private
+  */
+@@ -1037,7 +1038,16 @@ const joinPaths = paths => removeDoubleSlashes(paths.join("/"));
  /**
   * @private
   */
@@ -96,8 +208,82 @@ index 086c347a5f130f1f349f10955bd869b4a6198e60..32fab996b986f7a8443471a2505910fc
  /**
   * @private
   */
+@@ -1340,7 +1350,43 @@ const IDLE_BLOCKER = {
+   reset: undefined,
+   location: undefined
+ };
+-const ABSOLUTE_URL_REGEX = /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i;
++const ABSOLUTE_URL_REGEX = /^(?:[a-z][a-z0-9+.-]*:|[\\/]{2})/i;
++const PROTOCOL_RELATIVE_URL_REGEX = /^[\\/]{2}/;
++// Backport of GHSA-7m2v-44vx-v55w (react-router 7.18.3): a target such as
++// "/\t/evil.com" only becomes "//evil.com" when the URL parser drops the tab,
++// after the path checks have run. Compare the origins the browser would see.
++function isSameNavigationOrigin(a, b) {
++  return a.origin === b.origin && (a.origin !== "null" || a.protocol === b.protocol && a.host === b.host);
++}
++function isExplicitNavigationUrl(destination, target) {
++  if (destination.startsWith("//")) {
++    return true;
++  }
++  let protocol = target.protocol.toLowerCase();
++  if (!destination.toLowerCase().startsWith(protocol)) {
++    return false;
++  }
++  return target.host === "" || destination.slice(protocol.length).startsWith("//");
++}
++function validateNavigationTarget(original, resolved, currentUrl, externalPolicy) {
++  let originalUrl = null;
++  try {
++    originalUrl = original == null ? null : new URL(original, currentUrl);
++  } catch (e) {}
++  let resolvedUrl = new URL(resolved, currentUrl);
++  let originalIsExternal = originalUrl != null && !isSameNavigationOrigin(originalUrl, currentUrl);
++  let resolvedIsExternal = !isSameNavigationOrigin(resolvedUrl, currentUrl);
++  if (externalPolicy === "reject") {
++    if (originalIsExternal || resolvedIsExternal) {
++      throw new Error("External navigation is not allowed");
++    }
++  } else if (resolvedIsExternal) {
++    if (originalUrl == null || !isExplicitNavigationUrl(original, originalUrl) || !isSameNavigationOrigin(originalUrl, resolvedUrl)) {
++      throw new Error("External navigation is not allowed");
++    }
++  }
++}
++
+ const defaultMapRouteProperties = route => ({
+   hasErrorBoundary: Boolean(route.hasErrorBoundary)
+ });
+@@ -1822,6 +1868,7 @@ function createRouter(init) {
+     // the same encoding we'd get from a history.pushState/window.location read
+     // without having to touch history
+     nextLocation = _extends({}, nextLocation, init.history.encodeLocation(nextLocation));
++    validateNavigationTarget(to == null ? init.history.createHref(state.location) : typeof to === "string" ? to : createPath(to), init.history.createHref(nextLocation), init.history.createURL("/"), "reject");
+     let userReplace = opts && opts.replace != null ? opts.replace : undefined;
+     let historyAction = Action.Push;
+     if (userReplace === true) {
+@@ -2714,7 +2761,10 @@ function createRouter(init) {
+     }
+     let location = redirect.response.headers.get("Location");
+     invariant(location, "Expected a Location header on the redirect Response");
+-    location = normalizeRedirectLocation(location, new URL(request.url), basename, init.history);
++    let originalLocation = location;
++    let redirectFromUrl = new URL(request.url);
++    location = normalizeRedirectLocation(location, redirectFromUrl, basename, init.history);
++    validateNavigationTarget(originalLocation, location, redirectFromUrl, "allow-explicit");
+     let redirectLocation = createLocation(state.location, location, {
+       _isRedirect: true
+     });
+@@ -4429,7 +4479,7 @@ function normalizeRedirectLocation(location, currentUrl, basename, historyInstan
+   if (ABSOLUTE_URL_REGEX.test(location)) {
+     // Strip off the protocol+origin for same-origin + same-basename absolute redirects
+     let normalizedLocation = location;
+-    let url = normalizedLocation.startsWith("//") ? new URL(currentUrl.protocol + normalizedLocation) : new URL(normalizedLocation);
++    let url = PROTOCOL_RELATIVE_URL_REGEX.test(normalizedLocation) ? new URL(currentUrl.protocol + normalizedLocation.replace(/\\/g, "/")) : new URL(normalizedLocation);
+     if (invalidProtocols.includes(url.protocol)) {
+       throw new Error("Invalid redirect location");
+     }
 diff --git a/dist/router.umd.js b/dist/router.umd.js
-index 8baecacaeeb7f38a858ae5ba30c83174171ce590..cc15e135f1be3214e5e60380208f4028c5dddf1e 100644
+index 8baecacaeeb7f38a858ae5ba30c83174171ce590..1475a90ebb1ef39505e0b63fdbf7cb4afc10f7ac 100644
 --- a/dist/router.umd.js
 +++ b/dist/router.umd.js
 @@ -1082,7 +1082,7 @@
@@ -118,6 +304,15 @@ index 8baecacaeeb7f38a858ae5ba30c83174171ce590..cc15e135f1be3214e5e60380208f4028
        }
        const value = captureGroups[index];
        if (isOptional && !value) {
+@@ -1197,7 +1197,7 @@
+     let pathname;
+     if (toPathname) {
+       toPathname = removeDoubleSlashes(toPathname);
+-      if (toPathname.startsWith("/")) {
++      if (toPathname.startsWith("/") || toPathname.startsWith("\\")) {
+         pathname = resolvePathname(toPathname.substring(1), "/");
+       } else {
+         pathname = resolvePathname(toPathname, fromPathname);
 @@ -1212,7 +1212,7 @@
      };
    }
@@ -127,7 +322,17 @@ index 8baecacaeeb7f38a858ae5ba30c83174171ce590..cc15e135f1be3214e5e60380208f4028
      let relativeSegments = relativePath.split("/");
      relativeSegments.forEach(segment => {
        if (segment === "..") {
-@@ -1346,7 +1346,16 @@
+@@ -1336,7 +1336,8 @@
+     // Empty strings should be treated the same as / paths
+     return to === "" || to.pathname === "" ? "/" : typeof to === "string" ? parsePath(to).pathname : to.pathname;
+   }
+-  const removeDoubleSlashes = path => path.replace(/\/\/+/g, "/");
++  // Backport of GHSA-wrjc-x8rr-h8h6 (react-router 7.18.0): browsers read "\" as "/".
++const removeDoubleSlashes = path => path.replace(/[\\/]{2,}/g, "/");
+ 
+   /**
+    * @private
+@@ -1346,7 +1347,16 @@
    /**
     * @private
     */
@@ -145,8 +350,82 @@ index 8baecacaeeb7f38a858ae5ba30c83174171ce590..cc15e135f1be3214e5e60380208f4028
  
    /**
     * @private
+@@ -1752,7 +1762,43 @@
+     reset: undefined,
+     location: undefined
+   };
+-  const ABSOLUTE_URL_REGEX = /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i;
++  const ABSOLUTE_URL_REGEX = /^(?:[a-z][a-z0-9+.-]*:|[\\/]{2})/i;
++const PROTOCOL_RELATIVE_URL_REGEX = /^[\\/]{2}/;
++// Backport of GHSA-7m2v-44vx-v55w (react-router 7.18.3): a target such as
++// "/\t/evil.com" only becomes "//evil.com" when the URL parser drops the tab,
++// after the path checks have run. Compare the origins the browser would see.
++function isSameNavigationOrigin(a, b) {
++  return a.origin === b.origin && (a.origin !== "null" || a.protocol === b.protocol && a.host === b.host);
++}
++function isExplicitNavigationUrl(destination, target) {
++  if (destination.startsWith("//")) {
++    return true;
++  }
++  let protocol = target.protocol.toLowerCase();
++  if (!destination.toLowerCase().startsWith(protocol)) {
++    return false;
++  }
++  return target.host === "" || destination.slice(protocol.length).startsWith("//");
++}
++function validateNavigationTarget(original, resolved, currentUrl, externalPolicy) {
++  let originalUrl = null;
++  try {
++    originalUrl = original == null ? null : new URL(original, currentUrl);
++  } catch (e) {}
++  let resolvedUrl = new URL(resolved, currentUrl);
++  let originalIsExternal = originalUrl != null && !isSameNavigationOrigin(originalUrl, currentUrl);
++  let resolvedIsExternal = !isSameNavigationOrigin(resolvedUrl, currentUrl);
++  if (externalPolicy === "reject") {
++    if (originalIsExternal || resolvedIsExternal) {
++      throw new Error("External navigation is not allowed");
++    }
++  } else if (resolvedIsExternal) {
++    if (originalUrl == null || !isExplicitNavigationUrl(original, originalUrl) || !isSameNavigationOrigin(originalUrl, resolvedUrl)) {
++      throw new Error("External navigation is not allowed");
++    }
++  }
++}
++
+   const defaultMapRouteProperties = route => ({
+     hasErrorBoundary: Boolean(route.hasErrorBoundary)
+   });
+@@ -2282,6 +2328,7 @@
+       // the same encoding we'd get from a history.pushState/window.location read
+       // without having to touch history
+       nextLocation = _extends({}, nextLocation, init.history.encodeLocation(nextLocation));
++    validateNavigationTarget(to == null ? init.history.createHref(state.location) : typeof to === "string" ? to : createPath(to), init.history.createHref(nextLocation), init.history.createURL("/"), "reject");
+       let userReplace = opts && opts.replace != null ? opts.replace : undefined;
+       let historyAction = Action.Push;
+       if (userReplace === true) {
+@@ -3224,7 +3271,10 @@
+       }
+       let location = redirect.response.headers.get("Location");
+       invariant(location, "Expected a Location header on the redirect Response");
+-      location = normalizeRedirectLocation(location, new URL(request.url), basename, init.history);
++      let originalLocation = location;
++    let redirectFromUrl = new URL(request.url);
++    location = normalizeRedirectLocation(location, redirectFromUrl, basename, init.history);
++    validateNavigationTarget(originalLocation, location, redirectFromUrl, "allow-explicit");
+       let redirectLocation = createLocation(state.location, location, {
+         _isRedirect: true
+       });
+@@ -5016,7 +5066,7 @@
+     if (ABSOLUTE_URL_REGEX.test(location)) {
+       // Strip off the protocol+origin for same-origin + same-basename absolute redirects
+       let normalizedLocation = location;
+-      let url = normalizedLocation.startsWith("//") ? new URL(currentUrl.protocol + normalizedLocation) : new URL(normalizedLocation);
++      let url = PROTOCOL_RELATIVE_URL_REGEX.test(normalizedLocation) ? new URL(currentUrl.protocol + normalizedLocation.replace(/\\/g, "/")) : new URL(normalizedLocation);
+       if (invalidProtocols.includes(url.protocol)) {
+         throw new Error("Invalid redirect location");
+       }
 diff --git a/utils.ts b/utils.ts
-index cdcfedcf81771858fec89d94a824b99b213dfe15..1c05a1bbce8daa68884964abc1b686b61873bc8f 100644
+index cdcfedcf81771858fec89d94a824b99b213dfe15..9d4a48192465ef7fa68610060efa1ae980a055ce 100644
 --- a/utils.ts
 +++ b/utils.ts
 @@ -994,7 +994,7 @@ export function matchPath<
@@ -169,6 +448,24 @@ index cdcfedcf81771858fec89d94a824b99b213dfe15..1c05a1bbce8daa68884964abc1b686b6
        }
  
        const value = captureGroups[index];
+@@ -1128,7 +1126,7 @@ export function stripBasename(
+   return pathname.slice(startIndex) || "/";
+ }
+ 
+-const ABSOLUTE_URL_REGEX = /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i;
++const ABSOLUTE_URL_REGEX = /^(?:[a-z][a-z0-9+.-]*:|[\\/]{2})/i;
+ export const isAbsoluteUrl = (url: string) => ABSOLUTE_URL_REGEX.test(url);
+ 
+ /**
+@@ -1146,7 +1144,7 @@ export function resolvePath(to: To, fromPathname = "/"): Path {
+   let pathname: string;
+   if (toPathname) {
+     toPathname = removeDoubleSlashes(toPathname);
+-    if (toPathname.startsWith("/")) {
++    if (toPathname.startsWith("/") || toPathname.startsWith("\\")) {
+       pathname = resolvePathname(toPathname.substring(1), "/");
+     } else {
+       pathname = resolvePathname(toPathname, fromPathname);
 @@ -1163,7 +1161,7 @@ export function resolvePath(to: To, fromPathname = "/"): Path {
  }
  
@@ -178,6 +475,15 @@ index cdcfedcf81771858fec89d94a824b99b213dfe15..1c05a1bbce8daa68884964abc1b686b6
    let relativeSegments = relativePath.split("/");
  
    relativeSegments.forEach((segment) => {
+@@ -1342,7 +1340,7 @@ export function getToPathname(to: To): string | undefined {
+ }
+ 
+ export const removeDoubleSlashes = (path: string): string =>
+-  path.replace(/\/\/+/g, "/");
++  path.replace(/[\\/]{2,}/g, "/");
+ 
+ /**
+  * @private
 @@ -1350,11 +1348,20 @@ export const removeDoubleSlashes = (path: string): string =>
  export const joinPaths = (paths: string[]): string =>
    removeDoubleSlashes(paths.join("/"));

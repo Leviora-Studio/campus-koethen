@@ -1,0 +1,76 @@
+diff --git a/dist/es/methods/node.js b/dist/es/methods/node.js
+index 8662064d4fc1e38568e093b9944fa337d639c0c2..8bd8c3548b88d316a3814980ab34b1c143a5db5b 100644
+--- a/dist/es/methods/node.js
++++ b/dist/es/methods/node.js
+@@ -19,7 +19,6 @@ var path = require('path');
+ 
+ var micro = require('nano-time');
+ 
+-var rimraf = require('rimraf');
+ 
+ var sha3_224 = require('js-sha3').sha3_224;
+ 
+@@ -58,7 +57,13 @@ var readFile = util.promisify(fs.readFile);
+ var unlink = util.promisify(fs.unlink);
+ var readdir = util.promisify(fs.readdir);
+ var chmod = util.promisify(fs.chmod);
+-var removeDir = util.promisify(rimraf);
++// rimraf 3 needs glob 7, which has no fixed release; fs.rm does the same job.
++var removeDir = function removeDir(dir) {
++  return fs.promises.rm(dir, {
++    recursive: true,
++    force: true
++  });
++};
+ var OTHER_INSTANCES = {};
+ var TMP_FOLDER_NAME = 'pubkey.bc';
+ var TMP_FOLDER_BASE = path.join(os.tmpdir(), TMP_FOLDER_NAME);
+diff --git a/dist/lib/methods/node.js b/dist/lib/methods/node.js
+index c9de16fea6fd1d0002b16b9d4a36fea8ceb512b5..23888812ea4ba358af8a40c3c09051a1519e2a07 100644
+--- a/dist/lib/methods/node.js
++++ b/dist/lib/methods/node.js
+@@ -24,7 +24,6 @@ var path = require('path');
+ 
+ var micro = require('nano-time');
+ 
+-var rimraf = require('rimraf');
+ 
+ var sha3_224 = require('js-sha3').sha3_224;
+ 
+@@ -63,7 +62,13 @@ var readFile = util.promisify(fs.readFile);
+ var unlink = util.promisify(fs.unlink);
+ var readdir = util.promisify(fs.readdir);
+ var chmod = util.promisify(fs.chmod);
+-var removeDir = util.promisify(rimraf);
++// rimraf 3 needs glob 7, which has no fixed release; fs.rm does the same job.
++var removeDir = function removeDir(dir) {
++  return fs.promises.rm(dir, {
++    recursive: true,
++    force: true
++  });
++};
+ var OTHER_INSTANCES = {};
+ var TMP_FOLDER_NAME = 'pubkey.bc';
+ var TMP_FOLDER_BASE = path.join(os.tmpdir(), TMP_FOLDER_NAME);
+diff --git a/src/methods/node.js b/src/methods/node.js
+index bfbdf286c50191a784ab9064312db5631f498a03..b62da1e56132158dcc6acef595e3313ba6a2c0fd 100644
+--- a/src/methods/node.js
++++ b/src/methods/node.js
+@@ -10,7 +10,6 @@ const events = require('events');
+ const net = require('net');
+ const path = require('path');
+ const micro = require('nano-time');
+-const rimraf = require('rimraf');
+ const sha3_224 = require('js-sha3').sha3_224;
+ const isNode = require('detect-node');
+ const unload = require('unload');
+@@ -44,7 +43,8 @@ const readFile = util.promisify(fs.readFile);
+ const unlink = util.promisify(fs.unlink);
+ const readdir = util.promisify(fs.readdir);
+ const chmod = util.promisify(fs.chmod);
+-const removeDir = util.promisify(rimraf);
++// rimraf 3 needs glob 7, which has no fixed release; fs.rm does the same job.
++const removeDir = dir => fs.promises.rm(dir, { recursive: true, force: true });
+ 
+ const OTHER_INSTANCES = {};
+ const TMP_FOLDER_NAME = 'pubkey.bc';

@@ -1,0 +1,217 @@
+diff --git a/dist/index.js b/dist/index.js
+index f033910935416dbdb66ab27d83ed0f2bdbb1475b..45d22d3e30b5e6bc75307099f1158345a21cb356 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -193,6 +193,58 @@ function useNavigate() {
+   // eslint-disable-next-line react-hooks/rules-of-hooks
+   return isDataRoute ? useNavigateStable() : useNavigateUnstable();
+ }
++
++// Backport of GHSA-7m2v-44vx-v55w (react-router 7.18.3): a target such as
++// "/\t/evil.com" only becomes "//evil.com" when the URL parser drops the tab,
++// after the path checks have run. Compare the origins the browser would see.
++function isSameNavigationOrigin(a, b) {
++  return a.origin === b.origin && (a.origin !== "null" || a.protocol === b.protocol && a.host === b.host);
++}
++function isExplicitNavigationUrl(destination, target) {
++  if (destination.startsWith("//")) {
++    return true;
++  }
++  let protocol = target.protocol.toLowerCase();
++  if (!destination.toLowerCase().startsWith(protocol)) {
++    return false;
++  }
++  return target.host === "" || destination.slice(protocol.length).startsWith("//");
++}
++function validateNavigationTarget(original, resolved, currentUrl, externalPolicy) {
++  let originalUrl = null;
++  try {
++    originalUrl = original == null ? null : new URL(original, currentUrl);
++  } catch (e) {}
++  let resolvedUrl = new URL(resolved, currentUrl);
++  let originalIsExternal = originalUrl != null && !isSameNavigationOrigin(originalUrl, currentUrl);
++  let resolvedIsExternal = !isSameNavigationOrigin(resolvedUrl, currentUrl);
++  if (externalPolicy === "reject") {
++    if (originalIsExternal || resolvedIsExternal) {
++      throw new Error("External navigation is not allowed");
++    }
++  } else if (resolvedIsExternal) {
++    if (originalUrl == null || !isExplicitNavigationUrl(original, originalUrl) || !isSameNavigationOrigin(originalUrl, resolvedUrl)) {
++      throw new Error("External navigation is not allowed");
++    }
++  }
++}
++function navigationTargetPath(to) {
++  if (typeof to === "string") return to;
++  let pathname = to.pathname || "/";
++  let search = to.search || "";
++  let hash = to.hash || "";
++  if (search && search !== "?") pathname += search.charAt(0) === "?" ? search : "?" + search;
++  if (hash && hash !== "#") pathname += hash.charAt(0) === "#" ? hash : "#" + hash;
++  return pathname;
++}
++function getNavigatorCurrentUrl(navigator) {
++  let fallback = new URL("http://localhost");
++  try {
++    return new URL(navigator.createHref("/"), fallback);
++  } catch (e) {
++    return fallback;
++  }
++}
+ function useNavigateUnstable() {
+   !useInRouterContext() ? process.env.NODE_ENV !== "production" ? UNSAFE_invariant(false, // TODO: This error is probably because they somehow have 2 versions of the
+   // router loaded. We can help them understand how to avoid that.
+@@ -238,6 +290,7 @@ function useNavigateUnstable() {
+     if (dataRouterContext == null && basename !== "/") {
+       path.pathname = path.pathname === "/" ? basename : joinPaths([basename, path.pathname]);
+     }
++    validateNavigationTarget(navigationTargetPath(to), navigator.createHref(path), getNavigatorCurrentUrl(navigator), "reject");
+     (!!options.replace ? navigator.replace : navigator.push)(path, options.state, options);
+   }, [basename, navigator, routePathnamesJson, locationPathname, dataRouterContext]);
+   return navigate;
+diff --git a/dist/react-router.development.js b/dist/react-router.development.js
+index 78e944a7b3f3d3e314460f642c20313a1fa73c58..d59346ff6122b3810a4a4a7ae42f0db847156f8c 100644
+--- a/dist/react-router.development.js
++++ b/dist/react-router.development.js
+@@ -159,6 +159,58 @@ function useNavigate() {
+   // eslint-disable-next-line react-hooks/rules-of-hooks
+   return isDataRoute ? useNavigateStable() : useNavigateUnstable();
+ }
++
++// Backport of GHSA-7m2v-44vx-v55w (react-router 7.18.3): a target such as
++// "/\t/evil.com" only becomes "//evil.com" when the URL parser drops the tab,
++// after the path checks have run. Compare the origins the browser would see.
++function isSameNavigationOrigin(a, b) {
++  return a.origin === b.origin && (a.origin !== "null" || a.protocol === b.protocol && a.host === b.host);
++}
++function isExplicitNavigationUrl(destination, target) {
++  if (destination.startsWith("//")) {
++    return true;
++  }
++  let protocol = target.protocol.toLowerCase();
++  if (!destination.toLowerCase().startsWith(protocol)) {
++    return false;
++  }
++  return target.host === "" || destination.slice(protocol.length).startsWith("//");
++}
++function validateNavigationTarget(original, resolved, currentUrl, externalPolicy) {
++  let originalUrl = null;
++  try {
++    originalUrl = original == null ? null : new URL(original, currentUrl);
++  } catch (e) {}
++  let resolvedUrl = new URL(resolved, currentUrl);
++  let originalIsExternal = originalUrl != null && !isSameNavigationOrigin(originalUrl, currentUrl);
++  let resolvedIsExternal = !isSameNavigationOrigin(resolvedUrl, currentUrl);
++  if (externalPolicy === "reject") {
++    if (originalIsExternal || resolvedIsExternal) {
++      throw new Error("External navigation is not allowed");
++    }
++  } else if (resolvedIsExternal) {
++    if (originalUrl == null || !isExplicitNavigationUrl(original, originalUrl) || !isSameNavigationOrigin(originalUrl, resolvedUrl)) {
++      throw new Error("External navigation is not allowed");
++    }
++  }
++}
++function navigationTargetPath(to) {
++  if (typeof to === "string") return to;
++  let pathname = to.pathname || "/";
++  let search = to.search || "";
++  let hash = to.hash || "";
++  if (search && search !== "?") pathname += search.charAt(0) === "?" ? search : "?" + search;
++  if (hash && hash !== "#") pathname += hash.charAt(0) === "#" ? hash : "#" + hash;
++  return pathname;
++}
++function getNavigatorCurrentUrl(navigator) {
++  let fallback = new URL("http://localhost");
++  try {
++    return new URL(navigator.createHref("/"), fallback);
++  } catch (e) {
++    return fallback;
++  }
++}
+ function useNavigateUnstable() {
+   !useInRouterContext() ? UNSAFE_invariant(false,
+   // TODO: This error is probably because they somehow have 2 versions of the
+@@ -200,6 +252,7 @@ function useNavigateUnstable() {
+     if (dataRouterContext == null && basename !== "/") {
+       path.pathname = path.pathname === "/" ? basename : joinPaths([basename, path.pathname]);
+     }
++    validateNavigationTarget(navigationTargetPath(to), navigator.createHref(path), getNavigatorCurrentUrl(navigator), "reject");
+     (!!options.replace ? navigator.replace : navigator.push)(path, options.state, options);
+   }, [basename, navigator, routePathnamesJson, locationPathname, dataRouterContext]);
+   return navigate;
+diff --git a/dist/umd/react-router.development.js b/dist/umd/react-router.development.js
+index 4d1f25940568f236c6a60c9e54b93feb9e0fe503..afbf16d519e5b1ef26439ed90c1a7a36f4d2f0f3 100644
+--- a/dist/umd/react-router.development.js
++++ b/dist/umd/react-router.development.js
+@@ -215,7 +215,59 @@
+     // eslint-disable-next-line react-hooks/rules-of-hooks
+     return isDataRoute ? useNavigateStable() : useNavigateUnstable();
+   }
+-  function useNavigateUnstable() {
++  
++// Backport of GHSA-7m2v-44vx-v55w (react-router 7.18.3): a target such as
++// "/\t/evil.com" only becomes "//evil.com" when the URL parser drops the tab,
++// after the path checks have run. Compare the origins the browser would see.
++function isSameNavigationOrigin(a, b) {
++  return a.origin === b.origin && (a.origin !== "null" || a.protocol === b.protocol && a.host === b.host);
++}
++function isExplicitNavigationUrl(destination, target) {
++  if (destination.startsWith("//")) {
++    return true;
++  }
++  let protocol = target.protocol.toLowerCase();
++  if (!destination.toLowerCase().startsWith(protocol)) {
++    return false;
++  }
++  return target.host === "" || destination.slice(protocol.length).startsWith("//");
++}
++function validateNavigationTarget(original, resolved, currentUrl, externalPolicy) {
++  let originalUrl = null;
++  try {
++    originalUrl = original == null ? null : new URL(original, currentUrl);
++  } catch (e) {}
++  let resolvedUrl = new URL(resolved, currentUrl);
++  let originalIsExternal = originalUrl != null && !isSameNavigationOrigin(originalUrl, currentUrl);
++  let resolvedIsExternal = !isSameNavigationOrigin(resolvedUrl, currentUrl);
++  if (externalPolicy === "reject") {
++    if (originalIsExternal || resolvedIsExternal) {
++      throw new Error("External navigation is not allowed");
++    }
++  } else if (resolvedIsExternal) {
++    if (originalUrl == null || !isExplicitNavigationUrl(original, originalUrl) || !isSameNavigationOrigin(originalUrl, resolvedUrl)) {
++      throw new Error("External navigation is not allowed");
++    }
++  }
++}
++function navigationTargetPath(to) {
++  if (typeof to === "string") return to;
++  let pathname = to.pathname || "/";
++  let search = to.search || "";
++  let hash = to.hash || "";
++  if (search && search !== "?") pathname += search.charAt(0) === "?" ? search : "?" + search;
++  if (hash && hash !== "#") pathname += hash.charAt(0) === "#" ? hash : "#" + hash;
++  return pathname;
++}
++function getNavigatorCurrentUrl(navigator) {
++  let fallback = new URL("http://localhost");
++  try {
++    return new URL(navigator.createHref("/"), fallback);
++  } catch (e) {
++    return fallback;
++  }
++}
++function useNavigateUnstable() {
+     !useInRouterContext() ? router.UNSAFE_invariant(false, // TODO: This error is probably because they somehow have 2 versions of the
+     // router loaded. We can help them understand how to avoid that.
+     "useNavigate() may be used only in the context of a <Router> component.")  : void 0;
+@@ -260,7 +312,8 @@
+       if (dataRouterContext == null && basename !== "/") {
+         path.pathname = path.pathname === "/" ? basename : router.joinPaths([basename, path.pathname]);
+       }
+-      (!!options.replace ? navigator.replace : navigator.push)(path, options.state, options);
++      validateNavigationTarget(navigationTargetPath(to), navigator.createHref(path), getNavigatorCurrentUrl(navigator), "reject");
++    (!!options.replace ? navigator.replace : navigator.push)(path, options.state, options);
+     }, [basename, navigator, routePathnamesJson, locationPathname, dataRouterContext]);
+     return navigate;
+   }

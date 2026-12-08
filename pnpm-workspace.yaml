@@ -25,8 +25,11 @@ allowBuilds:
 # them all by bumping a direct dependency. Verify the resulting lockfile with
 # the dependency audit and the affected builds and tests.
 overrides:
-  # Stay on minimatch 11 and apply fixes for GHSA-cf2h-pxjq-68xw and related advisories.
-  'minimatch@>=11.0.0 <11.0.10': '11.0.10'
+  # GHSA-cf2h-pxjq-68xw, GHSA-g3hv-75wg-m249 (globparts amplification) and
+  # GHSA-c859-jr93-m5j4 (escape() output) are fixed only on the 11.x line. The
+  # 9.x and 10.x copies came with glob and test-exclude, which call only the
+  # minimatch() and Minimatch API that 11 keeps; glob 14 below asks for 11 itself.
+  'minimatch@>=7.0.0 <11.0.10': '11.0.10'
   'cross-spawn@>=7.0.0 <7.1.1': '7.1.1' # GHSA-w3gc-668g-rf8f
   'browserslist@<=4.28.6': '4.28.7' # GHSA-c83g-rgw3-j3cx / GHSA-73wf-gq98-2v4g
   'multer@<2.5.0': '2.5.0' # GHSA-535w-7cp7-47q4; NestJS platform-express
@@ -90,7 +93,11 @@ overrides:
   # Strapi's admin/content-type tooling currently pins vulnerable patch
   # releases. All three fixes stay on the same major and preserve the public
   # dependency contracts used by their parent packages.
-  '@hono/node-server@<1.19.18': '>=1.19.18 <2' # path interpretation at a reverse proxy
+  # serveStatic decodes the path twice (GHSA-rmxm-3fg6-px4f), fixed only on the 2.x
+  # line; 2.1.6 also fixes GHSA-jpvv-r467-5p4w and GHSA-qv5m-9pm6-hqp3 for 2.x.
+  # @modelcontextprotocol/node under @strapi/core calls getRequestListener, whose
+  # API 2.x keeps, and its next patch release accepts ^2.1.3 itself.
+  '@hono/node-server@<2.1.6': '>=2.1.6 <3'
   'hono@<4.13.16': '>=4.13.16 <5' # middleware, validation and HTML escaping advisories
   'postcss@<=8.5.22': '>=8.5.23 <9' # GHSA-fxqj-rqcc-2cmp
   # Patch/minor-only forward pins for CMS build and admin dependencies. These
@@ -119,9 +126,15 @@ overrides:
   'baseline-browser-mapping@>=2.0.0 <2.11.0': '>=2.11.0 <3'
   'postcss-selector-parser@>=7.0.0 <7.1.6': '>=7.1.6 <8'
   'terser@>=5.0.0 <5.51.3': '>=5.51.3 <6' # GHSA-6jpm-p5cq-9q44; build-time only (Nest CLI, Strapi admin)
-  # AbortSignal cancellation bypass. Build tooling only (@nestjs/cli, rimraf under the
-  # Strapi admin); the patch exists on the 13.x line, the older lines get none.
-  'glob@>=13.0.0 <13.0.7': '13.0.7' # GHSA-3g3m-2fjr-6pw4
+  # GHSA-3g3m-2fjr-6pw4, GHSA-qxr8-q827-836c and GHSA-c6wh-w8c3-cv3g (ignore
+  # patterns) are fixed only in 14.0.6. Build and test tooling only: jest,
+  # test-exclude, @nestjs/cli, and @strapi/core and rimraf in the CMS. They all call
+  # the named glob() export, which 14 keeps.
+  'glob@>=9.0.0 <14.0.6': '14.0.6'
+  # broadcast-channel (react-query in the Strapi admin) deletes its temp folder with
+  # rimraf 3 and so glob 7, which has no fixed release. Its Node-only method
+  # now uses fs.promises.rm (patch below); the browser build never loads it.
+  'broadcast-channel>rimraf': '-'
 
 # Advisories that are assessed and handled, but whose published range cannot
 # express the fix. Reviewed on every dependency change — never a blanket mute.
@@ -159,14 +172,33 @@ auditConfig:
     # matching and normalization. react-router-paths.test.ts verifies the
     # actual CommonJS and ESM builds resolved by Strapi.
     - GHSA-x8j4-g9rr-8j87
+    # The same v6 copies carry local backports of the 7.18.0/7.18.3 fixes:
+    # backslash open redirect in <Link>/useNavigate (wrjc), redirect targets that
+    # only turn external once the URL parser drops a tab (7m2v), and the Error
+    # constructor lookup in hydration data (337j). Patches below;
+    # react-router-navigation.test.ts checks them in the ESM, CJS and UMD builds
+    # Strapi resolves. Remove these entries when Strapi moves to React Router 7.
+    - GHSA-wrjc-x8rr-h8h6
+    - GHSA-7m2v-44vx-v55w
+    - GHSA-337j-9hxr-rhxg
 
 patchedDependencies:
   # Strapi requires React Router 6. Backport the upstream linear path handling
   # for GHSA-x8j4-g9rr-8j87 into its @remix-run/router package — matchPath,
   # normalizePathname and, as in 7.18.3, resolvePathname:
   # https://github.com/remix-run/react-router/commit/308d206e9afe75f8ac20f1028fe93491302bbf8c
+  # The same package, react-router and react-router-dom also carry the 7.18 fixes for
+  # GHSA-wrjc-x8rr-h8h6 (mixed slashes), GHSA-7m2v-44vx-v55w (navigation targets
+  # are compared by origin after URL parsing) and GHSA-337j-9hxr-rhxg:
+  # https://github.com/remix-run/react-router/pull/15176
+  # https://github.com/remix-run/react-router/commit/38af67f5cada15f0f540c597929a1b08022b46a5
+  # https://github.com/remix-run/react-router/commit/9d22943fd46c8ae4b08236425fa3549e10e9ad1a
   '@remix-run/router@1.23.4': patches/remix-run__router@1.23.4.patch
   braces@3.0.3: patches/braces@3.0.3.patch
+  # rimraf 3 (glob 7) replaced by fs.promises.rm; see the override above.
+  broadcast-channel@3.7.0: patches/broadcast-channel@3.7.0.patch
+  react-router-dom@6.30.6: patches/react-router-dom@6.30.6.patch
+  react-router@6.30.6: patches/react-router@6.30.6.patch
   zod@3.25.76: patches/zod@3.25.76.patch
 
 minimumReleaseAgeExclude:

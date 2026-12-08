@@ -1,0 +1,127 @@
+diff --git a/dist/index.js b/dist/index.js
+index 68d6239784325234ca185e467f6c9ae96abae22a..f6d44629c804f47d027e2a2588ca8ee3574b896d 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -273,7 +273,8 @@ function deserializeErrors(errors) {
+       serialized[key] = new UNSAFE_ErrorResponseImpl(val.status, val.statusText, val.data, val.internal === true);
+     } else if (val && val.__type === "Error") {
+       // Attempt to reconstruct the right type of Error (i.e., ReferenceError)
+-      if (val.__subType) {
++      // Backport of GHSA-337j-9hxr-rhxg (react-router 7.18.0): only rebuild built-in Error types.
++      if (typeof val.__subType === "string" && ["EvalError", "RangeError", "ReferenceError", "SyntaxError", "TypeError", "URIError"].includes(val.__subType)) {
+         let ErrorConstructor = window[val.__subType];
+         if (typeof ErrorConstructor === "function") {
+           try {
+@@ -720,7 +721,8 @@ if (process.env.NODE_ENV !== "production") {
+   HistoryRouter.displayName = "unstable_HistoryRouter";
+ }
+ const isBrowser = typeof window !== "undefined" && typeof window.document !== "undefined" && typeof window.document.createElement !== "undefined";
+-const ABSOLUTE_URL_REGEX = /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i;
++// Backport of GHSA-wrjc-x8rr-h8h6 (react-router 7.18.0): "\\" starts a protocol-relative URL too.
++const ABSOLUTE_URL_REGEX = /^(?:[a-z][a-z0-9+.-]*:|[\\/]{2})/i;
+ /**
+  * The public API for rendering a history-aware `<a>`.
+  */
+@@ -750,7 +752,7 @@ const Link = /*#__PURE__*/React.forwardRef(function LinkWithRef(_ref7, ref) {
+     if (isBrowser) {
+       try {
+         let currentUrl = new URL(window.location.href);
+-        let targetUrl = to.startsWith("//") ? new URL(currentUrl.protocol + to) : new URL(to);
++        let targetUrl = /^[\\/]{2}/.test(to) ? new URL(currentUrl.protocol + to.replace(/\\/g, "/")) : new URL(to);
+         let path = stripBasename(targetUrl.pathname, basename);
+         if (targetUrl.origin === currentUrl.origin && path != null) {
+           // Strip the protocol/origin/basename for same-origin absolute URLs
+diff --git a/dist/react-router-dom.development.js b/dist/react-router-dom.development.js
+index 56a6552f5e57ea0d47c3c253c5824f014767cb3d..abe13982ef27d54b538f620536cb88c8c17fc828 100644
+--- a/dist/react-router-dom.development.js
++++ b/dist/react-router-dom.development.js
+@@ -281,7 +281,8 @@ function deserializeErrors(errors) {
+       serialized[key] = new UNSAFE_ErrorResponseImpl(val.status, val.statusText, val.data, val.internal === true);
+     } else if (val && val.__type === "Error") {
+       // Attempt to reconstruct the right type of Error (i.e., ReferenceError)
+-      if (val.__subType) {
++      // Backport of GHSA-337j-9hxr-rhxg (react-router 7.18.0): only rebuild built-in Error types.
++      if (typeof val.__subType === "string" && ["EvalError", "RangeError", "ReferenceError", "SyntaxError", "TypeError", "URIError"].includes(val.__subType)) {
+         let ErrorConstructor = window[val.__subType];
+         if (typeof ErrorConstructor === "function") {
+           try {
+@@ -753,7 +754,8 @@ function HistoryRouter({
+   HistoryRouter.displayName = "unstable_HistoryRouter";
+ }
+ const isBrowser = typeof window !== "undefined" && typeof window.document !== "undefined" && typeof window.document.createElement !== "undefined";
+-const ABSOLUTE_URL_REGEX = /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i;
++// Backport of GHSA-wrjc-x8rr-h8h6 (react-router 7.18.0): "\\" starts a protocol-relative URL too.
++const ABSOLUTE_URL_REGEX = /^(?:[a-z][a-z0-9+.-]*:|[\\/]{2})/i;
+ 
+ /**
+  * The public API for rendering a history-aware `<a>`.
+@@ -785,7 +787,7 @@ const Link = /*#__PURE__*/React.forwardRef(function LinkWithRef({
+     if (isBrowser) {
+       try {
+         let currentUrl = new URL(window.location.href);
+-        let targetUrl = to.startsWith("//") ? new URL(currentUrl.protocol + to) : new URL(to);
++        let targetUrl = /^[\\/]{2}/.test(to) ? new URL(currentUrl.protocol + to.replace(/\\/g, "/")) : new URL(to);
+         let path = stripBasename(targetUrl.pathname, basename);
+         if (targetUrl.origin === currentUrl.origin && path != null) {
+           // Strip the protocol/origin/basename for same-origin absolute URLs
+diff --git a/dist/server.js b/dist/server.js
+index 66e871e2555e9a3a13b94b987f73c13547ad9241..90c564037a8c8375a59feddb3cb8e13ea58e467c 100644
+--- a/dist/server.js
++++ b/dist/server.js
+@@ -301,7 +301,8 @@ function encodeLocation(to) {
+     hash: encoded.hash
+   };
+ }
+-const ABSOLUTE_URL_REGEX = /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i;
++// Backport of GHSA-wrjc-x8rr-h8h6 (react-router 7.18.0): "\\" starts a protocol-relative URL too.
++const ABSOLUTE_URL_REGEX = /^(?:[a-z][a-z0-9+.-]*:|[\\/]{2})/i;
+ // This utility is based on https://github.com/zertosh/htmlescape
+ // License: https://github.com/zertosh/htmlescape/blob/0527ca7156a524d256101bb310a9f970f63078ad/LICENSE
+ const ESCAPE_LOOKUP = {
+diff --git a/dist/server.mjs b/dist/server.mjs
+index e5b02b6a3c81d7448641b5bc0815c180f277e5f1..ba8b294820c11fd8c5b2aca63d23a7b911d40559 100644
+--- a/dist/server.mjs
++++ b/dist/server.mjs
+@@ -278,7 +278,8 @@ function encodeLocation(to) {
+     hash: encoded.hash
+   };
+ }
+-const ABSOLUTE_URL_REGEX = /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i;
++// Backport of GHSA-wrjc-x8rr-h8h6 (react-router 7.18.0): "\\" starts a protocol-relative URL too.
++const ABSOLUTE_URL_REGEX = /^(?:[a-z][a-z0-9+.-]*:|[\\/]{2})/i;
+ 
+ // This utility is based on https://github.com/zertosh/htmlescape
+ // License: https://github.com/zertosh/htmlescape/blob/0527ca7156a524d256101bb310a9f970f63078ad/LICENSE
+diff --git a/dist/umd/react-router-dom.development.js b/dist/umd/react-router-dom.development.js
+index 675d52f38d1c140483b36dfefcd51e7af3692ea6..3eaee53b3273ea3fa41fead9847a315769eb7256 100644
+--- a/dist/umd/react-router-dom.development.js
++++ b/dist/umd/react-router-dom.development.js
+@@ -320,7 +320,8 @@
+         serialized[key] = new router.UNSAFE_ErrorResponseImpl(val.status, val.statusText, val.data, val.internal === true);
+       } else if (val && val.__type === "Error") {
+         // Attempt to reconstruct the right type of Error (i.e., ReferenceError)
+-        if (val.__subType) {
++        // Backport of GHSA-337j-9hxr-rhxg (react-router 7.18.0): only rebuild built-in Error types.
++      if (typeof val.__subType === "string" && ["EvalError", "RangeError", "ReferenceError", "SyntaxError", "TypeError", "URIError"].includes(val.__subType)) {
+           let ErrorConstructor = window[val.__subType];
+           if (typeof ErrorConstructor === "function") {
+             try {
+@@ -797,7 +798,8 @@
+     HistoryRouter.displayName = "unstable_HistoryRouter";
+   }
+   const isBrowser = typeof window !== "undefined" && typeof window.document !== "undefined" && typeof window.document.createElement !== "undefined";
+-  const ABSOLUTE_URL_REGEX = /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i;
++  // Backport of GHSA-wrjc-x8rr-h8h6 (react-router 7.18.0): "\\" starts a protocol-relative URL too.
++const ABSOLUTE_URL_REGEX = /^(?:[a-z][a-z0-9+.-]*:|[\\/]{2})/i;
+ 
+   /**
+    * The public API for rendering a history-aware `<a>`.
+@@ -830,7 +832,7 @@
+       if (isBrowser) {
+         try {
+           let currentUrl = new URL(window.location.href);
+-          let targetUrl = to.startsWith("//") ? new URL(currentUrl.protocol + to) : new URL(to);
++          let targetUrl = /^[\\/]{2}/.test(to) ? new URL(currentUrl.protocol + to.replace(/\\/g, "/")) : new URL(to);
+           let path = router.stripBasename(targetUrl.pathname, basename);
+           if (targetUrl.origin === currentUrl.origin && path != null) {
+             // Strip the protocol/origin/basename for same-origin absolute URLs
