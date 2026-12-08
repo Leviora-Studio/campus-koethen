@@ -65,13 +65,13 @@ Dio talkDio() => Dio(
 
 /// Paths below the instance origin the Talk integration may call
 /// (AGENTS.md §2). Everything else is refused before a request leaves.
+/// WebDAV is not among them: see [talkAllows].
 const List<String> _allowedPathPrefixes = <String>[
   '/ocs/v2.php/apps/spreed/api/v1/',
   '/ocs/v2.php/apps/spreed/api/v4/',
   '/ocs/v2.php/core/autocomplete/get',
   '/ocs/v2.php/apps/notifications/api/v2/notifications',
   '/ocs/v2.php/apps/files_sharing/api/v1/shares',
-  '/remote.php/dav/files/',
 ];
 
 /// Nextcloud `user_status`: the own status and the ready-made messages,
@@ -91,14 +91,33 @@ const Set<String> _allowedExactPaths = <String>{
 };
 
 /// Whether [uri] is on the exact Talk origin and an allowed path.
-bool talkAllows(Uri uri) {
+///
+/// WebDAV only when [ownUserId] names the connected account, and then only
+/// below that account's own files (AGENTS.md §2): never another account's,
+/// never the root itself, never another WebDAV tree. A check that names no
+/// account, like every OCS call, allows no WebDAV at all.
+bool talkAllows(Uri uri, {String? ownUserId}) {
   if (!const NextcloudProfile().allows(uri) || uri.fragment.isNotEmpty) {
     return false;
   }
-  if (uri.pathSegments.any((String s) => s == '..' || s == '.')) return false;
+  final List<String> segments = uri.pathSegments;
+  if (segments.any((String s) => s == '..' || s == '.')) return false;
   return _allowedExactPaths.contains(uri.path) ||
-      _allowedPathPrefixes.any(uri.path.startsWith);
+      _allowedPathPrefixes.any(uri.path.startsWith) ||
+      _isOwnFile(segments, ownUserId);
 }
+
+/// `/remote.php/dav/files/{ownUserId}/…`, compared segment by segment after
+/// decoding: neither a longer name nor an encoded slash passes for the own.
+bool _isOwnFile(List<String> segments, String? ownUserId) =>
+    ownUserId != null &&
+    ownUserId.isNotEmpty &&
+    segments.length > 4 &&
+    segments[0] == 'remote.php' &&
+    segments[1] == 'dav' &&
+    segments[2] == 'files' &&
+    segments[3] == ownUserId &&
+    segments.skip(4).every((String s) => s.isNotEmpty);
 
 /// The one component that talks to Nextcloud Talk.
 ///
@@ -1141,7 +1160,7 @@ class TalkHttpClient implements TalkApi {
     } on ArgumentError {
       throw const TalkFailure(TalkFailureKind.invalidResponse);
     }
-    if (!talkAllows(uri)) {
+    if (!talkAllows(uri, ownUserId: credential.userId)) {
       throw const TalkFailure(TalkFailureKind.tlsOrHostRejected);
     }
     try {
