@@ -1199,9 +1199,8 @@ void main() {
       },
     );
 
-    testWidgets('an https link in the body opens via the safe launcher', (
-      WidgetTester tester,
-    ) async {
+    testWidgets('an https link in the body opens via the safe launcher, '
+        'once the reader saw where it leads', (WidgetTester tester) async {
       final store = InMemoryMailCredentialStore()..write(_creds);
       final gateway = FakeMailGateway(
         detail: MailMessageDetail(
@@ -1241,6 +1240,18 @@ void main() {
       visit(body.textSpan!);
       expect(recognizer, isNotNull);
       recognizer!.onTap!();
+      await tester.pumpAndSettle();
+
+      // A sender's link asks first, naming its host.
+      expect(launcher.opened, isEmpty);
+      expect(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text('hs-anhalt.de'),
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Öffnen'));
       await tester.pumpAndSettle();
 
       expect(launcher.opened, <String>['https://hs-anhalt.de/mensa']);

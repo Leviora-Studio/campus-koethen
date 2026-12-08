@@ -45,10 +45,14 @@ const String _trimmableTrailers = '.,;:!?)]}>"\'';
 /// [SafeLinkLauncher.allowedSchemes] are ever recognised — everything else in
 /// the text stays inert text.
 class LinkifiedText extends ConsumerStatefulWidget {
-  const LinkifiedText(this.text, {this.style, super.key});
+  const LinkifiedText(this.text, {this.style, this.confirmOpen, super.key});
 
   final String text;
   final TextStyle? style;
+
+  /// Asked before a tapped link leaves the app; it opens only on `true`.
+  /// Without one, a tapped link opens at once.
+  final Future<bool> Function(BuildContext context, String url)? confirmOpen;
 
   @override
   ConsumerState<LinkifiedText> createState() => _LinkifiedTextState();
@@ -103,6 +107,9 @@ class _LinkifiedTextState extends ConsumerState<LinkifiedText> {
   }
 
   Future<void> _open(String url) async {
+    final Future<bool> Function(BuildContext, String)? confirm =
+        widget.confirmOpen;
+    if (confirm != null && (!await confirm(context, url) || !mounted)) return;
     final LinkLaunchResult result = await ref
         .read(linkLauncherProvider)
         .open(url);

@@ -35,8 +35,8 @@ class EwsDeadlineExceeded implements Exception {
   const EwsDeadlineExceeded();
 }
 
-/// Not sent: the endpoint is not HTTPS, so the password would travel in the
-/// clear.
+/// Not sent: the address is not the pinned EWS endpoint, so the password
+/// would leave the university's server or travel in the clear.
 class EwsEndpointRefused implements Exception {
   const EwsEndpointRefused();
 }
@@ -64,9 +64,10 @@ class EwsSession {
   /// more than [maxBytes] while it arrives and cancels the whole request
   /// after [deadline]; a redirect is returned as its status, never followed.
   ///
-  /// [uri] must be HTTPS ([EwsEndpointRefused] otherwise). The platforms'
-  /// cleartext rules do not reach dio's `dart:io` sockets, so this is the
-  /// check that keeps the password off a plaintext connection.
+  /// [uri] must be the pinned endpoint exactly; any other address fails with
+  /// [EwsEndpointRefused] before the credentials are used at all. The
+  /// platforms' cleartext rules do not reach dio's `dart:io` sockets, so this
+  /// is also the check that keeps the password off a plaintext connection.
   Future<EwsReply> post(
     Dio dio,
     Uri uri,
@@ -76,9 +77,7 @@ class EwsSession {
     required int maxBytes,
     required Duration deadline,
   }) => _serial(() async {
-    if (uri.scheme != 'https' || uri.userInfo.isNotEmpty) {
-      throw const EwsEndpointRefused();
-    }
+    if (!_isPinnedEndpoint(uri)) throw const EwsEndpointRefused();
     final Digest fingerprint = _fingerprintOf(credentials);
     final refused = _refused;
     if (refused != null &&
@@ -167,6 +166,21 @@ class EwsSession {
   static Digest _fingerprintOf(MailCredentials credentials) => sha256.convert(
     utf8.encode('${credentials.emailAddress}\u0000${credentials.password}'),
   );
+
+  /// The one address the Basic header may go to (AGENTS.md §2).
+  ///
+  /// Spelled out here rather than read from `HsaMailProfile`: a profile is an
+  /// overridable class, and the check that keeps the university password on
+  /// the university's own server must not take its answer from the value it
+  /// checks.
+  static bool _isPinnedEndpoint(Uri uri) =>
+      uri.scheme == 'https' &&
+      uri.userInfo.isEmpty &&
+      uri.host == 'mail.hs-anhalt.de' &&
+      uri.port == 443 &&
+      uri.path == '/EWS/Exchange.asmx' &&
+      !uri.hasQuery &&
+      !uri.hasFragment;
 
   Future<T> _serial<T>(Future<T> Function() action) {
     final Future<T> result = _tail.then((_) => action());

@@ -239,6 +239,110 @@ void main() {
     );
     expect(watch.elapsed, lessThan(const Duration(seconds: 2)));
   });
+
+  // The Basic header carries the university password. The session is the one
+  // place every EWS request passes, so the endpoint is checked there — not
+  // only by callers that remember to.
+  group('the university password goes only to the pinned endpoint', () {
+    for (final String foreign in <String>[
+      'https://attacker.example/EWS/Exchange.asmx',
+      'https://mail.hs-anhalt.de.attacker.example/EWS/Exchange.asmx',
+      'http://mail.hs-anhalt.de/EWS/Exchange.asmx',
+      'https://mail.hs-anhalt.de:8443/EWS/Exchange.asmx',
+      'https://mail.hs-anhalt.de/EWS/Services.wsdl',
+      'https://mail.hs-anhalt.de/EWS/Exchange.asmx?demo=1',
+      'https://mail.hs-anhalt.de/EWS/Exchange.asmx#demo',
+      'https://demo@mail.hs-anhalt.de/EWS/Exchange.asmx',
+    ]) {
+      test('never to $foreign', () async {
+        final _Adapter adapter = _Adapter((_) => _Reply.ok(_emptyCalendar));
+
+        expect(
+          await _failureOf(
+            EwsSession().post(
+              adapter.dio(),
+              Uri.parse(foreign),
+              _renewed,
+              soapAction: 'demo',
+              body: '',
+              maxBytes: 1024,
+              deadline: const Duration(seconds: 5),
+            ),
+          ),
+          isA<EwsEndpointRefused>(),
+        );
+        expect(adapter.requests, isEmpty);
+      });
+    }
+
+    test('not even when a profile names and approves another one', () async {
+      final _Adapter adapter = _Adapter((_) => _Reply.ok(_emptyCalendar));
+      final EwsSession session = EwsSession();
+      final ExchangeDirectoryGateway directory = ExchangeDirectoryGateway(
+        const _ForeignProfile(),
+        dio: adapter.dio(),
+        session: session,
+      );
+      final EwsExchangeCalendarGateway calendar = EwsExchangeCalendarGateway(
+        dio: adapter.dio(),
+        profile: const _ForeignProfile(),
+        session: session,
+      );
+
+      expect(
+        await _failureOf(directory.search(_renewed, 'Demo')),
+        const MailFailure(MailFailureKind.tls),
+      );
+      expect(
+        await _failureOf(
+          calendar.fetchEvents(
+            _renewed,
+            from: DateTime.utc(2026, 12),
+            to: DateTime.utc(2027),
+          ),
+        ),
+        const ExchangeCalendarFailure(
+          ExchangeCalendarFailureKind.tlsOrHostRejected,
+        ),
+      );
+      expect(adapter.requests, isEmpty);
+    });
+
+    test('the pinned endpoint itself is still reached', () async {
+      final _Adapter adapter = _Adapter((_) => _Reply.ok(_emptyCalendar));
+
+      final EwsReply reply = await EwsSession().post(
+        adapter.dio(),
+        Uri.parse('https://mail.hs-anhalt.de/EWS/Exchange.asmx'),
+        _renewed,
+        soapAction: 'demo',
+        body: '',
+        maxBytes: 64 * 1024,
+        deadline: const Duration(seconds: 5),
+      );
+
+      expect(reply.status, 200);
+      expect(adapter.requests, hasLength(1));
+    });
+  });
+}
+
+/// A profile altered to name a foreign endpoint, and to approve it as well.
+class _ForeignProfile extends HsaMailProfile {
+  const _ForeignProfile();
+
+  static final Uri _foreign = Uri.parse(
+    'https://attacker.example/EWS/Exchange.asmx',
+  );
+
+  @override
+  Uri get ewsUri => _foreign;
+
+  @override
+  Uri get exchangeCalendarUri => _foreign;
+
+  @override
+  bool allowsExchangeCalendar(Uri uri) => true;
 }
 
 Future<Object?> _failureOf(Future<Object?> request) async {

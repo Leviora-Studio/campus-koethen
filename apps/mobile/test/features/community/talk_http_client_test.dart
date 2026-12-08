@@ -156,6 +156,85 @@ void main() {
       }
     });
 
+    // WebDAV only below the account's own files (AGENTS.md §2), and only for
+    // a check that names that account at all.
+    test('WebDAV is allowed only below the own files', () {
+      const String own = 'demo-student';
+      for (final String ok in <String>[
+        'https://cloud.hs-anhalt.de/remote.php/dav/files/demo-student/Talk',
+        'https://cloud.hs-anhalt.de/remote.php/dav/files/demo-student/Talk/Demo.pdf',
+      ]) {
+        expect(talkAllows(Uri.parse(ok), ownUserId: own), isTrue, reason: ok);
+      }
+      for (final String bad in <String>[
+        // Another account's files.
+        'https://cloud.hs-anhalt.de/remote.php/dav/files/demo-other/Talk',
+        'https://cloud.hs-anhalt.de/remote.php/dav/files/demo-other/Dokumente/Demo.pdf',
+        // Names that only start like the own one.
+        'https://cloud.hs-anhalt.de/remote.php/dav/files/demo-student2/Talk',
+        'https://cloud.hs-anhalt.de/remote.php/dav/files/demo-student.demo/Talk',
+        // The own root itself, and above it.
+        'https://cloud.hs-anhalt.de/remote.php/dav/files/demo-student',
+        'https://cloud.hs-anhalt.de/remote.php/dav/files/demo-student/',
+        'https://cloud.hs-anhalt.de/remote.php/dav/files/',
+        'https://cloud.hs-anhalt.de/remote.php/dav/files',
+        // Back out of the own files, spelled out or encoded.
+        'https://cloud.hs-anhalt.de/remote.php/dav/files/demo-student/../demo-other/Talk',
+        'https://cloud.hs-anhalt.de/remote.php/dav/files/demo-student/%2E%2E/demo-other/Talk',
+        'https://cloud.hs-anhalt.de/remote.php/dav/files/demo-student%2F..%2Fdemo-other/Talk',
+        // Other WebDAV trees of the same account.
+        'https://cloud.hs-anhalt.de/remote.php/dav/trashbin/demo-student/trash',
+        'https://cloud.hs-anhalt.de/remote.php/dav/versions/demo-student/versions',
+        'https://cloud.hs-anhalt.de/remote.php/webdav/Talk',
+      ]) {
+        expect(
+          talkAllows(Uri.parse(bad), ownUserId: own),
+          isFalse,
+          reason: bad,
+        );
+      }
+    });
+
+    test('a check that names no account allows no WebDAV at all', () {
+      const String ownTalk =
+          'https://cloud.hs-anhalt.de/remote.php/dav/files/demo-student/Talk';
+      expect(talkAllows(Uri.parse(ownTalk)), isFalse);
+      expect(talkAllows(Uri.parse(ownTalk), ownUserId: ''), isFalse);
+    });
+
+    test('a missing Talk folder is created in the own files', () async {
+      int puts = 0;
+      final (TalkHttpClient client, _Adapter adapter) = _client((
+        RequestOptions r,
+      ) {
+        // The first upload finds no folder; the one after MKCOL succeeds.
+        if (r.method == 'PUT') {
+          return _Reply('', status: ++puts == 1 ? 409 : 201);
+        }
+        if (r.method == 'MKCOL') return _Reply('', status: 201);
+        return _Reply(_ocs(<String, Object?>{}));
+      });
+
+      await client.shareFile(
+        _credential,
+        'abcd2345',
+        TalkUploadFile(
+          filename: 'Demo.txt',
+          mediaType: 'text/plain',
+          length: 4,
+          openRead: () =>
+              Stream<Uint8List>.value(Uint8List.fromList(utf8.encode('demo'))),
+        ),
+        folder: '/Talk',
+      );
+
+      final RequestOptions mkcol = adapter.requests.singleWhere(
+        (RequestOptions r) => r.method == 'MKCOL',
+      );
+      expect(mkcol.uri.path, '/remote.php/dav/files/demo-student/Talk');
+      expect(puts, 2);
+    });
+
     test('uploads stay in the Talk folder whatever the server suggests', () {
       String folderFor(Object? folder) => parseCapabilities(<String, Object?>{
         'capabilities': <String, Object?>{

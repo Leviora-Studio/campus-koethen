@@ -184,6 +184,13 @@ Alle neuen Typen folgen dem Muster der bestehenden Typen `tag` und `location` (S
 Wie bei Moodle ([`moodle.md`](moodle.md) § 3), zentral und nicht umgehbar:
 
 - **Nur HTTPS, nur Host `cloud.hs-anhalt.de`**, vor jedem Request geprüft.
+- **WebDAV nur unterhalb der eigenen Dateien:** Die Pfadprüfung `talkAllows` lässt
+  `/remote.php/dav/files/…` nur zu, wenn der Aufruf die Nutzer-ID des verbundenen Kontos nennt,
+  und dann nur unterhalb von `/remote.php/dav/files/{eigene Nutzer-ID}/`. Verglichen wird Segment
+  für Segment nach dem Dekodieren: Fremde Konten, längere Namen mit gleichem Anfang, kodierte
+  Schrägstriche, die Wurzel selbst und andere WebDAV-Bäume (`trashbin`, `versions`) bleiben
+  gesperrt. OCS-Aufrufe nennen kein Konto und erreichen WebDAV deshalb gar nicht. Uploads und
+  Downloads bilden ihre Adresse ohnehin ausschließlich aus der eigenen, geprüften Nutzer-ID.
 - **Redirects werden nie mit Zugangsdaten verfolgt**; ein `3xx` wird abgelehnt.
 - Header `OCS-APIRequest: true`, `Accept: application/json`, Basic-Auth mit Login-Name und
   App-Passwort. Ein aussagekräftiger User-Agent (`Campi Anhalt (Community-Gruppen)`), damit
