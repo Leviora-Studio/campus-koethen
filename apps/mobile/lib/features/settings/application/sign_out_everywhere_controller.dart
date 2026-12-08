@@ -1,8 +1,11 @@
 // Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/documents/document_share_service.dart';
 import '../../community/application/talk_account_controller.dart';
 import '../../grades/application/grade_account_controller.dart';
 import '../../mail/application/mail_account_controller.dart';
@@ -65,6 +68,9 @@ class SignOutEverywhereService {
   }
 
   Future<SignOutEverywhereResult> _signOutAllAfterPendingOperations() async {
+    // Copies of shared documents (grade reports, attachments) belong to no
+    // single service. Removing them is best effort and never fails.
+    unawaited(clearSharedDocumentCopies());
     final List<DirectServiceSignOutOutcome> outcomes =
         <DirectServiceSignOutOutcome>[];
     for (final DirectService service in DirectService.values) {

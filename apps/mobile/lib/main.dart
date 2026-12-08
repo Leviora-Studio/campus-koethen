@@ -1,6 +1,8 @@
 // Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -10,6 +12,7 @@ import 'app/app_bootstrap.dart';
 import 'app/campus_app.dart';
 import 'core/background/background_refresh.dart';
 import 'core/background/background_refresh_tasks.dart';
+import 'core/documents/document_share_service.dart';
 import 'features/mail/data/mail_notification_runtime.dart';
 
 /// Entry point.
@@ -19,6 +22,8 @@ import 'features/mail/data/mail_notification_runtime.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   _disableRuntimeLogging();
+  // A document shared last time is a plaintext copy; it is not kept.
+  unawaited(clearSharedDocumentCopies());
   LicenseRegistry.addLicense(() async* {
     final license = await rootBundle.loadString(
       'assets/licenses/flutter_zxing-native.txt',
