@@ -143,6 +143,8 @@ ProviderContainer _container(
 );
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   test('password update saves only verified credentials and reports a partial failure', () async {
     final store = _MemoryIdentityStore()..value = _identity;
     final mail = _RecordingAdapter()..passwordIdentifier = _identity.email;

@@ -11,6 +11,8 @@
 /// list or room catalogue.
 library;
 
+import 'dart:async';
+
 import 'package:campus_koethen/core/cache/cache_keys.dart';
 import 'package:campus_koethen/core/cache/content_cache.dart';
 import 'package:campus_koethen/core/network/api_failure.dart';
@@ -60,6 +62,37 @@ Future<Loaded<List<Canteen>>> _load(_Server server, ContentCache cache) =>
       locale: 'de',
       parse: Canteen.listFromJson,
     );
+
+Future<Loaded<List<Canteen>>> _loadMenu(
+  ContentCache cache,
+  FakeHttpAdapter adapter,
+  String locale,
+) => CachedEndpoint(client: fakeApiClient(adapter), cache: cache).load(
+  path: '/canteens/demo/menu',
+  cacheKey: 'menu.$locale.demo',
+  sameResourceCacheKeys: const ['menu.de.demo', 'menu.en.demo'],
+  locale: locale,
+  parse: Canteen.listFromJson,
+);
+
+class _DelayedWriteCache extends MemoryContentCache {
+  final writeStarted = Completer<void>();
+  final finishWrite = Completer<void>();
+  final germanDeleted = Completer<void>();
+
+  @override
+  Future<void> write(String key, Map<String, dynamic> payload) async {
+    writeStarted.complete();
+    await finishWrite.future;
+    await super.write(key, payload);
+  }
+
+  @override
+  Future<void> delete(String key) async {
+    await super.delete(key);
+    if (key == 'menu.de.demo') germanDeleted.complete();
+  }
+}
 
 void main() {
   late _Server server;
@@ -192,6 +225,65 @@ void main() {
     expect(loaded.fromCache, isTrue);
     expect(loaded.value, hasLength(2));
   });
+
+  test(
+    'a response already in flight cannot restore a withdrawn translation',
+    () async {
+      final oldStarted = Completer<void>();
+      final oldResponse = Completer<FakeHttpResponse>();
+      final adapter = FakeHttpAdapter((options) {
+        if (options.queryParameters['locale'] == 'en') {
+          oldStarted.complete();
+          return oldResponse.future;
+        }
+        return FakeHttpResponse(_error('CANTEEN_NOT_FOUND'), statusCode: 404);
+      });
+      final older = _loadMenu(cache, adapter, 'en');
+      await oldStarted.future;
+      await expectLater(
+        _loadMenu(cache, adapter, 'de'),
+        throwsA(isA<ApiFailure>()),
+      );
+      final withdrawn = expectLater(older, throwsA(isA<ApiFailure>()));
+      oldResponse.complete(FakeHttpResponse(envelope([_canteen('demo')])));
+      await withdrawn;
+      expect(await cache.read('menu.en.demo'), isNull);
+
+      final republished = FakeHttpAdapter(
+        (_) => FakeHttpResponse(envelope([_canteen('demo')])),
+      );
+      await _loadMenu(cache, republished, 'en');
+      expect(await cache.read('menu.en.demo'), isNotNull);
+    },
+  );
+
+  test(
+    'withdrawal removes the result of an already started cache write',
+    () async {
+      final delayedCache = _DelayedWriteCache();
+      final adapter = FakeHttpAdapter((options) {
+        if (options.queryParameters['locale'] == 'en') {
+          return FakeHttpResponse(envelope([_canteen('demo')]));
+        }
+        return FakeHttpResponse(_error('CANTEEN_NOT_FOUND'), statusCode: 404);
+      });
+      final oldLoad = expectLater(
+        _loadMenu(delayedCache, adapter, 'en'),
+        throwsA(isA<ApiFailure>()),
+      );
+      await delayedCache.writeStarted.future;
+      final withdrawal = expectLater(
+        _loadMenu(delayedCache, adapter, 'de'),
+        throwsA(isA<ApiFailure>()),
+      );
+      await delayedCache.germanDeleted.future;
+      delayedCache.finishWrite.complete();
+      await Future.wait([oldLoad, withdrawal]);
+
+      expect(await delayedCache.read('menu.de.demo'), isNull);
+      expect(await delayedCache.read('menu.en.demo'), isNull);
+    },
+  );
 
   test('a broken cached envelope is not served as an empty list', () async {
     // Written before the check existed.

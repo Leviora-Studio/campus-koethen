@@ -1,8 +1,10 @@
 // Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
+import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:campus_koethen/core/background/background_refresh.dart';
 import 'package:campus_koethen/core/documents/document_share_service.dart';
 import 'package:campus_koethen/features/community/application/community_controllers.dart';
 import 'package:campus_koethen/features/community/application/community_providers.dart';
@@ -18,6 +20,7 @@ import 'package:campus_koethen/features/nextcloud/domain/nextcloud_account.dart'
 import 'package:campus_koethen/features/nextcloud/domain/nextcloud_failure.dart';
 import 'package:campus_koethen/features/notifications/application/notification_providers.dart';
 import 'package:campus_koethen/features/notifications/domain/notification_category.dart';
+import 'package:flutter/services.dart' show MethodCall;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -37,6 +40,7 @@ class _Launcher implements NextcloudLoginLauncher {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   late InMemoryNextcloudCredentialStore talkStore;
   late InMemoryNextcloudCredentialStore filesStore;
   late FakeNextcloudGateway gateway;
@@ -77,9 +81,24 @@ void main() {
   }
 
   test('login opens the browser and stores only in the Talk store', () async {
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    bool deliveryEnabled = false;
+    messenger.setMockMethodCallHandler(backgroundRefreshChannel, (call) async {
+      expect(call.method, 'setTalkNotificationDelivery');
+      expect(call.arguments, isTrue);
+      expect(talkStore.value, demoTalkCredential);
+      deliveryEnabled = true;
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(backgroundRefreshChannel, null),
+    );
+
     final ProviderContainer c = container();
     expect(await c.read(talkAccountControllerProvider.future), isNull);
     await c.read(talkAccountControllerProvider.notifier).connect();
+    expect(deliveryEnabled, isTrue);
     expect(launcher.opened.single.host, 'cloud.hs-anhalt.de');
     expect(talkStore.value, demoTalkCredential);
     expect(filesStore.value, isNull);
@@ -163,6 +182,56 @@ void main() {
     expect(talkStore.value, isNull);
     expect(c.read(talkAccountControllerProvider).value, isNull);
   });
+
+  test(
+    'logout closes native delivery and drains accepted hints before cleanup',
+    () async {
+      talkStore.value = demoTalkCredential;
+      final closing = Completer<void>();
+      final close = Completer<void>();
+      final draining = Completer<void>();
+      final drain = Completer<void>();
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(backgroundRefreshChannel, (
+        MethodCall call,
+      ) async {
+        switch (call.method) {
+          case 'setTalkNotificationDelivery':
+            expect(call.arguments, isFalse);
+            closing.complete();
+            await close.future;
+          case 'drainTalkNotificationDelivery':
+            draining.complete();
+            await drain.future;
+        }
+        return null;
+      });
+      addTearDown(
+        () =>
+            messenger.setMockMethodCallHandler(backgroundRefreshChannel, null),
+      );
+
+      final ProviderContainer c = container();
+      await c.read(talkAccountControllerProvider.future);
+      final logout = c
+          .read(talkAccountControllerProvider.notifier)
+          .disconnect();
+      await closing.future.timeout(const Duration(seconds: 2));
+      expect(gateway.revokeCalls, 0);
+
+      close.complete();
+      await draining.future.timeout(const Duration(seconds: 2));
+      expect(notifications.removedDelivered, isEmpty);
+
+      drain.complete();
+      await logout;
+      expect(notifications.removedDelivered, [
+        NotificationCategory.talkMessage,
+      ]);
+      expect(talkStore.value, isNull);
+    },
+  );
 
   test(
     'logout removes the Talk hints still in the notification centre',

@@ -55,6 +55,8 @@ void main() {
     return rooms;
   }
 
+  Future<void> noWithdrawal(int id) async => fail('Unexpected withdrawal: $id');
+
   Future<int> run(List<TalkNotification> pending, {int maxPerRun = 5}) =>
       checkTalkNotifications(
         fetch: () async => pending,
@@ -62,6 +64,7 @@ void main() {
         seen: store,
         isCurrent: () async => true,
         notify: (TalkNotificationContent c) async => shown.add(c),
+        withdraw: noWithdrawal,
         genericTitle: 'GENERIC-TITLE',
         genericBody: 'GENERIC-BODY',
         maxPerRun: maxPerRun,
@@ -155,6 +158,7 @@ void main() {
         seen: store,
         isCurrent: () async => true,
         notify: (TalkNotificationContent c) async => shown.add(c),
+        withdraw: noWithdrawal,
         genericTitle: 'T',
         genericBody: 'B',
       ),
@@ -184,6 +188,7 @@ void main() {
         seen: store,
         isCurrent: () async => true,
         notify: (TalkNotificationContent c) async => shown.add(c),
+        withdraw: noWithdrawal,
         genericTitle: 'GENERIC-TITLE',
         genericBody: 'GENERIC-BODY',
       );
@@ -205,6 +210,7 @@ void main() {
         seen: store,
         isCurrent: () async => false,
         notify: (TalkNotificationContent c) async => shown.add(c),
+        withdraw: noWithdrawal,
         genericTitle: 'T',
         genericBody: 'B',
       );
@@ -223,6 +229,7 @@ void main() {
       seen: store,
       isCurrent: () async => false,
       notify: (TalkNotificationContent c) async => shown.add(c),
+      withdraw: noWithdrawal,
       genericTitle: 'T',
       genericBody: 'B',
     );
@@ -239,6 +246,7 @@ void main() {
       // Signed in when the run decides to write, gone right after.
       isCurrent: () async => ++checks == 1,
       notify: (TalkNotificationContent c) async => shown.add(c),
+      withdraw: noWithdrawal,
       genericTitle: 'T',
       genericBody: 'B',
     );
@@ -248,29 +256,35 @@ void main() {
     expect(store.clears, 1);
   });
 
-  test('a sign-out between two hints stops the rest of them', () async {
-    store.notified = <int>[1];
-    bool signedIn = true;
-    final int count = await checkTalkNotifications(
-      fetch: () async => <TalkNotification>[
-        _n(2, 'demoopen'),
-        _n(3, 'demoopen'),
-        _n(4, 'demoopen'),
-      ],
-      fetchRooms: fetchRooms,
-      seen: store,
-      isCurrent: () async => signedIn,
-      notify: (TalkNotificationContent c) async {
-        shown.add(c);
-        // The person signs out while the first hint is being shown.
-        signedIn = false;
-      },
-      genericTitle: 'T',
-      genericBody: 'B',
-    );
-    expect(count, 1);
-    expect(shown, hasLength(1));
-  });
+  test(
+    'a sign-out during delivery withdraws the hint and stops the rest',
+    () async {
+      store.notified = <int>[1];
+      bool signedIn = true;
+      final List<int> withdrawn = <int>[];
+      final int count = await checkTalkNotifications(
+        fetch: () async => <TalkNotification>[
+          _n(2, 'demoopen'),
+          _n(3, 'demoopen'),
+          _n(4, 'demoopen'),
+        ],
+        fetchRooms: fetchRooms,
+        seen: store,
+        isCurrent: () async => signedIn,
+        notify: (TalkNotificationContent c) async {
+          shown.add(c);
+          // The person signs out while the first hint is being shown.
+          signedIn = false;
+        },
+        withdraw: (int id) async => withdrawn.add(id),
+        genericTitle: 'T',
+        genericBody: 'B',
+      );
+      expect(count, 0);
+      expect(shown, hasLength(1));
+      expect(withdrawn, <int>[shown.single.notificationId]);
+    },
+  );
 
   test('notification ids are stable and in their own range', () {
     expect(talkNotificationSystemId(42), talkNotificationSystemId(42));

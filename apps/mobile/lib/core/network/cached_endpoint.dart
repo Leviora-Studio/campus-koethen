@@ -20,6 +20,8 @@ class CachedEndpoint {
 
   final ApiClient client;
   final ContentCache cache;
+  static final Expando<_CacheRequestOrder> _cacheOrders =
+      Expando<_CacheRequestOrder>();
 
   Future<Loaded<T>> load<T>({
     required String path,
@@ -43,49 +45,73 @@ class CachedEndpoint {
     /// in every language; its copy in each of them goes with [cacheKey].
     Iterable<String> sameResourceCacheKeys = const <String>[],
   }) async {
-    if (freshFor != null) {
-      final Loaded<T>? cached = await _readCache<T>(
-        cacheKey,
-        parse,
-        fromCache: false,
-      );
-      final DateTime? cachedAt = cached?.cachedAt;
-      if (cached != null &&
-          cachedAt != null &&
-          DateTime.now().difference(cachedAt) < freshFor) {
-        return cached;
-      }
-    }
-
+    final order = _cacheOrders[cache] ??= _CacheRequestOrder();
+    final int revision = ++order.revision;
+    final slots = <String, _CacheKeyOrder>{
+      for (final String key in <String>{cacheKey, ...sameResourceCacheKeys})
+        key: order.retain(key),
+    };
+    final _CacheKeyOrder primary = slots[cacheKey]!;
     try {
-      final ApiResponse<Object?> response = await client.get<Object?>(
-        path,
-        parse: (Object? data) => data,
-        query: query,
-        locale: locale,
-      );
-      final Loaded<T> loaded = Loaded<T>(
-        value: _parseChecked(parse, response.data),
-        meta: response.meta,
-      );
-      // Storing is best effort and happens *after* the value was parsed, so a
-      // failing cache can never turn a good network response into an error.
-      if (writeToCache) await _writeCache(cacheKey, response);
-      return loaded;
-    } catch (error) {
-      if (_isGone(error)) {
-        // The API named this resource and said it does not exist — taken
-        // down in the CMS, say. That is an answer, not an outage: the copy
-        // goes, rather than staying visible as "offline" until evicted.
-        for (final String key in <String>{cacheKey, ...sameResourceCacheKeys}) {
-          await _deleteCache(key);
+      if (freshFor != null) {
+        final Loaded<T>? cached = await primary.serialize(
+          () => _readCache(cacheKey, parse, fromCache: false),
+        );
+        primary.checkWithdrawal(revision);
+        final DateTime? cachedAt = cached?.cachedAt;
+        if (cached != null &&
+            cachedAt != null &&
+            DateTime.now().difference(cachedAt) < freshFor) {
+          return cached;
         }
+      }
+
+      final ApiResponse<Object?> response;
+      final T value;
+      try {
+        response = await client.get<Object?>(
+          path,
+          parse: (Object? data) => data,
+          query: query,
+          locale: locale,
+        );
+        value = _parseChecked(parse, response.data);
+      } catch (error) {
+        if (error is ApiFailure && _isGone(error)) {
+          // A confirmed removal applies to every locale. Record it before
+          // waiting for writes already handed off to the cache.
+          await Future.wait<void>([
+            for (final entry in slots.entries)
+              entry.value.withdraw(
+                revision,
+                error,
+                () => _deleteCache(entry.key),
+              ),
+          ]);
+          rethrow;
+        }
+        primary.checkWithdrawal(revision);
+        if (!allowCacheFallback) rethrow;
+        final Loaded<T>? cached = await primary.serialize(
+          () => _readCache(cacheKey, parse),
+        );
+        primary.checkWithdrawal(revision);
+        if (cached != null) return cached;
         rethrow;
       }
-      if (!allowCacheFallback) rethrow;
-      final Loaded<T>? cached = await _readCache<T>(cacheKey, parse);
-      if (cached != null) return cached;
-      rethrow;
+
+      primary.checkWithdrawal(revision);
+      // Storing is best effort and happens *after* the value was parsed, so a
+      // failing cache can never turn a good network response into an error.
+      if (writeToCache) {
+        await primary.store(revision, () => _writeCache(cacheKey, response));
+      }
+      primary.checkWithdrawal(revision);
+      return Loaded<T>(value: value, meta: response.meta);
+    } finally {
+      for (final String key in slots.keys) {
+        order.release(key);
+      }
     }
   }
 
@@ -109,8 +135,7 @@ class CachedEndpoint {
   /// A 404 with a resource-specific code (`CONTACT_AREA_NOT_FOUND`, …). The
   /// generic `NOT_FOUND` of an unknown route — the edge's default deny, an
   /// older API — says nothing about the content and keeps the fallback.
-  static bool _isGone(Object error) =>
-      error is ApiFailure &&
+  static bool _isGone(ApiFailure error) =>
       error.kind == ApiFailureKind.notFound &&
       error.code != null &&
       error.code != 'NOT_FOUND' &&
@@ -162,5 +187,60 @@ class CachedEndpoint {
       // the caller falls back to the original network error.
       return null;
     }
+  }
+}
+
+/// Shared by the repositories that use one cache. Once all requests for a
+/// key have settled, no older response can still arrive, so its slot can go.
+class _CacheRequestOrder {
+  int revision = 0;
+  final Map<String, _CacheKeyOrder> _slots = {};
+
+  _CacheKeyOrder retain(String key) {
+    final _CacheKeyOrder slot = _slots.putIfAbsent(key, _CacheKeyOrder.new);
+    slot.users++;
+    return slot;
+  }
+
+  void release(String key) {
+    final _CacheKeyOrder slot = _slots[key]!;
+    if (--slot.users == 0) _slots.remove(key);
+  }
+}
+
+class _CacheKeyOrder {
+  int users = 0;
+  Future<void> _tail = Future<void>.value();
+  int _lastMutation = 0;
+  ({int revision, ApiFailure error})? _withdrawal;
+
+  void checkWithdrawal(int revision) {
+    final withdrawal = _withdrawal;
+    if (withdrawal != null && withdrawal.revision > revision) {
+      throw withdrawal.error;
+    }
+  }
+
+  Future<void> store(int revision, Future<void> Function() write) async {
+    if (revision < _lastMutation) return;
+    _lastMutation = revision;
+    await serialize(write);
+  }
+
+  Future<void> withdraw(
+    int revision,
+    ApiFailure error,
+    Future<void> Function() delete,
+  ) async {
+    if (revision < _lastMutation) return;
+    _lastMutation = revision;
+    _withdrawal = (revision: revision, error: error);
+    await serialize(delete);
+  }
+
+  Future<T> serialize<T>(Future<T> Function() operation) {
+    final Future<T> result = _tail.then((_) => operation());
+    _tail = result.then<void>((_) {}, onError: (Object _) {});
+    return result;
   }
 }

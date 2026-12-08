@@ -673,12 +673,13 @@ Push-Server, kein APNs und kein FCM.
   Talks Raumliste ab und hält sie im Arbeitsspeicher.
 - Unterhaltungen, die in Talk als „sensibel“ markiert sind, erzeugen nur einen allgemeinen Text
   ohne Inhalt.
-- **Abmelden während eines Laufs:** Der Hintergrundabruf liest das App-Passwort zu Beginn, die
-  Person kann sich währenddessen in der App abmelden. Vor dem Merken der IDs und danach prüft er,
-  ob noch dasselbe Konto angemeldet ist; sonst schreibt und meldet er nichts und entfernt IDs, die
-  er gerade geschrieben hat. Ein Abmelden hinterlässt die Liste so nicht wieder. Vor jedem
-  weiteren Hinweis eines Laufs prüft er das erneut; ein Abmelden zwischen zwei Hinweisen beendet
-  die übrigen.
+- **Abmelden während eines Laufs:** Android und iOS binden den Hintergrundabruf an die aktuelle
+  Talk-Sitzung, bevor er das App-Passwort liest. Die App prüft die Sitzung beim Merken der IDs und
+  vor jeder Benachrichtigung. Zu Beginn der Abmeldung sperrt die App die native Übergabe an das
+  Betriebssystem. Auf Android storniert die App kürzlich übergebene Hinweise direkt über ihre IDs.
+  Auf iOS wartet die App auf die Rückmeldung zu bereits übergebenen Hinweisen und unterdrückt deren
+  Anzeige im Vordergrund während der Sperre. Auf beiden Plattformen entfernt sie Talk-Hinweise aus
+  der Mitteilungszentrale.
 
 | Plattform | Mechanismus            | Realistische Verzögerung                                                                            |
 | --------- | ---------------------- | --------------------------------------------------------------------------------------------------- |

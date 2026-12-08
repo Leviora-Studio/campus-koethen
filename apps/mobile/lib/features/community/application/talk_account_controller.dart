@@ -11,6 +11,7 @@ import '../../nextcloud/domain/nextcloud_account.dart';
 import '../../nextcloud/domain/nextcloud_gateway.dart';
 import '../../notifications/application/notification_providers.dart';
 import '../../notifications/domain/notification_category.dart';
+import '../data/talk_notification_session.dart';
 import '../domain/talk_failure.dart';
 import 'community_controllers.dart';
 import 'community_providers.dart';
@@ -107,6 +108,13 @@ class TalkAccountController extends AsyncNotifier<NextcloudAccount?> {
         await _revokeQuietly(credential);
         return;
       }
+      await setTalkNotificationDelivery(true);
+      if (stale()) {
+        await setTalkNotificationDelivery(false);
+        await _clearQuietly();
+        await _revokeQuietly(credential);
+        return;
+      }
       _advanceSession();
       state = AsyncData<NextcloudAccount?>(credential.toAccount());
     } catch (error, stackTrace) {
@@ -142,6 +150,8 @@ class TalkAccountController extends AsyncNotifier<NextcloudAccount?> {
   Future<void> _disconnect() async {
     cancelPendingLogin();
     state = const AsyncLoading<NextcloudAccount?>();
+    await setTalkNotificationDelivery(false);
+    final Future<void> notificationCleanup = _removeTalkNotifications();
     NextcloudCredential? credential;
     try {
       credential = await ref.read(talkCredentialStoreProvider).read();
@@ -170,18 +180,21 @@ class TalkAccountController extends AsyncNotifier<NextcloudAccount?> {
       failure ??= const TalkFailure(TalkFailureKind.secureStorageUnavailable);
     }
     _advanceSession();
-    // Hints already delivered still show sender and text in the notification
-    // centre; they belong to the session that just ended. Best effort: the
-    // platform may refuse, and a refusal must not fail the logout.
-    try {
-      await ref
-          .read(notificationGatewayProvider)
-          .removeDelivered(NotificationCategory.talkMessage);
-    } catch (_) {}
+    await notificationCleanup;
     // A chat file shared from the app left a plaintext copy. Never fails.
     unawaited(ref.read(sharedDocumentCopiesCleanerProvider)());
     state = const AsyncData<NextcloudAccount?>(null);
     if (failure != null) throw failure;
+  }
+
+  Future<void> _removeTalkNotifications() async {
+    // Once the gate is closed, wait for deliveries already submitted to iOS
+    // before removing the category. The credential wipe runs independently.
+    try {
+      final gateway = ref.read(notificationGatewayProvider);
+      await drainTalkNotificationDelivery();
+      await gateway.removeDelivered(NotificationCategory.talkMessage);
+    } catch (_) {}
   }
 
   /// Without an account no local Talk datum belongs to anyone: what is there

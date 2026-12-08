@@ -14,6 +14,7 @@ import '../../notifications/domain/notification_gateway.dart';
 import '../application/talk_notification_check.dart';
 import 'secure_talk_notification_cursor.dart';
 import 'talk_http_client.dart';
+import 'talk_notification_session.dart';
 
 NotificationChannelSpec talkChannel(AppLocalizations l10n) =>
     NotificationChannelSpec(
@@ -40,6 +41,7 @@ Future<void> runTalkNotificationTask() async {
               ?.contains(NotificationCategory.talkMessage.storageValue) ??
           false);
   if (!enabled) return;
+  if (!await beginTalkNotificationDelivery()) return;
 
   final SecureNextcloudCredentialStore credentials =
       SecureNextcloudCredentialStore.talk(appSecureStorage());
@@ -68,7 +70,9 @@ Future<void> runTalkNotificationTask() async {
     seen: SecureTalkNotificationCursor(appSecureStorage()),
     // The app may sign out of Talk while this engine runs; only the account
     // this run started with counts.
-    isCurrent: () async => await credentials.read() == credential,
+    isCurrent: () async =>
+        await credentials.read() == credential &&
+        await isTalkNotificationDeliveryCurrent(),
     genericTitle: strings.notificationTalkGenericTitle,
     genericBody: strings.notificationTalkGenericBody,
     notify: (TalkNotificationContent content) => notifications.showTalkMessage(
@@ -77,5 +81,6 @@ Future<void> runTalkNotificationTask() async {
       body: content.body,
       token: content.token,
     ),
+    withdraw: notifications.removeTalkMessage,
   );
 }

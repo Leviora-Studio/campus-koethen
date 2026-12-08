@@ -184,8 +184,12 @@ void main() {
           if (call.method == 'getActiveNotifications') {
             return <Map<String, Object?>>[
               <String, Object?>{'id': 41, 'channelId': 'talk_channel'},
-              <String, Object?>{'id': 42, 'channelId': 'mail_channel'},
-              <String, Object?>{'id': 43, 'channelId': 'talk_channel'},
+              <String, Object?>{'id': 43, 'channelId': 'mail_channel'},
+              <String, Object?>{
+                'id': 43,
+                'channelId': 'talk_channel',
+                'tag': 'talk.message',
+              },
             ];
           }
           return null;
@@ -203,8 +207,11 @@ void main() {
         .where((MethodCall call) => call.method == 'cancel')
         .toList();
     expect(
-      cancels.map((MethodCall call) => (call.arguments as Map)['id']),
-      <int>[41, 43],
+      cancels.map((MethodCall call) => call.arguments),
+      <Map<String, Object?>>[
+        {'id': 41, 'tag': null},
+        {'id': 43, 'tag': 'talk.message'},
+      ],
     );
     expect(
       calls.map((MethodCall call) => call.method),

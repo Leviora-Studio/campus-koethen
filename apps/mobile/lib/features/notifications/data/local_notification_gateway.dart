@@ -192,12 +192,12 @@ class LocalNotificationGateway implements NotificationGateway {
         final int? id = notification.id;
         if (id == null) continue;
         // Android names the channel, iOS returns the payload: either one
-        // identifies the category. Nothing else is read from the entry.
+        // identifies the category. Android needs the original tag to cancel.
         final bool ofCategory =
             notification.channelId == category.channelId ||
             NotificationPayload.tryParse(notification.payload)?.category ==
                 category;
-        if (ofCategory) await _plugin.cancel(id: id);
+        if (ofCategory) await _plugin.cancel(id: id, tag: notification.tag);
       }
       return true;
     } on Object {
@@ -231,6 +231,7 @@ class LocalNotificationGateway implements NotificationGateway {
           channelDescription: channel?.description,
           icon: androidSmallIcon,
           visibility: fln.NotificationVisibility.private,
+          tag: category.key,
         ),
         iOS: const fln.DarwinNotificationDetails(
           presentAlert: true,
@@ -241,6 +242,15 @@ class LocalNotificationGateway implements NotificationGateway {
         ),
       ),
     );
+  }
+
+  /// Withdraws a hint if its account signed out during delivery.
+  Future<void> removeTalkMessage(int id) async {
+    try {
+      await _plugin.cancel(id: id, tag: NotificationCategory.talkMessage.key);
+    } on Object {
+      // The platform may reject cancellation while the engine is stopping.
+    }
   }
 
   /// Displays a generic mail alert without involving the scheduled plan.

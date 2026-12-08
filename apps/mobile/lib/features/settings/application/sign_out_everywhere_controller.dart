@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/documents/temporary_copies.dart';
 import '../../community/application/talk_account_controller.dart';
+import '../../community/data/talk_notification_session.dart';
 import '../../grades/application/grade_account_controller.dart';
 import '../../mail/application/mail_account_controller.dart';
 import '../../moodle/application/moodle_account_controller.dart';
@@ -56,11 +57,14 @@ class SignOutEverywhereService {
     // Cancel it before waiting, and let its generation guard reject any late
     // poll callback before the credential store can be written.
     _ref.read(nextcloudAccountControllerProvider.notifier).cancelPendingLogin();
+    _ref.read(talkAccountControllerProvider.notifier).cancelPendingLogin();
+    final Future<void> talkDeliveryBlocked = setTalkNotificationDelivery(false);
     final UniversityServiceOperationGate gate = _ref.read(
       universityServiceOperationGateProvider,
     );
     await gate.beginCompleteDeletion();
     try {
+      await talkDeliveryBlocked;
       return await _signOutAllAfterPendingOperations();
     } finally {
       gate.finishCompleteDeletion();

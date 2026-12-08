@@ -3,6 +3,7 @@
 
 import 'dart:async';
 
+import 'package:campus_koethen/core/background/background_refresh.dart';
 import 'package:campus_koethen/core/documents/temporary_copies.dart';
 import 'package:campus_koethen/core/prefs/settings_controller.dart';
 import 'package:campus_koethen/core/locale/locale_mode.dart';
@@ -178,6 +179,16 @@ Future<ProviderContainer> _pump(
 );
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(backgroundRefreshChannel, (_) async => null);
+  });
+  tearDown(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(backgroundRefreshChannel, null);
+  });
+
   group('nobody signed in', () {
     testWidgets('the recovery wipe remains available and is idempotent', (
       WidgetTester tester,
@@ -568,10 +579,21 @@ void main() {
           .read(universityServiceConnectorProvider)
           .connect(DirectService.mail);
       await verifyStarted.future;
+      final talkBlocked = Completer<void>();
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(backgroundRefreshChannel, (call) async {
+            if (call.method == 'setTalkNotificationDelivery' &&
+                !talkBlocked.isCompleted) {
+              expect(call.arguments, isFalse);
+              talkBlocked.complete();
+            }
+            return null;
+          });
       final Future<SignOutEverywhereResult> deleting = container
           .read(signOutEverywhereServiceProvider)
           .signOutAll();
 
+      await talkBlocked.future.timeout(const Duration(seconds: 2));
       verifyGate.complete();
       await connecting;
       final SignOutEverywhereResult result = await deleting;
