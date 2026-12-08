@@ -167,8 +167,16 @@ sofort nach dem Speichern. Kanäle und Kalender wählen ihren Standort im Feld
 | `sourceName`, `sourceUrl` | Pflicht bei jeder Zusammenfassung fremder Inhalte; `sourceUrl` muss `https://` sein  |
 | `heroImage`               | optional, nur eigene/freigegebene Bilder                                             |
 | `validFrom`, `validUntil` | optionales Zeitfenster                                                               |
+| `poll`                    | optionale Umfrage mit 2–8 Optionen; stabile Umfrage- und Optionsschlüssel            |
 
 Ein Beitrag in **mehreren** Kanälen erscheint in der App trotzdem **nur einmal**.
+
+> **Umfragen und Reaktionen sind ein Stimmungsbild, keine Abstimmung.** Sie sind
+> anonym: Die App zählt eine Auswahl pro Installation, nicht pro Person. Wer die
+> App neu installiert oder einen eigenen HTTP-Client nutzt, kann mehrfach
+> abstimmen. Für Wahlen, satzungsgemäße Beschlüsse oder andere verbindliche
+> Entscheidungen deshalb ein geeignetes Verfahren nutzen und die Umfrage höchstens
+> als Hinweis darauf verlinken.
 
 **Unterstützte Inhaltsblöcke:** Absatz, Überschrift, Liste, Zitat, Link, Bild.
 Andere Blocktypen werden von der API entfernt, damit die Detailseite nicht
