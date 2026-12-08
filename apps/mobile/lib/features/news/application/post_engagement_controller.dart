@@ -107,7 +107,7 @@ class PostEngagementController extends Notifier<Map<String, PostEngagement>> {
         if (snapshot != null) next[slug] = snapshot;
       }
       if (current.isNotEmpty) {
-        final installation = await ref.read(postInstallationProvider.future);
+        final installation = await _installation();
         if (cancel.isCancelled || !ref.mounted) return;
         final dio = ref.read(apiClientProvider).dio;
         for (int offset = 0; offset < current.length; offset += 50) {
@@ -160,7 +160,7 @@ class PostEngagementController extends Notifier<Map<String, PostEngagement>> {
   ) async {
     if (!_writing.add(slug)) return;
     try {
-      final installation = await ref.read(postInstallationProvider.future);
+      final installation = await _installation();
       await ref
           .read(apiClientProvider)
           .dio
@@ -172,6 +172,18 @@ class PostEngagementController extends Notifier<Map<String, PostEngagement>> {
       if (ref.mounted) await _refresh();
     } finally {
       _writing.remove(slug);
+    }
+  }
+
+  /// The installation token. The provider keeps a failed read — secure
+  /// storage refuses while the device is locked — so it is asked again on
+  /// the next refresh or write instead of failing until the app restarts.
+  Future<String> _installation() async {
+    try {
+      return await ref.read(postInstallationProvider.future);
+    } catch (_) {
+      if (ref.mounted) ref.invalidate(postInstallationProvider);
+      rethrow;
     }
   }
 

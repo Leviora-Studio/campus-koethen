@@ -1,6 +1,8 @@
 // Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
+import 'package:flutter/foundation.dart';
+
 import '../../../core/network/json.dart';
 
 class PostPoll {
@@ -40,6 +42,10 @@ class PostPoll {
   }
 }
 
+/// The reactions and votes of one post. Equal readings are equal values:
+/// the feed polls every few seconds, and an unchanged result must not
+/// rebuild the panels that show it.
+@immutable
 class PostEngagement {
   const PostEngagement({
     this.reactions = const <String, int>{},
@@ -52,6 +58,28 @@ class PostEngagement {
   final Map<(String, String), int> votes;
   final String? myReaction;
   final Map<String, String> myVotes;
+
+  @override
+  bool operator ==(Object other) =>
+      other is PostEngagement &&
+      other.myReaction == myReaction &&
+      mapEquals(other.reactions, reactions) &&
+      mapEquals(other.votes, votes) &&
+      mapEquals(other.myVotes, myVotes);
+
+  @override
+  int get hashCode => Object.hash(
+    myReaction,
+    Object.hashAllUnordered(
+      reactions.entries.map((entry) => Object.hash(entry.key, entry.value)),
+    ),
+    Object.hashAllUnordered(
+      votes.entries.map((entry) => Object.hash(entry.key, entry.value)),
+    ),
+    Object.hashAllUnordered(
+      myVotes.entries.map((entry) => Object.hash(entry.key, entry.value)),
+    ),
+  );
 
   static PostEngagement fromJson(Object? value) {
     final json = asJsonMap(value);
