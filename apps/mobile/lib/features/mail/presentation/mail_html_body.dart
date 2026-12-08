@@ -28,6 +28,7 @@ import '../domain/mail_image_source.dart';
 import '../domain/mail_message.dart';
 import 'mail_history_split.dart';
 import 'mail_html_css.dart';
+import 'mail_link_confirmation.dart';
 
 /// Renders a mail's HTML with Flutter's own widgets — paragraphs, headings,
 /// lists, quotes, tables, signatures and the pictures the message carries.
@@ -126,6 +127,8 @@ class _MailHtmlBodyState extends ConsumerState<MailHtmlBody> {
   }
 
   Future<void> _open(String url) async {
+    // The sender chose the link's text; where it leads is shown first.
+    if (!await confirmMailLink(context, url) || !mounted) return;
     final LinkLaunchResult result = await ref
         .read(linkLauncherProvider)
         .open(url);
@@ -147,7 +150,11 @@ class _MailHtmlBodyState extends ConsumerState<MailHtmlBody> {
     );
     final MailHtmlSplit? split = _split;
     if (split == null) {
-      return LinkifiedText(widget.detail.body, style: renderer.baseStyle);
+      return LinkifiedText(
+        widget.detail.body,
+        style: renderer.baseStyle,
+        confirmOpen: confirmMailLink,
+      );
     }
     final _MailBlocks main = renderer.render(split.main);
     final bool hasHistory = split.history.isNotEmpty;
@@ -155,7 +162,11 @@ class _MailHtmlBodyState extends ConsumerState<MailHtmlBody> {
         ? renderer.render(split.history)
         : null;
     if (main.blocks.isEmpty && !hasHistory) {
-      return LinkifiedText(widget.detail.body, style: renderer.baseStyle);
+      return LinkifiedText(
+        widget.detail.body,
+        style: renderer.baseStyle,
+        confirmOpen: confirmMailLink,
+      );
     }
     // A step at a time: the message first, its history only once all of
     // the message is laid out.
@@ -245,13 +256,14 @@ class _MailPlainTextBodyState extends State<MailPlainTextBody> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        LinkifiedText(text, style: style),
+        LinkifiedText(text, style: style, confirmOpen: confirmMailLink),
         if (signature != null && signature.isNotEmpty)
           MailSignatureBlock(
             children: <Widget>[
               LinkifiedText(
                 signature,
                 style: style?.copyWith(color: colors.textSecondary),
+                confirmOpen: confirmMailLink,
               ),
             ],
           ),
@@ -266,6 +278,7 @@ class _MailPlainTextBodyState extends State<MailPlainTextBody> {
             LinkifiedText(
               history,
               style: style?.copyWith(color: colors.textSecondary),
+              confirmOpen: confirmMailLink,
             ),
           ],
         ],

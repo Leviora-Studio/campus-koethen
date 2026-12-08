@@ -4497,6 +4497,18 @@
   "@mailSectionUndated": {},
   "mailOpenImage": "Bild vergrößern",
   "@mailOpenImage": {},
+  "mailLinkConfirmTitle": "Link öffnen?",
+  "@mailLinkConfirmTitle": {
+    "description": "Title of the dialog that shows where a link from a received message leads before it opens."
+  },
+  "mailLinkConfirmLeadsTo": "Dieser Link führt zu:",
+  "@mailLinkConfirmLeadsTo": {
+    "description": "Introduces the real host and full address of the link."
+  },
+  "mailLinkConfirmHint": "Der sichtbare Text eines Links kann ein anderes Ziel vortäuschen. Öffne ihn nur, wenn du genau diese Adresse erwartest.",
+  "@mailLinkConfirmHint": {},
+  "mailLinkConfirmOpen": "Öffnen",
+  "@mailLinkConfirmOpen": {},
   "sportsTitle": "Hochschulsport",
   "@sportsTitle": {},
   "sportsSubtitle": "Kurse und Karten, gebucht wird auf anny",
