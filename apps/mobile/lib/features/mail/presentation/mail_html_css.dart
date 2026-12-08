@@ -117,12 +117,19 @@ class MailInlineCss {
       value != null && (cssPixels(value) ?? 1) == 0;
 }
 
+final RegExp _cssLength = RegExp(r'^(-?\d+(?:\.\d+)?)[ \t]*(px|pt)?$');
+
 /// A CSS length in pixels: `12px`, `9pt`, a bare number. Null for relative
 /// units, percentages and anything unparseable.
 double? cssPixels(String? value) {
   if (value == null) return null;
-  final RegExpMatch? match = RegExp(r'^\s*(-?\d+(?:\.\d+)?)\s*(px|pt)?\s*$')
-      .firstMatch(value.toLowerCase());
+  // Trimmed first, and longer than any length a mailer writes is not one:
+  // with spaces on both sides of an optional unit, the pattern tried every
+  // split of a long run of them — minutes for a style attribute of a body
+  // any sender chose.
+  final String trimmed = value.trim();
+  if (trimmed.length > 32) return null;
+  final RegExpMatch? match = _cssLength.firstMatch(trimmed.toLowerCase());
   if (match == null) return null;
   final double number = double.parse(match.group(1)!);
   return match.group(2) == 'pt' ? number * 4 / 3 : number;

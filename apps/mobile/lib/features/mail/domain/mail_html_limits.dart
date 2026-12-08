@@ -1,6 +1,8 @@
 // Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
+import 'dart:math' as math;
+
 import 'package:html/dom.dart' as dom;
 
 /// How deep a mail's HTML may nest before it is shown as plain text.
@@ -109,6 +111,11 @@ bool domExceedsMailHtmlNesting(
   return false;
 }
 
+/// The most nodes a mail's HTML may have, however long its source: every
+/// one becomes part of a widget when the message opens, all at once. A long
+/// newsletter has a few thousand.
+const int maxMailHtmlNodes = 25000;
+
 /// The node budget of a mail whose HTML source is [html].
 int mailHtmlNodeBudget(String html) =>
-    html.length + mailHtmlImpliedNodeAllowance;
+    math.min(html.length + mailHtmlImpliedNodeAllowance, maxMailHtmlNodes);

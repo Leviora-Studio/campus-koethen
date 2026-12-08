@@ -330,13 +330,19 @@ class _MailComposeScreenState extends ConsumerState<MailComposeScreen> {
 
     final ReplyQuote? quote = _quote;
     final String reply = _bodyController.text;
+    // Everything the screen holds is read before the quote is formatted:
+    // a large original is prepared in the background.
+    final List<String> to = _parseRecipients(_toController.text);
+    final List<String> cc = _parseRecipients(_ccController.text);
+    final String subject = _subjectController.text;
+    final ReplyQuoteParts? quoted = await quote?.formatted(reply);
     final OutgoingMessage message = OutgoingMessage(
-      to: _parseRecipients(_toController.text),
-      cc: _parseRecipients(_ccController.text),
-      subject: _subjectController.text,
+      to: to,
+      cc: cc,
+      subject: subject,
       text: quote?.plainText(reply) ?? reply,
-      html: quote?.html(reply),
-      inlineImages: quote?.inlineImages ?? const <OutgoingInlineImage>[],
+      html: quoted?.html,
+      inlineImages: quoted?.inlineImages ?? const <OutgoingInlineImage>[],
       attachments: attachments,
     );
 

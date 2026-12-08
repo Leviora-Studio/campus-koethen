@@ -8,6 +8,7 @@ import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html_parser;
 import 'package:meta/meta.dart';
 
+import '../data/mail_html_vetting.dart';
 import '../domain/mail_html_limits.dart';
 import '../domain/mail_image_source.dart';
 import '../domain/mail_message.dart';
@@ -43,7 +44,32 @@ class ReplyQuote {
 
   /// The formatted message: the answer as text, then the original in a
   /// `blockquote` the way common mail clients mark quoted history.
-  String html(String reply) {
+  String html(String reply) => _compose(reply, _prepared().html);
+
+  /// The pictures the quoted original shows, to send along as inline parts.
+  List<OutgoingInlineImage> get inlineImages => _prepared().images;
+
+  /// The formatted message and its pictures, with the original prepared
+  /// once — off the UI isolate when it is large, where parsing a body any
+  /// sender chose can take seconds.
+  Future<ReplyQuoteParts> formatted(String reply) async {
+    final String? source = original.html;
+    final Map<String, Uint8List> pictures = original.inlineImages;
+    final _Prepared prepared =
+        source != null && source.length > _inlineParseLimit
+        ? await parseMailHtmlInBackground(
+                source,
+                (dom.Document document) => _prepareDocument(document, pictures),
+              ) ??
+              _asText()
+        : _prepared();
+    return (
+      html: _compose(reply, prepared.html),
+      inlineImages: prepared.images,
+    );
+  }
+
+  String _compose(String reply, String quoted) {
     final StringBuffer out = StringBuffer()
       ..write('<!DOCTYPE html><html><head><meta charset="utf-8"></head>')
       ..write('<body>')
@@ -51,7 +77,7 @@ class ReplyQuote {
     if (forwarded) {
       return (out
             ..write('<br><div>${_textToHtml(attribution)}</div><br>')
-            ..write(_prepared().html)
+            ..write(quoted)
             ..write('</body></html>'))
           .toString();
     }
@@ -61,63 +87,103 @@ class ReplyQuote {
         '<blockquote type="cite" style="margin:0 0 0 0.8ex;'
         'border-left:2px solid #cccccc;padding-left:1ex">',
       )
-      ..write(_prepared().html)
+      ..write(quoted)
       ..write('</blockquote></body></html>');
     return out.toString();
   }
 
-  /// The pictures the quoted original shows, to send along as inline parts.
-  List<OutgoingInlineImage> get inlineImages => _prepared().images;
-
-  /// The original's body, cleaned for sending: no active content, and each
-  /// embedded picture either pointing at a part that travels with the reply
-  /// or left out — never a reference the recipient cannot resolve.
-  ({String html, List<OutgoingInlineImage> images}) _prepared() {
+  /// The original's body, cleaned for sending ([_prepareDocument]). The tree
+  /// is measured before the recursive walks there; one too deep or too large
+  /// to walk is quoted as the original's text.
+  _Prepared _prepared() {
     final String? source = original.html;
-    final dom.Document? document =
-        source == null || exceedsMailHtmlNesting(source)
-        ? null
-        : html_parser.parse(source);
-    // Measured before the recursive walks below; a tree too deep or too
-    // large to walk is quoted as the original's text.
-    if (document == null ||
-        domExceedsMailHtmlNesting(
-          document,
-          maxNodes: mailHtmlNodeBudget(source!),
-        )) {
-      return (
-        html: '<div>${_textToHtml(original.body)}</div>',
-        images: const <OutgoingInlineImage>[],
-      );
+    if (source == null || exceedsMailHtmlNesting(source)) return _asText();
+    final dom.Document document = html_parser.parse(source);
+    if (domExceedsMailHtmlNesting(
+      document,
+      maxNodes: mailHtmlNodeBudget(source),
+    )) {
+      return _asText();
     }
-    final dom.Element? body = document.body;
-    if (body == null) {
-      return (html: '', images: const <OutgoingInlineImage>[]);
-    }
-    for (final dom.Element element in body.querySelectorAll(_inactive)) {
-      element.remove();
-    }
-    final Map<String, OutgoingInlineImage> images =
-        <String, OutgoingInlineImage>{};
-    for (final dom.Element img in body.querySelectorAll('img')) {
-      final String? src = img.attributes['src'];
-      final String? id = mailImageContentId(src);
-      if (id == null) continue;
-      final Uint8List? bytes = original.inlineImages[id];
-      final String? type = bytes == null ? null : sniffMailImageType(bytes);
-      if (bytes == null || type == null) {
-        img.remove();
-        continue;
-      }
-      img.attributes['src'] = 'cid:$id';
-      images[id] = OutgoingInlineImage(
-        contentId: id,
-        mediaType: type,
-        bytes: bytes,
-      );
-    }
-    return (html: body.innerHtml, images: images.values.toList());
+    return _prepareDocument(document, original.inlineImages);
   }
+
+  _Prepared _asText() => (
+    html: '<div>${_textToHtml(original.body)}</div>',
+    images: const <OutgoingInlineImage>[],
+  );
+}
+
+/// The formatted reply: its HTML and the pictures that travel with it.
+typedef ReplyQuoteParts = ({
+  String html,
+  List<OutgoingInlineImage> inlineImages,
+});
+
+typedef _Prepared = ({String html, List<OutgoingInlineImage> images});
+
+/// Originals up to this size are prepared on the spot; larger ones in the
+/// background, like the message view parses them.
+const int _inlineParseLimit = 8 * 1024;
+
+/// The original's body, cleaned for sending: no active content, and each
+/// embedded picture either pointing at a part that travels with the reply
+/// or left out — never a reference the recipient cannot resolve. Runs in
+/// the background isolate for a large original.
+_Prepared _prepareDocument(
+  dom.Document document,
+  Map<String, Uint8List> pictures,
+) {
+  final dom.Element? body = document.body;
+  if (body == null) {
+    return (html: '', images: const <OutgoingInlineImage>[]);
+  }
+  _removeAll(body.querySelectorAll(_inactive));
+  final Map<String, OutgoingInlineImage> images =
+      <String, OutgoingInlineImage>{};
+  final List<dom.Element> unresolved = <dom.Element>[];
+  for (final dom.Element img in body.querySelectorAll('img')) {
+    final String? src = img.attributes['src'];
+    final String? id = mailImageContentId(src);
+    if (id == null) continue;
+    final Uint8List? bytes = pictures[id];
+    final String? type = bytes == null ? null : sniffMailImageType(bytes);
+    if (bytes == null || type == null) {
+      unresolved.add(img);
+      continue;
+    }
+    img.attributes['src'] = 'cid:$id';
+    images[id] = OutgoingInlineImage(
+      contentId: id,
+      mediaType: type,
+      bytes: bytes,
+    );
+  }
+  _removeAll(unresolved);
+  return (html: body.innerHtml, images: images.values.toList());
+}
+
+/// Removes [nodes] with one rebuild of each parent's children. Removing them
+/// one by one searches and shifts the sibling list every time: a body of
+/// tens of thousands of `<meta>` took half a minute.
+void _removeAll(Iterable<dom.Node> nodes) {
+  final Map<dom.Node, Set<dom.Node>> byParent =
+      Map<dom.Node, Set<dom.Node>>.identity();
+  for (final dom.Node node in nodes) {
+    final dom.Node? parent = node.parentNode;
+    if (parent != null) {
+      (byParent[parent] ??= Set<dom.Node>.identity()).add(node);
+    }
+  }
+  byParent.forEach((dom.Node parent, Set<dom.Node> gone) {
+    final List<dom.Node> kept = <dom.Node>[
+      for (final dom.Node child in parent.nodes)
+        if (!gone.contains(child)) child,
+    ];
+    parent.nodes
+      ..clear()
+      ..addAll(kept);
+  });
 }
 
 /// Elements that would act rather than show; none of them belongs in a quote.

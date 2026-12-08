@@ -54,6 +54,55 @@ void main() {
       expect(html, isNot(contains('data-n')));
     });
 
+    test('drops many elements of an original in linear time', () {
+      final ReplyQuote quote = _quote(html: '<p>hi</p>${'<meta>' * 24000}');
+      final Stopwatch watch = Stopwatch()..start();
+
+      final String html = quote.html('x');
+
+      expect(watch.elapsed, lessThan(const Duration(seconds: 2)));
+      expect(html, contains('<p>hi</p>'));
+      expect(html, isNot(contains('<meta>')));
+    });
+
+    test('quotes an original of more nodes than can be laid out as its '
+        'text', () {
+      final Stopwatch watch = Stopwatch()..start();
+
+      final String html = _quote(html: '<p>hi</p>${'<meta>' * 60000}')
+          .html('x');
+
+      expect(watch.elapsed, lessThan(const Duration(seconds: 2)));
+      expect(html, contains('Zeile eins<br>Zeile zwei'));
+      expect(html, isNot(contains('<p>hi</p>')));
+    });
+
+    test('formats a large original once, off the UI isolate', () async {
+      final ReplyQuote quote = _quote(
+        html:
+            '<p>Original</p>${'<p>Zeile</p>' * 8000}'
+            '<img src="cid:logo@demo"><img src="cid:missing@demo">',
+        images: <String, Uint8List>{'logo@demo': _png},
+      );
+
+      final ReplyQuoteParts parts = await quote.formatted('Danke');
+
+      expect(parts.html, contains('<p>Original</p>'));
+      expect(parts.html, contains('src="cid:logo@demo"'));
+      expect(parts.html, isNot(contains('missing@demo')));
+      expect(parts.inlineImages.single.contentId, 'logo@demo');
+      expect(parts.html, quote.html('Danke'));
+    });
+
+    test('formats an original too deep to parse as its text', () async {
+      final ReplyQuoteParts parts = await _quote(
+        html: '${'<span><div></span>' * 3000}x',
+      ).formatted('Danke');
+
+      expect(parts.html, contains('Zeile eins<br>Zeile zwei'));
+      expect(parts.inlineImages, isEmpty);
+    });
+
     test('quotes a plain-text original line by line', () {
       final String html = _quote().html('Danke');
 

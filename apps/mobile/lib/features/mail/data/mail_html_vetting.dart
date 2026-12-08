@@ -18,15 +18,35 @@ const Duration mailHtmlVettingTimeLimit = Duration(seconds: 10);
 /// its text instead.
 ///
 /// Any sender chooses the body, and it arrives with the automatic prefetch.
-/// Only the parser knows the tree it will build, so the parser decides: in a
-/// background isolate, where a crafted body can neither freeze the app nor
-/// overflow its stack. HTML is refused when that tree nests deeper than
-/// [maxMailHtmlNesting], holds more nodes than its source can account for,
+/// Only the parser knows the tree it will build, so the parser decides
+/// ([parseMailHtmlInBackground]).
+Future<List<String>?> vetMailHtml(
+  String html, {
+  Duration timeLimit = mailHtmlVettingTimeLimit,
+}) => parseMailHtmlInBackground(html, _imageSources, timeLimit: timeLimit);
+
+List<String> _imageSources(dom.Document document) => <String>[
+  for (final dom.Element image in document.querySelectorAll('img'))
+    if (image.attributes['src'] case final String source) source,
+];
+
+/// Parses a mail's [html] in a background isolate and returns what [work]
+/// makes of the tree there — or `null` when the HTML is not to be rendered.
+///
+/// In the background a crafted body can neither freeze the app nor overflow
+/// its stack, and how long a parse takes does not follow from the size of
+/// the source: a few kilobytes of end tags the parser walks its whole stack
+/// for take seconds. HTML is refused when its tree nests deeper than
+/// [maxMailHtmlNesting], holds more nodes than [mailHtmlNodeBudget] allows,
 /// cannot be parsed, or takes longer than [timeLimit]; the isolate is then
 /// stopped. [exceedsMailHtmlNesting] refuses the obvious cases first, for
 /// free.
-Future<List<String>?> vetMailHtml(
-  String html, {
+///
+/// [work] runs in the isolate, and its result comes back without being
+/// copied — the parsed tree itself, if that is what it returns.
+Future<R?> parseMailHtmlInBackground<R extends Object>(
+  String html,
+  R Function(dom.Document document) work, {
   Duration timeLimit = mailHtmlVettingTimeLimit,
 }) async {
   if (exceedsMailHtmlNesting(html)) return null;
@@ -38,9 +58,9 @@ Future<List<String>?> vetMailHtml(
   );
   final Isolate isolate;
   try {
-    isolate = await Isolate.spawn<(SendPort, String)>(
-      _vet,
-      (answers.sendPort, html),
+    isolate = await Isolate.spawn<_ParseRequest>(
+      _parseInBackground,
+      (reply: answers.sendPort, html: html, work: work),
       // An isolate that dies without an answer sends this `null` instead.
       onExit: answers.sendPort,
     );
@@ -50,36 +70,34 @@ Future<List<String>?> vetMailHtml(
     return null;
   }
   try {
-    final Object? sources = await answer;
-    return sources is List
-        ? <String>[
-            for (final Object? source in sources)
-              if (source is String) source,
-          ]
-        : null;
+    final Object? result = await answer;
+    return result is R ? result : null;
   } finally {
     answers.close();
     isolate.kill(priority: Isolate.immediate);
   }
 }
 
-void _vet((SendPort, String) request) {
-  final (SendPort reply, String html) = request;
+typedef _ParseRequest = ({
+  SendPort reply,
+  String html,
+  Object Function(dom.Document document) work,
+});
+
+void _parseInBackground(_ParseRequest request) {
+  Object? result;
   try {
-    final dom.Document document = html_parser.parse(html);
-    if (domExceedsMailHtmlNesting(
+    final dom.Document document = html_parser.parse(request.html);
+    if (!domExceedsMailHtmlNesting(
       document,
-      maxNodes: mailHtmlNodeBudget(html),
+      maxNodes: mailHtmlNodeBudget(request.html),
     )) {
-      reply.send(null);
-      return;
+      result = request.work(document);
     }
-    reply.send(<String>[
-      for (final dom.Element image in document.querySelectorAll('img'))
-        if (image.attributes['src'] case final String source) source,
-    ]);
   } catch (_) {
     // Unparseable, or deeper than this isolate's stack: not rendered.
-    reply.send(null);
+    result = null;
   }
+  // Hands the result over without copying it, and ends the isolate.
+  Isolate.exit(request.reply, result);
 }

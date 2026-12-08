@@ -63,6 +63,19 @@ void main() {
     expect(await vetMailHtml(body), isNull);
   });
 
+  test(
+    'a body of more nodes than can be laid out at once is not kept',
+    () async {
+      // Ordinary markup, but tens of thousands of paragraphs: every one of
+      // them becomes a widget when the message opens.
+      final String body = '<p>x</p>' * 15000;
+      expect(mailHtmlNodeBudget(body), maxMailHtmlNodes);
+
+      expect(await vetMailHtml(body), isNull);
+      expect(await vetMailHtml('<p>x</p>' * 5000), isEmpty);
+    },
+  );
+
   test('HTML that outlasts its time limit is not kept', () async {
     expect(
       await vetMailHtml('<p>Demo</p>' * 20000, timeLimit: Duration.zero),

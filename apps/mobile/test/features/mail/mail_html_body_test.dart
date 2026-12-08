@@ -40,6 +40,17 @@ Future<void> _pumpHtml(
 
 Finder _text(String text) => find.textContaining(text, findRichText: true);
 
+/// Lets a background isolate finish, pumping until [finder] shows.
+Future<void> _untilShown(WidgetTester tester, Finder finder) async {
+  for (int i = 0; i < 100 && finder.evaluate().isEmpty; i++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
+    await tester.pump();
+  }
+  expect(finder, findsWidgets);
+}
+
 void main() {
   testWidgets('a body nested too deep to render falls back to its text', (
     tester,
@@ -72,10 +83,30 @@ void main() {
       tester,
       '${<String>[for (int i = 0; i < 400; i++) '<div><b data-n="$i"></div>'].join()}Tief',
     );
+    // Large enough to be parsed in the background: let it finish.
+    for (int i = 0; i < 20; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pump();
+    }
 
     expect(tester.takeException(), isNull);
     expect(_text('Demo'), findsOneWidget);
     expect(_text('Tief'), findsNothing);
+  });
+
+  testWidgets('a large body shows its text at once and its layout once '
+      'parsed off the UI isolate', (tester) async {
+    // Parsing time does not follow size: a few kilobytes of end tags the
+    // parser walks its whole stack for take seconds.
+    await _pumpHtml(tester, '<p>Gestaltet</p>${'<p>Zeile</p>' * 2000}');
+
+    expect(_text('Demo'), findsOneWidget);
+    expect(_text('Gestaltet'), findsNothing);
+
+    await _untilShown(tester, _text('Gestaltet'));
+    expect(_text('Demo'), findsNothing);
   });
 
   testWidgets('shows an embedded banner and signature link in the mail body', (

@@ -20,6 +20,7 @@ import '../../../core/theme/app_dimensions.dart';
 import '../../../core/theme/app_icons.dart';
 import '../../../core/theme/contrast.dart';
 import '../../../l10n/l10n.dart';
+import '../data/mail_html_vetting.dart';
 import '../domain/mail_html_limits.dart';
 import '../domain/mail_image_source.dart';
 import '../domain/mail_message.dart';
@@ -43,36 +44,72 @@ class MailHtmlBody extends ConsumerStatefulWidget {
   ConsumerState<MailHtmlBody> createState() => _MailHtmlBodyState();
 }
 
+/// Sources up to this size are parsed while the message opens; anything
+/// larger in the background. How long a parse takes does not follow from
+/// size — a few kilobytes of end tags the parser walks its whole stack for
+/// take seconds — but below this even such a body stays a short wait.
+const int _inlineParseLimit = 8 * 1024;
+
+const MailHtmlSplit _nothing = (main: <dom.Node>[], history: <dom.Node>[]);
+
+/// The tree of [document] split into message and history; runs in the
+/// background isolate for a large body.
+MailHtmlSplit _splitDocument(dom.Document document) {
+  final dom.Element? body = document.body;
+  return body == null ? _nothing : splitHtmlHistory(body);
+}
+
 class _MailHtmlBodyState extends ConsumerState<MailHtmlBody> {
   final Map<String, TapGestureRecognizer> _links =
       <String, TapGestureRecognizer>{};
-  late MailHtmlSplit _split = _parse(widget.detail.html);
+
+  /// Null while a large body is parsed in the background; its text shows
+  /// meanwhile.
+  MailHtmlSplit? _split;
+  int _parses = 0;
   bool _showHistory = false;
 
-  static MailHtmlSplit _parse(String? source) {
-    // The gateway parsed this HTML in the background and kept it only when
-    // its tree was sane. The same measure, iterative and cheap, runs again
-    // before the recursive walk, so nothing it missed can overflow the
-    // stack. Nothing to render means the plain text body is shown instead.
-    const MailHtmlSplit nothing = (main: <dom.Node>[], history: <dom.Node>[]);
-    if (source == null) return nothing;
-    if (exceedsMailHtmlNesting(source)) return nothing;
-    final dom.Document document = html.parse(source);
-    if (domExceedsMailHtmlNesting(
-      document,
-      maxNodes: mailHtmlNodeBudget(source),
-    )) {
-      return nothing;
+  @override
+  void initState() {
+    super.initState();
+    _load(widget.detail.html);
+  }
+
+  /// The gateway parsed this HTML in the background and kept it only when
+  /// its tree was sane. The same measure, iterative and cheap, runs again
+  /// before the recursive walk, so nothing it missed can overflow the stack.
+  /// Nothing to render means the plain text body is shown instead.
+  void _load(String? source) {
+    final int parse = ++_parses;
+    if (source == null || exceedsMailHtmlNesting(source)) {
+      _split = _nothing;
+    } else if (source.length <= _inlineParseLimit) {
+      final dom.Document document = html.parse(source);
+      _split =
+          domExceedsMailHtmlNesting(
+            document,
+            maxNodes: mailHtmlNodeBudget(source),
+          )
+          ? _nothing
+          : _splitDocument(document);
+    } else {
+      _split = null;
+      unawaited(
+        parseMailHtmlInBackground(source, _splitDocument).then((
+          MailHtmlSplit? split,
+        ) {
+          if (!mounted || parse != _parses) return;
+          setState(() => _split = split ?? _nothing);
+        }),
+      );
     }
-    final dom.Element? body = document.body;
-    return body == null ? nothing : splitHtmlHistory(body);
   }
 
   @override
   void didUpdateWidget(covariant MailHtmlBody oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.detail.html != oldWidget.detail.html) {
-      _split = _parse(widget.detail.html);
+      _load(widget.detail.html);
       _showHistory = false;
       _disposeLinks();
     }
@@ -111,10 +148,14 @@ class _MailHtmlBodyState extends ConsumerState<MailHtmlBody> {
         () => TapGestureRecognizer()..onTap = () => _open(link),
       ),
     );
-    final List<Widget> main = renderer.render(_split.main);
-    final bool hasHistory = _split.history.isNotEmpty;
+    final MailHtmlSplit? split = _split;
+    if (split == null) {
+      return LinkifiedText(widget.detail.body, style: renderer.baseStyle);
+    }
+    final List<Widget> main = renderer.render(split.main);
+    final bool hasHistory = split.history.isNotEmpty;
     final List<Widget> history = hasHistory && _showHistory
-        ? renderer.render(_split.history)
+        ? renderer.render(split.history)
         : const <Widget>[];
     if (main.isEmpty && history.isEmpty && !hasHistory) {
       return LinkifiedText(widget.detail.body, style: renderer.baseStyle);

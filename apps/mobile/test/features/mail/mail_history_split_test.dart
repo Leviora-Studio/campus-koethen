@@ -20,6 +20,18 @@ String _text(List<dom.Node> nodes) {
 MailHtmlSplit _split(String source) =>
     splitHtmlHistory(html.parse(source).body!);
 
+/// Runs [work] and fails when it takes longer than a linear pass may.
+T _linear<T>(T Function() work) {
+  final Stopwatch watch = Stopwatch()..start();
+  final T result = work();
+  expect(
+    watch.elapsed,
+    lessThan(const Duration(seconds: 2)),
+    reason: 'any sender can mail this body; it must not freeze the app',
+  );
+  return result;
+}
+
 void main() {
   group('HTML history', () {
     test('splits an Outlook reply at the reply header', () {
@@ -112,6 +124,48 @@ void main() {
     test('leaves text without history alone', () {
       expect(splitPlainTextHistory('Hallo').history, isNull);
       expect(splitPlainTextHistory('> nur Zitat').history, isNull);
+    });
+  });
+
+  group('bodies built to stall the split stay linear', () {
+    test('a long run of lines of whitespace other than spaces', () {
+      // A form feed, the ideographic space and the byte order mark survive
+      // the body's normalisation, and a pattern's `\s` matches each of them.
+      for (final String blank in <String>['\f', '\u3000', '\ufeff']) {
+        final String body = 'x\n${'$blank\n' * 50000}y';
+        expect(_linear(() => splitPlainTextHistory(body)).history, isNull);
+      }
+    });
+
+    test('still finds a history marker after indented blank lines', () {
+      final MailTextSplit split = splitPlainTextHistory(
+        'Danke\n \t\n  -----Original Message-----\nFrom: Demo',
+      );
+
+      expect(split.main, 'Danke');
+      expect(split.history, contains('From: Demo'));
+    });
+
+    test('many siblings after a reply marker', () {
+      final dom.Element body = html
+          .parse('<p>hi</p><div id="appendonsend"></div>${'<p>' * 100000}')
+          .body!;
+
+      final MailHtmlSplit split = _linear(() => splitHtmlHistory(body));
+
+      expect(_text(split.main), 'hi');
+      expect(split.history, hasLength(100001));
+    });
+
+    test('many siblings before a quoted reply', () {
+      final dom.Element body = html
+          .parse('${'<p>x' * 100000}<blockquote type="cite">alt</blockquote>')
+          .body!;
+
+      final MailHtmlSplit split = _linear(() => splitHtmlHistory(body));
+
+      expect(split.main, hasLength(100000));
+      expect(_text(split.history), 'alt');
     });
   });
 }
