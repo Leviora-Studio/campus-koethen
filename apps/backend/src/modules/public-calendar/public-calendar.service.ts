@@ -4,6 +4,7 @@ import { ENV } from '../../config/app-config.module';
 import { Env } from '../../config/env.schema';
 import { ApiError } from '../../common/errors/api-error';
 import { Locale, LocaleResolution } from '../../common/locale/locale';
+import { allDayMarkers } from '../../common/time/campus-date';
 import { PrismaService } from '../../prisma/prisma.service';
 import { buildCombinedEmbedUrl, buildSingleOpenUrl } from './google-calendar-url';
 import { PublicCalendarDto, PublicCalendarEventDto } from './public-calendar.types';
@@ -260,6 +261,17 @@ export class PublicCalendarService {
     };
   }
 
+  /** Rows within [from, to]: timed ones by their instants, all-day ones by their civil days. */
+  private static overlapping(from: Date, to: Date) {
+    const days = allDayMarkers(from, to);
+    return {
+      OR: [
+        { allDay: false, startsAt: { lte: to }, endsAt: { gte: from } },
+        { allDay: true, startsAt: { lt: days.endExclusive }, endsAt: { gt: days.start } },
+      ],
+    };
+  }
+
   async getCalendarEvents(
     slug: string,
     from: Date,
@@ -280,8 +292,7 @@ export class PublicCalendarService {
     const rows = await this.prisma.publicCalendarEvent.findMany({
       where: {
         calendarId: row.id,
-        startsAt: { lte: to },
-        endsAt: { gte: from },
+        ...PublicCalendarService.overlapping(from, to),
       },
       select: PublicCalendarService.EVENT_FIELDS,
       orderBy: [{ startsAt: 'asc' }, { id: 'asc' }],
@@ -346,8 +357,7 @@ export class PublicCalendarService {
               },
             }
           : {}),
-        startsAt: { lte: to },
-        endsAt: { gte: from },
+        ...PublicCalendarService.overlapping(from, to),
       },
       select: PublicCalendarService.EVENT_FIELDS,
       orderBy: [{ startsAt: 'asc' }, { calendarId: 'asc' }, { id: 'asc' }],

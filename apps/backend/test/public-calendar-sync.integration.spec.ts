@@ -6,6 +6,12 @@ import {
 import { PublicCalendarSyncService } from '../src/modules/public-calendar/public-calendar-sync.service';
 import { PublicCalendarService } from '../src/modules/public-calendar/public-calendar.service';
 import type { PrismaService } from '../src/prisma/prisma.service';
+import {
+  addCalendarDays,
+  campusDayEnd,
+  campusDayStart,
+  campusToday,
+} from '../src/common/time/campus-date';
 import { createTestPrisma, resetDatabase } from './helpers/database';
 
 // Real PostgreSQL setup and cleanup can exceed Jest's 5s default on shared CI.
@@ -656,6 +662,62 @@ describe('PublicCalendarSyncService (integration)', () => {
       expect(url).toContain('ctz=Europe%2FBerlin');
       // Deduplicated to a single src.
       expect(url.match(/src=/g)).toHaveLength(1);
+    });
+  });
+
+  // All-day rows are civil dates at UTC midnight; the range bounds are Berlin
+  // midnights, an hour or two earlier. The all-day event of the day before
+  // the range ended at the UTC midnight after the first Berlin midnight and
+  // was served as if it fell on the first day.
+  describe('a range of campus days', () => {
+    const fromDay = addCalendarDays(campusToday(), 3);
+    const toDay = addCalendarDays(fromDay, 2);
+
+    function allDayIcs(days: Array<{ uid: string; day: string }>): string {
+      const compact = (day: string) => day.replace(/-/g, '');
+      const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Synthetic//Test//EN'];
+      for (const { uid, day } of days) {
+        lines.push(
+          'BEGIN:VEVENT',
+          `UID:${uid}`,
+          'DTSTAMP:20260101T000000Z',
+          `DTSTART;VALUE=DATE:${compact(day)}`,
+          `DTEND;VALUE=DATE:${compact(addCalendarDays(day, 1))}`,
+          `SUMMARY:${uid}`,
+          'END:VEVENT',
+        );
+      }
+      lines.push('END:VCALENDAR');
+      return lines.join('\r\n') + '\r\n';
+    }
+
+    beforeEach(async () => {
+      await seedReadyCalendar(
+        allDayIcs([
+          { uid: 'day-before', day: addCalendarDays(fromDay, -1) },
+          { uid: 'first-day', day: fromDay },
+          { uid: 'last-day', day: toDay },
+          { uid: 'day-after', day: addCalendarDays(toDay, 1) },
+        ]),
+      );
+    });
+
+    it('serves exactly the all-day events of its days, for one calendar', async () => {
+      const result = await read.getCalendarEvents(
+        'beispielkalender-a',
+        campusDayStart(fromDay),
+        campusDayEnd(toDay),
+      );
+      expect(result?.events.map((e) => e.title)).toEqual(['first-day', 'last-day']);
+    });
+
+    it('serves exactly the all-day events of its days, across calendars', async () => {
+      const { events } = await read.getAggregatedEvents(
+        ['beispielkalender-a'],
+        campusDayStart(fromDay),
+        campusDayEnd(toDay),
+      );
+      expect(events.map((e) => e.title)).toEqual(['first-day', 'last-day']);
     });
   });
 });
