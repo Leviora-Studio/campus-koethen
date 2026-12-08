@@ -119,6 +119,9 @@ overrides:
   'baseline-browser-mapping@>=2.0.0 <2.11.0': '>=2.11.0 <3'
   'postcss-selector-parser@>=7.0.0 <7.1.6': '>=7.1.6 <8'
   'terser@>=5.0.0 <5.51.3': '>=5.51.3 <6' # GHSA-6jpm-p5cq-9q44; build-time only (Nest CLI, Strapi admin)
+  # AbortSignal cancellation bypass. Build tooling only (@nestjs/cli, rimraf under the
+  # Strapi admin); the patch exists on the 13.x line, the older lines get none.
+  'glob@>=13.0.0 <13.0.7': '13.0.7' # GHSA-3g3m-2fjr-6pw4
 
 # Advisories that are assessed and handled, but whose published range cannot
 # express the fix. Reviewed on every dependency change — never a blanket mute.
