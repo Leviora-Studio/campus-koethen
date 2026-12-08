@@ -80,6 +80,12 @@ Future<void> _afterBackgroundParse(WidgetTester tester) async {
   await tester.pump(htmlParseTimeLimit);
 }
 
+/// The text of every paragraph laid out, on screen or not.
+String _laidOutText(WidgetTester tester) => tester
+    .widgetList<RichText>(find.byType(RichText, skipOffstage: false))
+    .map((RichText text) => text.text.toPlainText())
+    .join('\n');
+
 void main() {
   testWidgets('a body nested too deep to render falls back to its text', (
     tester,
@@ -480,5 +486,60 @@ void main() {
     double top(String t) => tester.getTopLeft(_text(t)).dy;
     final double line = top('Demo B') - top('Demo A');
     expect(top('Demo C') - top('Demo B'), greaterThan(line * 1.8));
+  });
+
+  testWidgets('a very long message is laid out a part at a time, the rest '
+      'on request', (WidgetTester tester) async {
+    // Within the node budget a message can still hold some twelve thousand
+    // paragraphs, every one of which was laid out when it opened — seconds
+    // on a phone, before anything showed.
+    await _pumpHtml(
+      tester,
+      '<p>Anfang</p>${'<p>Absatz</p>' * 3000}<p>Ende</p>',
+    );
+    await _untilShown(tester, _text('Anfang'));
+
+    final int first = 'Absatz'.allMatches(_laidOutText(tester)).length;
+    expect(first, inInclusiveRange(1, 2999));
+    expect(
+      find.textContaining('Ende', findRichText: true, skipOffstage: false),
+      findsNothing,
+    );
+
+    for (int i = 0; i < 40; i++) {
+      final Finder more = find.text('Weiterlesen', skipOffstage: false);
+      if (more.evaluate().isEmpty) break;
+      await tester.ensureVisible(more);
+      await tester.tap(more);
+      await tester.pump();
+    }
+
+    expect('Absatz'.allMatches(_laidOutText(tester)).length, 3000);
+    expect(
+      find.textContaining('Ende', findRichText: true, skipOffstage: false),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the quoted history of a very long message waits until the '
+      'message itself is laid out', (WidgetTester tester) async {
+    await _pumpHtml(
+      tester,
+      '${'<p>Absatz</p>' * 3000}'
+      '<div class="gmail_quote"><p>Am Montag schrieb Demo:</p>'
+      '<blockquote><p>Alt</p></blockquote></div>',
+    );
+    await _untilShown(tester, _text('Absatz'));
+
+    expect(find.text('Verlauf anzeigen', skipOffstage: false), findsNothing);
+    for (int i = 0; i < 40; i++) {
+      final Finder more = find.text('Weiterlesen', skipOffstage: false);
+      if (more.evaluate().isEmpty) break;
+      await tester.ensureVisible(more);
+      await tester.tap(more);
+      await tester.pump();
+    }
+    expect(find.text('Verlauf anzeigen', skipOffstage: false), findsOneWidget);
   });
 }

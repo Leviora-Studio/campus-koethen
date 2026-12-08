@@ -4459,6 +4459,10 @@
   "@mailRemoteImagesBlocked": {"placeholders": {"count": {"type": "int"}}},
   "mailExternalImage": "Externes Bild",
   "@mailExternalImage": {},
+  "mailContentShowMore": "Weiterlesen",
+  "@mailContentShowMore": {
+    "description": "Button below a very long message that lays out its next part."
+  },
   "mailShowHistory": "Verlauf anzeigen",
   "@mailShowHistory": {},
   "mailHideHistory": "Verlauf ausblenden",
