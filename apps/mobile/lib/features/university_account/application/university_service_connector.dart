@@ -5,6 +5,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/documents/document_share_service.dart';
 import '../../grades/application/grade_account_controller.dart';
 import '../../grades/application/grades_controller.dart';
 import '../../grades/domain/grade_credentials.dart';
@@ -744,12 +745,18 @@ class UniversityServiceConnector {
       });
 
   /// Explicit `−`: uses the service's canonical verified wipe and deliberately
-  /// leaves the central identity untouched.
-  Future<void> disconnect(DirectService service) => _ref
-      .read(universityServiceOperationGateProvider)
-      .run<void>(
-        () => _ref.read(universityServiceAdapterProvider(service)).disconnect(),
-      );
+  /// leaves the central identity untouched. The copies of shared documents
+  /// go as well, even when the wipe fails: one may be this service's.
+  Future<void> disconnect(DirectService service) =>
+      _ref.read(universityServiceOperationGateProvider).run<void>(() async {
+        try {
+          await _ref
+              .read(universityServiceAdapterProvider(service))
+              .disconnect();
+        } finally {
+          unawaited(_ref.read(sharedDocumentCopiesCleanerProvider)());
+        }
+      });
 }
 
 final Provider<UniversityServiceConnector> universityServiceConnectorProvider =

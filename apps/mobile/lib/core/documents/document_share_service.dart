@@ -4,6 +4,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -14,6 +15,10 @@ const String _sharedCopiesFolder = 'campi_share';
 
 /// Where share_plus copies a file on Android before handing it out.
 const String _pluginCopiesFolder = 'share_plus';
+
+/// How long a share sheet may stay without reporting back before the next
+/// share may begin.
+const Duration kShareSheetTimeout = Duration(minutes: 1);
 
 /// Shares a downloaded document through the OS share sheet.
 ///
@@ -27,26 +32,36 @@ const String _pluginCopiesFolder = 'share_plus';
 /// or a case document is chosen by whoever sent it, and a `..` in there would
 /// put the bytes outside that folder (`safeDocumentFilename`).
 class DocumentShareService {
-  const DocumentShareService({this._temporaryDirectory, this._share});
+  const DocumentShareService({
+    this._temporaryDirectory,
+    this._share,
+    this._sheetTimeout = kShareSheetTimeout,
+  });
 
   final Future<Directory> Function()? _temporaryDirectory;
   final Future<void> Function(ShareParams params)? _share;
+  final Duration _sheetTimeout;
 
-  /// The share still running. A second share (a double tap) waits for it:
-  /// it would otherwise empty the folder while the first share sheet is
-  /// still handing its copy to another app.
+  /// The share still running. A second share (a double tap) is dropped: it
+  /// would otherwise empty the folder while the first share sheet is still
+  /// handing its copy to another app, and waiting for it opened a second
+  /// sheet once the first one was closed.
+  ///
+  /// share_plus does not always learn that its sheet was closed, so a share
+  /// counts as running for at most [kShareSheetTimeout]. While a sheet is
+  /// open it covers the share button anyway.
   static Future<void>? _running;
 
   Future<void> share(AppDocument document) async {
-    final Future<void>? previous = _running;
-    final Completer<void> done = Completer<void>();
-    _running = done.future;
+    if (_running != null) return;
+    final Future<void> run = _shareNow(document);
+    _running = run;
     try {
-      if (previous != null) await previous;
-      await _shareNow(document);
+      await run.timeout(_sheetTimeout);
+    } on TimeoutException {
+      // The sheet may still be open; nothing failed.
     } finally {
-      done.complete();
-      if (identical(_running, done.future)) _running = null;
+      if (identical(_running, run)) _running = null;
     }
   }
 
@@ -91,3 +106,12 @@ Future<void> clearSharedDocumentCopies([
     // Missing platform support (tests) or a file in use; see above.
   }
 }
+
+/// [clearSharedDocumentCopies] for signing out of a single service: a copy
+/// may be a grade report or an attachment of that service, and none is still
+/// needed once no share sheet is open.
+final Provider<Future<void> Function()> sharedDocumentCopiesCleanerProvider =
+    Provider<Future<void> Function()>(
+      (Ref ref) =>
+          () => clearSharedDocumentCopies(),
+    );

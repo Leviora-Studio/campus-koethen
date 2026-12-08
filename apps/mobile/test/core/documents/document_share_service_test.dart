@@ -59,9 +59,11 @@ void main() {
     expect(File(shared.last.files!.single.path).existsSync(), isTrue);
   });
 
-  test('a second share waits until the first share sheet is closed', () async {
+  test('a second tap while a share sheet is open is dropped', () async {
     // A double tap shared twice: the second share emptied the folder while
-    // the first share sheet was still handing its copy to another app.
+    // the first share sheet was still handing its copy to another app. Then
+    // it waited instead, and a second share sheet opened once the first one
+    // was closed.
     final Completer<void> firstSheet = Completer<void>();
     final List<String> handedOut = <String>[];
     final DocumentShareService slow = DocumentShareService(
@@ -74,21 +76,44 @@ void main() {
 
     final Future<void> first = slow.share(document('erste.pdf'));
     await pumpEventQueue();
-    final Future<void> second = DocumentShareService(
+    await DocumentShareService(
       temporaryDirectory: () async => temp,
       share: (ShareParams params) async =>
           handedOut.add(params.files!.single.path),
     ).share(document('zweite.pdf'));
-    await pumpEventQueue();
 
     expect(handedOut, hasLength(1));
     expect(File(handedOut.single).existsSync(), isTrue);
 
     firstSheet.complete();
-    await Future.wait(<Future<void>>[first, second]);
-    expect(handedOut, hasLength(2));
-    expect(File(handedOut.last).existsSync(), isTrue);
+    await first;
+    expect(handedOut, hasLength(1));
+    await service.share(document('dritte.pdf'));
+    expect(shared, hasLength(1));
   });
+
+  test(
+    'a share sheet that never reports back blocks sharing only a while',
+    () async {
+      // share_plus does not always learn that its sheet was closed. Sharing
+      // then stayed blocked until the app was restarted.
+      final DocumentShareService stuck = DocumentShareService(
+        temporaryDirectory: () async => temp,
+        share: (ShareParams params) => Completer<void>().future,
+        sheetTimeout: const Duration(seconds: 1),
+      );
+
+      final Future<void> first = stuck.share(document('erste.pdf'));
+      await pumpEventQueue();
+      await service.share(document('zweite.pdf'));
+      expect(shared, isEmpty);
+
+      // Returns without an error: the sheet may well still be open.
+      await first;
+      await service.share(document('dritte.pdf'));
+      expect(shared, hasLength(1));
+    },
+  );
 
   test('a failed share does not hold up the next one', () async {
     final DocumentShareService failing = DocumentShareService(

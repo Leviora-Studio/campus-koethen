@@ -3,6 +3,7 @@
 
 import 'dart:typed_data';
 
+import 'package:campus_koethen/core/documents/document_share_service.dart';
 import 'package:campus_koethen/features/community/application/community_controllers.dart';
 import 'package:campus_koethen/features/community/application/community_providers.dart';
 import 'package:campus_koethen/features/community/application/talk_account_controller.dart';
@@ -43,8 +44,10 @@ void main() {
   late InMemoryTalkPhotoStore photos;
   late _Launcher launcher;
   late FakeNotificationGateway notifications;
+  late int shareCleanups;
 
   setUp(() {
+    shareCleanups = 0;
     notifications = FakeNotificationGateway();
     talkStore = InMemoryNextcloudCredentialStore();
     filesStore = InMemoryNextcloudCredentialStore();
@@ -64,6 +67,9 @@ void main() {
         nextcloudCredentialStoreProvider.overrideWithValue(filesStore),
         nextcloudLoginLauncherProvider.overrideWithValue(launcher),
         notificationGatewayProvider.overrideWithValue(notifications),
+        sharedDocumentCopiesCleanerProvider.overrideWithValue(
+          () async => shareCleanups++,
+        ),
       ],
     );
     addTearDown(c.dispose);
@@ -171,6 +177,21 @@ void main() {
       ]);
     },
   );
+
+  // A chat file shared from the app is a plaintext copy outside the
+  // encrypted stores. It stayed until the next share or app start.
+  test('logout removes the copies of shared documents', () async {
+    talkStore.value = demoTalkCredential;
+    photos.failWipe = true;
+    final ProviderContainer c = container();
+    await c.read(talkAccountControllerProvider.future);
+
+    await expectLater(
+      c.read(talkAccountControllerProvider.notifier).disconnect(),
+      throwsA(isA<TalkFailure>()),
+    );
+    expect(shareCleanups, 1);
+  });
 
   test('a photo wipe that cannot confirm is reported', () async {
     talkStore.value = demoTalkCredential;

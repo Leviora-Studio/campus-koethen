@@ -3,6 +3,7 @@
 
 import 'dart:async';
 
+import 'package:campus_koethen/core/documents/document_share_service.dart';
 import 'package:campus_koethen/features/community/application/community_providers.dart';
 import 'package:campus_koethen/features/settings/application/sign_out_everywhere_controller.dart';
 import 'package:campus_koethen/features/settings/domain/direct_service.dart';
@@ -872,6 +873,39 @@ void main() {
       expect(store.clears, 0);
     },
   );
+
+  // A grade report or an attachment shared from the app is a plaintext copy
+  // outside the encrypted stores. It stayed until the next share or start.
+  for (final bool wipeFails in <bool>[false, true]) {
+    test(
+      '− removes the copies of shared documents (wipe fails: $wipeFails)',
+      () async {
+        final _RecordingAdapter grades = _RecordingAdapter()
+          ..disconnectError = wipeFails ? StateError('demo') : null;
+        int cleanups = 0;
+        final ProviderContainer container = _container(
+          _MemoryIdentityStore()..value = _identity,
+          <DirectService, _RecordingAdapter>{DirectService.grades: grades},
+          extraOverrides: <Override>[
+            sharedDocumentCopiesCleanerProvider.overrideWithValue(
+              () async => cleanups++,
+            ),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        final Future<void> disconnect = container
+            .read(universityServiceConnectorProvider)
+            .disconnect(DirectService.grades);
+        if (wipeFails) {
+          await expectLater(disconnect, throwsStateError);
+        } else {
+          await disconnect;
+        }
+        expect(cleanups, 1);
+      },
+    );
+  }
 
   test(
     'production adapters map the identity to all three canonical login paths',

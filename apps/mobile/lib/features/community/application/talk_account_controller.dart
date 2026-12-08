@@ -5,6 +5,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/documents/document_share_service.dart';
 import '../../nextcloud/application/nextcloud_account_controller.dart';
 import '../../nextcloud/domain/nextcloud_account.dart';
 import '../../nextcloud/domain/nextcloud_gateway.dart';
@@ -177,6 +178,8 @@ class TalkAccountController extends AsyncNotifier<NextcloudAccount?> {
           .read(notificationGatewayProvider)
           .removeDelivered(NotificationCategory.talkMessage);
     } catch (_) {}
+    // A chat file shared from the app left a plaintext copy. Never fails.
+    unawaited(ref.read(sharedDocumentCopiesCleanerProvider)());
     state = const AsyncData<NextcloudAccount?>(null);
     if (failure != null) throw failure;
   }
