@@ -75,3 +75,21 @@ export async function readBoundedBytes(response: Response, maxBytes: number): Pr
 export async function readBoundedText(response: Response, maxBytes: number): Promise<string> {
   return (await readBoundedBytes(response, maxBytes)).toString('utf8');
 }
+
+/**
+ * Cancels a body this process will not read.
+ *
+ * A response refused on its status or headers still holds its connection:
+ * left alone, the socket stays checked out of the pool until the garbage
+ * collector gets to the response, and a retry loop or a busy sync opens new
+ * ones meanwhile. A body already read, or being read, is left as it is, and a
+ * failure to cancel changes nothing.
+ */
+export async function releaseBody(response: Response): Promise<void> {
+  if (response.bodyUsed) return;
+  try {
+    await response.body?.cancel();
+  } catch {
+    // Already closed or errored: there is nothing left to hand back.
+  }
+}

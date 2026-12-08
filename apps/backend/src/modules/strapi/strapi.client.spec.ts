@@ -18,6 +18,17 @@ const env = {
   STRAPI_RETRY_ATTEMPTS: 0,
 } as unknown as Env;
 
+/** A body that records whether the client handed its connection back. */
+function watchedBody(): { stream: ReadableStream<Uint8Array>; cancelled: () => boolean } {
+  let cancelled = false;
+  const stream = new ReadableStream<Uint8Array>({
+    cancel() {
+      cancelled = true;
+    },
+  });
+  return { stream, cancelled: () => cancelled };
+}
+
 describe('StrapiClient', () => {
   let fetchMock: jest.SpyInstance;
 
@@ -332,5 +343,25 @@ describe('StrapiClient', () => {
       expect(urls).toHaveLength(STRAPI_MAX_LIST_PAGES);
       expect(rows).toHaveLength(100 * STRAPI_MAX_LIST_PAGES);
     });
+  });
+
+  it.each([
+    ['a rejected token', 401],
+    ['a missing read scope', 403],
+    ['a 404', 404],
+    ['a server error', 503],
+  ])('releases the body it refuses on %s', async (_label, status) => {
+    const bodies: Array<ReturnType<typeof watchedBody>> = [];
+    fetchMock = jest.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+      const body = watchedBody();
+      bodies.push(body);
+      return new Response(body.stream, { status });
+    });
+
+    await expect(new StrapiClient(env).get('/api/posts')).rejects.toBeInstanceOf(
+      StrapiRequestError,
+    );
+    expect(bodies.length).toBeGreaterThan(0);
+    expect(bodies.every((body) => body.cancelled())).toBe(true);
   });
 });

@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { BodyTooLargeError, readBoundedBytes } from '../../common/http/bounded-body';
+import { BodyTooLargeError, readBoundedBytes, releaseBody } from '../../common/http/bounded-body';
 import { ENV } from '../../config/app-config.module';
 import { Env } from '../../config/env.schema';
 import { parseIfNoneMatch } from './media.conditional';
@@ -23,15 +23,6 @@ export interface MediaNotModified {
 }
 
 export type MediaResult = MediaFile | MediaNotModified;
-
-/** Cancels a body that will not be read; a failure to cancel changes nothing. */
-async function release(response: Response): Promise<void> {
-  try {
-    await response.body?.cancel();
-  } catch {
-    // Already closed or errored: there is nothing left to hand back.
-  }
-}
 
 export type MediaFailure = 'not-found' | 'unsupported' | 'too-large' | 'unavailable';
 
@@ -130,11 +121,11 @@ export class MediaService {
       // keeps the connection to Strapi open until garbage collection, and a
       // 404 is exactly the answer the edge cache does not absorb.
       if (response.status === 404) {
-        await release(response);
+        await releaseBody(response);
         throw new MediaError('not-found');
       }
       if (!response.ok) {
-        await release(response);
+        await releaseBody(response);
         throw new MediaError('unavailable');
       }
 
@@ -144,13 +135,13 @@ export class MediaService {
           ? isAllowedAttachmentType(contentType)
           : isAllowedMediaType(contentType))
       ) {
-        await release(response);
+        await releaseBody(response);
         throw new MediaError('unsupported');
       }
 
       const declared = Number(response.headers.get('content-length') ?? '0');
       if (Number.isFinite(declared) && declared > MediaService.maxBytes) {
-        await release(response);
+        await releaseBody(response);
         throw new MediaError('too-large');
       }
 

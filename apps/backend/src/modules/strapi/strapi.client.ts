@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { z } from 'zod';
-import { BodyTooLargeError, readBoundedText } from '../../common/http/bounded-body';
+import { BodyTooLargeError, readBoundedText, releaseBody } from '../../common/http/bounded-body';
 import { ENV } from '../../config/app-config.module';
 import { Env } from '../../config/env.schema';
 
@@ -185,9 +185,10 @@ export class StrapiClient {
     for (let attempt = 1; attempt <= attempts; attempt += 1) {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), this.env.STRAPI_TIMEOUT_MS);
+      let response: Response | undefined;
 
       try {
-        const response = await fetch(url, {
+        response = await fetch(url, {
           method: 'GET',
           signal: controller.signal,
           headers: {
@@ -240,6 +241,7 @@ export class StrapiClient {
           throw new StrapiRequestError('malformed', 'Strapi returned a non-JSON body');
         }
       } catch (error) {
+        if (response) await releaseBody(response);
         lastError = this.toStrapiError(error);
 
         const retryable = lastError.kind === 'timeout' || lastError.kind === 'unavailable';

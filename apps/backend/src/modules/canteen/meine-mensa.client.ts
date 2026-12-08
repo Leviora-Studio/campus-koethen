@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { BodyTooLargeError, readBoundedText } from '../../common/http/bounded-body';
+import { BodyTooLargeError, readBoundedText, releaseBody } from '../../common/http/bounded-body';
 import { ENV } from '../../config/app-config.module';
 import { Env } from '../../config/env.schema';
 import { FoodPlanResponse, foodPlanResponseSchema } from './meine-mensa.schema';
@@ -74,9 +74,10 @@ export class MeineMensaClient {
   private async attempt(url: URL): Promise<FoodPlanResponse> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.env.CANTEEN_HTTP_TIMEOUT_MS);
+    let response: Response | undefined;
 
     try {
-      const response = await fetch(url, {
+      response = await fetch(url, {
         method: 'GET',
         signal: controller.signal,
         headers: { Accept: 'application/json' },
@@ -125,6 +126,7 @@ export class MeineMensaClient {
 
       return parsed.data;
     } catch (error) {
+      if (response) await releaseBody(response);
       if (error instanceof CanteenSourceError) {
         throw error;
       }

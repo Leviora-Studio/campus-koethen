@@ -46,6 +46,17 @@ function recordingFetch(handler: (url: string, init: RequestInit) => Response): 
   return { fetch: fetchImpl, calls };
 }
 
+/** A body that records whether the client handed its connection back. */
+function watchedBody(): { stream: ReadableStream<Uint8Array>; cancelled: () => boolean } {
+  let cancelled = false;
+  const stream = new ReadableStream<Uint8Array>({
+    cancel() {
+      cancelled = true;
+    },
+  });
+  return { stream, cancelled: () => cancelled };
+}
+
 describe('GooglePublicIcsClient', () => {
   it('downloads the FIXED public feed URL and returns the body + validators', async () => {
     const { fetch, calls } = recordingFetch(() =>
@@ -247,5 +258,30 @@ describe('GooglePublicIcsClient', () => {
       expect(message).not.toContain(SYNTHETIC_ID);
       expect(message).not.toContain('basic.ics');
     }
+  });
+
+  it.each([
+    ['a redirect', 302, {}],
+    ['a missing feed', 404, {}],
+    ['a revoked calendar', 403, {}],
+    ['a gone calendar', 410, {}],
+    ['rate limiting', 429, {}],
+    ['a server error', 503, {}],
+    ['an unexpected status', 418, {}],
+    ['a declared size above the limit', 200, { 'content-length': '999999' }],
+  ])('releases the body it refuses on %s', async (_label, status, extra) => {
+    const bodies: Array<ReturnType<typeof watchedBody>> = [];
+    const client = new GooglePublicIcsClient({ ...CONFIG, retryAttempts: 0 }, async () => {
+      const body = watchedBody();
+      bodies.push(body);
+      return new Response(body.stream, {
+        status,
+        headers: { 'content-type': 'text/calendar', ...extra },
+      });
+    });
+
+    await expect(client.fetchCalendar(SYNTHETIC_ID)).rejects.toBeInstanceOf(IcsClientError);
+    expect(bodies.length).toBeGreaterThan(0);
+    expect(bodies.every((body) => body.cancelled())).toBe(true);
   });
 });

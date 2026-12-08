@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { z } from 'zod';
-import { BodyTooLargeError, readBoundedText } from '../../common/http/bounded-body';
+import { BodyTooLargeError, readBoundedText, releaseBody } from '../../common/http/bounded-body';
 import { ENV } from '../../config/app-config.module';
 import { Env } from '../../config/env.schema';
 import {
@@ -197,7 +197,7 @@ export class AnnyClient {
       });
 
       if (response.status === 429) {
-        await response.body?.cancel();
+        await releaseBody(response);
         throw new AttemptError(
           'rate_limited',
           429,
@@ -205,7 +205,7 @@ export class AnnyClient {
         );
       }
       if (!response.ok) {
-        await response.body?.cancel();
+        await releaseBody(response);
         throw new AttemptError('http', response.status);
       }
 

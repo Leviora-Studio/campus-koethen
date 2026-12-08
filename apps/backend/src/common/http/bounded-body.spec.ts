@@ -1,4 +1,4 @@
-import { BodyTooLargeError, readBoundedBytes, readBoundedText } from './bounded-body';
+import { BodyTooLargeError, readBoundedBytes, readBoundedText, releaseBody } from './bounded-body';
 
 /**
  * A response whose body is produced chunk by chunk, recording how many chunks
@@ -75,5 +75,41 @@ describe('readBoundedText', () => {
     // 6 characters, 7 bytes.
     const { response } = chunkedResponse(['Köthen']);
     await expect(readBoundedText(response, 6)).rejects.toBeInstanceOf(BodyTooLargeError);
+  });
+});
+
+describe('releaseBody', () => {
+  it('cancels a body nothing has read', async () => {
+    let cancelled = false;
+    const response = new Response(
+      new ReadableStream<Uint8Array>({
+        cancel() {
+          cancelled = true;
+        },
+      }),
+    );
+
+    await releaseBody(response);
+
+    expect(cancelled).toBe(true);
+  });
+
+  it('leaves a body that was already read alone', async () => {
+    const response = new Response('done');
+    await response.text();
+
+    await expect(releaseBody(response)).resolves.toBeUndefined();
+  });
+
+  it('swallows a body that fails to cancel', async () => {
+    const response = new Response(
+      new ReadableStream<Uint8Array>({
+        cancel() {
+          throw new Error('demo: already broken');
+        },
+      }),
+    );
+
+    await expect(releaseBody(response)).resolves.toBeUndefined();
   });
 });

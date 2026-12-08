@@ -51,6 +51,17 @@ function endlessStream(chunkBytes: number, onPull: () => void): ReadableStream<U
   });
 }
 
+/** A body that records whether the client handed its connection back. */
+function watchedBody(): { stream: ReadableStream<Uint8Array>; cancelled: () => boolean } {
+  let cancelled = false;
+  const stream = new ReadableStream<Uint8Array>({
+    cancel() {
+      cancelled = true;
+    },
+  });
+  return { stream, cancelled: () => cancelled };
+}
+
 describe('MeineMensaClient', () => {
   let fetchMock: jest.SpyInstance;
 
@@ -135,5 +146,24 @@ describe('MeineMensaClient', () => {
 
     // A flood is a deterministic answer; asking again would only pull it again.
     expect(calls).toBe(1);
+  });
+
+  it.each([
+    ['a 404', 404],
+    ['rate limiting', 429],
+    ['a server error', 503],
+  ])('releases the body it refuses on %s', async (_label, status) => {
+    const bodies: Array<ReturnType<typeof watchedBody>> = [];
+    stubFetch(async () => {
+      const body = watchedBody();
+      bodies.push(body);
+      return new Response(body.stream, { status });
+    });
+
+    await expect(new MeineMensaClient(makeEnv()).fetchFoodPlans(request)).rejects.toBeInstanceOf(
+      CanteenSourceError,
+    );
+    expect(bodies.length).toBeGreaterThan(0);
+    expect(bodies.every((body) => body.cancelled())).toBe(true);
   });
 });

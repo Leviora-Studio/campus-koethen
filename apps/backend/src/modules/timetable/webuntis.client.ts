@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { BodyTooLargeError, readBoundedText } from '../../common/http/bounded-body';
+import { BodyTooLargeError, readBoundedText, releaseBody } from '../../common/http/bounded-body';
 import { ENV } from '../../config/app-config.module';
 import { Env } from '../../config/env.schema';
 import {
@@ -178,9 +178,10 @@ export class WebUntisClient {
   ): Promise<unknown> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.env.WEBUNTIS_HTTP_TIMEOUT_MS);
+    let response: Response | undefined;
 
     try {
-      const response = await fetch(url, {
+      response = await fetch(url, {
         method: 'GET',
         signal: controller.signal,
         headers: this.buildHeaders(schoolYearId),
@@ -264,6 +265,7 @@ export class WebUntisClient {
 
       return parsed.data;
     } catch (error) {
+      if (response) await releaseBody(response);
       if (error instanceof WebUntisError) {
         throw error;
       }
