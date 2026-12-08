@@ -6,7 +6,9 @@ import 'dart:async';
 import 'package:campus_koethen/features/community/application/community_providers.dart';
 import 'package:campus_koethen/features/settings/application/sign_out_everywhere_controller.dart';
 import 'package:campus_koethen/features/settings/domain/direct_service.dart';
+import 'package:campus_koethen/features/grades/application/grade_account_controller.dart';
 import 'package:campus_koethen/features/grades/application/grades_providers.dart';
+import 'package:campus_koethen/features/grades/domain/grade_credentials.dart';
 import 'package:campus_koethen/features/grades/domain/grade_portal.dart';
 import 'package:campus_koethen/features/mail/application/mail_providers.dart';
 import 'package:campus_koethen/features/moodle/application/moodle_providers.dart';
@@ -1005,5 +1007,96 @@ void main() {
         .connect(DirectService.mail, displayName: 'Max Mustermensch');
 
     expect(mailStore.lastWritten?.displayName, 'Max Mustermensch');
+  });
+
+  group('a password change of a grades account on the legacy portal', () {
+    // HISinOne is tried first only while an account is set up. A changed
+    // password for an account that already exists must neither look for a
+    // portal again nor throw away the grades already on the device.
+    const UniversityIdentity newPassword = UniversityIdentity(
+      email: 'student@hs-anhalt.de',
+      username: 'student',
+      password: 'changed-secret',
+    );
+
+    late grades.InMemoryGradeCredentialStore gradeStore;
+    late grades.InMemoryGradePortalStore portalStore;
+    late grades.InMemoryGradeCacheStore gradeCache;
+    late grades.FakeGradesGateway legacy;
+    late grades.FakeGradesGateway hisInOne;
+
+    Future<ProviderContainer> legacyAccount(
+      Map<DirectService, _RecordingAdapter> adapters, {
+      required Set<DirectService> connected,
+    }) async {
+      gradeStore = grades.InMemoryGradeCredentialStore();
+      portalStore = grades.InMemoryGradePortalStore();
+      gradeCache = grades.InMemoryGradeCacheStore();
+      legacy = grades.FakeGradesGateway(report: grades.sampleReport());
+      hisInOne = grades.FakeGradesGateway(report: grades.sampleReport('Neu'));
+      await gradeStore.write(
+        GradeCredentials(username: _identity.username, password: 'secret'),
+      );
+      await portalStore.write(GradePortal.hisQisLegacy);
+      await gradeCache.writeReport(grades.sampleReport());
+      final ProviderContainer container = _container(
+        _MemoryIdentityStore()..value = _identity,
+        adapters,
+        snapshot: UniversityServiceConnectionSnapshot(connected: connected),
+        extraOverrides: <Override>[
+          legacyQisGatewayProvider.overrideWithValue(legacy),
+          hisInOneGatewayProvider.overrideWithValue(hisInOne),
+          gradeCredentialStoreProvider.overrideWithValue(gradeStore),
+          gradePortalStoreProvider.overrideWithValue(portalStore),
+          gradeCacheStoreProvider.overrideWithValue(gradeCache),
+          gradeClockProvider.overrideWithValue(
+            grades.MutableClock(DateTime.utc(2026, 10, 1)),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      await container.read(gradeAccountControllerProvider.future);
+      return container;
+    }
+
+    void expectPortalAndReportKept(ProviderContainer container) {
+      expect(hisInOne.fetchCalls, 0);
+      expect(legacy.fetchCalls, greaterThan(0));
+      expect(portalStore.writes, 1);
+      expect(gradeCache.clears, 0);
+      expect(gradeStore.lastWritten?.password, newPassword.password);
+      expect(
+        container.read(gradeAccountControllerProvider).value?.activePortal,
+        GradePortal.hisQisLegacy,
+      );
+    }
+
+    test('validated by the grades service itself', () async {
+      final ProviderContainer container = await legacyAccount(
+        <DirectService, _RecordingAdapter>{},
+        connected: <DirectService>{DirectService.grades},
+      );
+
+      await container
+          .read(universityServiceConnectorProvider)
+          .replaceIdentityAndReconnect(DirectService.grades, newPassword);
+
+      expectPortalAndReportKept(container);
+    });
+
+    test('validated by mail, with grades reconnected afterwards', () async {
+      final _RecordingAdapter mail = _RecordingAdapter();
+      final ProviderContainer container = await legacyAccount(
+        <DirectService, _RecordingAdapter>{DirectService.mail: mail},
+        connected: <DirectService>{DirectService.mail, DirectService.grades},
+      );
+
+      final UniversityServiceConnectionResult result = await container
+          .read(universityServiceConnectorProvider)
+          .replaceIdentityAndReconnect(DirectService.mail, newPassword);
+
+      expect(result.reconnectedServices, <DirectService>{DirectService.grades});
+      expectPortalAndReportKept(container);
+    });
   });
 }

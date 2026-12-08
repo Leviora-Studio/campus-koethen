@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../grades/application/grade_account_controller.dart';
+import '../../grades/domain/grade_credentials.dart';
 import '../../mail/application/mail_account_controller.dart';
 import '../../moodle/application/moodle_account_controller.dart';
 import '../../moodle/domain/moodle_failure.dart';
@@ -169,14 +170,32 @@ class _GradesUniversityServiceAdapter implements UniversityServiceAdapter {
   const _GradesUniversityServiceAdapter(this._ref);
   final Ref _ref;
 
+  /// A changed password for the account already set up here is checked
+  /// against its own portal only. Setup looks for a portal again and starts
+  /// with an empty report, which would cost a legacy account its grades.
   @override
   Future<void> connect(
     UniversityIdentity identity, {
     String? displayName,
   }) async {
-    await _ref
-        .read(gradeAccountControllerProvider.notifier)
-        .signIn(username: identity.username, password: identity.password);
+    final GradeAccountController controller = _ref.read(
+      gradeAccountControllerProvider.notifier,
+    );
+    final GradeAccountState account = await _ref.read(
+      gradeAccountControllerProvider.future,
+    );
+    final String? current = account.username;
+    if (account.isSignedIn &&
+        current != null &&
+        current.toLowerCase() ==
+            normalizeUsername(identity.username).toLowerCase()) {
+      await controller.reauthenticate(password: identity.password);
+      return;
+    }
+    await controller.signIn(
+      username: identity.username,
+      password: identity.password,
+    );
   }
 
   @override
