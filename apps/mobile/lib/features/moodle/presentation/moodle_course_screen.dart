@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import "package:campus_koethen/core/theme/app_icons.dart";
 
+import '../../../core/text/unbroken_runs.dart';
 import '../../../core/documents/app_document.dart';
 import '../../../core/documents/document_viewer_screen.dart';
 import '../../../core/links/safe_link_launcher.dart';
@@ -1083,7 +1084,9 @@ class _ModuleTile extends ConsumerWidget {
       return ListTile(
         leading: Icon(_iconFor(module.type)),
         title: Text(module.name),
-        subtitle: module.description.isEmpty ? null : Text(module.description),
+        subtitle: module.description.isEmpty
+            ? null
+            : Text(breakUnbrokenRuns(module.description)),
         trailing: const Icon(AppIcons.chevron_right),
         onTap: () => Navigator.of(context).push(
           MaterialPageRoute<void>(
@@ -1102,7 +1105,9 @@ class _ModuleTile extends ConsumerWidget {
       return ListTile(
         leading: Icon(_iconFor(module.type)),
         title: Text(module.name),
-        subtitle: module.description.isEmpty ? null : Text(module.description),
+        subtitle: module.description.isEmpty
+            ? null
+            : Text(breakUnbrokenRuns(module.description)),
         trailing: const Icon(AppIcons.chevron_right),
         onTap: () => Navigator.of(context).push(
           MaterialPageRoute<void>(
@@ -1121,7 +1126,9 @@ class _ModuleTile extends ConsumerWidget {
       return ListTile(
         leading: Icon(_iconFor(module.type)),
         title: Text(module.name),
-        subtitle: module.description.isEmpty ? null : Text(module.description),
+        subtitle: module.description.isEmpty
+            ? null
+            : Text(breakUnbrokenRuns(module.description)),
         trailing: const Icon(AppIcons.chevron_right),
         onTap: () => Navigator.of(context).push(
           MaterialPageRoute<void>(
@@ -1547,7 +1554,7 @@ class _AssignmentTile extends ConsumerWidget {
           Text(assignment.name, style: text.titleSmall),
           if (assignment.intro.isNotEmpty) ...<Widget>[
             const SizedBox(height: AppSpacing.xs),
-            Text(assignment.intro, style: text.bodyMedium),
+            Text(breakUnbrokenRuns(assignment.intro), style: text.bodyMedium),
           ],
           const SizedBox(height: AppSpacing.xs),
           Text(due, style: text.bodySmall),

@@ -42,23 +42,55 @@ const Set<String> _voidElements = <String>{
 /// on its own, so an unclosed one is not a level of nesting.
 const Set<String> _optionalEndElements = <String>{
   'p', 'li', 'dt', 'dd', 'tr', 'td', 'th', 'thead', 'tbody', 'tfoot', //
-  'colgroup', 'option', 'optgroup', 'rb', 'rt', 'rtc', 'rp',
+  'colgroup', 'option',
 };
 
+/// The parts of a ruby annotation: closed on their own only inside a ruby.
+const Set<String> _rubyParts = <String>{'rb', 'rt', 'rtc', 'rp'};
+
+/// Whether the parser closes an unclosed [name] on its own where the open
+/// elements are [openByName], so that it is no level of nesting. Ruby parts
+/// do so only inside a `ruby`, option groups only inside a `select`:
+/// anywhere else each of them nests in the one before.
+bool _closesOnItsOwn(String name, Map<String, int> openByName) {
+  if (_rubyParts.contains(name)) return (openByName['ruby'] ?? 0) > 0;
+  if (name == 'optgroup') return (openByName['select'] ?? 0) > 0;
+  return _optionalEndElements.contains(name);
+}
+
+/// How much searching of its open elements the parser may do for one
+/// source, counted as the elements open at each tag ([htmlTagsNestDeeperThan]).
+///
+/// For many tags the parser searches its stack of open elements — for the
+/// element an end tag closes, for a paragraph a block closes before it
+/// starts — so its time grows with the number of tags times their depth.
+/// Two million is a tenth of a second; an ordinary page of a few thousand
+/// tags a few dozen levels deep spends a fraction of it.
+const int maxHtmlParseWork = 2000000;
+
 /// Whether [html] obviously nests deeper than [limit] levels, judged in one
-/// linear pass over its tags without building a DOM.
+/// linear pass over its tags without building a DOM — or, when [maxWork] is
+/// given, holds so many tags so deep that parsing it would search the open
+/// elements more often than that ([maxHtmlParseWork]).
 ///
 /// A cheap first refusal, not the authority: the parser builds its tree by
 /// rules no scan of the tags can follow — it reopens formatting elements,
 /// ignores end tags inside comments, quoted attributes and style blocks.
 /// Whether a tree is sane is decided on the parsed tree itself
 /// ([domNestsDeeperThan]).
-bool htmlTagsNestDeeperThan(String html, {int limit = maxHtmlNesting}) {
+bool htmlTagsNestDeeperThan(
+  String html, {
+  int limit = maxHtmlNesting,
+  int? maxWork,
+}) {
   final List<String> open = <String>[];
   final Map<String, int> openByName = <String, int>{};
+  int work = 0;
   for (final RegExpMatch tag in _tagPattern.allMatches(html)) {
+    work += open.length;
+    if (maxWork != null && work > maxWork) return true;
     final String name = tag.group(2)!.toLowerCase();
-    if (_voidElements.contains(name) || _optionalEndElements.contains(name)) {
+    if (_voidElements.contains(name) || _closesOnItsOwn(name, openByName)) {
       continue;
     }
     if (tag.group(1)!.isNotEmpty) {
@@ -187,7 +219,7 @@ dom.DocumentFragment? parseBoundedHtmlFragment(String html) =>
     _parseBounded(html, html_parser.parseFragment);
 
 T? _parseBounded<T extends dom.Node>(String html, T Function(String) parse) {
-  if (htmlTagsNestDeeperThan(html) ||
+  if (htmlTagsNestDeeperThan(html, maxWork: maxHtmlParseWork) ||
       htmlMostParsedNodes(html) > maxHtmlParseNodes) {
     return null;
   }

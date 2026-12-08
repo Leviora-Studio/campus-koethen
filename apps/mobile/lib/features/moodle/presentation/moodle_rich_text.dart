@@ -45,9 +45,11 @@ class MoodleRichText extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final String? source = htmlSource;
-    if (source == null || source.isEmpty) return Text(fallback);
+    if (source == null || source.isEmpty) {
+      return Text(breakUnbrokenRuns(fallback));
+    }
     final dom.DocumentFragment? fragment = _parsed(source);
-    if (fragment == null) return Text(fallback);
+    if (fragment == null) return Text(breakUnbrokenRuns(fallback));
     final List<InlineSpan> spans = <InlineSpan>[];
     final List<Widget> blocks = <Widget>[];
     final Set<String> links = <String>{};

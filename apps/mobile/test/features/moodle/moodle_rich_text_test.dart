@@ -469,6 +469,28 @@ void main() {
     expect(find.byType(SnackBar), findsOneWidget);
   });
 
+  testWidgets('the plain text shown for refused HTML has places to break', (
+    tester,
+  ) async {
+    // Moodle's own plain text of the same course editor's HTML.
+    final String fallback = 'A' * (128 * 1024);
+    await pumpScreen(
+      tester,
+      Scaffold(
+        body: SingleChildScrollView(
+          child: MoodleRichText(
+            fallback: fallback,
+            htmlSource: '<span>' * 100000,
+          ),
+        ),
+      ),
+    );
+
+    final String shown = tester.widget<Text>(find.byType(Text).first).data!;
+    expect(shown, contains('\u200b'));
+    expect(shown.replaceAll('\u200b', ''), fallback);
+  });
+
   testWidgets('half a million letters with no place to break are laid out '
       'at once', (tester) async {
     // A forum post by anyone in the course. The line breaker searches an

@@ -872,8 +872,9 @@ class _Flow {
       height: width == null ? height : null,
       fit: BoxFit.contain,
       semanticLabel: alt.isEmpty ? null : alt,
+      // The alt text any sender wrote, laid out in the picture's place.
       errorBuilder: (_, _, _) =>
-          alt.isEmpty ? const SizedBox.shrink() : Text(alt),
+          alt.isEmpty ? const SizedBox.shrink() : Text(breakUnbrokenRuns(alt)),
     );
     if (small) {
       final Widget icon = Padding(

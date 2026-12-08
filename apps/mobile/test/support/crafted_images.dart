@@ -20,7 +20,15 @@ Future<void> decodeUntil(WidgetTester tester, Finder finder) async {
 /// A valid, all-black PNG of [width] × [height] pixels at one bit per pixel:
 /// a few kilobytes that decode into `width * height * 4` bytes — the
 /// picture any sender can put into a mail to exhaust the device's memory.
-Uint8List hugePng(int width, int height) {
+Uint8List hugePng(int width, int height) => _png(width, height, bitDepth: 1);
+
+/// A PNG whose header declares [width] × [height] pixels like any other, but
+/// at a bit depth no decoder accepts: it passes every check of its size and
+/// then fails to decode.
+Uint8List undecodablePng(int width, int height) =>
+    _png(width, height, bitDepth: 3);
+
+Uint8List _png(int width, int height, {required int bitDepth}) {
   final int rowBytes = 1 + (width + 7) ~/ 8; // filter byte + 1-bit pixels
   final ZLibEncoder zlib = ZLibEncoder(level: 9);
   final List<int> pixels = zlib.convert(Uint8List(rowBytes * height));
@@ -37,7 +45,7 @@ Uint8List hugePng(int width, int height) {
   chunk('IHDR', <int>[
     ..._uint32(width),
     ..._uint32(height),
-    1, // bit depth
+    bitDepth,
     0, // grayscale
     0, // deflate
     0, // adaptive filtering

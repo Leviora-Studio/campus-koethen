@@ -218,6 +218,11 @@ class ChatInitialsAvatar extends StatelessWidget {
   }
 }
 
+/// The most pixels a person's or group's picture may decode from: four
+/// megapixels, 2048 × 2048 — many times what a picture shown at a few dozen
+/// pixels needs.
+const int maxAvatarPixels = 1 << 22;
+
 /// The chat's picture as a circle: a group's custom picture, or in a
 /// direct chat the other person's Nextcloud profile picture (Talk serves it
 /// as the room avatar). Without one — while it loads, when there is none,
@@ -284,7 +289,14 @@ class TalkRoomAvatar extends ConsumerWidget {
     return ExcludeSemantics(
       child: ClipOval(
         child: Image(
-          image: BoundedImage(MemoryImage(bytes)),
+          // Decoded at the size it is shown, from at most [maxAvatarPixels]:
+          // anyone can set a group's picture, and every avatar in view is
+          // held in memory as decoded.
+          image: boundedMemoryImage(
+            bytes,
+            cacheWidth: (size * MediaQuery.devicePixelRatioOf(context)).ceil(),
+            maxPixels: maxAvatarPixels,
+          ),
           width: size,
           height: size,
           fit: BoxFit.cover,

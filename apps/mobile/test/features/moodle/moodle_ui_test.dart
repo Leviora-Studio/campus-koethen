@@ -1157,6 +1157,75 @@ void _openInBrowserTests() {
     expect(launcher.opened, isEmpty);
   });
 
+  // A course editor's text, shown as Moodle's plain text of it: a long run
+  // with no place to break froze the app while it was laid out.
+  String longRun() => 'A' * (128 * 1024);
+  String shownRun(WidgetTester tester) =>
+      tester.widget<Text>(find.textContaining('AAAA')).data!;
+
+  testWidgets('a long description of a module is laid out with places to '
+      'break', (WidgetTester tester) async {
+    final String description = longRun();
+    await pumpCourse(
+      tester,
+      sections: <MoodleSection>[
+        MoodleSection(
+          name: 'Woche 1',
+          modules: <MoodleModule>[
+            MoodleModule(
+              id: 42,
+              instanceId: 23,
+              name: 'Beispielseite',
+              type: MoodleModuleType.page,
+              rawType: 'page',
+              description: description,
+            ),
+          ],
+        ),
+      ],
+    );
+
+    expect(shownRun(tester), contains('\u200b'));
+    expect(shownRun(tester).replaceAll('\u200b', ''), description);
+  });
+
+  testWidgets('a long introduction of a task is laid out with places to '
+      'break', (WidgetTester tester) async {
+    final String intro = longRun();
+    await pumpCourse(
+      tester,
+      sections: <MoodleSection>[
+        const MoodleSection(
+          name: 'Woche 1',
+          modules: <MoodleModule>[
+            MoodleModule(
+              id: 815,
+              instanceId: 50,
+              name: 'Demo-Aufgabe',
+              type: MoodleModuleType.assign,
+              rawType: 'assign',
+            ),
+          ],
+        ),
+      ],
+      assignments: <MoodleAssignment>[
+        MoodleAssignment(
+          id: 50,
+          courseId: 1,
+          name: 'Demo-Aufgabe',
+          cmid: 815,
+          intro: intro,
+          requiresSubmission: false,
+        ),
+      ],
+    );
+    await tester.tap(find.text('Demo-Aufgabe'));
+    await tester.pumpAndSettle();
+
+    expect(shownRun(tester), contains('\u200b'));
+    expect(shownRun(tester).replaceAll('\u200b', ''), intro);
+  });
+
   testWidgets('an assign module opens the task with its files in the app', (
     WidgetTester tester,
   ) async {

@@ -37,6 +37,7 @@ import 'package:campus_koethen/features/community/presentation/community_moderat
 import 'package:campus_koethen/features/community/presentation/community_screen.dart';
 import 'package:campus_koethen/features/community/presentation/community_widgets.dart';
 import 'package:campus_koethen/features/community/presentation/chat_archive_screen.dart';
+import 'package:campus_koethen/core/images/bounded_image.dart';
 import 'package:campus_koethen/features/community/presentation/chat_list_view.dart';
 import 'package:campus_koethen/app/app_routes.dart';
 import 'package:campus_koethen/features/community/presentation/talk_chat_screen.dart';
@@ -1170,6 +1171,46 @@ void main() {
       expect(
         find.descendant(of: avatar, matching: find.byType(Image)),
         findsOneWidget,
+      );
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a picture of a person or group is decoded at the size it is '
+        'shown, and refused when it is far larger than any', (
+      WidgetTester tester,
+    ) async {
+      // Anyone can set a group's picture: a 4 KB PNG declaring thousands of
+      // pixels square took 64 MB and more, held for every avatar in view.
+      api.own = <TalkRoom>[
+        ...api.own,
+        demoRoom('demodir1', 'Demo Person', type: TalkRoomType.oneToOne),
+      ];
+      api.avatars['demodir1'] = hugePng(4096, 4096);
+      await pumpScreen(
+        tester,
+        const TalkChatScreen(token: 'demodir1'),
+        overrides: overrides(),
+      );
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      final Finder avatar = find.byType(TalkRoomAvatar);
+      final Finder initials = find.descendant(
+        of: avatar,
+        matching: find.text('DP'),
+      );
+      await decodeUntil(tester, initials);
+
+      expect(initials, findsOneWidget);
+      final ImageProvider picture = tester
+          .widget<Image>(
+            find.descendant(of: avatar, matching: find.byType(Image)),
+          )
+          .image;
+      expect(
+        picture,
+        isA<BoundedImage>()
+            .having((BoundedImage i) => i.maxPixels, 'maxPixels', 1 << 22)
+            .having((BoundedImage i) => i.inner, 'inner', isA<ResizeImage>()),
       );
       await tester.pumpWidget(const SizedBox());
     });

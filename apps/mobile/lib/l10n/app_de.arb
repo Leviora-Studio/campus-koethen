@@ -1172,6 +1172,10 @@
   "@documentShare": {},
   "documentPreviewUnavailable": "Für diese Datei ist keine Vorschau möglich.",
   "@documentPreviewUnavailable": {},
+  "documentTextTruncated": "Die Vorschau zeigt nur den Anfang dieser Datei.",
+  "@documentTextTruncated": {
+    "description": "Below a text file's preview when it shows only the file's first 256 KiB."
+  },
   "mailRetry": "Erneut versuchen",
   "@mailRetry": {},
   "mailNoSubject": "(Kein Betreff)",

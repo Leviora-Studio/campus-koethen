@@ -2,6 +2,7 @@
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:pdfrx/pdfrx.dart';
@@ -10,6 +11,7 @@ import "package:campus_koethen/core/theme/app_icons.dart";
 import '../../app/full_screen_route.dart';
 import '../../l10n/l10n.dart';
 import '../images/bounded_image.dart';
+import '../text/unbroken_runs.dart';
 import '../theme/app_dimensions.dart';
 import 'app_document.dart';
 import 'document_share_service.dart';
@@ -112,11 +114,24 @@ class _DocumentViewerScreenState extends State<DocumentViewerScreen> {
       );
     }
     if (doc.isText) {
+      final ({String text, bool cut}) preview = textPreview(doc.bytes);
       return SingleChildScrollView(
         padding: const EdgeInsets.all(AppSpacing.lg),
-        child: SelectableText(
-          utf8.decode(doc.bytes, allowMalformed: true),
-          style: Theme.of(context).textTheme.bodyMedium,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            SelectableText(
+              breakUnbrokenRuns(preview.text),
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+            if (preview.cut) ...<Widget>[
+              const SizedBox(height: AppSpacing.md),
+              Text(
+                l10n.documentTextTruncated,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
+          ],
         ),
       );
     }
@@ -162,4 +177,34 @@ class _Centered extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The most bytes of a text file the viewer lays out: a quarter of a
+/// mebibyte, a hundred pages.
+///
+/// A text file comes from anyone who can send a mail attachment or share a
+/// file, and all of it is laid out at once in one paragraph. Five mebibytes
+/// of prose take seconds; a run with no place to break, minutes. Whoever
+/// needs the rest shares the file to an app made for it.
+const int maxTextPreviewBytes = 256 * 1024;
+
+/// The beginning of [bytes] as text, at most [maxTextPreviewBytes] of them
+/// and never cut inside a character, and whether anything was left out.
+({String text, bool cut}) textPreview(Uint8List bytes) {
+  if (bytes.length <= maxTextPreviewBytes) {
+    return (text: utf8.decode(bytes, allowMalformed: true), cut: false);
+  }
+  int end = maxTextPreviewBytes;
+  // A UTF-8 character is at most four bytes: up to three continuation bytes
+  // after the one that starts it.
+  for (int i = 0; i < 3 && (bytes[end] & 0xC0) == 0x80; i++) {
+    end--;
+  }
+  return (
+    text: utf8.decode(
+      Uint8List.sublistView(bytes, 0, end),
+      allowMalformed: true,
+    ),
+    cut: true,
+  );
 }

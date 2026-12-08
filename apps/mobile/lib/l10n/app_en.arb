@@ -721,6 +721,7 @@
   "mailAttachmentDownloadFailed": "The attachment could not be downloaded. Please try again.",
   "documentShare": "Share or save",
   "documentPreviewUnavailable": "No preview is available for this file.",
+  "documentTextTruncated": "The preview shows only the beginning of this file.",
   "mailRetry": "Try again",
   "mailNoSubject": "(No subject)",
   "mailOpenExternalImage": "Open external image in browser",

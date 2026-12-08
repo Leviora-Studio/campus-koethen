@@ -156,6 +156,25 @@ void main() {
     expect(_text('Bombe B'), findsOneWidget);
   });
 
+  testWidgets('a picture that cannot be decoded shows its long alt text '
+      'with places to break', (WidgetTester tester) async {
+    // Its header passes, its pixels do not: the alt text any sender wrote
+    // takes the picture's place, and a long unbreakable run of it froze the
+    // app while it was laid out.
+    final String alt = 'A' * (64 * 1024);
+    await _pumpHtml(
+      tester,
+      '<p>Bild</p><img src="cid:kaputt@demo" alt="$alt">',
+      images: <String, Uint8List>{'kaputt@demo': undecodablePng(10, 10)},
+    );
+    final Finder shown = find.textContaining('AAAA');
+    await decodeUntil(tester, shown);
+
+    final String text = tester.widget<Text>(shown).data!;
+    expect(text, contains('\u200b'));
+    expect(text.replaceAll('\u200b', ''), alt);
+  });
+
   testWidgets('the pictures of one message share one budget of pixels', (
     tester,
   ) async {

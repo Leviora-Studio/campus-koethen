@@ -57,5 +57,51 @@ void main() {
         html_parser.parseFragment(source).outerHtml,
       );
     });
+
+    // Each of these passes the count of nodes and is only too deep for the
+    // parser once built: it searches its whole stack of open elements for
+    // every one of the tags, the square of their number. A course editor
+    // writes Moodle HTML unpurified, and it is parsed while it is shown.
+    for (final (String name, String source) in <(String, String)>[
+      ('ruby parts outside a ruby', '<rp>' * 19990),
+      (
+        'option groups outside a select',
+        '${'<optgroup>' * 10000}${'</p>' * 24900}',
+      ),
+      (
+        'stray paragraph ends, shallow but many',
+        '${'<span>' * 500}${'</p>' * 24000}',
+      ),
+    ]) {
+      test('$name are refused before the parse', () {
+        final Stopwatch watch = Stopwatch()..start();
+        final dom.DocumentFragment? fragment = parseBoundedHtmlFragment(source);
+
+        expect(fragment, isNull);
+        expect(watch.elapsed, lessThan(const Duration(milliseconds: 300)));
+      });
+    }
+
+    test('ruby and option groups where they belong parse as before', () {
+      const String source =
+          '<p><ruby>漢<rp>(</rp><rt>kan</rt><rp>)</rp>字<rp>(</rp><rt>ji</rt>'
+          '<rp>)</rp></ruby></p><select><optgroup label="A"><option>1'
+          '<optgroup label="B"><option>2</select>';
+
+      expect(
+        parseBoundedHtmlFragment(source)!.outerHtml,
+        html_parser.parseFragment(source).outerHtml,
+      );
+    });
+
+    test('a long page of ordinary depth is not refused for its length', () {
+      final String source = <String>[
+        for (int i = 0; i < 3000; i++)
+          '<div class="a"><div class="b"><p>Absatz $i mit <span>Text</span>'
+              '</p></div></div>',
+      ].join();
+
+      expect(parseBoundedHtmlFragment(source), isNotNull);
+    });
   });
 }
