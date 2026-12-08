@@ -48,6 +48,18 @@ class _AppSyncHostState extends ConsumerState<AppSyncHost>
   late final List<ForegroundRefreshScheduler> _schedulers;
   late final MailLiveSyncController _mailLiveSync;
 
+  /// Whether an inbox sync has signed in since the mail account was restored.
+  ///
+  /// The inbox sync, the live connection and the Exchange calendar each log
+  /// in to the central university account on their own. At a cold start they
+  /// did so at the same moment, so a changed password cost three failed
+  /// attempts at once, and failed attempts can lock the account. The live
+  /// connection and Exchange now wait for an inbox sync that got in; a
+  /// rejected one stops both for the session anyway.
+  bool _mailSignedIn = false;
+  bool _liveSyncWaiting = false;
+  bool _exchangeWaiting = false;
+
   @override
   void initState() {
     super.initState();
@@ -96,7 +108,7 @@ class _AppSyncHostState extends ConsumerState<AppSyncHost>
       for (final ForegroundRefreshScheduler scheduler in _schedulers) {
         scheduler.start();
       }
-      unawaited(_mailLiveSync.start());
+      _startLiveSync();
       unawaited(
         ref.read(contactImageServiceProvider).cleanup().whenComplete(() {
           if (mounted) ref.invalidate(contactImagePublicationsProvider);
@@ -121,9 +133,32 @@ class _AppSyncHostState extends ConsumerState<AppSyncHost>
       scheduler.handleLifecycleState(state);
     }
     if (state == AppLifecycleState.resumed) {
+      _startLiveSync();
+    } else {
+      _liveSyncWaiting = false;
+      unawaited(_mailLiveSync.stop());
+    }
+  }
+
+  void _startLiveSync() {
+    if (_mailSignedIn) {
       unawaited(_mailLiveSync.start());
     } else {
-      unawaited(_mailLiveSync.stop());
+      _liveSyncWaiting = true;
+    }
+  }
+
+  /// Starts what waited for the first inbox sync that got in.
+  void _mailSignInConfirmed() {
+    if (_mailSignedIn) return;
+    _mailSignedIn = true;
+    if (_liveSyncWaiting) {
+      _liveSyncWaiting = false;
+      unawaited(_mailLiveSync.start());
+    }
+    if (_exchangeWaiting) {
+      _exchangeWaiting = false;
+      unawaited(_refreshExchangeCalendar());
     }
   }
 
@@ -139,6 +174,10 @@ class _AppSyncHostState extends ConsumerState<AppSyncHost>
   }
 
   Future<void> _refreshExchangeCalendar() async {
+    if (!_mailSignedIn) {
+      _exchangeWaiting = true;
+      return;
+    }
     ref
         .read(exchangeCalendarRefreshProvider.notifier)
         .refresh(ref.read(calendarClockProvider).now());
@@ -203,6 +242,19 @@ class _AppSyncHostState extends ConsumerState<AppSyncHost>
         (_, _) {},
       );
     }
+    // Any inbox sync that got in counts, a pull to refresh included: after
+    // an offline start the next scheduled one may be ten minutes away.
+    ref.listen<MailSyncStatus>(mailSyncControllerProvider, (
+      _,
+      MailSyncStatus next,
+    ) {
+      if (next.lastSyncedAt != null &&
+          next.error == null &&
+          !next.isSyncing &&
+          ref.read(mailCredentialsRejectionProvider) == null) {
+        _mailSignInConfirmed();
+      }
+    });
     ref.listen<MailNewMessageEvent?>(mailNewMessageEventProvider, (_, event) {
       if (event != null) unawaited(requestMailNotificationCheck());
     });
@@ -227,8 +279,10 @@ class _AppSyncHostState extends ConsumerState<AppSyncHost>
       final bool isSignedIn = next.value?.isSignedIn ?? false;
       if (!wasSignedIn && isSignedIn) {
         unawaited(_refreshMail());
-        unawaited(_mailLiveSync.start());
+        _startLiveSync();
       } else if (wasSignedIn && !isSignedIn) {
+        // Another account starts over and waits for its own inbox sync.
+        _mailSignedIn = false;
         unawaited(_mailLiveSync.stop());
       }
     });
