@@ -170,6 +170,7 @@ docs/                          Produkt-, Architektur- und Betriebsdokumentation
 | [community-groups.md](docs/community-groups.md)                   | Community-Gruppen über Nextcloud Talk (direkt vom Gerät)        |
 | [requests.md](docs/requests.md)                                   | Feedback direkt und Link zum Finanzantragsportal                |
 | [local-development.md](docs/local-development.md)                 | Lokaler Stack, Schritt für Schritt                              |
+| [operations.md](docs/operations.md)                               | Betrieb ohne Logs: Startfehler, Sync-Läufe, Sicherung           |
 | [content-editor-guide.md](docs/content-editor-guide.md)           | Handbuch für die Redaktion in Strapi                            |
 | [legal/dependency-licenses.md](docs/legal/dependency-licenses.md) | Lizenzbewertung der Abhängigkeiten                              |
 | [adr/](docs/adr/)                                                 | Langlebige Architekturentscheidungen                            |
