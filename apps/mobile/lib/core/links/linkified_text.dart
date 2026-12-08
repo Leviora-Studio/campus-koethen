@@ -18,6 +18,13 @@ final RegExp _linkPattern = RegExp(
   caseSensitive: false,
 );
 
+/// The most links one text turns into tappable spans; any beyond stay text.
+///
+/// A mail body is any sender's text, and each link costs a gesture
+/// recognizer and a span of its own: tens of thousands of them froze the
+/// message view for seconds.
+const int maxLinkifiedLinks = 500;
+
 /// Trailing characters that are almost never part of a URL but commonly
 /// follow one in prose — a sentence-ending period, a closing bracket that
 /// opened before the link, and so on.
@@ -154,7 +161,7 @@ class _TextRun {
   final String? url;
 }
 
-/// Splits [text] into prose and links.
+/// Splits [text] into prose and up to [maxLinkifiedLinks] links.
 ///
 /// A recognised occurrence whose scheme [SafeLinkLauncher] does not allow is
 /// deliberately NOT skipped over: the cursor stays put, so the raw text
@@ -162,7 +169,9 @@ class _TextRun {
 List<_TextRun> _runsOf(String text) {
   final List<_TextRun> runs = <_TextRun>[];
   int cursor = 0;
+  int links = 0;
   for (final RegExpMatch match in _linkPattern.allMatches(text)) {
+    if (links == maxLinkifiedLinks) break;
     final String raw = match.group(0)!;
     final int trimEnd = _trimTrailingLength(raw);
     final String candidate = raw.substring(0, trimEnd);
@@ -173,6 +182,7 @@ List<_TextRun> _runsOf(String text) {
       runs.add(_TextRun.plain(text.substring(cursor, match.start)));
     }
     runs.add(_TextRun.link(candidate));
+    links++;
     if (trailer.isNotEmpty) runs.add(_TextRun.plain(trailer));
     cursor = match.end;
   }

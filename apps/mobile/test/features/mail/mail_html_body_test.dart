@@ -75,25 +75,34 @@ void main() {
     expect(_text('Tief'), findsNothing);
   });
 
-  testWidgets('a body the parser multiplies into far more nodes than it '
-      'has characters falls back to its text', (tester) async {
-    // A `</div>` closes the `<b>` inside it, and the parser reopens all of
-    // them in the next div: 400 lines become some 80,000 elements.
+  testWidgets('formatting elements a block closed are not reopened in '
+      'every block after it: the body renders', (tester) async {
+    // A `</div>` closes the `<b>` inside it; the parser alone would reopen
+    // all of them in the next div: 400 lines became some 80,000 elements.
     await _pumpHtml(
       tester,
       '${<String>[for (int i = 0; i < 400; i++) '<div><b data-n="$i"></div>'].join()}Tief',
     );
-    // Large enough to be parsed in the background: let it finish.
-    for (int i = 0; i < 20; i++) {
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 50)),
-      );
-      await tester.pump();
-    }
 
+    // Large enough to be parsed in the background: let it finish.
+    await _untilShown(tester, _text('Tief'));
     expect(tester.takeException(), isNull);
-    expect(_text('Demo'), findsOneWidget);
-    expect(_text('Tief'), findsNothing);
+    expect(_text('Demo'), findsNothing);
+  });
+
+  testWidgets('a data table of one long row above many short ones is laid '
+      'out without padding every row to the longest', (tester) async {
+    // 650 header cells and 650 rows of one cell: a grid padded to its
+    // widest row would be 420,000 cells for 1,300 in the source.
+    await _pumpHtml(
+      tester,
+      '<p>Tabelle</p><table><tr>${'<th>' * 650}</tr>${'<tr><td>' * 650}'
+      '</table>',
+    );
+
+    expect(tester.allElements.length, lessThan(20000));
+    expect(tester.takeException(), isNull);
+    expect(_text('Tabelle'), findsOneWidget);
   });
 
   testWidgets('a large body shows its text at once and its layout once '

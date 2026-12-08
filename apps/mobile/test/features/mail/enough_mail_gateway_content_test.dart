@@ -4,6 +4,7 @@
 import 'dart:convert';
 
 import 'package:campus_koethen/features/mail/data/enough_mail_gateway.dart';
+import 'package:campus_koethen/features/mail/data/html_to_text.dart';
 import 'package:campus_koethen/features/mail/domain/hsa_mail_profile.dart';
 import 'package:campus_koethen/features/mail/domain/mail_credentials.dart';
 import 'package:campus_koethen/features/mail/domain/mail_gateway.dart';
@@ -316,6 +317,29 @@ final _Message _longText = _Message(
       'NIL NIL)',
 );
 
+/// Demo message: plain text only, of [lines].
+_Message _plainText(List<String> lines) {
+  final String raw = _crlf(<String>[
+    'From: Demo Absender <demo@hs-anhalt.de>',
+    'To: stud@hs-anhalt.de',
+    'Subject: Demo riesig',
+    'Date: Wed, 3 Jun 2026 08:00:00 +0200',
+    'MIME-Version: 1.0',
+    'Content-Type: text/plain; charset=utf-8',
+    '',
+    ...lines,
+  ]);
+  final int size = utf8
+      .encode(raw.substring(raw.indexOf('\r\n\r\n') + 4))
+      .length;
+  return _Message(
+    raw: raw,
+    structure:
+        '("TEXT" "PLAIN" ("CHARSET" "utf-8") NIL NIL "8BIT" $size '
+        '${lines.length} NIL NIL NIL NIL)',
+  );
+}
+
 void main() {
   late FakeImapServer server;
   late List<String> log;
@@ -368,6 +392,23 @@ void main() {
       expect(detail.inlineImages, isEmpty);
     },
   );
+
+  test('a plain-text body longer than a message view can hold loads cut '
+      'short', () async {
+    final EnoughMailGateway gateway = await gatewayFor(<int, _Message>{
+      11: _plainText(<String>[
+        for (int i = 0; i < 30000; i++) 'Demo-Zeile $i ${'x' * 60}',
+      ]),
+    });
+
+    final MailMessageDetail detail = await gateway.fetchMessage(
+      _credentials,
+      id: '11',
+    );
+
+    expect(detail.body.length, lessThanOrEqualTo(maxMailBodyChars));
+    expect(detail.body, startsWith('Demo-Zeile 0 x'));
+  });
 
   test('a body whose parsed tree is too deep loads as text, however its tags '
       'read', () async {

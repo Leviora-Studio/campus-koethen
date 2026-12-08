@@ -119,3 +119,35 @@ const int maxMailHtmlNodes = 25000;
 /// The node budget of a mail whose HTML source is [html].
 int mailHtmlNodeBudget(String html) =>
     math.min(html.length + mailHtmlImpliedNodeAllowance, maxMailHtmlNodes);
+
+/// The most nodes the parser may build for one mail, judged from its source
+/// before anything is built: the tree is held in memory whole before it can
+/// be measured, and the isolates of the app share one heap.
+const int maxMailHtmlParseNodes = 4 * maxMailHtmlNodes;
+
+/// How many nodes the parser can build at most for [html], counted in one
+/// pass over its characters — sound once the formatting elements the parser
+/// would reopen are out of the way (`parseMailHtml`).
+///
+/// Every node comes from a tag, a comment or the text between them. A start
+/// tag builds its element and at most two the parser implies with it (a
+/// `<td>` directly in a table brings a `tbody` and a `tr`); an end tag,
+/// comment or doctype at most one; the text before each of them one node.
+/// `<` followed by anything else is text and starts nothing. The parser
+/// adds `html`, `head` and `body`, and the document holds them.
+int mailHtmlMostParsedNodes(String html) {
+  int startTags = 0;
+  int markup = 0;
+  for (int i = 0; i + 1 < html.length; i++) {
+    if (html.codeUnitAt(i) != 0x3C) continue; // <
+    final int next = html.codeUnitAt(i + 1);
+    final int letter = next | 0x20; // ASCII lower case
+    if (letter >= 0x61 && letter <= 0x7A) {
+      startTags++;
+      markup++;
+    } else if (next == 0x2F || next == 0x21 || next == 0x3F) {
+      markup++; // `/`, `!`, `?`
+    }
+  }
+  return 3 * startTags + 2 * markup + 8;
+}

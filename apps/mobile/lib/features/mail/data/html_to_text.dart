@@ -25,17 +25,34 @@ final RegExp _blockClosePattern = RegExp(
 final RegExp _allTagsPattern = RegExp(r'<[^<>]+>');
 final RegExp _blankLinesPattern = RegExp(r'\n\n\n+');
 
+/// The most characters of a mail's text that are kept: the message view lays
+/// out the whole body at once, and any sender chooses its length. A
+/// mebibyte is some four hundred pages.
+const int maxMailBodyChars = 1024 * 1024;
+
 /// Keeps paragraph breaks while removing transport line endings and excess
-/// whitespace from both plain and HTML-derived mail bodies.
-String normalizeMailBody(String text) => text
-    .replaceAll('\r\n', '\n')
-    .replaceAll('\r', '\n')
-    .replaceAll('\u00a0', ' ')
-    .split('\n')
-    .map(_trimLineEnd)
-    .join('\n')
-    .replaceAll(_blankLinesPattern, '\n\n')
-    .trim();
+/// whitespace from both plain and HTML-derived mail bodies, of which it
+/// keeps the first [maxMailBodyChars] characters.
+String normalizeMailBody(String text) =>
+    _bounded(text)
+        .replaceAll('\r\n', '\n')
+        .replaceAll('\r', '\n')
+        .replaceAll('\u00a0', ' ')
+        .split('\n')
+        .map(_trimLineEnd)
+        .join('\n')
+        .replaceAll(_blankLinesPattern, '\n\n')
+        .trim();
+
+/// The first [maxMailBodyChars] code units of [text], never cutting a
+/// character outside the Basic Multilingual Plane in half.
+String _bounded(String text) {
+  if (text.length <= maxMailBodyChars) return text;
+  int end = maxMailBodyChars;
+  final int last = text.codeUnitAt(end - 1);
+  if (last >= 0xD800 && last <= 0xDBFF) end--; // a high surrogate
+  return text.substring(0, end);
+}
 
 /// Drops spaces and tabs at the end of [line].
 String _trimLineEnd(String line) {

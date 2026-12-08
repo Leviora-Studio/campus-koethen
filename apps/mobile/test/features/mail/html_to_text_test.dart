@@ -100,6 +100,25 @@ void main() {
       );
     });
 
+    test('a body longer than a message view can hold is cut short', () {
+      final String body = _linear(
+        () => normalizeMailBody('${'Demo-Zeile\n' * 200000}Ende'),
+      );
+
+      expect(body.length, lessThanOrEqualTo(maxMailBodyChars));
+      expect(body, startsWith('Demo-Zeile\nDemo-Zeile'));
+      expect(body, isNot(endsWith('Ende')));
+    });
+
+    test('cutting a body short never splits a character', () {
+      // An emoji is two UTF-16 code units; the cut falls between them.
+      final String body = normalizeMailBody(
+        '${'x' * (maxMailBodyChars - 1)}\u{1F600}y',
+      );
+
+      expect(body, 'x' * (maxMailBodyChars - 1));
+    });
+
     test('still trims trailing spaces and tabs on every line', () {
       expect(normalizeMailBody('a \t\nb\t \n c'), 'a\nb\n c');
     });

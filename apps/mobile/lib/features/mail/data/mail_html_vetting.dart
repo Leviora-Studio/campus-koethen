@@ -5,9 +5,9 @@ import 'dart:async';
 import 'dart:isolate';
 
 import 'package:html/dom.dart' as dom;
-import 'package:html/parser.dart' as html_parser;
 
 import '../domain/mail_html_limits.dart';
+import 'mail_html_parsing.dart';
 
 /// How long the background parse of one mail's HTML may take. A large
 /// newsletter parses in well under a second even on a slow phone.
@@ -36,11 +36,10 @@ List<String> _imageSources(dom.Document document) => <String>[
 /// In the background a crafted body can neither freeze the app nor overflow
 /// its stack, and how long a parse takes does not follow from the size of
 /// the source: a few kilobytes of end tags the parser walks its whole stack
-/// for take seconds. HTML is refused when its tree nests deeper than
-/// [maxMailHtmlNesting], holds more nodes than [mailHtmlNodeBudget] allows,
-/// cannot be parsed, or takes longer than [timeLimit]; the isolate is then
-/// stopped. [exceedsMailHtmlNesting] refuses the obvious cases first, for
-/// free.
+/// for take seconds. HTML is refused when [parseMailHtml] refuses it, cannot
+/// be parsed, or takes longer than [timeLimit]; the isolate is then stopped.
+/// [exceedsMailHtmlNesting] and [mailHtmlMostParsedNodes] refuse the obvious
+/// cases first, for free.
 ///
 /// [work] runs in the isolate, and its result comes back without being
 /// copied — the parsed tree itself, if that is what it returns.
@@ -49,7 +48,10 @@ Future<R?> parseMailHtmlInBackground<R extends Object>(
   R Function(dom.Document document) work, {
   Duration timeLimit = mailHtmlVettingTimeLimit,
 }) async {
-  if (exceedsMailHtmlNesting(html)) return null;
+  if (exceedsMailHtmlNesting(html) ||
+      mailHtmlMostParsedNodes(html) > maxMailHtmlParseNodes) {
+    return null;
+  }
   final ReceivePort answers = ReceivePort();
   // Listening, and the clock, start before the isolate does.
   final Future<Object?> answer = answers.first.timeout(
@@ -87,13 +89,8 @@ typedef _ParseRequest = ({
 void _parseInBackground(_ParseRequest request) {
   Object? result;
   try {
-    final dom.Document document = html_parser.parse(request.html);
-    if (!domExceedsMailHtmlNesting(
-      document,
-      maxNodes: mailHtmlNodeBudget(request.html),
-    )) {
-      result = request.work(document);
-    }
+    final dom.Document? document = parseMailHtml(request.html);
+    if (document != null) result = request.work(document);
   } catch (_) {
     // Unparseable, or deeper than this isolate's stack: not rendered.
     result = null;

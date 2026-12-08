@@ -352,6 +352,10 @@ class FakePickedMailFile implements PickedMailFile {
 
   int readCalls = 0;
 
+  /// Holds the n-th [readBytes] call open until the n-th gate completes, so
+  /// a test can act while a send is still reading its attachments.
+  final List<Completer<void>> readGates = <Completer<void>>[];
+
   @override
   Future<int?> sizeBytes() async => reportedSizeBytes ?? _bytes.length;
 
@@ -360,6 +364,7 @@ class FakePickedMailFile implements PickedMailFile {
     int maxBytes = MailAttachmentLimits.maxFileBytes,
   }) async {
     readCalls++;
+    if (readCalls <= readGates.length) await readGates[readCalls - 1].future;
     if (readError != null) throw readError!;
     if (_bytes.length > maxBytes) {
       throw const MailAttachmentLimitException(

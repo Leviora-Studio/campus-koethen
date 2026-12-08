@@ -137,6 +137,12 @@ class _MailComposeScreenState extends ConsumerState<MailComposeScreen> {
   /// leaves the screen except mapped into an [OutgoingMessage] at send time.
   final List<_DraftAttachment> _attachments = <_DraftAttachment>[];
 
+  /// True from the tap on "send" until the send has ended. Reading the
+  /// attachments and formatting a large quote take a while before the
+  /// controller marks the send as running; a second tap meanwhile prepared,
+  /// and sent, the message again.
+  bool _preparing = false;
+
   @override
   void initState() {
     super.initState();
@@ -285,7 +291,8 @@ class _MailComposeScreenState extends ConsumerState<MailComposeScreen> {
 
   Future<void> _send() async {
     final AppLocalizations l10n = context.l10n;
-    if (ref.read(mailComposeControllerProvider)) return; // already sending
+    // Already preparing or sending.
+    if (_preparing || ref.read(mailComposeControllerProvider)) return;
     if (!(_formKey.currentState?.validate() ?? false)) {
       // In a scrolled compose form the invalid field is often off screen, so
       // pressing "send" looked like it did nothing whatsoever.
@@ -297,6 +304,16 @@ class _MailComposeScreenState extends ConsumerState<MailComposeScreen> {
     // the send and even outlive the closing screen.
     FocusManager.instance.primaryFocus?.unfocus();
 
+    setState(() => _preparing = true);
+    try {
+      await _submit(l10n);
+    } finally {
+      if (mounted) setState(() => _preparing = false);
+    }
+  }
+
+  /// Reads the attachments, formats the quote and sends the message.
+  Future<void> _submit(AppLocalizations l10n) async {
     final NavigatorState navigator = Navigator.of(context);
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
     final MailComposeController controller = ref.read(
@@ -400,7 +417,7 @@ class _MailComposeScreenState extends ConsumerState<MailComposeScreen> {
     final AppLocalizations l10n = context.l10n;
     final NavigatorState navigator = Navigator.of(context);
 
-    if (ref.read(mailComposeControllerProvider)) {
+    if (_preparing || ref.read(mailComposeControllerProvider)) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(l10n.mailComposeSendingBlocksBack)),
       );
@@ -447,7 +464,7 @@ class _MailComposeScreenState extends ConsumerState<MailComposeScreen> {
   @override
   Widget build(BuildContext context) {
     final AppLocalizations l10n = context.l10n;
-    final bool sending = ref.watch(mailComposeControllerProvider);
+    final bool sending = ref.watch(mailComposeControllerProvider) || _preparing;
     final String? email = ref
         .watch(mailAccountControllerProvider)
         .value

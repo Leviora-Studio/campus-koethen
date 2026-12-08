@@ -14,9 +14,6 @@ final Map<String, String> _fooling = <String, String>{
   'end tags hidden in quoted attributes': '<div title="</div>">' * 600,
   'end tags hidden in style blocks': '<div><style></div></style>' * 600,
   'an end tag the parser ignores past a block': '<span><div></span>' * 300,
-  'formatting elements the parser reopens': <String>[
-    for (int i = 0; i < 600; i++) '<div><b data-n="$i"></div>',
-  ].join(),
 };
 
 void main() {
@@ -47,20 +44,25 @@ void main() {
     });
   });
 
-  test('a body the parser multiplies into far more nodes than it has '
-      'characters is not kept', () async {
-    // Each `</div>` closes the `<b>` inside it; the parser reopens every one
-    // of them in the next div. The tree stays shallow and grows quadratic.
+  test('formatting elements a block closed are kept once, not reopened in '
+      'every block after it', () async {
+    // Each `</div>` closes the `<b>` inside it, and the parser alone would
+    // reopen every one of them in the next div: a shallow-looking body of a
+    // few kilobytes became some 80,000 elements, built before anything could
+    // count them.
     final String body = <String>[
       for (int i = 0; i < 400; i++) '<div><b data-n="$i"></div>',
     ].join();
     expect(
-      domExceedsMailHtmlNesting(html_parser.parse(body)),
-      isFalse,
-      reason: 'shallow enough: only the number of nodes is at fault',
+      domExceedsMailHtmlNesting(
+        html_parser.parse(body),
+        maxNodes: mailHtmlNodeBudget(body),
+      ),
+      isTrue,
+      reason: 'the parser alone multiplies the nodes',
     );
 
-    expect(await vetMailHtml(body), isNull);
+    expect(await vetMailHtml(body), isEmpty);
   });
 
   test(

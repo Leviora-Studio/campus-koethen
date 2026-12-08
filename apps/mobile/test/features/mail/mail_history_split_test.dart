@@ -137,6 +137,16 @@ void main() {
       }
     });
 
+    test('a long run of the other characters a line can start after', () {
+      // A carriage return, the line separator and the paragraph separator
+      // start a line for the pattern's `^` as well, and a run of them is
+      // whitespace that never reaches a line feed.
+      for (final String breaker in <String>['\r', '\u2028', '\u2029']) {
+        final String body = 'x${breaker * 100000}y';
+        expect(_linear(() => splitPlainTextHistory(body)).history, isNull);
+      }
+    });
+
     test('still finds a history marker after indented blank lines', () {
       final MailTextSplit split = splitPlainTextHistory(
         'Danke\n \t\n  -----Original Message-----\nFrom: Demo',

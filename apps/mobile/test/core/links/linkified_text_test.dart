@@ -243,6 +243,21 @@ void main() {
       await tester.pumpAndSettle();
       expect(_recognizerCount(tester), 0);
     });
+
+    testWidgets('a text of tens of thousands of links makes only the first '
+        'few hundred tappable', (WidgetTester tester) async {
+      // A mail body is any sender's text: one recognizer and one span per
+      // link froze the message view for seconds.
+      final String text = <String>[
+        for (int i = 0; i < 20000; i++) 'https://example.test/$i',
+      ].join(' ');
+      final Stopwatch watch = Stopwatch()..start();
+      await pumpScreen(tester, Scaffold(body: LinkifiedText(text)));
+
+      expect(watch.elapsed, lessThan(const Duration(seconds: 3)));
+      expect(_recognizerCount(tester), maxLinkifiedLinks);
+      expect(_plainText(tester), text, reason: 'the rest stays as text');
+    });
   });
 }
 

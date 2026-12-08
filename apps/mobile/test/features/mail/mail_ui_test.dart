@@ -1846,6 +1846,48 @@ void main() {
       expect(picker.calls, 1);
     });
 
+    testWidgets('a second tap while the first send still reads its '
+        'attachments sends nothing more', (WidgetTester tester) async {
+      final store = InMemoryMailCredentialStore()..write(_creds);
+      final gateway = FakeMailGateway();
+      final FakePickedMailFile file = FakePickedMailFile(
+        filename: 'foto.png',
+        mediaType: 'image/png',
+        bytes: Uint8List.fromList(_pngBytes),
+      );
+      final picker = FakeMailAttachmentPicker(
+        results: <MailFilePickResult>[
+          MailFilesPicked(<PickedMailFile>[file]),
+        ],
+      );
+      await pumpScreen(
+        tester,
+        const MailComposeScreen(),
+        overrides: <Override>[
+          ..._mail(gateway, store),
+          mailAttachmentPickerProvider.overrideWithValue(picker),
+        ],
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(AppIcons.attach_file));
+      await tester.pumpAndSettle();
+      await fillRecipientAndSubject(tester);
+      final Completer<void> first = Completer<void>();
+      final Completer<void> second = Completer<void>();
+      file.readGates.addAll(<Completer<void>>[first, second]);
+
+      await tester.tap(findTooltip('Senden'));
+      await tester.pump();
+      await tester.tap(findTooltip('Senden'));
+      await tester.pump();
+      first.complete();
+      await tester.pumpAndSettle();
+      second.complete();
+      await tester.pumpAndSettle();
+
+      expect(gateway.sendCalls, 1);
+    });
+
     testWidgets('rejects an oversized file before reading it', (
       WidgetTester tester,
     ) async {

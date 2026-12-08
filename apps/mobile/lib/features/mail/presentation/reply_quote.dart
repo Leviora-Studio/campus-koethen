@@ -5,11 +5,10 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:html/dom.dart' as dom;
-import 'package:html/parser.dart' as html_parser;
 import 'package:meta/meta.dart';
 
+import '../data/mail_html_parsing.dart';
 import '../data/mail_html_vetting.dart';
-import '../domain/mail_html_limits.dart';
 import '../domain/mail_image_source.dart';
 import '../domain/mail_message.dart';
 import 'compose_draft.dart' show quotedBody;
@@ -94,18 +93,15 @@ class ReplyQuote {
 
   /// The original's body, cleaned for sending ([_prepareDocument]). The tree
   /// is measured before the recursive walks there; one too deep or too large
-  /// to walk is quoted as the original's text.
+  /// to walk is quoted as the original's text ([parseMailHtml]).
   _Prepared _prepared() {
     final String? source = original.html;
-    if (source == null || exceedsMailHtmlNesting(source)) return _asText();
-    final dom.Document document = html_parser.parse(source);
-    if (domExceedsMailHtmlNesting(
-      document,
-      maxNodes: mailHtmlNodeBudget(source),
-    )) {
-      return _asText();
-    }
-    return _prepareDocument(document, original.inlineImages);
+    final dom.Document? document = source == null
+        ? null
+        : parseMailHtml(source);
+    return document == null
+        ? _asText()
+        : _prepareDocument(document, original.inlineImages);
   }
 
   _Prepared _asText() => (

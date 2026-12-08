@@ -9,7 +9,6 @@ import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:html/dom.dart' as dom;
-import 'package:html/parser.dart' as html;
 
 import '../../../core/documents/app_document.dart';
 import '../../../core/documents/document_viewer_screen.dart';
@@ -20,6 +19,7 @@ import '../../../core/theme/app_dimensions.dart';
 import '../../../core/theme/app_icons.dart';
 import '../../../core/theme/contrast.dart';
 import '../../../l10n/l10n.dart';
+import '../data/mail_html_parsing.dart';
 import '../data/mail_html_vetting.dart';
 import '../domain/mail_html_limits.dart';
 import '../domain/mail_image_source.dart';
@@ -84,14 +84,8 @@ class _MailHtmlBodyState extends ConsumerState<MailHtmlBody> {
     if (source == null || exceedsMailHtmlNesting(source)) {
       _split = _nothing;
     } else if (source.length <= _inlineParseLimit) {
-      final dom.Document document = html.parse(source);
-      _split =
-          domExceedsMailHtmlNesting(
-            document,
-            maxNodes: mailHtmlNodeBudget(source),
-          )
-          ? _nothing
-          : _splitDocument(document);
+      final dom.Document? document = parseMailHtml(source);
+      _split = document == null ? _nothing : _splitDocument(document);
     } else {
       _split = null;
       unawaited(
@@ -1085,6 +1079,17 @@ class _Flow {
     final int columns = grid
         .map((List<dom.Element> r) => r.length)
         .reduce(math.max);
+    final int cells = grid.fold(
+      0,
+      (int n, List<dom.Element> r) => n + r.length,
+    );
+    // Every row is padded to the widest. A grid that would be mostly padding
+    // — one row of hundreds of cells above hundreds of rows of one — builds
+    // a cell for each of hundreds of thousands of places the source never
+    // filled: laid out as rows instead.
+    if (grid.length * columns > 2 * cells + 64) {
+      return _layoutTable(rows, cellsOf, ctx);
+    }
     final TextStyle cellStyle = ctx.style.copyWith(
       fontSize: r.baseSize * 0.875,
     );

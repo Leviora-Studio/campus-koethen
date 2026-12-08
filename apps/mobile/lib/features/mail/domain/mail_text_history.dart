@@ -6,19 +6,24 @@
 /// remain above it.
 typedef MailTextSplit = ({String main, String? history});
 
-// Indentation is `[^\S\n]*` — whitespace that stays on its line. A `\s*` at
-// the start of a line also swallows every blank line below it and gives them
-// back one by one at each line start: a body of blank lines made of form
-// feeds or ideographic spaces, which normalisation keeps, took seconds.
+// Indentation is `[^\S\n\r\u2028\u2029]*` — whitespace that stays on its
+// line. A `\s*` at the start of a line also swallows every blank line below
+// it and gives them back one by one at each line start: a body of blank
+// lines made of form feeds or ideographic spaces, which normalisation keeps,
+// took seconds. `^` also starts a line after a carriage return and after the
+// line and paragraph separators, so none of them may be indentation either.
 final RegExp _textHistoryStart = RegExp(
   // "-----Original Message-----", "-----Ursprüngliche Nachricht-----".
-  r'^[^\S\n]*-{2,}\s*(?:original message|ursprüngliche nachricht|'
-  r'forwarded message|weitergeleitete nachricht)\s*-{2,}\s*$'
+  r'^[^\S\n\r\u2028\u2029]*-{2,}\s*(?:original message|'
+  r'ursprüngliche nachricht|forwarded message|weitergeleitete nachricht)'
+  r'\s*-{2,}\s*$'
   // "Am 1. Juni 2026 um 08:00 schrieb Demo <demo@example.test>:".
-  r'|^[^\S\n]*(?:am|on)\s.{4,200}\s(?:schrieb|wrote)(?:\s.{0,200})?:\s*$'
+  r'|^[^\S\n\r\u2028\u2029]*(?:am|on)\s.{4,200}\s(?:schrieb|wrote)'
+  r'(?:\s.{0,200})?:\s*$'
   // Outlook's plain-text reply header: "Von: …" directly followed by
   // "Gesendet: …".
-  r'|^[^\S\n]*(?:von|from):\s.*\n[^\S\n]*(?:gesendet|sent|datum|date):\s',
+  r'|^[^\S\n\r\u2028\u2029]*(?:von|from):\s.*\n[^\S\n\r\u2028\u2029]*'
+  r'(?:gesendet|sent|datum|date):\s',
   caseSensitive: false,
   multiLine: true,
 );

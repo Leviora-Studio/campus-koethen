@@ -45,17 +45,27 @@ void main() {
 
     test('quotes an original too deep to parse safely as its text', () {
       final String html = _quote(
-        html: <String>[
-          for (int i = 0; i < 600; i++) '<div><b data-n="$i"></div>',
-        ].join(),
+        html: '${'<span data-n="1"><div></span>' * 300}x',
       ).html('Danke');
 
       expect(html, contains('Zeile eins<br>Zeile zwei'));
       expect(html, isNot(contains('data-n')));
     });
 
+    test('quotes formatting a block closed once, not reopened in every '
+        'block after it', () {
+      final String html = _quote(
+        html: <String>[
+          for (int i = 0; i < 600; i++) '<div><b data-n="$i"></div>',
+        ].join(),
+      ).html('Danke');
+
+      expect(html, contains('<div><b data-n="599"></b></div>'));
+      expect('<b '.allMatches(html), hasLength(600));
+    });
+
     test('drops many elements of an original in linear time', () {
-      final ReplyQuote quote = _quote(html: '<p>hi</p>${'<meta>' * 24000}');
+      final ReplyQuote quote = _quote(html: '<p>hi</p>${'<meta>' * 18000}');
       final Stopwatch watch = Stopwatch()..start();
 
       final String html = quote.html('x');
