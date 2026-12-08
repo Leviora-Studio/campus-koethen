@@ -2,6 +2,7 @@
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
 import 'package:campus_koethen/core/links/safe_link_launcher.dart';
+import 'package:campus_koethen/core/text/html_in_background.dart';
 
 import 'dart:convert';
 
@@ -13,6 +14,7 @@ import 'package:campus_koethen/features/moodle/presentation/moodle_rich_text.dar
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/crafted_images.dart';
@@ -70,7 +72,135 @@ class _Launcher extends SafeLinkLauncher {
   }
 }
 
+/// The text of every paragraph laid out, offstage ones included.
+String _laidOutText(WidgetTester tester) => tester
+    .widgetList<RichText>(find.byType(RichText, skipOffstage: false))
+    .map((RichText text) => text.text.toPlainText())
+    .join('\n');
+
+/// Lets a background parse whose HTML is refused finish: the fallback shows
+/// before and after, so there is nothing to wait for on screen. Gives the
+/// isolate a moment, then lets a time limit still running expire.
+Future<void> _afterBackgroundParse(WidgetTester tester) async {
+  for (int i = 0; i < 20; i++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
+    await tester.pump();
+  }
+  await tester.pump(htmlParseTimeLimit);
+}
+
 void main() {
+  group('the parse', () {
+    testWidgets('a description over two kilobytes is parsed in the '
+        'background, its fallback shown meanwhile', (tester) async {
+      await pumpScreen(
+        tester,
+        Scaffold(
+          body: SingleChildScrollView(
+            child: MoodleRichText(
+              fallback: 'Demo-Ersatz',
+              htmlSource: '${'<p>Absatz</p>' * 300}<p>Ende</p>',
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text('Demo-Ersatz'), findsOneWidget);
+      await decodeUntil(
+        tester,
+        find.textContaining('Ende', findRichText: true),
+      );
+      expect(find.text('Demo-Ersatz'), findsNothing);
+    });
+
+    testWidgets('a short description that would keep the parser busy is '
+        'parsed in the background too', (tester) async {
+      final StringBuffer costly = StringBuffer('<div>' * 60);
+      while (costly.length < inlineHtmlParseLimit - 40) {
+        costly.write('</h1>');
+      }
+      costly.write('<p>Ende</p>');
+      expect(parseHtmlFragmentInline(costly.toString()), isNull);
+
+      await pumpScreen(
+        tester,
+        Scaffold(
+          body: MoodleRichText(
+            fallback: 'Demo-Ersatz',
+            htmlSource: costly.toString(),
+          ),
+        ),
+      );
+
+      expect(find.text('Demo-Ersatz'), findsOneWidget);
+      await decodeUntil(
+        tester,
+        find.textContaining('Ende', findRichText: true),
+      );
+      expect(find.text('Demo-Ersatz'), findsNothing);
+    });
+
+    testWidgets('what was parsed is dropped from memory when Moodle signs '
+        'out', (tester) async {
+      final ProviderContainer container = await pumpScreen(
+        tester,
+        const Scaffold(
+          body: MoodleRichText(fallback: '', htmlSource: '<p>Demo-Kurs</p>'),
+        ),
+      );
+      final MoodleParsedHtml parsed = container.read(moodleParsedHtmlProvider);
+      expect(parsed.length, 1);
+
+      container.read(moodleSessionGenerationProvider.notifier).advance();
+
+      expect(parsed.length, 0);
+      expect(container.read(moodleParsedHtmlProvider), isNot(same(parsed)));
+    });
+  });
+
+  testWidgets('a very long description is laid out a part at a time, the '
+      'rest on request', (tester) async {
+    // Thousands of paragraphs, every one of which used to be laid out when
+    // the course opened — for each section that has such a description.
+    await pumpScreen(
+      tester,
+      Scaffold(
+        body: SingleChildScrollView(
+          child: MoodleRichText(
+            fallback: '',
+            htmlSource:
+                '${'<p>Absatz</p>' * 3000}<a href="https://example.org/demo">Demo</a>',
+          ),
+        ),
+      ),
+    );
+    await decodeUntil(
+      tester,
+      find.textContaining('Absatz', findRichText: true),
+    );
+
+    final int first = 'Absatz'.allMatches(_laidOutText(tester)).length;
+    expect(first, inInclusiveRange(1, 2999));
+    // Every link is offered from the start.
+    expect(
+      find.text('https://example.org/demo', skipOffstage: false),
+      findsOneWidget,
+    );
+
+    for (int i = 0; i < 20; i++) {
+      final Finder more = find.text('Weiterlesen', skipOffstage: false);
+      if (more.evaluate().isEmpty) break;
+      await tester.ensureVisible(more);
+      await tester.tap(more);
+      await tester.pump();
+    }
+
+    expect('Absatz'.allMatches(_laidOutText(tester)).length, 3000);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('HTML nested too deep to walk shows its fallback text', (
     tester,
   ) async {
@@ -84,6 +214,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await _afterBackgroundParse(tester);
 
     expect(tester.takeException(), isNull);
     expect(find.text('Demo Ersatztext'), findsOneWidget);
@@ -491,6 +622,8 @@ void main() {
     final String shown = tester.widget<Text>(find.byType(Text).first).data!;
     expect(shown, contains('\u200b'));
     expect(shown.replaceAll('\u200b', ''), fallback);
+    await _afterBackgroundParse(tester);
+    expect(find.byType(RichText), findsWidgets);
   });
 
   testWidgets('half a million letters with no place to break are laid out '
@@ -535,13 +668,26 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    // A source this large is parsed in the background.
-    await decodeUntil(tester, find.textContaining('Ende', findRichText: true));
+    // A source this large is parsed in the background, and its first part
+    // laid out.
+    await decodeUntil(tester, find.textContaining('x', findRichText: true));
 
     // As written: well under a second. Multiplied — 500 elements in each
     // of 6000 paragraphs — the parse and the walk took seconds.
     expect(watch.elapsed, lessThan(const Duration(seconds: 1)));
-    expect(find.textContaining('Ende', findRichText: true), findsOneWidget);
+
+    // The rest follows on request, to the end.
+    for (int i = 0; i < 20; i++) {
+      final Finder more = find.text('Weiterlesen', skipOffstage: false);
+      if (more.evaluate().isEmpty) break;
+      await tester.ensureVisible(more);
+      await tester.tap(more);
+      await tester.pump();
+    }
+    expect(
+      find.textContaining('Ende', findRichText: true, skipOffstage: false),
+      findsOneWidget,
+    );
   });
 
   testWidgets('long descriptions are read without holding up the screen, '

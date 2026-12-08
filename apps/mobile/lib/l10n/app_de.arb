@@ -950,6 +950,10 @@
   "moreGradesSubtitle": "Notenspiegel aus dem Prüfungsportal",
   "moodleSearchContents": "Kursinhalte durchsuchen",
   "moodleContentLinks": "Links aus diesem Inhalt",
+  "moodleContentShowMore": "Weiterlesen",
+  "@moodleContentShowMore": {
+    "description": "Button below a long Moodle text that lays out its next part."
+  },
   "moodleMathUnsupported": "[Formel in Moodle im Browser anzeigen]",
   "moodleContentSomeLinksUnavailable": "Einige Links können hier nicht geöffnet werden. Öffne den Inhalt bei Bedarf in Moodle im Browser.",
   "moodlePageNotice": "Diese Ansicht markiert die Seite in Moodle nicht als angesehen. Eingebettete Inhalte können im Browser geöffnet werden.",

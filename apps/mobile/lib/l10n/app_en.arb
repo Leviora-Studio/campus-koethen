@@ -594,6 +594,7 @@
   "moreGradesSubtitle": "Your transcript from the exam portal",
   "moodleSearchContents": "Search course content",
   "moodleContentLinks": "Links in this content",
+  "moodleContentShowMore": "Keep reading",
   "moodleMathUnsupported": "[View formula in Moodle in your browser]",
   "moodleContentSomeLinksUnavailable": "Some links cannot be opened here. Open the content in Moodle in your browser if needed.",
   "moodlePageNotice": "This view does not mark the page as viewed in Moodle. Open embedded content in the browser.",

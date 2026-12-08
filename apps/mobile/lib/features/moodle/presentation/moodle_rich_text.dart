@@ -18,7 +18,7 @@ import '../../../core/links/safe_link_launcher.dart';
 import '../../../core/locale/formatters.dart';
 import '../../../core/media/memory_audio_player.dart';
 import '../../../core/theme/app_dimensions.dart';
-import '../../../core/text/bounded_html.dart';
+import '../../../core/text/html_in_background.dart';
 import '../../../core/text/unbroken_runs.dart';
 import '../../../core/theme/app_icons.dart';
 import '../../../l10n/l10n.dart';
@@ -31,7 +31,12 @@ import '../domain/moodle_profile.dart';
 
 /// Renders a restricted subset of untrusted Moodle HTML without executing it.
 /// Images from Moodle are fetched only when the user explicitly requests them.
-class MoodleRichText extends ConsumerWidget {
+///
+/// The HTML is parsed on the spot only when it is short and cheap to parse,
+/// otherwise in the background, its fallback shown meanwhile
+/// ([parseHtmlFragmentInline]). A long text is laid out a part at a time:
+/// the rest follows on request.
+class MoodleRichText extends ConsumerStatefulWidget {
   const MoodleRichText({
     required this.htmlSource,
     required this.fallback,
@@ -44,31 +49,82 @@ class MoodleRichText extends ConsumerWidget {
   final Uri? fileBaseUri;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<MoodleRichText> createState() => _MoodleRichTextState();
+}
+
+/// A paragraph is closed at the next block once it holds this many spans,
+/// so that a long text becomes parts that can be laid out one by one.
+const int _spansPerParagraph = 200;
+
+/// How much is laid out at first, and with each request for more: spans of
+/// text, and one for each other block. An ordinary description stays far
+/// below it; a few thousand paragraphs take a moment each step.
+const int _spansPerStep = 2000;
+
+class _MoodleRichTextState extends ConsumerState<MoodleRichText> {
+  /// How many steps of [_spansPerStep] the reader has asked for.
+  int _steps = 1;
+
+  /// The source found too costly to parse on the spot, which is not tried
+  /// there again while its background parse runs.
+  String? _deferred;
+
+  String? get htmlSource => widget.htmlSource;
+  String get fallback => widget.fallback;
+  Uri? get fileBaseUri => widget.fileBaseUri;
+
+  @override
+  void didUpdateWidget(covariant MoodleRichText oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.htmlSource != oldWidget.htmlSource) _steps = 1;
+  }
+
+  /// [source] parsed, or `null` when it is to be shown as text — for now,
+  /// while it is parsed in the background, or for good.
+  dom.DocumentFragment? _fragmentOf(String source) {
+    final MoodleParsedHtml parsed = ref.watch(moodleParsedHtmlProvider);
+    if (parsed.contains(source)) return parsed.lookup(source);
+    if (_deferred != source) {
+      if (parseHtmlFragmentInline(source) case (
+        tree: final dom.DocumentFragment? fragment,
+      )) {
+        return parsed.remember(source, fragment);
+      }
+      _deferred = source;
+    }
+    return ref.watch(_parsedInBackground(source)).value;
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final String? source = htmlSource;
     if (source == null || source.isEmpty) {
       return Text(breakUnbrokenRuns(fallback));
     }
-    // A large source is parsed in the background, its text shown meanwhile.
-    final dom.DocumentFragment? fragment =
-        source.length <= _inlineParseLimit ||
-            _parsedSources.containsKey(source) ||
-            htmlRefusedBeforeParse(source)
-        ? _parsed(source)
-        : ref.watch(_parsedInBackground(source)).value;
+    final dom.DocumentFragment? fragment = _fragmentOf(source);
     if (fragment == null) return Text(breakUnbrokenRuns(fallback));
     final List<InlineSpan> spans = <InlineSpan>[];
     final List<Widget> blocks = <Widget>[];
+    // What laying out each of [blocks] costs, counted in spans.
+    final List<int> weights = <int>[];
     final Set<String> links = <String>{};
     bool blockedLinks = false;
     int imageIndex = 0;
     final generation = ref.watch(moodleSessionGenerationProvider);
     // Cuts runs too long to lay out, counted across a paragraph's spans.
     final UnbrokenRunBreaker runs = UnbrokenRunBreaker();
+    void addBlock(Widget block, [int weight = 1]) {
+      blocks.add(block);
+      weights.add(weight);
+    }
+
     void flushText() {
       runs.reset();
       if (spans.isEmpty) return;
-      blocks.add(Text.rich(TextSpan(children: List<InlineSpan>.of(spans))));
+      addBlock(
+        Text.rich(TextSpan(children: List<InlineSpan>.of(spans))),
+        spans.length,
+      );
       spans.clear();
     }
 
@@ -111,7 +167,7 @@ class MoodleRichText extends ConsumerWidget {
         final target = raw == null ? null : _safeLink(raw);
         if (target != null) links.add(target.toString());
         flushText();
-        blocks.add(Text(context.l10n.moodleEmbedUnsupported));
+        addBlock(Text(context.l10n.moodleEmbedUnsupported));
         return;
       }
       if (tag == 'audio') {
@@ -128,9 +184,9 @@ class MoodleRichText extends ConsumerWidget {
         }
         flushText();
         if (uri == null) {
-          blocks.add(Text(context.l10n.moodleAudioUnavailable));
+          addBlock(Text(context.l10n.moodleAudioUnavailable));
         } else {
-          blocks.add(
+          addBlock(
             _MoodleEmbeddedAudio(
               key: ValueKey((generation, imageIndex++, uri.toString())),
               uri: uri,
@@ -156,10 +212,10 @@ class MoodleRichText extends ConsumerWidget {
         final alt = (node.attributes['alt'] ?? '').trim();
         flushText();
         if (uri == null || imageIndex >= 5000) {
-          if (alt.isNotEmpty) blocks.add(Text(alt));
-          blocks.add(Text(context.l10n.moodleImageUnavailable));
+          if (alt.isNotEmpty) addBlock(Text(alt));
+          addBlock(Text(context.l10n.moodleImageUnavailable));
         } else {
-          blocks.add(
+          addBlock(
             _MoodleEmbeddedImage(
               key: ValueKey((generation, imageIndex, uri.toString())),
               uri: uri,
@@ -196,7 +252,12 @@ class MoodleRichText extends ConsumerWidget {
         'blockquote',
         'pre',
       }.contains(tag);
-      if (block && spans.isNotEmpty) spans.add(const TextSpan(text: '\n'));
+      if (block && spans.length >= _spansPerParagraph) {
+        // A new paragraph starts on a line of its own.
+        flushText();
+      } else if (block && spans.isNotEmpty) {
+        spans.add(const TextSpan(text: '\n'));
+      }
       if (tag == 'li') {
         final int? number = listCounters.isEmpty ? null : listCounters.last;
         if (number != null) listCounters[listCounters.length - 1] = number + 1;
@@ -247,10 +308,24 @@ class MoodleRichText extends ConsumerWidget {
       visit(node, const TextStyle());
     }
     flushText();
+    int shown = 0;
+    for (int budget = _steps * _spansPerStep; shown < blocks.length; shown++) {
+      budget -= weights[shown];
+      if (budget < 0 && shown > 0) break;
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        ...blocks,
+        ...blocks.take(shown),
+        if (shown < blocks.length)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(
+              onPressed: () => setState(() => _steps++),
+              icon: const Icon(AppIcons.keyboard_arrow_down),
+              label: Text(context.l10n.moodleContentShowMore),
+            ),
+          ),
         if (links.isNotEmpty) ...<Widget>[
           const SizedBox(height: AppSpacing.xs),
           Text(
@@ -288,60 +363,65 @@ class MoodleRichText extends ConsumerWidget {
   }
 }
 
-/// Sources up to this size are parsed while they are shown, anything larger
-/// in the background ([_parsedInBackground]).
-///
-/// Whoever writes a source chooses what parsing it costs, up to a tenth of a
-/// second, several times that on a phone — and a course page shows one for
-/// each section. Below this size even the costliest is a moment.
-const int _inlineParseLimit = 8 * 1024;
-
-/// How long the background parse of one source may take.
-const Duration _backgroundParseTimeLimit = Duration(seconds: 10);
-
 /// [source] parsed in a background isolate, or `null` when it is to be shown
-/// as text — also when that takes longer than [_backgroundParseTimeLimit].
-/// Kept with the fragments parsed last, which the next build reads.
+/// as text — also when that takes longer than [htmlParseTimeLimit]. Kept
+/// with the fragments parsed last ([moodleParsedHtmlProvider]), which the
+/// next build reads; one that could not be parsed in time is not, and is
+/// tried again when it is next shown.
 final _parsedInBackground = FutureProvider.autoDispose
     .family<dom.DocumentFragment?, String>((Ref ref, String source) async {
-      dom.DocumentFragment? fragment;
+      final MoodleParsedHtml parsed = ref.watch(moodleParsedHtmlProvider);
       try {
-        fragment = await runIsolated(
-          parseBoundedHtmlFragment,
+        return parsed.remember(
           source,
-          timeLimit: _backgroundParseTimeLimit,
+          await parseHtmlFragmentInBackground(source, wholeHtmlFragment),
         );
-      } catch (_) {
-        // Took too long, or could not be parsed: shown as text.
-        fragment = null;
+      } on IsolatedWorkFailed {
+        return null;
       }
-      _remember(source, fragment);
-      return fragment;
     });
 
-/// The fragments parsed last, by source: a rebuild walks the tree again but
-/// does not parse it again. The walk only reads them.
-final LinkedHashMap<String, dom.DocumentFragment?> _parsedSources =
-    LinkedHashMap<String, dom.DocumentFragment?>();
+/// The fragments of Moodle HTML parsed last, by source: a rebuild walks the
+/// tree again but does not parse it again. The walk only reads them.
+class MoodleParsedHtml {
+  static const int _capacity = 16;
 
-/// [source] parsed, or `null` when any course editor could have written it
-/// to build a tree too deep or too large ([parseBoundedHtmlFragment]).
-dom.DocumentFragment? _parsed(String source) {
-  if (_parsedSources.containsKey(source)) {
+  final LinkedHashMap<String, dom.DocumentFragment?> _bySource =
+      LinkedHashMap<String, dom.DocumentFragment?>();
+
+  int get length => _bySource.length;
+
+  bool contains(String source) => _bySource.containsKey(source);
+
+  /// The fragment of [source], `null` for one shown as text.
+  dom.DocumentFragment? lookup(String source) {
     // Most recently used last.
-    final dom.DocumentFragment? fragment = _parsedSources.remove(source);
-    return _parsedSources[source] = fragment;
+    final dom.DocumentFragment? fragment = _bySource.remove(source);
+    return _bySource[source] = fragment;
   }
-  return _remember(source, parseBoundedHtmlFragment(source));
+
+  dom.DocumentFragment? remember(
+    String source,
+    dom.DocumentFragment? fragment,
+  ) {
+    _bySource.remove(source);
+    if (_bySource.length >= _capacity) _bySource.remove(_bySource.keys.first);
+    return _bySource[source] = fragment;
+  }
+
+  void clear() => _bySource.clear();
 }
 
-dom.DocumentFragment? _remember(String source, dom.DocumentFragment? fragment) {
-  _parsedSources.remove(source);
-  if (_parsedSources.length >= 16) {
-    _parsedSources.remove(_parsedSources.keys.first);
-  }
-  return _parsedSources[source] = fragment;
-}
+/// The Moodle HTML parsed last ([MoodleParsedHtml]). Course content does not
+/// outlive its session in memory: the fragments go when Moodle signs out or
+/// another account signs in.
+final Provider<MoodleParsedHtml> moodleParsedHtmlProvider =
+    Provider<MoodleParsedHtml>((Ref ref) {
+      ref.watch(moodleSessionGenerationProvider);
+      final MoodleParsedHtml parsed = MoodleParsedHtml();
+      ref.onDispose(parsed.clear);
+      return parsed;
+    });
 
 class _MoodleEmbeddedAudio extends ConsumerStatefulWidget {
   const _MoodleEmbeddedAudio({required this.uri, super.key});
