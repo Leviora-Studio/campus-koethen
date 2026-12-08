@@ -311,6 +311,9 @@ class InMemoryMoodleCacheStore implements MoodleCacheStore {
   int clears = 0;
   Object? clearError;
 
+  /// Holds [clear] back until completed, as a slow disk would.
+  Completer<void>? clearGate;
+
   @override
   Future<List<MoodleCourse>?> readCourses() async => courses;
   @override
@@ -376,6 +379,8 @@ class InMemoryMoodleCacheStore implements MoodleCacheStore {
   @override
   Future<void> clear() async {
     clears++;
+    final Completer<void>? gate = clearGate;
+    if (gate != null) await gate.future;
     if (clearError != null) throw clearError!;
     courses = null;
     deadlines = null;

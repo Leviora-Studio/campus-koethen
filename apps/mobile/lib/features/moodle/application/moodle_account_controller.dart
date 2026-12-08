@@ -57,10 +57,22 @@ class MoodleAccountController extends AsyncNotifier<MoodleAccount?> {
   ///
   /// Advances the session generation FIRST, so the in-memory course bundles go
   /// at the same moment as the stored ones. They used to outlive the wipe.
+  ///
+  /// The account is shown as disconnected from the same moment: the overview
+  /// rebuilt for it would otherwise read the cache before the wipe reached
+  /// it, and its courses and deadlines went back into the home widget and the
+  /// reminders. A wipe that fails shows the account as connected again, so
+  /// disconnecting can be retried.
   Future<void> disconnect() async {
+    final MoodleAccount? previous = state.value;
     ref.read(moodleSessionGenerationProvider.notifier).advance();
-    await ref.read(moodleRepositoryProvider).disconnect();
     state = const AsyncData<MoodleAccount?>(null);
+    try {
+      await ref.read(moodleRepositoryProvider).disconnect();
+    } catch (_) {
+      if (ref.mounted) state = AsyncData<MoodleAccount?>(previous);
+      rethrow;
+    }
   }
 }
 
