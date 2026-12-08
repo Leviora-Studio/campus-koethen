@@ -3,6 +3,7 @@ import { ENV } from '../../config/app-config.module';
 import { Env } from '../../config/env.schema';
 import type { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { SYNC_TRANSACTION } from '../../prisma/sync-transaction';
 import { addCalendarDays, campusToday } from '../../common/time/campus-date';
 import { CANTEENS, CanteenDefinition } from './canteens.config';
 import { CanteenSourceError, MeineMensaClient } from './meine-mensa.client';
@@ -501,7 +502,7 @@ export class CanteenSyncService {
       });
 
       return withdrawn.count;
-    });
+    }, SYNC_TRANSACTION);
   }
 
   /** Most recent successful sync, or null if there has never been one. */

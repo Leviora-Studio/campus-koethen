@@ -1,5 +1,6 @@
 import type { Core } from '@strapi/strapi';
 import { corsOrigins } from '../src/security/cors-origins';
+import { UPLOAD_SIZE_LIMIT_BYTES, validatedUploadSizeLimit } from './plugins';
 
 /**
  * `strapi::cors` is configured explicitly rather than listed by name.
@@ -41,7 +42,24 @@ const config = ({ env }: Core.Config.Shared.ConfigParams): Core.Config.Middlewar
     // test/query-array-limit.test.ts keeps the two in step.
     config: { arrayLimit: 300 },
   },
-  'strapi::body',
+  {
+    name: 'strapi::body',
+    // Formidable's default allows 200 MiB. In formidable 2 the limit counts
+    // the file data of the whole request, all files together, not each file:
+    // no request carries more than one upload may be. The admin (Strapi 5.65)
+    // sends one request per file; only the Strapi AI dialog bundles several,
+    // and Strapi AI is off (config/admin.ts). Formidable removes the partial
+    // file of a refused request itself.
+    config: {
+      formidable: {
+        maxFileSize: validatedUploadSizeLimit(
+          env.int('UPLOAD_SIZE_LIMIT_BYTES', UPLOAD_SIZE_LIMIT_BYTES),
+        ),
+      },
+    },
+  },
+  // Strapi cleans up only some parsed files, see the middleware.
+  'global::multipart-cleanup',
   'strapi::session',
   'strapi::favicon',
   'strapi::public',

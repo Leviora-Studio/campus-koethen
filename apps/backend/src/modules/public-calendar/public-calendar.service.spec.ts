@@ -181,8 +181,16 @@ describe('PublicCalendarService', () => {
       expect(eventFindMany).toHaveBeenCalledWith({
         where: {
           calendarId: 'calendar-id',
-          startsAt: { lte: to },
-          endsAt: { gte: from },
+          // Timed rows by their instants, all-day rows by the civil days the
+          // range covers in Berlin (its end falls on 2 September there).
+          OR: [
+            { allDay: false, startsAt: { lte: to }, endsAt: { gte: from } },
+            {
+              allDay: true,
+              startsAt: { lt: new Date('2026-09-03T00:00:00.000Z') },
+              endsAt: { gt: new Date('2026-09-01T00:00:00.000Z') },
+            },
+          ],
         },
         select: {
           id: true,
@@ -229,8 +237,16 @@ describe('PublicCalendarService', () => {
       expect(eventFindMany).toHaveBeenCalledWith({
         where: {
           calendarId: { in: ['calendar-id'] },
-          startsAt: { lte: to },
-          endsAt: { gte: from },
+          // Timed rows by their instants, all-day rows by the civil days the
+          // range covers in Berlin (its end falls on 2 September there).
+          OR: [
+            { allDay: false, startsAt: { lte: to }, endsAt: { gte: from } },
+            {
+              allDay: true,
+              startsAt: { lt: new Date('2026-09-03T00:00:00.000Z') },
+              endsAt: { gt: new Date('2026-09-01T00:00:00.000Z') },
+            },
+          ],
         },
         select: {
           id: true,

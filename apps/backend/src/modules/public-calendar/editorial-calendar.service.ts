@@ -7,7 +7,12 @@ import { ENV } from '../../config/app-config.module';
 import { Env } from '../../config/env.schema';
 import { PostsService } from '../posts/posts.service';
 import { StrapiClient } from '../strapi/strapi.client';
-import { calendarPeriod, mergeCalendarEntries, parseEditorialEntry } from './calendar-entries';
+import {
+  calendarPeriod,
+  mergeCalendarEntries,
+  overlapsCampusRange,
+  parseEditorialEntry,
+} from './calendar-entries';
 import { PublicCalendarService, computeEventKey } from './public-calendar.service';
 import { PublicCalendarDto, PublicCalendarEventDto } from './public-calendar.types';
 import { CALENDAR_COLOR_PATTERN, effectiveCalendarColor } from './public-calendar.strapi';
@@ -272,12 +277,7 @@ export class EditorialCalendarService {
           mapped = parseEditorialEntry(raw, c.slug, c.id);
           translationFallback = true;
         }
-        if (
-          mapped &&
-          Date.parse(mapped.start) <= to.getTime() &&
-          Date.parse(mapped.end) > from.getTime()
-        )
-          entries.push(mapped);
+        if (mapped && overlapsCampusRange(mapped, from, to)) entries.push(mapped);
       }
     }
     let truncated = google.truncated || editorialTruncated;

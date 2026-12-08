@@ -305,6 +305,15 @@ class EncryptedBox {
     }
   }
 
+  /// The opened box itself, for a user-data store that needs Hive's batch
+  /// operations (see `openEncryptedUserBox`). An unavailable box **throws**
+  /// [EncryptedBoxUnavailable], as in [readChecked].
+  Future<Box<String>> boxChecked() async {
+    final Box<String>? box = await _open();
+    if (box == null) throw const EncryptedBoxUnavailable();
+    return box;
+  }
+
   Future<void> write(String key, String value) async {
     try {
       await (await _open())?.put(key, value);

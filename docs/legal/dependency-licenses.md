@@ -138,7 +138,7 @@ Push-SDK.
 | `flutter_local_notifications` | 22.3.0  | `BSD-3-Clause` | Vormerken, Ersetzen und Stornieren lokaler Benachrichtigungen bei Android und iOS                                 | **Kompatibel.** Permissiv, kein Copyleft, keine Zusatzklausel                |
 | `timezone`                    | 0.11.1  | `BSD-2-Clause` | IANA-Zeitzonendatenbank; Grundlage dafür, dass 08:00 Uhr auch am Tag der Zeitumstellung 08:00 Uhr bleibt          | **Kompatibel.** Permissiv                                                    |
 | `flutter_timezone`            | 5.1.0   | `Apache-2.0`   | Ermittlung des IANA-Namens der Gerätezeitzone                                                                     | **Kompatibel.** Apache-2.0 ist mit `AGPL-3.0-only` vereinbar (GPLv3-Familie) |
-| `app_settings`                | 9.0.0   | `MIT`          | Öffnen der Benachrichtigungseinstellungen des Betriebssystems, wenn die Berechtigung verweigert oder entzogen ist | **Kompatibel.** Permissiv                                                    |
+| `app_settings`                | 9.1.0   | `MIT`          | Öffnen der Benachrichtigungseinstellungen des Betriebssystems, wenn die Berechtigung verweigert oder entzogen ist | **Kompatibel.** Permissiv                                                    |
 
 `app_settings` steht **nicht** in der Paketliste von ADR-0001 § 11.1. Es wird gebraucht, weil die
 UX-Spezifikation (§ 3.2, Zustand 4/5) den Weg „Zu den Systemeinstellungen" verlangt und keine
@@ -209,7 +209,7 @@ Diese Prüfung gilt auch für Images, die Strapi im Community-Modus starten.
 
 ## Kontaktkarten und QR-Codes
 
-- `flutter_zxing` 4.0.0 (MIT) erstellt und liest die Kontaktkarten-QR-Codes lokal.
+- `flutter_zxing` 4.1.0 (MIT) erstellt und liest die Kontaktkarten-QR-Codes lokal.
   Der native Build-Hook kompiliert ZXing-C++ (Apache-2.0) einschließlich der verwendeten
   Teile von libzint und libzueci (BSD-3-Clause) und stb_image (MIT-Alternative).
 - Die Kamera-Anbindung stammt aus dem Flutter-Paket `camera` und seinen Plattformpaketen
@@ -218,7 +218,7 @@ Diese Prüfung gilt auch für Images, die Strapi im Community-Modus starten.
 - Die Flutter-Lizenzanzeige enthält die Lizenzhinweise der Flutter-Pakete und der
   eingebetteten nativen Bibliotheken.
 
-Quellen: [flutter_zxing](https://pub.dev/packages/flutter_zxing/versions/4.0.0),
+Quellen: [flutter_zxing](https://pub.dev/packages/flutter_zxing/versions/4.1.0),
 [ZXing-C++](https://github.com/zxing-cpp/zxing-cpp),
 [Zint](https://github.com/zint/zint), [libzueci](https://github.com/gitlost/libzueci),
 [stb](https://github.com/nothings/stb), [camera](https://pub.dev/packages/camera).

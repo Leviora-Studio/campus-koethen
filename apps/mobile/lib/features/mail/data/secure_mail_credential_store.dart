@@ -7,6 +7,7 @@ import '../../../core/security/app_secure_storage.dart';
 import '../domain/mail_credential_store.dart';
 import '../domain/mail_credentials.dart';
 import '../domain/mail_failure.dart';
+import 'mail_login_rejection_marker.dart';
 
 /// [MailCredentialStore] backed by the device keychain/keystore.
 ///
@@ -47,6 +48,8 @@ class SecureMailCredentialStore implements MailCredentialStore {
     try {
       await _storage.write(key: emailKey, value: credentials.emailAddress);
       await _storage.write(key: passwordKey, value: credentials.password);
+      // Entered again on purpose: the background check may try it once more.
+      await _storage.delete(key: MailLoginRejectionMarker.storageKey);
       final String? name = credentials.displayName;
       if (name != null && name.isNotEmpty) {
         await _storage.write(key: nameKey, value: name);
@@ -71,6 +74,7 @@ class SecureMailCredentialStore implements MailCredentialStore {
       passwordKey,
       nameKey,
       notificationCursorKey,
+      MailLoginRejectionMarker.storageKey,
     ]) {
       try {
         await _storage.delete(key: key);

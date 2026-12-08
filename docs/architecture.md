@@ -196,6 +196,19 @@ API, aber nicht den Prozess — ein Sync-Fehler kann die API nicht blockieren. J
 eigenen Overlap-Guard; Mensa, Stundenplan, Kalender und Hochschulsport sind unabhängig voneinander
 schaltbar.
 
+Ein abgeschalteter Bereich bekommt gar keinen Job. Alle Cron-Ausdrücke werden schon beim Start
+gegen dasselbe Format geprüft, das der Worker nutzt; ein Tippfehler bricht den Start mit dem Namen
+der Variablen ab (nie mit ihrem Wert). Bei `SIGTERM`/`SIGINT` startet der Worker keinen neuen Lauf
+mehr, lässt laufende Jobs bis zu 25 s zu Ende laufen (Compose gewährt 30 s) und schließt die
+Datenbankverbindung erst danach. Läufe, die trotzdem `running` geblieben sind (Absturz, Kill),
+schließt der nächste Start als `failed` mit Klassifikation `interrupted`.
+
+Die Sync-Läufe sind die einzige Diagnose (es gibt keine Logs). Der Worker löscht einmal pro Nacht
+(`SYNC_RUN_RETENTION_CRON`, Standard `50 3 * * *`) Läufe, die älter als
+`SYNC_RUN_RETENTION_DAYS` (Standard 30) sind. Der jüngste erfolgreiche Lauf jeder Quelle bleibt
+unabhängig vom Alter erhalten, weil die API `lastSuccessfulSyncAt` und beim Stundenplan das
+bestätigte Fenster aus ihm liest.
+
 ### 3.3 `apps/mobile` — Flutter
 
 Feature-first, Riverpod für State, go_router für Navigation, dio als HTTP-Client:
@@ -469,7 +482,9 @@ Durchgehende Regeln:
 | E-Mail-Kopfzeilen, begrenzte Inhalte, Adress-/Suchindex, optionale Anhänge         | verschlüsselte `hive_ce`-Box (Retention: 500 Header, 200 Bodies, 100 MiB)                            |
 | Antragsentwürfe, eingereichte Vorgänge, **Statuslinks**                            | verschlüsselte `hive_ce`-Box `campus_requests_secure_v1` (Schlüssel `campus_requests_secure_key_v1`) |
 | Hochgeladene Nachweise inkl. **Kopie des Studierendenausweises**                   | verschlüsselte `hive_ce`-Box `campus_request_files_v1` (Schlüssel `campus_request_files_key_v1`)     |
-| Aufgabenliste                                                                      | `hive_ce`, rein lokal, ohne Netz                                                                     |
+| Aufgabenliste                                                                      | verschlüsselte `hive_ce`-Box `campus_todos_secure_v1` (Schlüssel `todos.key.v1`)                     |
+| Gemerkte Events                                                                    | verschlüsselte `hive_ce`-Box `campus_saved_events_secure_v1` (Schlüssel `savedEvents.key.v1`)        |
+| Eigene Chat-Hintergrundbilder                                                      | Dateien im App-Support-Ordner, unter iOS vom Gerätebackup ausgenommen                                |
 | News, Kanäle, Kontakte, Mensadaten, Kalender-/Stundenplanfenster                   | `hive_ce` (Inhaltscache; 128 Einträge/20 MiB, Namespace-LRU, 90-Tage-Fenster-Retention)              |
 | Kanal-Abos, Kalenderquellen einschließlich Exchange-Opt-in, Sprache, Theme, Mensa  | `SharedPreferences` (kleine Skalare)                                                                 |
 | Benachrichtigungs-Opt-in und Kategorieschalter                                     | `SharedPreferences` (vier kleine Skalare)                                                            |
@@ -481,6 +496,26 @@ Sie ist **gerätegebunden** (`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`)
 gelangt in ein Gerätebackup oder den iCloud-Schlüsselbund und lässt sich auf einem anderen
 Gerät wiederherstellen. Der Preis ist bewusst gewählt — beim Gerätewechsel werden die Konten
 erneut angemeldet. Ein Test verhindert, dass eine einzelne Stelle wieder eigene Optionen setzt.
+
+Aufgabenliste und gemerkte Events lagen bis Dezember 2026 in unverschlüsselten Boxen
+(`campus_todos_v1`, `campus_saved_events_v1`), die unter iOS auch ins Gerätebackup gingen. Beim
+ersten Öffnen kopiert die App sie in die verschlüsselten Boxen, markiert die Kopie und löscht die
+alte Box; ein fehlgeschlagenes Löschen wird beim nächsten Öffnen nachgeholt, ohne erneut zu
+kopieren (`apps/mobile/lib/core/cache/encrypted_user_box.dart`). Hive verschlüsselt nur Werte,
+nicht die Schlüssel der Einträge: Gemerkte Events stehen deshalb unter einem HMAC-SHA-256 der
+Event-Referenz mit einem zufälligen Salz, das selbst verschlüsselt in der Box liegt, und die Box
+wird nach dem Umschlüsseln verdichtet, damit die alten Schlüssel aus der Datei verschwinden. Weil
+der Boxschlüssel gerätegebunden ist, beginnen beide Listen nach der Wiederherstellung eines
+iOS-Backups auf einem anderen Gerät leer. Eigene Chat-Hintergrundbilder sind unter iOS vor dem
+ersten Bild vom Backup ausgenommen (`isExcludedFromBackup`); ohne diese Ausnahme speichert die App
+kein Bild. Android erlaubt für die App ohnehin kein Backup.
+
+Die Klartextregeln der Plattformen (iOS ATS, Android `usesCleartextTraffic=false`) gelten nur für
+deren eigene Netzwerkschichten. dio und enough_mail verbinden sich über `dart:io`, das keine der
+beiden Regeln erreicht. Jeder Client lehnt Klartext deshalb selbst ab, bevor etwas gesendet wird:
+die Campus-API (außer zu diesem Gerät während der Entwicklung), die Exchange-Sitzung, Moodle,
+Nextcloud, Talk, die Prüfungsportale, das Antragsportal und Mail. Die Tests dazu stehen in
+`apps/mobile/test/core/network/cleartext_refusal_test.dart` und den dort genannten Dateien.
 
 Der Mailcache nutzt `campus_mail_cache_secure_v2`; sein gerätegebundener Schlüssel
 `mail.cache.key.v2` liegt im Keychain/Keystore. Beim Upgrade wird der unverschlüsselte
@@ -567,8 +602,10 @@ Zwei getrennte Jobs, beide über `WEBUNTIS_ENABLED` schaltbar (Default `false`):
 - **Gruppenkatalog** (`WEBUNTIS_GROUP_SYNC_CRON`, Default `0 2 * * *`) — eine Gruppe wird erst
   nach einem **vollständig** erfolgreichen Katalogimport deaktiviert, nie aufgrund eines Teillaufs.
   Derselbe Lauf pflegt transaktional die Semester↔Gruppen-Zuordnung für
-  `GET /v1/timetable/periods`; eine verdächtig leere Semesterantwort lässt den letzten guten Stand
-  vollständig unangetastet.
+  `GET /v1/timetable/periods`. Ein Schuljahr mit leerem Katalog (WebUntis listet das nächste
+  Schuljahr Wochen, bevor es Klassen hat) wird übersprungen: Seine Gruppen und Zuordnungen bleiben
+  unverändert, die übrigen Schuljahre werden trotzdem aktualisiert. Erst wenn kein Schuljahr eine
+  Klasse liefert, endet der Lauf als `empty` und lässt den letzten guten Stand vollständig unangetastet.
 - **Einträge** (`WEBUNTIS_ENTRY_SYNC_CRON`, Default `15 2 * * *`) — die öffentliche Ansicht
   verlangt inzwischen genau eine Klasse pro Request. Der Worker lädt die Klassen aller Schuljahre,
   die das Zeitfenster schneiden, und übernimmt die Ergebnisse erst nach einem vollständigen Lauf.
@@ -657,9 +694,10 @@ Digest ihres Multi-Plattform-Index gepinnt, nicht nur über den Tag; Tag und Dig
 gemeinsam geändert. Alle Dienste der Server-Compose-Dateien laufen mit `no-new-privileges`, ohne
 Linux-Capabilities (`cap_drop: [ALL]`) und auf einem schreibgeschützten Root-Dateisystem. Schreiben
 dürfen sie nur in ihre Volumes und in begrenzte `tmpfs`-Verzeichnisse: `/tmp` überall, zusätzlich
-`/opt/app/.tmp` im CMS und das Socket-Verzeichnis von Postgres. Allein der Postgres-Container
-erhält zurück, was sein Entrypoint braucht, um Daten- und Socket-Verzeichnis dem Benutzer
-`postgres` zu übergeben (`CHOWN`, `DAC_OVERRIDE`, `FOWNER`, `SETGID`, `SETUID`). Geprüft mit der
+`/opt/app/.tmp` im CMS und das Socket-Verzeichnis von Postgres. Auch Postgres läuft von Anfang an
+als Benutzer `postgres` (`user: postgres`) statt mit einem Root-Entrypoint und braucht damit keine
+einzige Capability mehr; geprüft mit dem gepinnten Image auf einem frischen Volume und auf einem,
+das noch mit Root-Entrypoint angelegt wurde (Daten bleiben erhalten). Geprüft mit der
 Server-Compose-Datei und lokal gebauten Images: Erstinitialisierung und Neustart der Datenbank,
 `db-init`, Migration, API, Worker, CMS mit Bild-Upload samt Bildvarianten, `rooms-sync --dry-run`
 und der Testdaten-Dry-Run.
@@ -750,6 +788,14 @@ speichert den Hash der zufälligen Installationskennung. Die App aktualisiert di
 sichtbarer Beiträge nach einer Auswahl und während der Anzeige alle fünf Sekunden. Der
 Schreibzugang liegt außerhalb der öffentlichen API-Dokumentation. Die Installationskennung
 identifiziert die Auswahl und kann von einem eigenen HTTP-Client nachgebildet werden.
+
+Weil jede neue Kennung eine Zeile anlegt, nimmt ein Beitrag höchstens
+`POST_ENGAGEMENT_MAX_PER_POST` Reaktionen an (Standard 10.000, ein Mehrfaches der erwarteten 3.000
+Studierenden), jede Umfrage ebenso viele Stimmen. Darüber hinaus antwortet die API neuen Kennungen
+mit `409 ENGAGEMENT_LIMIT_REACHED`; bereits gezählte Installationen können ihre Auswahl weiter
+ändern oder zurücknehmen. Die Grenze zählt Installationen, keine Adressen: Studierende hinter einer
+gemeinsamen Campus-NAT-Adresse bremst sie nicht. Die Schreibgrenze pro Adresse am Edge ist aus
+demselben Grund großzügig bemessen (30 Anfragen pro Sekunde, Burst 300).
 
 Der Worker entfernt einmal pro Nacht (`POST_ENGAGEMENT_CLEANUP_CRON`, Standard `40 3 * * *`;
 abschaltbar mit `POST_ENGAGEMENT_CLEANUP_ENABLED=false`) die Reaktionen und Stimmen von Beiträgen,

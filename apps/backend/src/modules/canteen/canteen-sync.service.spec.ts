@@ -1,4 +1,5 @@
 import { Prisma } from '../../generated/prisma/client';
+import { SYNC_TRANSACTION } from '../../prisma/sync-transaction';
 import { Env } from '../../config/env.schema';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CanteenSyncService } from './canteen-sync.service';
@@ -76,11 +77,10 @@ function harness(
       createMany: jest.fn().mockResolvedValue({ count: 0 }),
     },
   };
-  const prisma = {
-    $transaction: jest.fn(async (operation: (transaction: typeof tx) => Promise<number>) =>
-      operation(tx),
-    ),
-  } as unknown as PrismaService;
+  const transaction = jest.fn(async (operation: (transaction: typeof tx) => Promise<number>) =>
+    operation(tx),
+  );
+  const prisma = { $transaction: transaction } as unknown as PrismaService;
 
   const service = new CanteenSyncService(prisma, {} as MeineMensaClient, {} as Env) as unknown as {
     persist: (
@@ -91,10 +91,21 @@ function harness(
     ) => Promise<number>;
   };
 
-  return { service, tx };
+  return { service, tx, transaction };
 }
 
 describe('CanteenSyncService persistence boundary', () => {
+  // Prisma gives an interactive transaction 5 s by default. A busy database
+  // (a vacuum, the API's reads) pushed a fortnight of menus past that: rolled
+  // back, so nothing was lost, but the menu stayed stale until the next tick.
+  it('gives its transaction the time a busy database needs', async () => {
+    const { service, transaction } = harness();
+
+    await service.persist('canteen-id', [meal(123)], []);
+
+    expect(transaction).toHaveBeenCalledWith(expect.any(Function), SYNC_TRANSACTION);
+  });
+
   it('preserves meals on dates with blank-name placeholders while withdrawing confirmed meals', async () => {
     const { service, tx } = harness();
 

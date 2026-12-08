@@ -88,30 +88,38 @@ class MoodleFileDownloaderImpl implements MoodleFileDownloader {
       throw _classify(error, cancel);
     }
 
+    // Dio keeps reading a streamed body it handed out until its request is
+    // canceled, so every answer refused from here on cancels it: a refused
+    // or oversized file must not go on loading in the background.
+    Never refuse(MoodleFailureKind kind) {
+      cancelToken.cancel('refused');
+      throw MoodleFailure(kind);
+    }
+
     final int status = response.statusCode ?? 0;
     if (status >= 300 && status < 400) {
-      throw const MoodleFailure(MoodleFailureKind.tlsOrHostRejected);
+      refuse(MoodleFailureKind.tlsOrHostRejected);
     }
     if (status == 401 || status == 403 || status == 404) {
-      throw const MoodleFailure(MoodleFailureKind.permissionDenied);
+      refuse(MoodleFailureKind.permissionDenied);
     }
     if (status >= 500) {
-      throw const MoodleFailure(MoodleFailureKind.serviceUnavailable);
+      refuse(MoodleFailureKind.serviceUnavailable);
     }
     if (status < 200 || status >= 300) {
-      throw const MoodleFailure(MoodleFailureKind.downloadFailed);
+      refuse(MoodleFailureKind.downloadFailed);
     }
 
     final int? contentLength = int.tryParse(
       response.headers.value(Headers.contentLengthHeader) ?? '',
     );
     if (contentLength != null && contentLength > maxBytes) {
-      throw const MoodleFailure(MoodleFailureKind.fileTooLarge);
+      refuse(MoodleFailureKind.fileTooLarge);
     }
 
     final ResponseBody? body = response.data;
     if (body == null) {
-      throw const MoodleFailure(MoodleFailureKind.downloadFailed);
+      refuse(MoodleFailureKind.downloadFailed);
     }
 
     final BytesBuilder builder = BytesBuilder(copy: false);
@@ -122,7 +130,7 @@ class MoodleFileDownloaderImpl implements MoodleFileDownloader {
         }
         builder.add(chunk);
         if (builder.length > maxBytes) {
-          throw const MoodleFailure(MoodleFailureKind.fileTooLarge);
+          refuse(MoodleFailureKind.fileTooLarge);
         }
         if (contentLength != null && contentLength > 0) {
           onProgress?.call(builder.length / contentLength);
@@ -133,9 +141,11 @@ class MoodleFileDownloaderImpl implements MoodleFileDownloader {
     } on MoodleFailure {
       rethrow;
     } on MoodleDownloadCancelled {
+      cancelToken.cancel('canceled');
       rethrow;
     } catch (error) {
       // Any transport error mid-stream: discard the partial buffer.
+      cancelToken.cancel('failed');
       throw _classify(error, cancel);
     }
     if (cancel?.isCancelled ?? false) throw const MoodleDownloadCancelled();

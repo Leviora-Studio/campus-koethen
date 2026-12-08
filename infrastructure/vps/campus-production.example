@@ -111,6 +111,11 @@ STRAPI_RETRY_ATTEMPTS=2
 # daylight-saving transitions.
 WORKER_TIME_ZONE=Europe/Berlin
 
+# Days a sync run's record is kept (the runs are the only diagnostics; there
+# are no logs). The newest successful run of each source is always kept.
+SYNC_RUN_RETENTION_DAYS=30
+SYNC_RUN_RETENTION_CRON="50 3 * * *"
+
 # Synthetic rows and the global user-test disclosure must stay off in PROD.
 USER_TEST_DATA_ENABLED=false
 
@@ -171,6 +176,11 @@ SPORTS_USER_AGENT=course-list-sync
 # no longer publishes. It deletes only on a complete, non-empty post list.
 POST_ENGAGEMENT_CLEANUP_ENABLED=true
 POST_ENGAGEMENT_CLEANUP_CRON="40 3 * * *"
+# A post takes at most this many reactions, and each of its polls this many
+# votes. Installation IDs are chosen by the client; the ceiling bounds the rows
+# any client can add. It counts installations, not addresses, so students
+# behind one campus NAT address are not limited by it.
+POST_ENGAGEMENT_MAX_PER_POST=10000
 
 # --- Public Google calendars via public ICS -------------------------------
 # No Google credential is required. Public calendar definitions are maintained

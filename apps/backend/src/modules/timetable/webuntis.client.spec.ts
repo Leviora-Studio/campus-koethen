@@ -55,6 +55,31 @@ describe('WebUntisClient', () => {
     return fetchMock;
   };
 
+  // Two calls that started together both measured the distance to the same
+  // last request, slept for the same time and then asked at the same moment.
+  it('keeps its distance between calls that start together', async () => {
+    const years =
+      '[{"id":49,"name":"2026/2026","dateRange":{"start":"2026-04-07","end":"2026-09-30"}}]';
+    const startedAt: number[] = [];
+    stubFetch(async () => {
+      startedAt.push(Date.now());
+      return jsonResponse(years);
+    });
+    const client = new WebUntisClient(makeEnv({ WEBUNTIS_REQUEST_SPACING_MS: '60' }));
+
+    await Promise.all([
+      client.fetchSchoolYears(),
+      client.fetchSchoolYears(),
+      client.fetchSchoolYears(),
+    ]);
+
+    expect(startedAt).toHaveLength(3);
+    const sorted = [...startedAt].sort((a, b) => a - b);
+    // A timer may fire a millisecond early.
+    expect(sorted[1]! - sorted[0]!).toBeGreaterThanOrEqual(59);
+    expect(sorted[2]! - sorted[1]!).toBeGreaterThanOrEqual(59);
+  });
+
   describe('request shaping', () => {
     it('reads the public school-year list without a year header', async () => {
       let seen: RequestInit = {};

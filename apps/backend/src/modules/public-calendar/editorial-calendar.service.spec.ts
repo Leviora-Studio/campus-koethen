@@ -3,6 +3,7 @@ import { StrapiClient } from '../strapi/strapi.client';
 import { PublicCalendarService } from './public-calendar.service';
 import { PostsService } from '../posts/posts.service';
 import { Env } from '../../config/env.schema';
+import { campusDayEnd, campusDayStart } from '../../common/time/campus-date';
 
 const locale = { requestedLocale: 'de' as const, resolvedLocale: 'de' as const };
 const calendar = {
@@ -66,6 +67,40 @@ describe('editorial calendars', () => {
       expect.any(Date),
       {},
     );
+  });
+  // All-day entries are civil dates at UTC midnight; the range starts at the
+  // Berlin midnight an hour earlier. The entry of the day before ended after
+  // that instant and was served on the first day of the range.
+  it('serves the all-day entries of the requested days only', async () => {
+    const { service, get } = fixture();
+    const allDay = (slug: string, start: string, end: string) => ({
+      ...appointment,
+      slug,
+      title: slug,
+      start,
+      end,
+      allDay: true,
+    });
+    get.mockImplementation(async (path: string) => ({
+      data: path.includes('calendar-entries')
+        ? [
+            allDay('day-before', '2026-11-15T00:00:00Z', '2026-11-16T00:00:00Z'),
+            allDay('first-day', '2026-11-16T00:00:00Z', '2026-11-17T00:00:00Z'),
+            allDay('last-day', '2026-11-17T00:00:00Z', '2026-11-18T00:00:00Z'),
+            allDay('day-after', '2026-11-18T00:00:00Z', '2026-11-19T00:00:00Z'),
+          ]
+        : [calendar],
+      meta: { pagination: { pageCount: 1 } },
+    }));
+
+    const result = await service.events(
+      ['demo'],
+      campusDayStart('2026-11-16'),
+      campusDayEnd('2026-11-17'),
+      locale,
+    );
+
+    expect(result.events.map((e) => e.title)).toEqual(['first-day', 'last-day']);
   });
   it('serves the location of a calendar and keeps calendars whose location is unusable', async () => {
     const { service, get } = fixture();

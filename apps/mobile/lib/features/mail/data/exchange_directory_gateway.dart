@@ -86,6 +86,8 @@ class ExchangeDirectoryGateway implements MailDirectoryGateway {
       throw const MailFailure(MailFailureKind.invalidCredentials);
     } on EwsDeadlineExceeded {
       throw const MailFailure(MailFailureKind.timeout);
+    } on EwsEndpointRefused {
+      throw const MailFailure(MailFailureKind.tls);
     } on DioException catch (error) {
       throw MailFailure(switch (error.type) {
         DioExceptionType.connectionTimeout ||

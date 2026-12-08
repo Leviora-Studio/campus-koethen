@@ -1,6 +1,7 @@
 import { Logger } from '@nestjs/common';
 import { validateEnv } from '../../config/env.schema';
 import { PrismaService } from '../../prisma/prisma.service';
+import { SYNC_TRANSACTION } from '../../prisma/sync-transaction';
 import { ConditionalHeaders, IcsClientError, IcsFetchResult } from './google-public-ics.client';
 import { PublicCalendarSyncService } from './public-calendar-sync.service';
 
@@ -437,6 +438,15 @@ describe('PublicCalendarSyncService lifecycle', () => {
     expect(outcome.status).toBe('success');
     expect(store.calendar(SLUG)['operationalStatus']).toBe('ready');
   }
+
+  it('gives the catalogue transaction the time a busy database needs', async () => {
+    const transaction = jest.spyOn(store, '$transaction');
+    strapi.de = [strapiEntry()];
+
+    await sync.syncCatalog();
+
+    expect(transaction).toHaveBeenCalledWith(expect.any(Function), SYNC_TRANSACTION);
+  });
 
   describe('description and location flags (B-01)', () => {
     it('re-parses an unchanged feed after the flags were switched off, despite a 304', async () => {

@@ -2,8 +2,14 @@
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
 import 'dart:convert';
+import 'dart:math';
+
+import 'package:crypto/crypto.dart';
 
 import 'package:hive_ce_flutter/hive_flutter.dart';
+
+import '../../../core/cache/encrypted_box.dart';
+import '../../../core/cache/encrypted_user_box.dart';
 
 import '../domain/saved_event_snapshot.dart';
 
@@ -34,27 +40,47 @@ abstract interface class SavedEventsStore {
 }
 
 class HiveSavedEventsStore implements SavedEventsStore {
+  /// The list lives in an encrypted box whose key is held by the
+  /// keychain/keystore; the earlier plaintext box is moved into it once
+  /// ([openEncryptedUserBox]). [box] replaces all of that in tests.
   factory HiveSavedEventsStore({
     Box<String>? box,
     Future<void> Function()? initializeHive,
-    Future<Box<String>> Function(String name)? openBox,
-  }) => HiveSavedEventsStore._(
-    box,
-    initializeHive ?? (() => Hive.initFlutter()),
-    openBox ?? ((String name) => Hive.openBox<String>(name)),
-  );
+  }) {
+    final EncryptedBox encrypted = EncryptedBox(
+      boxName: boxName,
+      keyStorageKey: keyStorageKey,
+      initializeHive: initializeHive,
+      // User data, not a cache: an unopenable box is kept for a retry.
+      discardUnreadable: false,
+    );
+    return HiveSavedEventsStore._(
+      box,
+      () => openEncryptedUserBox(
+        encrypted,
+        legacy: const PlaintextBox(legacyBoxName),
+      ),
+    );
+  }
 
-  HiveSavedEventsStore._(this._box, this._initializeHive, this._openBox);
+  HiveSavedEventsStore._(this._box, this._openBox);
 
-  static const String boxName = 'campus_saved_events_v1';
+  static const String boxName = 'campus_saved_events_secure_v1';
+  static const String keyStorageKey = 'savedEvents.key.v1';
+
+  /// The plaintext box of earlier versions.
+  static const String legacyBoxName = 'campus_saved_events_v1';
   static const String _itemsKey = 'items';
   static const String _schemaKey = '_schema';
-  static const String _schemaVersion = '2';
+  static const String _schemaVersion = '3';
   static const String _eventPrefix = 'event.';
 
+  /// The random secret behind the entry keys. A value, so it is encrypted.
+  static const String _saltKey = '_keySalt';
+
   Box<String>? _box;
-  final Future<void> Function() _initializeHive;
-  final Future<Box<String>> Function(String name) _openBox;
+  List<int>? _salt;
+  final Future<Box<String>> Function() _openBox;
   Future<Box<String>>? _readyFuture;
 
   Future<Box<String>> _ready() async {
@@ -76,32 +102,81 @@ class HiveSavedEventsStore implements SavedEventsStore {
     return box;
   }
 
+  /// Reads the key secret, or creates one; `true` when it is new.
+  Future<bool> _loadSalt(Box<String> box) async {
+    final String? stored = box.get(_saltKey);
+    if (stored != null) {
+      final List<int> salt = base64Decode(stored);
+      if (salt.length != 32) throw const FormatException('Invalid key salt');
+      _salt = salt;
+      return false;
+    }
+    final Random random = Random.secure();
+    final List<int> salt = List<int>.generate(32, (_) => random.nextInt(256));
+    await box.put(_saltKey, base64Encode(salt));
+    _salt = salt;
+    return true;
+  }
+
   Future<Box<String>> _open() async {
     if (_box != null && _box!.isOpen) return _box!;
     try {
-      await _initializeHive();
-      _box = await _openBox(boxName);
+      _box = await _openBox();
       return _box!;
     } catch (error) {
       throw SavedEventsStoreFailure(SavedEventsStoreOperation.open, error);
     }
   }
 
+  /// Brings every entry under its opaque key.
+  ///
+  /// Hive encrypts values, not keys. Schema 2 kept each snapshot under
+  /// `event.<eventRef>`, which showed which events someone saved to anyone
+  /// reading the file, and schema 1 kept one list. Both are rewritten under
+  /// keyed hashes of the reference ([_eventKey]), and the box is compacted
+  /// so the old keys leave the file's log too. A new secret (first open, or
+  /// one lost) re-keys every entry as well.
   Future<void> _migrate(Box<String> box) async {
     try {
-      if (box.get(_schemaKey) == _schemaVersion) return;
-      final String? legacy = box.get(_itemsKey);
-      final List<SavedEventSnapshot> snapshots = legacy == null
-          ? const <SavedEventSnapshot>[]
-          : _decodeSnapshots(legacy);
-      await box.putAll(<String, String>{
-        for (final SavedEventSnapshot snapshot in snapshots)
+      final bool newSalt = await _loadSalt(box);
+      final String? schema = box.get(_schemaKey);
+      if (schema == _schemaVersion && !newSalt) return;
+      final Map<String, SavedEventSnapshot> byRef =
+          <String, SavedEventSnapshot>{};
+      final String? list = box.get(_itemsKey);
+      // A list left behind by schema 2's own cleanup is stale.
+      if (list != null && schema == null) {
+        for (final SavedEventSnapshot snapshot in _decodeSnapshots(list)) {
+          byRef[snapshot.eventRef] = snapshot;
+        }
+      }
+      final List<String> oldKeys = <String>[
+        for (final Object? key in box.keys)
+          if (key is String && key.startsWith(_eventPrefix)) key,
+      ];
+      for (final String key in oldKeys) {
+        final SavedEventSnapshot? snapshot = SavedEventSnapshot.fromJson(
+          jsonDecode(box.get(key) ?? ''),
+        );
+        if (snapshot == null) {
+          throw const FormatException('Invalid saved event');
+        }
+        byRef[snapshot.eventRef] = snapshot;
+      }
+      final Map<String, String> entries = <String, String>{
+        for (final SavedEventSnapshot snapshot in byRef.values)
           _eventKey(snapshot.eventRef): jsonEncode(snapshot.toJson()),
+      };
+      await box.putAll(<String, String>{
+        ...entries,
         _schemaKey: _schemaVersion,
       });
-      try {
-        await box.delete(_itemsKey);
-      } catch (_) {}
+      await box.deleteAll(<String>[
+        _itemsKey,
+        for (final String key in oldKeys)
+          if (!entries.containsKey(key)) key,
+      ]);
+      await box.compact();
     } catch (error) {
       if (error is SavedEventsStoreFailure) rethrow;
       throw SavedEventsStoreFailure(SavedEventsStoreOperation.migrate, error);
@@ -186,7 +261,15 @@ class HiveSavedEventsStore implements SavedEventsStore {
     }
   }
 
-  static String _eventKey(String eventRef) => '$_eventPrefix$eventRef';
+  /// An entry's key: a keyed hash of its reference, so the key says nothing
+  /// without the secret, which is itself encrypted.
+  String _eventKey(String eventRef) {
+    final List<int> digest = Hmac(
+      sha256,
+      _salt!,
+    ).convert(utf8.encode(eventRef)).bytes;
+    return '$_eventPrefix${base64Url.encode(digest).replaceAll('=', '')}';
+  }
 
   static List<SavedEventSnapshot> _decodeSnapshots(String raw) {
     final Object? decoded = jsonDecode(raw);

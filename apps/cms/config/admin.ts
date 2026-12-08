@@ -15,6 +15,13 @@ const config = ({ env }: Core.Config.Shared.ConfigParams): Core.Config.Admin => 
   secrets: {
     encryptionKey: env('ENCRYPTION_KEY')!,
   },
+  // Strapi AI sends content to a provider outside this deployment (AGENTS.md
+  // §3), and its upload dialog puts several files into one request, which the
+  // per-request body limit in config/middlewares.ts would refuse. Strapi's
+  // default is on; a license alone would switch it on.
+  ai: {
+    enabled: false,
+  },
   flags: {
     // The survey reports answers to Strapi's analytics service (AGENTS.md §3).
     nps: env.bool('FLAG_NPS', false),

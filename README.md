@@ -170,6 +170,7 @@ docs/                          Produkt-, Architektur- und Betriebsdokumentation
 | [community-groups.md](docs/community-groups.md)                   | Community-Gruppen über Nextcloud Talk (direkt vom Gerät)        |
 | [requests.md](docs/requests.md)                                   | Feedback direkt und Link zum Finanzantragsportal                |
 | [local-development.md](docs/local-development.md)                 | Lokaler Stack, Schritt für Schritt                              |
+| [operations.md](docs/operations.md)                               | Betrieb ohne Logs: Startfehler, Sync-Läufe, Sicherung           |
 | [content-editor-guide.md](docs/content-editor-guide.md)           | Handbuch für die Redaktion in Strapi                            |
 | [legal/dependency-licenses.md](docs/legal/dependency-licenses.md) | Lizenzbewertung der Abhängigkeiten                              |
 | [adr/](docs/adr/)                                                 | Langlebige Architekturentscheidungen                            |
@@ -236,7 +237,8 @@ cd apps/mobile
 flutter gen-l10n && dart format --output=none --set-exit-if-changed . \
   && flutter analyze --fatal-infos --fatal-warnings && flutter test
 
-# Prüft die gesperrten Dart-Abhängigkeiten gegen die OSV-Datenbank.
+# Prüft die gesperrten Dart-Abhängigkeiten und die Android-Bibliotheken des
+# Release-Builds (android/app/gradle.lockfile) gegen die OSV-Datenbank.
 # Braucht Netz und scheitert bewusst, wenn die Prüfung selbst nicht laufen
 # kann — ein nicht ausgeführtes Audit darf nicht wie ein sauberes aussehen.
 dart run tool/audit_dependencies.dart
@@ -244,8 +246,9 @@ dart run tool/audit_dependencies.dart
 
 Die CI führt zusätzlich aus: Prisma-Migrationen gegen ein echtes PostgreSQL, den Abgleich von
 [`packages/openapi/openapi.json`](packages/openapi/openapi.json) gegen den Code, einen Secret-Scan,
-ein Dependency-Audit für Node **und** Dart sowie Greps gegen hartkodierte UI-Texte und gegen jede
-Verwendung von `food.image_url`. Nach einem vollständig grünen Lauf auf `main` oder einem
+ein Dependency-Audit für Node, Dart **und** die Android-Bibliotheken, die Prüfung, dass
+`android/app/gradle.lockfile` zu den Plugins passt, sowie Greps gegen hartkodierte UI-Texte und
+gegen jede Verwendung von `food.image_url`. Nach einem vollständig grünen Lauf auf `main` oder einem
 Version-Tag baut [`.github/workflows/images.yml`](.github/workflows/images.yml) die Backend- und
 CMS-Images für `linux/amd64`, prüft sie vor der Veröffentlichung mit Trivy und veröffentlicht sie
 mit SBOM und Provenance unter `ghcr.io/leviora-studio/campus-koethen/{backend,cms}`. Zusätzlich

@@ -47,8 +47,8 @@ dependencies:
   # Annotations for pure-Dart domain models (@immutable)
   meta: ^1.15.0
 
-  # Formatting / i18n
-  intl: any
+  # Formatting / i18n. flutter_localizations requires the same range.
+  intl: ^0.20.3
 
   # Safe OS actions for links
   url_launcher: ^6.3.2
@@ -67,7 +67,7 @@ dependencies:
   # App version for the About screen
   package_info_plus: ^10.2.2
   # PDFium paints AcroForm fields in filled PDFs on Android and iOS.
-  pdfrx: 3.4.2
+  pdfrx: ^3.5.0
   html: ^0.15.6
   dio_cookie_manager: ^3.5.0
   cookie_jar: ^4.0.9
@@ -82,9 +82,7 @@ dependencies:
   flutter_local_notifications: ^23.0.4
   timezone: ^0.11.1
   flutter_timezone: ^5.1.0
-  # 9.1 builds with AGP's built-in Kotlin, which this project keeps off while
-  # home_widget still applies the Kotlin Gradle plugin; move both together.
-  app_settings: ">=9.0.0 <9.1.0"
+  app_settings: ^9.1.0
   # Native Android/iOS home-screen widget bridge. The widget UI itself remains
   # native; this only writes local payloads and requests a refresh.
   home_widget: ^0.10.0
@@ -93,7 +91,7 @@ dependencies:
   # as the cropped picture sent to Nextcloud Talk.
   image_picker: ^1.2.4
   # Local QR rendering and camera scan through ZXing-C++.
-  flutter_zxing: 4.0.1
+  flutter_zxing: ^4.1.0
 
   # Material and Cupertino widgets, standalone since Flutter 3.47; the
   # libraries bundled with the SDK are deprecated from 3.50.

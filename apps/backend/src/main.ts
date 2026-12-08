@@ -2,6 +2,7 @@ import { VersioningType } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { Express } from 'express';
 import { AppModule } from './app.module';
+import { exitOnBootFailure, NEST_BOOT_OPTIONS } from './common/boot/boot-failure';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { RequestHeadLimitedExpressAdapter } from './common/http/request-head-limit';
 import { createResponseCompression } from './common/http/response-compression';
@@ -12,9 +13,11 @@ import { setupOpenApiDocs } from './openapi';
 
 async function bootstrap(): Promise<void> {
   // Node's 16 KiB head limit is below the longest filter list the API accepts.
-  const app = await NestFactory.create(AppModule, new RequestHeadLimitedExpressAdapter(), {
-    logger: false,
-  });
+  const app = await NestFactory.create(
+    AppModule,
+    new RequestHeadLimitedExpressAdapter(),
+    NEST_BOOT_OPTIONS,
+  );
 
   const env = app.get<Env>(ENV);
 
@@ -52,4 +55,4 @@ async function bootstrap(): Promise<void> {
   await app.listen(env.PORT, env.HOST);
 }
 
-void bootstrap().catch(() => process.exit(1));
+void bootstrap().catch(exitOnBootFailure('Campus API'));

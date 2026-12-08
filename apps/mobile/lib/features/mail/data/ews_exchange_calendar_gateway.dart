@@ -88,6 +88,10 @@ class EwsExchangeCalendarGateway implements ExchangeCalendarGateway {
       throw const ExchangeCalendarFailure(
         ExchangeCalendarFailureKind.invalidResponse,
       );
+    } on EwsEndpointRefused {
+      throw const ExchangeCalendarFailure(
+        ExchangeCalendarFailureKind.tlsOrHostRejected,
+      );
     } on DioException catch (error) {
       throw _mapDio(error);
     }

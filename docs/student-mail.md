@@ -212,6 +212,11 @@ Optional prüft ein gerätelokaler Job im Hintergrund auf neue IMAP-Nachrichten.
 JobScheduler (Android) und BGAppRefreshTask (iOS) bestimmen den Ausführungszeitpunkt.
 Der Hinweis führt direkt zum Posteingang und zeigt weder Namen noch Betreff, Inhalt
 oder Nachrichtenkennung. IMAP IDLE bleibt die Live-Verbindung im Vordergrund.
+Der Job läuft ohne die App und kennt deren Sperre nicht. Lehnt der Server ein Passwort ab,
+merkt er sich deshalb im Keychain/Keystore einen SHA-256-Fingerabdruck von Adresse und Passwort
+(nie das Passwort selbst) und meldet sich mit genau diesen Zugangsdaten nicht erneut an. Eine
+erneute Anmeldung, eine Passwortänderung oder ein gelungener Sync in der App heben das auf; die App
+fordert den Job nur nach einem Sync an, der sich anmelden konnte.
 Details stehen in [notifications.md](notifications.md).
 
 ## Optionaler Exchange-Kalender

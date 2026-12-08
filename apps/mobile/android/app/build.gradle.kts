@@ -114,6 +114,17 @@ dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }
 
+// Every library the release build ships is locked in gradle.lockfile, so a
+// plugin update cannot bring in a different native library unnoticed: the
+// release build uses exactly the locked versions, and a library missing from
+// the lockfile fails it. CI rewrites it from the plugins and fails on any
+// difference, and its dependency audit checks the locked versions against
+// OSV. After a Flutter or plugin update, refresh it in android/ with
+// `./gradlew :app:dependencies --configuration releaseRuntimeClasspath --write-locks`.
+configurations.matching { it.name == "releaseRuntimeClasspath" }.configureEach {
+    resolutionStrategy.activateDependencyLocking()
+}
+
 kotlin {
     compilerOptions {
         jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17

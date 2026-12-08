@@ -421,6 +421,8 @@ class MailSyncController extends Notifier<MailSyncStatus> {
 
       if (accountController.isSessionCurrent(generation)) {
         ref.read(mailCredentialsRejectionProvider.notifier).clear();
+        // The password works again, so the background check may use it.
+        unawaited(ref.read(mailLoginRejectionMarkerProvider).clear());
         state = MailSyncStatus(isSyncing: false, lastSyncedAt: DateTime.now());
       }
     } catch (error) {

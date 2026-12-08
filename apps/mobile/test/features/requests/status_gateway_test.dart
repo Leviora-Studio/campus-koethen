@@ -17,6 +17,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/fake_gremio.dart';
 import '../../support/fake_bytes_adapter.dart';
+import '../../support/paced_body.dart';
 
 (GremioStatusGateway, FakeGremioAdapter) _build(
   FakeGremioResponse Function(RequestOptions) handler, {
@@ -304,6 +305,58 @@ void main() {
         );
       },
     );
+
+    group('an answer that is refused stops arriving', () {
+      // Dio keeps reading a streamed body it handed out until its request is
+      // canceled. A document turned away before or while it is read must not
+      // go on loading in the background.
+      Future<DocumentResult> fetchPaced(
+        PacedBody body,
+        int status, {
+        int? length,
+      }) {
+        final Dio dio = Dio()
+          ..httpClientAdapter = PacedAdapter(
+            (_) => body.response(status, 'application/pdf', length: length),
+          );
+        return CaseDocumentDownloader(dio: dio, baseUrl: kFakeBaseUrl).fetch(
+          url: '$kFakeBaseUrl/file.pdf',
+          filename: 'x.pdf',
+          mimeType: 'application/pdf',
+        );
+      }
+
+      for (final int status in <int>[302, 404, 503]) {
+        test('a document answered $status', () async {
+          final PacedBody body = PacedBody();
+          final DocumentResult result = await fetchPaced(body, status);
+          expect(
+            result,
+            status == 302 ? isA<DocumentRefused>() : isA<DocumentUnavailable>(),
+          );
+          expect(await body.stoppedAfterRefusal(), isTrue);
+        });
+      }
+
+      test('a document that declares too many bytes', () async {
+        final PacedBody body = PacedBody();
+        final DocumentResult result = await fetchPaced(
+          body,
+          200,
+          length: 26 * 1024 * 1024,
+        );
+        expect(result, isA<DocumentTooLarge>());
+        expect(await body.stoppedAfterRefusal(), isTrue);
+      });
+
+      test('a document that grows past the limit while it arrives', () async {
+        // 32 MiB on offer without a declared length: refused at 25 MiB.
+        final PacedBody body = PacedBody(chunks: 512);
+        final DocumentResult result = await fetchPaced(body, 200);
+        expect(result, isA<DocumentTooLarge>());
+        expect(await body.stoppedAfterRefusal(), isTrue);
+      });
+    });
 
     test('never puts the URL in a failure reason', () async {
       final DocumentResult result =

@@ -1,9 +1,11 @@
 // Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { ApiError } from '../../common/errors/api-error';
+import { ENV } from '../../config/app-config.module';
+import type { Env } from '../../config/env.schema';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PostsService } from './posts.service';
 
@@ -25,6 +27,7 @@ export class PostEngagementService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly posts: PostsService,
+    @Inject(ENV) private readonly env: Env,
   ) {}
 
   async read(slugs: string[], installation: string | undefined) {
@@ -87,11 +90,22 @@ export class PostEngagementService {
       return;
     }
 
-    await this.prisma.$executeRaw`
+    // An installation already counted always changes its reaction; a new
+    // one is only taken while the post is below its ceiling. Concurrent new
+    // installations can pass the count together, so the ceiling may be
+    // exceeded by a handful of rows, never without bound.
+    const written = await this.prisma.$executeRaw`
       INSERT INTO "post_reactions" ("postSlug", "installation", "emoji")
-      VALUES (${postSlug}, ${installation}, ${emoji})
+      SELECT ${postSlug}, ${installation}, ${emoji}
+      WHERE EXISTS (
+          SELECT 1 FROM "post_reactions"
+          WHERE "postSlug" = ${postSlug} AND "installation" = ${installation}
+        )
+        OR (SELECT count(*) FROM "post_reactions" WHERE "postSlug" = ${postSlug})
+          < ${this.env.POST_ENGAGEMENT_MAX_PER_POST}
       ON CONFLICT ("postSlug", "installation") DO UPDATE SET "emoji" = EXCLUDED."emoji"
     `;
+    if (written === 0) throw new ApiError('ENGAGEMENT_LIMIT_REACHED');
   }
 
   async vote(postSlug: string, installation: string, pollKey: string, optionKey: string) {
@@ -101,11 +115,22 @@ export class PostEngagementService {
     if (poll?.key !== pollKey || !poll.options.some((option) => option.key === optionKey)) {
       throw new ApiError('VALIDATION_FAILED');
     }
-    await this.prisma.$executeRaw`
+    // The same ceiling as for reactions, per poll.
+    const written = await this.prisma.$executeRaw`
       INSERT INTO "post_poll_votes" ("postSlug", "pollKey", "installation", "optionKey")
-      VALUES (${postSlug}, ${pollKey}, ${installation}, ${optionKey})
+      SELECT ${postSlug}, ${pollKey}, ${installation}, ${optionKey}
+      WHERE EXISTS (
+          SELECT 1 FROM "post_poll_votes"
+          WHERE "postSlug" = ${postSlug} AND "pollKey" = ${pollKey}
+            AND "installation" = ${installation}
+        )
+        OR (
+          SELECT count(*) FROM "post_poll_votes"
+          WHERE "postSlug" = ${postSlug} AND "pollKey" = ${pollKey}
+        ) < ${this.env.POST_ENGAGEMENT_MAX_PER_POST}
       ON CONFLICT ("postSlug", "pollKey", "installation")
       DO UPDATE SET "optionKey" = EXCLUDED."optionKey"
     `;
+    if (written === 0) throw new ApiError('ENGAGEMENT_LIMIT_REACHED');
   }
 }

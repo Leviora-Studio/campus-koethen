@@ -4,15 +4,14 @@
 import 'package:campus_koethen/core/text/html_content.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// Runs [work] and fails when it takes longer than a linear pass may.
-T _quick<T>(T Function() work, {Duration limit = const Duration(seconds: 2)}) {
-  final Stopwatch watch = Stopwatch()..start();
-  final T result = work();
-  expect(
-    watch.elapsed,
-    lessThan(limit),
-    reason: 'any course editor writes this HTML; it must not stall a sync',
-  );
+import '../../support/parse_time.dart';
+
+/// Runs [work] and fails when it takes longer than a linear pass may:
+/// [parses] parses of 42 kB of ordinary HTML (see `parse_time.dart`). Any
+/// course editor writes this HTML; it must not stall a sync.
+T _quick<T>(T Function() work, {int parses = 400}) {
+  late T result;
+  expectWithinReferenceParses(() => result = work(), parses: parses);
   return result;
 }
 
@@ -31,7 +30,7 @@ void main() {
       // two seconds and a gigabyte.
       final String text = _quick(
         () => htmlToSafeText(_multiplying),
-        limit: const Duration(seconds: 1),
+        parses: 200,
       );
 
       expect(text, startsWith('x'));
@@ -54,12 +53,12 @@ void main() {
       // Each removed on its own shifted all its siblings after it: the
       // square of their number, for every field of every course.
       final String source = '<p>a</p>${'<style></style>' * 12000}<p>b</p>';
-      const Duration moment = Duration(milliseconds: 120);
+      const int moment = 75;
 
       // The first parse of a run warms up the parser.
       htmlToSafeText('<p>a</p>${'<style></style>' * 1000}<p>b</p>');
-      expect(_quick(() => htmlToSafeText(source), limit: moment), 'a\nb');
-      expect(_quick(() => htmlLinkTargets(source), limit: moment), isEmpty);
+      expect(_quick(() => htmlToSafeText(source), parses: moment), 'a\nb');
+      expect(_quick(() => htmlLinkTargets(source), parses: moment), isEmpty);
     });
 
     test('a long encoding of a MathML annotation is read in a moment', () {

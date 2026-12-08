@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { isAllowedAttachmentType, isAllowedMediaType, publicMediaUrl } from '../media/media.path';
-import { campusDayStart, campusToday } from '../../common/time/campus-date';
+import { allDayMarkers, campusDayStart, campusToday } from '../../common/time/campus-date';
 import { computeEventKey } from './public-calendar.service';
 import { PublicCalendarEventDto } from './public-calendar.types';
 
@@ -140,5 +140,21 @@ export function mergeCalendarEntries(entries: PublicCalendarEventDto[]): PublicC
   }
   return [...kept.values()].sort(
     (a, b) => a.start.localeCompare(b.start) || a.id.localeCompare(b.id),
+  );
+}
+
+/** Whether an entry falls within [from, to]: a timed one by its instants, an all-day one by its civil days. */
+export function overlapsCampusRange(
+  entry: Pick<PublicCalendarEventDto, 'start' | 'end' | 'allDay'>,
+  from: Date,
+  to: Date,
+): boolean {
+  if (!entry.allDay) {
+    return Date.parse(entry.start) <= to.getTime() && Date.parse(entry.end) > from.getTime();
+  }
+  const days = allDayMarkers(from, to);
+  return (
+    Date.parse(entry.start) < days.endExclusive.getTime() &&
+    Date.parse(entry.end) > days.start.getTime()
   );
 }

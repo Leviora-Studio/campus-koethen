@@ -16,6 +16,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/fake_bytes_adapter.dart';
+import '../../support/paced_body.dart';
 
 const String _moodleFile =
     'https://moodle.hs-anhalt.de/webservice/pluginfile.php/1/mod_resource/content/1/uebung1.pdf';
@@ -148,6 +149,63 @@ void main() {
           .download(token: 'tok', fileUrl: _moodleFile, fileName: 'liar.bin'),
       throwsA(const MoodleFailure(MoodleFailureKind.fileTooLarge)),
     );
+  });
+
+  group('an answer that is refused stops arriving', () {
+    // Dio keeps reading a streamed body it handed out until its request is
+    // canceled. A file turned away before or while it is read must not go
+    // on loading in the background.
+    MoodleFileDownloaderImpl paced(PacedBody body, int status, {int? length}) {
+      final Dio dio = Dio()
+        ..httpClientAdapter = PacedAdapter(
+          (_) => body.response(status, 'application/pdf', length: length),
+        );
+      return MoodleFileDownloaderImpl(dio: dio, maxBytes: 1024 * 1024);
+    }
+
+    for (final (int status, MoodleFailureKind kind)
+        in <(int, MoodleFailureKind)>[
+          (404, MoodleFailureKind.permissionDenied),
+          (503, MoodleFailureKind.serviceUnavailable),
+          (418, MoodleFailureKind.downloadFailed),
+        ]) {
+      test('a file answered $status', () async {
+        final PacedBody body = PacedBody();
+        await expectLater(
+          paced(
+            body,
+            status,
+          ).download(token: 'tok', fileUrl: _moodleFile, fileName: 'a.pdf'),
+          throwsA(MoodleFailure(kind)),
+        );
+        expect(await body.stoppedAfterRefusal(), isTrue);
+      });
+    }
+
+    test('a file that declares too many bytes', () async {
+      final PacedBody body = PacedBody();
+      await expectLater(
+        paced(
+          body,
+          200,
+          length: 1024 * 1024 + 1,
+        ).download(token: 'tok', fileUrl: _moodleFile, fileName: 'a.pdf'),
+        throwsA(const MoodleFailure(MoodleFailureKind.fileTooLarge)),
+      );
+      expect(await body.stoppedAfterRefusal(), isTrue);
+    });
+
+    test('a file that grows past the limit while it arrives', () async {
+      final PacedBody body = PacedBody(chunks: 64);
+      await expectLater(
+        paced(
+          body,
+          200,
+        ).download(token: 'tok', fileUrl: _moodleFile, fileName: 'a.pdf'),
+        throwsA(const MoodleFailure(MoodleFailureKind.fileTooLarge)),
+      );
+      expect(await body.stoppedAfterRefusal(), isTrue);
+    });
   });
 
   test('a redirect is refused and the token is not replayed', () async {

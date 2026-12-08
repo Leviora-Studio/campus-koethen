@@ -5,13 +5,16 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/documents/document_share_service.dart';
 import '../../nextcloud/application/nextcloud_account_controller.dart';
 import '../../nextcloud/domain/nextcloud_account.dart';
 import '../../nextcloud/domain/nextcloud_gateway.dart';
 import '../../notifications/application/notification_providers.dart';
 import '../../notifications/domain/notification_category.dart';
 import '../domain/talk_failure.dart';
+import 'community_controllers.dart';
 import 'community_providers.dart';
+import 'talk_status_controller.dart';
 
 /// Login and logout of the community groups (`docs/community-groups.md`
 /// § 6.2): Login Flow v2 in the system browser, the issued app password only
@@ -104,7 +107,7 @@ class TalkAccountController extends AsyncNotifier<NextcloudAccount?> {
         await _revokeQuietly(credential);
         return;
       }
-      ref.read(talkSessionGenerationProvider.notifier).advance();
+      _advanceSession();
       state = AsyncData<NextcloudAccount?>(credential.toAccount());
     } catch (error, stackTrace) {
       final TalkFailure failure = talkFailureOf(error);
@@ -166,7 +169,7 @@ class TalkAccountController extends AsyncNotifier<NextcloudAccount?> {
     } catch (_) {
       failure ??= const TalkFailure(TalkFailureKind.secureStorageUnavailable);
     }
-    ref.read(talkSessionGenerationProvider.notifier).advance();
+    _advanceSession();
     // Hints already delivered still show sender and text in the notification
     // centre; they belong to the session that just ended. Best effort: the
     // platform may refuse, and a refusal must not fail the logout.
@@ -175,6 +178,8 @@ class TalkAccountController extends AsyncNotifier<NextcloudAccount?> {
           .read(notificationGatewayProvider)
           .removeDelivered(NotificationCategory.talkMessage);
     } catch (_) {}
+    // A chat file shared from the app left a plaintext copy. Never fails.
+    unawaited(ref.read(sharedDocumentCopiesCleanerProvider)());
     state = const AsyncData<NextcloudAccount?>(null);
     if (failure != null) throw failure;
   }
@@ -208,6 +213,23 @@ class TalkAccountController extends AsyncNotifier<NextcloudAccount?> {
     try {
       await ref.read(talkCredentialStoreProvider).clear();
     } catch (_) {}
+  }
+
+  /// Riverpod hands a provider's last value on through the reload a session
+  /// change starts, and through that reload's error. The chats, sections and
+  /// status of the session that ends are emptied first, so nothing of them
+  /// can show up under the next account, possibly another person's.
+  void _advanceSession() {
+    if (ref.read(talkRoomsControllerProvider.exists)) {
+      ref.read(talkRoomsControllerProvider.notifier).forgetSession();
+    }
+    if (ref.read(chatFoldersControllerProvider.exists)) {
+      ref.read(chatFoldersControllerProvider.notifier).forgetSession();
+    }
+    if (ref.read(talkOwnStatusProvider.exists)) {
+      ref.read(talkOwnStatusProvider.notifier).forgetSession();
+    }
+    ref.read(talkSessionGenerationProvider.notifier).advance();
   }
 }
 

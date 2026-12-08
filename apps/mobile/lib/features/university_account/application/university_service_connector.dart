@@ -5,7 +5,10 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/documents/document_share_service.dart';
 import '../../grades/application/grade_account_controller.dart';
+import '../../grades/application/grades_controller.dart';
+import '../../grades/domain/grade_credentials.dart';
 import '../../mail/application/mail_account_controller.dart';
 import '../../moodle/application/moodle_account_controller.dart';
 import '../../moodle/domain/moodle_failure.dart';
@@ -169,14 +172,53 @@ class _GradesUniversityServiceAdapter implements UniversityServiceAdapter {
   const _GradesUniversityServiceAdapter(this._ref);
   final Ref _ref;
 
+  /// A changed password for the account already set up here is checked
+  /// against its own portal only. Setup looks for a portal again and starts
+  /// with an empty report, which would cost a legacy account its grades.
+  ///
+  /// A failed read of the account state is read once more first: a keychain
+  /// hiccup stays in the provider until something reads again. An account
+  /// whose state still cannot be read is set up again, as before.
   @override
   Future<void> connect(
     UniversityIdentity identity, {
     String? displayName,
   }) async {
-    await _ref
-        .read(gradeAccountControllerProvider.notifier)
-        .signIn(username: identity.username, password: identity.password);
+    GradeAccountState? account;
+    try {
+      account = await _ref.read(gradeAccountControllerProvider.future);
+    } catch (_) {
+      _ref.invalidate(gradeAccountControllerProvider);
+      try {
+        account = await _ref.read(gradeAccountControllerProvider.future);
+      } catch (_) {
+        account = null;
+      }
+    }
+    // Read after the state: a new read may have rebuilt the controller.
+    final GradeAccountController controller = _ref.read(
+      gradeAccountControllerProvider.notifier,
+    );
+    final String? current = account?.username;
+    if (current != null &&
+        current.toLowerCase() ==
+            normalizeUsername(identity.username).toLowerCase()) {
+      await controller.reauthenticate(password: identity.password);
+      _reloadShownGrades();
+      return;
+    }
+    await controller.signIn(
+      username: identity.username,
+      password: identity.password,
+    );
+  }
+
+  /// An open grades list may still show the rejected password. Unlike setup,
+  /// a new password leaves the account state as it was, so the list is loaded
+  /// again here, as the password dialog on the grades screen does.
+  void _reloadShownGrades() {
+    if (!_ref.read(gradesControllerProvider.exists)) return;
+    _ref.read(gradesControllerProvider.notifier).refresh().ignore();
   }
 
   @override
@@ -194,6 +236,7 @@ class _GradesUniversityServiceAdapter implements UniversityServiceAdapter {
     await _ref
         .read(gradeAccountControllerProvider.notifier)
         .reauthenticate(password: password);
+    _reloadShownGrades();
     return username;
   }
 
@@ -711,12 +754,18 @@ class UniversityServiceConnector {
       });
 
   /// Explicit `−`: uses the service's canonical verified wipe and deliberately
-  /// leaves the central identity untouched.
-  Future<void> disconnect(DirectService service) => _ref
-      .read(universityServiceOperationGateProvider)
-      .run<void>(
-        () => _ref.read(universityServiceAdapterProvider(service)).disconnect(),
-      );
+  /// leaves the central identity untouched. The copies of shared documents
+  /// go as well, even when the wipe fails: one may be this service's.
+  Future<void> disconnect(DirectService service) =>
+      _ref.read(universityServiceOperationGateProvider).run<void>(() async {
+        try {
+          await _ref
+              .read(universityServiceAdapterProvider(service))
+              .disconnect();
+        } finally {
+          unawaited(_ref.read(sharedDocumentCopiesCleanerProvider)());
+        }
+      });
 }
 
 final Provider<UniversityServiceConnector> universityServiceConnectorProvider =

@@ -71,9 +71,19 @@ class CaseDocumentDownloader {
     final GremioOrigin? origin = _origin;
     if (origin == null || !origin.allows(url)) return const DocumentRefused();
 
+    // Dio keeps reading a streamed body it handed out until its request is
+    // canceled, so every answer refused below cancels it: a refused or
+    // oversized document must not go on loading in the background.
+    final CancelToken cancelToken = CancelToken();
+    DocumentResult refuse(DocumentResult result) {
+      cancelToken.cancel('refused');
+      return result;
+    }
+
     try {
       final Response<ResponseBody> response = await _dio.get<ResponseBody>(
         url,
+        cancelToken: cancelToken,
         options: Options(
           // Keep the response as a stream. ResponseType.bytes would buffer the
           // entire body before the limit below can inspect it, making the limit
@@ -92,20 +102,20 @@ class CaseDocumentDownloader {
         // A redirect could be legitimate, but we cannot verify where it leads
         // without following it. Refusing is the safe answer for a request that
         // carries a token.
-        return const DocumentRefused();
+        return refuse(const DocumentRefused());
       }
-      if (status != 200) return DocumentUnavailable('http-$status');
+      if (status != 200) return refuse(DocumentUnavailable('http-$status'));
 
       final int? declaredLength = int.tryParse(
         response.headers.value(Headers.contentLengthHeader) ?? '',
       );
       if (declaredLength != null && declaredLength > kMaxInMemoryPreviewBytes) {
-        return const DocumentTooLarge();
+        return refuse(const DocumentTooLarge());
       }
 
       final ResponseBody? body = response.data;
       if (body == null) {
-        return const DocumentUnavailable('empty-body');
+        return refuse(const DocumentUnavailable('empty-body'));
       }
 
       final BytesBuilder builder = BytesBuilder(copy: false);
@@ -113,13 +123,14 @@ class CaseDocumentDownloader {
         await for (final Uint8List chunk in body.stream) {
           if (builder.length + chunk.length > kMaxInMemoryPreviewBytes) {
             // Returning from an await-for cancels the subscription, so no later
-            // chunk is pulled and no over-limit body is accumulated in memory.
-            return const DocumentTooLarge();
+            // chunk is pulled and no over-limit body is accumulated in memory;
+            // the request is canceled so the transfer itself stops too.
+            return refuse(const DocumentTooLarge());
           }
           builder.add(chunk);
         }
       } catch (_) {
-        return const DocumentUnavailable('stream');
+        return refuse(const DocumentUnavailable('stream'));
       }
 
       final Uint8List bytes = builder.takeBytes();
@@ -136,8 +147,9 @@ class CaseDocumentDownloader {
         ),
       );
     } on DioException catch (error) {
-      // A type name, never the URL.
-      return DocumentUnavailable('dio-${error.type.name}');
+      // A 5xx is thrown here with its body already being read; a type name,
+      // never the URL.
+      return refuse(DocumentUnavailable('dio-${error.type.name}'));
     }
   }
 

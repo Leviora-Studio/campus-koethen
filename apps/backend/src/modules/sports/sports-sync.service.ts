@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
+import { SYNC_TRANSACTION } from '../../prisma/sync-transaction';
 import { AnnyCatalog, AnnyClient, AnnySourceError } from './anny.client';
 import {
   SportsCardRecord,
@@ -185,8 +186,8 @@ export class SportsSyncService {
 
         return goneOffers.count + goneCards.count;
       },
-      // About 75 small upserts; generous, but bounded.
-      { timeout: 30_000 },
+      // About 75 small upserts.
+      SYNC_TRANSACTION,
     );
   }
 

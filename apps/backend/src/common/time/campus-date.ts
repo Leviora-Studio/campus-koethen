@@ -89,3 +89,17 @@ export function campusDayStart(isoDay: string): Date {
 export function campusDayEnd(isoDay: string): Date {
   return new Date(campusDayStart(addCalendarDays(isoDay, 1)).getTime() - 1);
 }
+
+/**
+ * The civil days a range of campus instants covers, as the UTC-midnight
+ * markers all-day dates are stored with. An all-day row overlaps the range
+ * when it starts before `endExclusive` and ends after `start`. The range's
+ * own bounds are Berlin midnights, an hour or two before those markers, and
+ * would take in the all-day event of the day before.
+ */
+export function allDayMarkers(from: Date, to: Date): { start: Date; endExclusive: Date } {
+  return {
+    start: new Date(`${campusToday(from)}T00:00:00.000Z`),
+    endExclusive: new Date(`${addCalendarDays(campusToday(to), 1)}T00:00:00.000Z`),
+  };
+}

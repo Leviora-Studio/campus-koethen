@@ -100,6 +100,47 @@ void main() {
       expect(c.read(moodleAccountControllerProvider).value, isNull);
     });
 
+    // Disconnecting advanced the session first, so the overview rebuilt
+    // for the account still shown as connected and read the cache before
+    // the wipe reached it. The old courses and deadlines went back into the
+    // home widget and the reminders, and stayed there if the wipe failed.
+    test(
+      'the overview shows nothing of an account being disconnected',
+      () async {
+        final tokens = InMemoryMoodleTokenStore()..token = _token;
+        final cache = InMemoryMoodleCacheStore()
+          ..courses = <MoodleCourse>[course(1)]
+          ..deadlines = <MoodleDeadline>[deadline(1)]
+          ..clearGate = Completer<void>();
+        final c = _container(
+          api: FakeMoodleApiClient(),
+          tokens: tokens,
+          cache: cache,
+          clock: MutableClock(t0),
+        );
+        await c.read(moodleAccountControllerProvider.future);
+        expect(
+          (await c.read(moodleControllerProvider.future)).deadlines,
+          hasLength(1),
+        );
+
+        final Future<void> disconnecting = c
+            .read(moodleAccountControllerProvider.notifier)
+            .disconnect();
+        await pumpEventQueue();
+
+        final MoodleOverviewState during = await c.read(
+          moodleControllerProvider.future,
+        );
+        expect(during.courses, isEmpty);
+        expect(during.deadlines, isEmpty);
+
+        cache.clearGate!.complete();
+        await disconnecting;
+        expect(c.read(moodleAccountControllerProvider).value, isNull);
+      },
+    );
+
     test('a failed account-switch cache wipe never leaves the old Moodle account shown as connected', () async {
       final api = FakeMoodleApiClient()
         ..siteInfo = const MoodleSiteInfo(userId: 8, username: 'second');

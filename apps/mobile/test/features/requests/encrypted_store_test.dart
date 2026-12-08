@@ -67,6 +67,11 @@ class RecordingBox implements EncryptedBox {
     return entries.keys.toList();
   }
 
+  /// The protocol under test never opens the Hive box itself.
+  @override
+  Future<Never> boxChecked() async =>
+      throw UnsupportedError('RecordingBox has no Hive box');
+
   @override
   Future<void> deleteChecked(String key) async {
     if (unavailable) throw const EncryptedBoxUnavailable();

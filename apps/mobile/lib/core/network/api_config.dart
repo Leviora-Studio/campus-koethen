@@ -12,11 +12,17 @@ abstract final class ApiConfig {
   ///
   /// The plaintext localhost default is for development only. It used to be
   /// accepted silently in any build: a release without `--dart-define` started
-  /// against `http://localhost:3000`, where the platform's own cleartext rules
-  /// (iOS ATS, Android's cleartext default) block every request — so an
+  /// against `http://localhost:3000`, where nothing answers on a phone — so an
   /// unconfigured build did not announce itself, it just failed at everything
   /// (S-11). [isConfigured] and [configurationProblem] make that state
   /// visible instead.
+  ///
+  /// The platforms' cleartext rules (iOS ATS, Android's
+  /// `usesCleartextTraffic=false`) do not protect this connection: dio talks
+  /// through `dart:io` sockets, which neither rule reaches. What keeps it off
+  /// plain HTTP is this app's own code: the release build check of
+  /// `API_BASE_URL`, [validateBaseUrl] and the guard in `ApiClient`, which
+  /// refuses plain HTTP to any host other than this device.
   static const String baseUrl = String.fromEnvironment(
     'API_BASE_URL',
     defaultValue: _developmentDefault,
@@ -83,7 +89,7 @@ abstract final class ApiConfig {
       return ApiConfigProblem.malformed;
     }
 
-    final bool isLoopback = _isLoopback(uri.host);
+    final bool isLoopback = isLoopbackHost(uri.host);
     if (isLoopback && !allowLoopback) {
       return uri.scheme == 'http'
           ? ApiConfigProblem.insecureScheme
@@ -101,7 +107,9 @@ abstract final class ApiConfig {
   /// True when this build has a usable Campus API address.
   static bool get isConfigured => configurationProblem == null;
 
-  static bool _isLoopback(String host) =>
+  /// Whether [host] names this device. Plain HTTP to it never leaves the
+  /// device.
+  static bool isLoopbackHost(String host) =>
       host == 'localhost' || host == '127.0.0.1' || host == '::1';
 
   /// Versioned base path of all content endpoints.

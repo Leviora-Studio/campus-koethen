@@ -33,12 +33,12 @@ services:
       timeout: 5s
       retries: 10
       start_period: 10s
+    # Same hardening as infrastructure/vps/compose.yaml: the postgres user
+    # from the start, no root process and no capability.
+    user: postgres
     security_opt:
       - no-new-privileges:true
-    # Same hardening as infrastructure/vps/compose.yaml: the entrypoint needs
-    # exactly these capabilities to hand its directories to postgres.
     cap_drop: [ALL]
-    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
     read_only: true
     tmpfs:
       - /var/run/postgresql:size=1m
@@ -197,6 +197,8 @@ services:
       STRAPI_TIMEOUT_MS: ${STRAPI_TIMEOUT_MS:-10000}
       STRAPI_RETRY_ATTEMPTS: ${STRAPI_RETRY_ATTEMPTS:-2}
       WORKER_TIME_ZONE: ${WORKER_TIME_ZONE:-UTC}
+      SYNC_RUN_RETENTION_DAYS: ${SYNC_RUN_RETENTION_DAYS:-}
+      SYNC_RUN_RETENTION_CRON: ${SYNC_RUN_RETENTION_CRON:-50 3 * * *}
       PUBLIC_CALENDAR_ENABLED: ${PUBLIC_CALENDAR_ENABLED:-false}
       PUBLIC_CALENDAR_CATALOG_SYNC_CRON: ${PUBLIC_CALENDAR_CATALOG_SYNC_CRON:-*/10 * * * *}
       PUBLIC_CALENDAR_EVENT_SYNC_CRON: ${PUBLIC_CALENDAR_EVENT_SYNC_CRON:-*/10 * * * *}

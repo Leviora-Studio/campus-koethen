@@ -4,6 +4,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { ENV } from '../../config/app-config.module';
 import { Env } from '../../config/env.schema';
 import { PrismaService } from '../../prisma/prisma.service';
+import { SYNC_TRANSACTION } from '../../prisma/sync-transaction';
 import { StrapiClient, StrapiListResponse } from '../strapi/strapi.client';
 import {
   GooglePublicIcsClient,
@@ -225,7 +226,7 @@ export class PublicCalendarSyncService {
             await tx.publicCalendarEvent.deleteMany({ where: { calendarId: before.id } });
           }
         }
-      });
+      }, SYNC_TRANSACTION);
 
       // Only after a complete, non-empty success may a calendar that Strapi no
       // longer publishes be retired. It is deactivated, never deleted. Rows
@@ -678,110 +679,107 @@ export class PublicCalendarSyncService {
     },
   ): Promise<number | null> {
     const calendarId = shape.id;
-    return this.prisma.$transaction(
-      async (tx) => {
-        const claimed = await tx.publicCalendar.updateMany({ where: shape, data: status });
-        if (claimed.count === 0) return null;
+    return this.prisma.$transaction(async (tx) => {
+      const claimed = await tx.publicCalendar.updateMany({ where: shape, data: status });
+      if (claimed.count === 0) return null;
 
-        const keptKeys = events.map((event) => event.occurrenceKey);
-        const now = new Date();
+      const keptKeys = events.map((event) => event.occurrenceKey);
+      const now = new Date();
 
-        const stored = await tx.publicCalendarEvent.findMany({
-          where: { calendarId, occurrenceKey: { in: keptKeys } },
-          select: {
-            id: true,
-            occurrenceKey: true,
-            uid: true,
-            recurrenceId: true,
-            sequence: true,
-            title: true,
-            description: true,
-            location: true,
-            startsAt: true,
-            endsAt: true,
-            allDay: true,
-            status: true,
-            sourceUpdatedAt: true,
-          },
-        });
-        const storedByKey = new Map(stored.map((row) => [row.occurrenceKey, row]));
+      const stored = await tx.publicCalendarEvent.findMany({
+        where: { calendarId, occurrenceKey: { in: keptKeys } },
+        select: {
+          id: true,
+          occurrenceKey: true,
+          uid: true,
+          recurrenceId: true,
+          sequence: true,
+          title: true,
+          description: true,
+          location: true,
+          startsAt: true,
+          endsAt: true,
+          allDay: true,
+          status: true,
+          sourceUpdatedAt: true,
+        },
+      });
+      const storedByKey = new Map(stored.map((row) => [row.occurrenceKey, row]));
 
-        const toCreate: ParsedEvent[] = [];
-        const toUpdate: ParsedEvent[] = [];
-        const unchangedIds: string[] = [];
+      const toCreate: ParsedEvent[] = [];
+      const toUpdate: ParsedEvent[] = [];
+      const unchangedIds: string[] = [];
 
-        for (const event of events) {
-          const row = storedByKey.get(event.occurrenceKey);
-          if (!row) {
-            toCreate.push(event);
-          } else if (PublicCalendarSyncService.occurrenceChanged(row, event)) {
-            toUpdate.push(event);
-          } else {
-            unchangedIds.push(row.id);
-          }
+      for (const event of events) {
+        const row = storedByKey.get(event.occurrenceKey);
+        if (!row) {
+          toCreate.push(event);
+        } else if (PublicCalendarSyncService.occurrenceChanged(row, event)) {
+          toUpdate.push(event);
+        } else {
+          unchangedIds.push(row.id);
         }
+      }
 
-        if (toCreate.length > 0) {
-          await tx.publicCalendarEvent.createMany({
-            data: toCreate.map((event) => ({
-              calendarId,
-              occurrenceKey: event.occurrenceKey,
-              uid: event.uid,
-              recurrenceId: event.recurrenceId,
-              sequence: event.sequence,
-              title: event.title,
-              description: event.description,
-              location: event.location,
-              startsAt: event.start,
-              endsAt: event.end,
-              allDay: event.allDay,
-              status: event.status,
-              sourceUpdatedAt: event.sourceUpdatedAt,
-            })),
-          });
-        }
-
-        for (const event of toUpdate) {
-          await tx.publicCalendarEvent.update({
-            where: {
-              calendarId_occurrenceKey: { calendarId, occurrenceKey: event.occurrenceKey },
-            },
-            data: {
-              uid: event.uid,
-              recurrenceId: event.recurrenceId,
-              sequence: event.sequence,
-              title: event.title,
-              description: event.description,
-              location: event.location,
-              startsAt: event.start,
-              endsAt: event.end,
-              allDay: event.allDay,
-              status: event.status,
-              sourceUpdatedAt: event.sourceUpdatedAt,
-              lastSeenAt: now,
-            },
-          });
-        }
-
-        if (unchangedIds.length > 0) {
-          await tx.publicCalendarEvent.updateMany({
-            where: { id: { in: unchangedIds } },
-            data: { lastSeenAt: now },
-          });
-        }
-
-        // Delete only WITHIN the confirmed window and only rows not seen this run.
-        const removed = await tx.publicCalendarEvent.deleteMany({
-          where: {
+      if (toCreate.length > 0) {
+        await tx.publicCalendarEvent.createMany({
+          data: toCreate.map((event) => ({
             calendarId,
-            startsAt: { gte: win.from, lte: win.to },
-            occurrenceKey: { notIn: keptKeys.length > 0 ? keptKeys : ['__none__'] },
+            occurrenceKey: event.occurrenceKey,
+            uid: event.uid,
+            recurrenceId: event.recurrenceId,
+            sequence: event.sequence,
+            title: event.title,
+            description: event.description,
+            location: event.location,
+            startsAt: event.start,
+            endsAt: event.end,
+            allDay: event.allDay,
+            status: event.status,
+            sourceUpdatedAt: event.sourceUpdatedAt,
+          })),
+        });
+      }
+
+      for (const event of toUpdate) {
+        await tx.publicCalendarEvent.update({
+          where: {
+            calendarId_occurrenceKey: { calendarId, occurrenceKey: event.occurrenceKey },
+          },
+          data: {
+            uid: event.uid,
+            recurrenceId: event.recurrenceId,
+            sequence: event.sequence,
+            title: event.title,
+            description: event.description,
+            location: event.location,
+            startsAt: event.start,
+            endsAt: event.end,
+            allDay: event.allDay,
+            status: event.status,
+            sourceUpdatedAt: event.sourceUpdatedAt,
+            lastSeenAt: now,
           },
         });
-        return removed.count;
-      },
-      { timeout: 120_000, maxWait: 10_000 },
-    );
+      }
+
+      if (unchangedIds.length > 0) {
+        await tx.publicCalendarEvent.updateMany({
+          where: { id: { in: unchangedIds } },
+          data: { lastSeenAt: now },
+        });
+      }
+
+      // Delete only WITHIN the confirmed window and only rows not seen this run.
+      const removed = await tx.publicCalendarEvent.deleteMany({
+        where: {
+          calendarId,
+          startsAt: { gte: win.from, lte: win.to },
+          occurrenceKey: { notIn: keptKeys.length > 0 ? keptKeys : ['__none__'] },
+        },
+      });
+      return removed.count;
+    }, SYNC_TRANSACTION);
   }
 
   private async handleEventFailure(
@@ -855,7 +853,7 @@ export class PublicCalendarSyncService {
             await tx.publicCalendarEvent.deleteMany({ where: { calendarId: shape.id } });
           }
           return updated.count;
-        });
+        }, SYNC_TRANSACTION);
         if (claimed === 0) {
           // The catalogue moved the calendar to another source meanwhile: this
           // answer is about the old one and must not touch the new state.

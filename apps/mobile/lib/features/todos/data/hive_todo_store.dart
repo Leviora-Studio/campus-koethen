@@ -5,6 +5,9 @@ import 'dart:convert';
 
 import 'package:hive_ce_flutter/hive_flutter.dart';
 
+import '../../../core/cache/encrypted_box.dart';
+import '../../../core/cache/encrypted_user_box.dart';
+
 import '../domain/todo.dart';
 import '../domain/todo_folder.dart';
 import '../domain/todo_store.dart';
@@ -15,19 +18,36 @@ import '../domain/todo_store.dart';
 /// stable ID so changing one entry does not encode and replace the whole list.
 /// The legacy `items` array is migrated once on first open.
 class HiveTodoStore implements TodoStore {
+  /// The list lives in an encrypted box whose key is held by the
+  /// keychain/keystore; the earlier plaintext box is moved into it once
+  /// ([openEncryptedUserBox]). [box] replaces all of that in tests.
   factory HiveTodoStore({
     Box<String>? box,
     Future<void> Function()? initializeHive,
-    Future<Box<String>> Function(String name)? openBox,
-  }) => HiveTodoStore._(
-    box,
-    initializeHive ?? (() => Hive.initFlutter()),
-    openBox ?? ((String name) => Hive.openBox<String>(name)),
-  );
+  }) {
+    final EncryptedBox encrypted = EncryptedBox(
+      boxName: boxName,
+      keyStorageKey: keyStorageKey,
+      initializeHive: initializeHive,
+      // User data, not a cache: an unopenable box is kept for a retry.
+      discardUnreadable: false,
+    );
+    return HiveTodoStore._(
+      box,
+      () => openEncryptedUserBox(
+        encrypted,
+        legacy: const PlaintextBox(legacyBoxName),
+      ),
+    );
+  }
 
-  HiveTodoStore._(this._box, this._initializeHive, this._openBox);
+  HiveTodoStore._(this._box, this._openBox);
 
-  static const String boxName = 'campus_todos_v1';
+  static const String boxName = 'campus_todos_secure_v1';
+  static const String keyStorageKey = 'todos.key.v1';
+
+  /// The plaintext box of earlier versions.
+  static const String legacyBoxName = 'campus_todos_v1';
   static const String _itemsKey = 'items';
   static const String _foldersKey = 'folders';
   static const String _schemaKey = '_schema';
@@ -35,8 +55,7 @@ class HiveTodoStore implements TodoStore {
   static const String _todoPrefix = 'todo.';
 
   Box<String>? _box;
-  final Future<void> Function() _initializeHive;
-  final Future<Box<String>> Function(String name) _openBox;
+  final Future<Box<String>> Function() _openBox;
   Future<Box<String>>? _readyFuture;
 
   Future<Box<String>> _ready() async {
@@ -61,8 +80,7 @@ class HiveTodoStore implements TodoStore {
   Future<Box<String>> _open() async {
     if (_box != null && _box!.isOpen) return _box!;
     try {
-      await _initializeHive();
-      _box = await _openBox(boxName);
+      _box = await _openBox();
       return _box!;
     } catch (error) {
       throw TodoStoreFailure(TodoStoreOperation.open, error);

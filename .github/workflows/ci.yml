@@ -225,13 +225,50 @@ jobs:
             exit 1
           fi
 
-      - name: Audit Dart dependencies
+      - name: Audit Dart and Android dependencies
         # The Node side has `pnpm audit --audit-level high`; the Dart side had
         # nothing, although `enough_mail`, `dio`, `flutter_secure_storage`,
         # `hive_ce` and `url_launcher` are exactly the packages that touch
-        # credentials and personal content. Same HIGH/CRITICAL threshold, and
-        # a failed audit fails the job rather than passing quietly.
+        # credentials and personal content. The Maven libraries the Android
+        # release build ships are read from android/app/gradle.lockfile. Same
+        # HIGH/CRITICAL threshold, and a failed audit fails the job rather
+        # than passing quietly.
         run: dart run tool/audit_dependencies.dart
+
+  android-lockfile:
+    name: Android — lockfile matches the plugins
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: apps/mobile
+
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+
+      - uses: subosito/flutter-action@fd55f4c5af5b953cc57a2be44cb082c8f6635e8e # v2.21.0
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Resolve dependencies
+        run: flutter pub get
+
+      - name: Write the Gradle wrapper and local.properties
+        # Neither is in the repository; Flutter writes both. Nothing is built.
+        run: flutter build apk --config-only
+
+      - name: Lockfile matches what the plugins resolve to
+        # The dependency audit reads the Android libraries from the lockfile,
+        # so a plugin update that left it unchanged would be audited against
+        # the old versions. Rewrite it from the current plugins and fail on
+        # any difference; the fix is to commit the rewritten file.
+        working-directory: apps/mobile/android
+        run: |
+          ./gradlew --no-daemon --quiet :app:dependencies \
+            --configuration releaseRuntimeClasspath --write-locks > /dev/null
+          git diff --exit-code -- app/gradle.lockfile
 
   security:
     name: Security — secret scan and dependency audit
@@ -300,7 +337,7 @@ jobs:
 
   images:
     name: Publish verified images
-    needs: [backend, map, cms, flutter, security]
+    needs: [backend, map, cms, flutter, android-lockfile, security]
     if: >-
       github.event_name == 'push' &&
       (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/'))

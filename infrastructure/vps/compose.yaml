@@ -23,6 +23,8 @@ x-backend-environment: &backend-environment
   STRAPI_TIMEOUT_MS: ${STRAPI_TIMEOUT_MS:-10000}
   STRAPI_RETRY_ATTEMPTS: ${STRAPI_RETRY_ATTEMPTS:-2}
   WORKER_TIME_ZONE: ${WORKER_TIME_ZONE:-UTC}
+  SYNC_RUN_RETENTION_DAYS: ${SYNC_RUN_RETENTION_DAYS:-}
+  SYNC_RUN_RETENTION_CRON: '${SYNC_RUN_RETENTION_CRON:-50 3 * * *}'
   USER_TEST_DATA_ENABLED: '${USER_TEST_DATA_ENABLED:-false}'
   CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:?Set CORS_ALLOWED_ORIGINS to an explicit comma-separated allowlist}
   # ON by deliberate decision (Erik, LEVIORA-180): the API is a public
@@ -67,6 +69,7 @@ x-backend-environment: &backend-environment
   SPORTS_USER_AGENT: ${SPORTS_USER_AGENT:-}
   POST_ENGAGEMENT_CLEANUP_ENABLED: '${POST_ENGAGEMENT_CLEANUP_ENABLED:-true}'
   POST_ENGAGEMENT_CLEANUP_CRON: '${POST_ENGAGEMENT_CLEANUP_CRON:-40 3 * * *}'
+  POST_ENGAGEMENT_MAX_PER_POST: ${POST_ENGAGEMENT_MAX_PER_POST:-}
   PUBLIC_CALENDAR_ENABLED: '${PUBLIC_CALENDAR_ENABLED:-false}'
   PUBLIC_CALENDAR_HTTP_TIMEOUT_MS: ${PUBLIC_CALENDAR_HTTP_TIMEOUT_MS:-}
   PUBLIC_CALENDAR_RETRY_ATTEMPTS: ${PUBLIC_CALENDAR_RETRY_ATTEMPTS:-}
@@ -111,14 +114,19 @@ services:
       timeout: 5s
       retries: 10
       start_period: 10s
+    # Runs as the image's postgres user from the start (AGENTS.md §3), so no
+    # process in the container is root and it needs no capability at all. The
+    # entrypoint's root step only hands the data and socket directories to
+    # postgres; the named volume already belongs to it, from the image or
+    # from an earlier root start, and the socket tmpfs is world-writable.
+    # Verified with the pinned image on a fresh volume and on one first
+    # initialised the old way.
+    user: postgres
     security_opt:
       - no-new-privileges:true
-    # The image's entrypoint starts as root only to hand the data and socket
-    # directories to the postgres user, then drops to it: exactly these
-    # capabilities, nothing else. The root filesystem is read-only; Postgres
-    # writes only to its volume, its socket directory and /tmp.
+    # The root filesystem is read-only; Postgres writes only to its volume,
+    # its socket directory and /tmp.
     cap_drop: [ALL]
-    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
     read_only: true
     tmpfs:
       - /var/run/postgresql:size=1m

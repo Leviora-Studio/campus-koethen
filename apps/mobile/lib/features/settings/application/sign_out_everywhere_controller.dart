@@ -1,8 +1,11 @@
 // Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/documents/temporary_copies.dart';
 import '../../community/application/talk_account_controller.dart';
 import '../../grades/application/grade_account_controller.dart';
 import '../../mail/application/mail_account_controller.dart';
@@ -65,6 +68,18 @@ class SignOutEverywhereService {
   }
 
   Future<SignOutEverywhereResult> _signOutAllAfterPendingOperations() async {
+    try {
+      return await _signOutServices();
+    } finally {
+      // Copies of shared documents (grade reports, attachments) and of
+      // picked files belong to no single service. They go once every
+      // service has signed out, so a copy written meanwhile goes too. Best
+      // effort and never fails; a large cache is not waited for.
+      unawaited(_ref.read(temporaryPlaintextCopiesCleanerProvider)());
+    }
+  }
+
+  Future<SignOutEverywhereResult> _signOutServices() async {
     final List<DirectServiceSignOutOutcome> outcomes =
         <DirectServiceSignOutOutcome>[];
     for (final DirectService service in DirectService.values) {

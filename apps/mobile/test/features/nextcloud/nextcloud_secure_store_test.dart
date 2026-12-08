@@ -1,6 +1,8 @@
 // Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
+import 'dart:async';
+
 import 'package:campus_koethen/features/nextcloud/data/secure_nextcloud_credential_store.dart';
 import 'package:campus_koethen/features/nextcloud/domain/nextcloud_account.dart';
 import 'package:campus_koethen/features/nextcloud/domain/nextcloud_failure.dart';
@@ -34,7 +36,7 @@ void main() {
 
   test('failed verified write removes every partially written value', () async {
     final _ControlledStorage storage = _ControlledStorage(
-      droppedWrites: <String>{SecureNextcloudCredentialStore.appPasswordKey},
+      droppedWrites: <String>{SecureNextcloudCredentialStore.credentialKey},
     );
 
     await expectLater(
@@ -76,6 +78,81 @@ void main() {
     },
   );
 
+  // The credential was four values written one after another. A read in
+  // between (the Talk notification isolate, a second screen) saw some of
+  // them, took that for a broken credential and deleted all of them: the
+  // login failed and the app password just issued stayed on the server.
+  test(
+    'a read while the credential is written sees all or nothing of it',
+    () async {
+      final _ControlledStorage storage = _ControlledStorage()
+        ..writeGate = Completer<void>();
+      final SecureNextcloudCredentialStore store =
+          SecureNextcloudCredentialStore(storage);
+
+      final Future<void> writing = store.write(_credential);
+      await pumpEventQueue();
+      expect(await store.read(), anyOf(isNull, _credential));
+      expect(storage.deletes, isEmpty);
+
+      storage.writeGate!.complete();
+      await writing;
+      expect(await store.read(), _credential);
+    },
+  );
+
+  test('a credential stored as four values is moved to one', () async {
+    final _ControlledStorage storage = _ControlledStorage(
+      values: <String, String>{
+        SecureNextcloudCredentialStore.serverKey: _credential.server,
+        SecureNextcloudCredentialStore.loginNameKey: _credential.loginName,
+        SecureNextcloudCredentialStore.userIdKey: _credential.userId,
+        SecureNextcloudCredentialStore.appPasswordKey: _credential.appPassword,
+      },
+    );
+
+    expect(await SecureNextcloudCredentialStore(storage).read(), _credential);
+    expect(storage.values.keys, <String>[
+      SecureNextcloudCredentialStore.credentialKey,
+    ]);
+    expect(await SecureNextcloudCredentialStore(storage).read(), _credential);
+  });
+
+  test('an unreadable or foreign stored credential is wiped', () async {
+    for (final String stored in <String>[
+      'not json',
+      '["https://cloud.hs-anhalt.de"]',
+      '{"server":"https://evil.example","loginName":"ab123",'
+          '"userId":"AB123","appPassword":"secret"}',
+    ]) {
+      final _ControlledStorage storage = _ControlledStorage(
+        values: <String, String>{
+          SecureNextcloudCredentialStore.credentialKey: stored,
+        },
+      );
+
+      expect(await SecureNextcloudCredentialStore(storage).read(), isNull);
+      expect(storage.values, isEmpty, reason: stored);
+    }
+  });
+
+  test('the Talk and the Files credential stay apart', () async {
+    final _ControlledStorage storage = _ControlledStorage();
+    const NextcloudCredential talk = NextcloudCredential(
+      server: 'https://cloud.hs-anhalt.de',
+      loginName: 'ab123',
+      userId: 'AB123',
+      appPassword: 'other-app-password',
+    );
+
+    await SecureNextcloudCredentialStore(storage).write(_credential);
+    await SecureNextcloudCredentialStore.talk(storage).write(talk);
+    await SecureNextcloudCredentialStore.talk(storage).clear();
+
+    expect(await SecureNextcloudCredentialStore(storage).read(), _credential);
+    expect(await SecureNextcloudCredentialStore.talk(storage).read(), isNull);
+  });
+
   test(
     'incomplete credential is wiped and a retained secret is reported',
     () async {
@@ -113,6 +190,11 @@ class _ControlledStorage extends FlutterSecureStorage {
   final Set<String> droppedDeletes;
   final bool readFails;
 
+  /// Holds every write back after storing its value until completed, so a
+  /// read in between sees what a slow keystore would show at that moment.
+  Completer<void>? writeGate;
+  final List<String> deletes = <String>[];
+
   @override
   Future<String?> read({
     required String key,
@@ -138,12 +220,15 @@ class _ControlledStorage extends FlutterSecureStorage {
     AppleOptions? mOptions,
     WindowsOptions? wOptions,
   }) async {
-    if (droppedWrites.contains(key)) return;
-    if (value == null) {
-      values.remove(key);
-    } else {
-      values[key] = value;
+    if (!droppedWrites.contains(key)) {
+      if (value == null) {
+        values.remove(key);
+      } else {
+        values[key] = value;
+      }
     }
+    final Completer<void>? gate = writeGate;
+    if (gate != null) await gate.future;
   }
 
   @override
@@ -156,6 +241,7 @@ class _ControlledStorage extends FlutterSecureStorage {
     AppleOptions? mOptions,
     WindowsOptions? wOptions,
   }) async {
+    deletes.add(key);
     if (!droppedDeletes.contains(key)) values.remove(key);
   }
 }

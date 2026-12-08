@@ -3,8 +3,13 @@
 
 import 'dart:typed_data';
 
+import 'package:campus_koethen/core/documents/document_share_service.dart';
+import 'package:campus_koethen/features/community/application/community_controllers.dart';
 import 'package:campus_koethen/features/community/application/community_providers.dart';
 import 'package:campus_koethen/features/community/application/talk_account_controller.dart';
+import 'package:campus_koethen/features/community/application/talk_status_controller.dart';
+import 'package:campus_koethen/features/community/domain/talk_user_status.dart';
+import 'package:campus_koethen/features/community/domain/talk_capabilities.dart';
 import 'package:campus_koethen/features/community/domain/talk_failure.dart';
 import 'package:campus_koethen/features/community/domain/talk_room.dart';
 import 'package:campus_koethen/features/nextcloud/application/nextcloud_account_controller.dart';
@@ -39,8 +44,10 @@ void main() {
   late InMemoryTalkPhotoStore photos;
   late _Launcher launcher;
   late FakeNotificationGateway notifications;
+  late int shareCleanups;
 
   setUp(() {
+    shareCleanups = 0;
     notifications = FakeNotificationGateway();
     talkStore = InMemoryNextcloudCredentialStore();
     filesStore = InMemoryNextcloudCredentialStore();
@@ -60,6 +67,9 @@ void main() {
         nextcloudCredentialStoreProvider.overrideWithValue(filesStore),
         nextcloudLoginLauncherProvider.overrideWithValue(launcher),
         notificationGatewayProvider.overrideWithValue(notifications),
+        sharedDocumentCopiesCleanerProvider.overrideWithValue(
+          () async => shareCleanups++,
+        ),
       ],
     );
     addTearDown(c.dispose);
@@ -168,6 +178,21 @@ void main() {
     },
   );
 
+  // A chat file shared from the app is a plaintext copy outside the
+  // encrypted stores. It stayed until the next share or app start.
+  test('logout removes the copies of shared documents', () async {
+    talkStore.value = demoTalkCredential;
+    photos.failWipe = true;
+    final ProviderContainer c = container();
+    await c.read(talkAccountControllerProvider.future);
+
+    await expectLater(
+      c.read(talkAccountControllerProvider.notifier).disconnect(),
+      throwsA(isA<TalkFailure>()),
+    );
+    expect(shareCleanups, 1);
+  });
+
   test('a photo wipe that cannot confirm is reported', () async {
     talkStore.value = demoTalkCredential;
     photos.failWipe = true;
@@ -238,4 +263,69 @@ void main() {
     expect(launcher.opened, isEmpty);
     expect(talkStore.value, isNull);
   });
+
+  test(
+    'the chats and status of an account that signed out do not surface under '
+    'the next one',
+    () async {
+      // Riverpod hands a value on through a reload and its error. On a shared
+      // device the next person must not see the previous person's chats.
+      final FakeTalkApi api = FakeTalkApi()
+        ..caps = TalkCapabilities(
+          features: demoTalkCapabilities.features,
+          hasUserStatus: true,
+        )
+        ..own = <TalkRoom>[demoRoom('demo0001', 'Demo Konto A')]
+        ..status = const TalkUserStatus(
+          presence: TalkPresence.online,
+          message: 'Demo Status A',
+        );
+      talkStore.value = demoTalkCredential;
+      final ProviderContainer c = ProviderContainer(
+        overrides: [
+          talkCredentialStoreProvider.overrideWithValue(talkStore),
+          talkLoginGatewayProvider.overrideWithValue(gateway),
+          talkLocalStoreProvider.overrideWithValue(local),
+          talkPhotoStoreProvider.overrideWithValue(photos),
+          talkApiProvider.overrideWithValue(api),
+          nextcloudCredentialStoreProvider.overrideWithValue(filesStore),
+          nextcloudLoginLauncherProvider.overrideWithValue(launcher),
+          notificationGatewayProvider.overrideWithValue(notifications),
+        ],
+      );
+      addTearDown(c.dispose);
+      c.listen(talkRoomsControllerProvider, (_, _) {});
+      c.listen(talkOwnStatusProvider, (_, _) {});
+      await c.read(talkAccountControllerProvider.future);
+      await c.read(talkRoomsControllerProvider.future);
+      await c.read(talkOwnStatusProvider.future);
+
+      void expectNothingOfAccountA(String moment) {
+        expect(
+          c.read(talkRoomsControllerProvider).value?.rooms.map((r) => r.token),
+          isNot(contains('demo0001')),
+          reason: moment,
+        );
+        expect(
+          c.read(talkOwnStatusProvider).value?.message,
+          isNot('Demo Status A'),
+          reason: moment,
+        );
+      }
+
+      await c.read(talkAccountControllerProvider.notifier).disconnect();
+      expectNothingOfAccountA('signed out');
+
+      api
+        ..own = <TalkRoom>[demoRoom('demo0002', 'Demo Konto B')]
+        ..status = TalkUserStatus.none;
+      await c.read(talkAccountControllerProvider.notifier).connect();
+      expectNothingOfAccountA('while the next account loads');
+
+      expect(
+        (await c.read(talkRoomsControllerProvider.future)).rooms.single.token,
+        'demo0002',
+      );
+    },
+  );
 }
