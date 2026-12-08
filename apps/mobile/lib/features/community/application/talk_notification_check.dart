@@ -1,6 +1,8 @@
 // Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
+import 'dart:math' as math;
+
 import '../domain/talk_message.dart';
 import '../domain/talk_notification_cursor.dart';
 import '../domain/talk_room.dart';
@@ -38,9 +40,11 @@ int talkNotificationSystemId(int talkNotificationId) {
 ///
 /// * The Nextcloud notifications API already applies the person's settings
 ///   per conversation, so whatever Talk reports is shown.
-/// * Ids already shown are remembered by [seen] (keychain/keystore). The very
-///   first run only records a baseline, so switching the feature on never
-///   floods the lock screen with old hints.
+/// * Ids already shown are remembered by [seen] (keychain/keystore), as long
+///   as their hints are pending, oldest first. The cursor keeps only the
+///   newest; a pending hint older than all it holds was seen before, since
+///   ids only grow. The very first run only records a baseline, so switching
+///   the feature on never floods the lock screen with old hints.
 /// * The check opens no Talk cache: the background engine is a second isolate
 ///   and a Hive box must not be open in two isolates at once. Whether a
 ///   conversation is sensitive comes from [fetchRooms], asked only when there
@@ -71,20 +75,42 @@ Future<int> checkTalkNotifications({
   final List<int>? known = await seen.read();
   final List<TalkNotification> pending = await fetch();
   final Set<int> shownBefore = <int>{...?known};
+  // Ids only grow, and the cursor lets go of the oldest when it is full: a
+  // pending hint older than every id it still holds was seen before.
+  final int? oldestKnown = known == null || known.isEmpty
+      ? null
+      : known.reduce(math.min);
   final List<TalkNotification> fresh =
       pending
-          .where((TalkNotification n) => !shownBefore.contains(n.id))
+          .where(
+            (TalkNotification n) =>
+                !shownBefore.contains(n.id) &&
+                (oldestKnown == null || n.id > oldestKnown),
+          )
           .toList()
         ..sort(
           (TalkNotification a, TalkNotification b) => a.id.compareTo(b.id),
         );
+  // What is remembered: the ids still pending that were seen, now or
+  // before, oldest first — so that the cursor, when full, lets go of the
+  // oldest, and a hint no longer pending does not take a place in it.
+  final Set<int> pendingIds = <int>{
+    for (final TalkNotification n in pending) n.id,
+  };
+  final List<int> remembered = <int>{
+    ...shownBefore.where(pendingIds.contains),
+    for (final TalkNotification n in fresh) n.id,
+  }.toList()..sort();
   if (known == null) {
-    await _writeWhileSignedIn(seen, isCurrent, <int>[
-      for (final TalkNotification n in fresh) n.id,
-    ]);
+    await _writeWhileSignedIn(seen, isCurrent, remembered);
     return 0;
   }
-  if (fresh.isEmpty) return 0;
+  if (fresh.isEmpty) {
+    if (remembered.length < known.length) {
+      await _writeWhileSignedIn(seen, isCurrent, remembered);
+    }
+    return 0;
+  }
 
   final Map<String, TalkRoom> rooms = <String, TalkRoom>{
     for (final TalkRoom r in await _roomsOrNone(fetchRooms)) r.token: r,
@@ -93,10 +119,7 @@ Future<int> checkTalkNotifications({
       ? fresh.sublist(fresh.length - maxPerRun)
       : fresh;
   // Remember first: a crash halfway must not show the same hint again.
-  if (!await _writeWhileSignedIn(seen, isCurrent, <int>[
-    ...known,
-    for (final TalkNotification n in fresh) n.id,
-  ])) {
+  if (!await _writeWhileSignedIn(seen, isCurrent, remembered)) {
     return 0;
   }
   int count = 0;

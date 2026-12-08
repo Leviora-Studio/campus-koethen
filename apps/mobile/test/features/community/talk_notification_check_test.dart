@@ -4,6 +4,7 @@
 import 'dart:io';
 
 import 'package:campus_koethen/features/community/application/talk_notification_check.dart';
+import 'package:campus_koethen/features/community/data/secure_talk_notification_cursor.dart';
 import 'package:campus_koethen/features/community/domain/talk_message.dart';
 import 'package:campus_koethen/features/community/domain/talk_room.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -18,6 +19,15 @@ TalkNotification _n(int id, String token) => TalkNotification(
   message: 'Demo-Inhalt $id',
   objectType: 'chat',
 );
+
+/// Keeps only the newest ids, as the keychain cursor does.
+class _BoundedCursor extends InMemoryTalkNotificationCursor {
+  @override
+  Future<void> write(List<int> ids) async {
+    const int max = SecureTalkNotificationCursor.maxIds;
+    notified = ids.length > max ? ids.sublist(ids.length - max) : ids;
+  }
+}
 
 void main() {
   late InMemoryTalkNotificationCursor store;
@@ -102,6 +112,38 @@ void main() {
       'Demo-Inhalt 19',
     ]);
     expect(store.notified, containsAll(<int>[for (int i = 10; i < 20; i++) i]));
+  });
+
+  test(
+    'more pending hints than the cursor keeps are not shown again',
+    () async {
+      // The keychain cursor keeps only the newest ids; the hints it let go of
+      // are still pending on the server.
+      store = _BoundedCursor();
+      final List<TalkNotification> pending = <TalkNotification>[
+        for (int i = 1; i <= 600; i++) _n(i, 'demoopen'),
+      ];
+      expect(await run(pending), 0);
+
+      final List<TalkNotification> withNew = <TalkNotification>[
+        ...pending,
+        _n(601, 'demoopen'),
+      ];
+      expect(await run(withNew), 1);
+      expect(shown.single.body, 'Demo-Inhalt 601');
+      expect(await run(withNew), 0);
+      expect(await run(withNew), 0);
+      expect(shown, hasLength(1));
+    },
+  );
+
+  test('the ids of hints no longer pending are let go', () async {
+    store.notified = <int>[1, 2, 3];
+    expect(
+      await run(<TalkNotification>[_n(3, 'demoopen'), _n(4, 'demoopen')]),
+      1,
+    );
+    expect(store.notified, <int>[3, 4]);
   });
 
   test('a failed fetch changes nothing', () async {
