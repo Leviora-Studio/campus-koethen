@@ -68,6 +68,13 @@ void main() {
     test('a non-breaking space still becomes an ordinary space', () {
       expect(htmlToPlainText('<p>Raum&nbsp;A&#160;101</p>'), 'Raum A 101');
     });
+
+    test('a reference too large for any character is the replacement '
+        'character, not a mail that cannot be opened', () {
+      expect(htmlToPlainText('<p>a&#99999999999999999999;b</p>'), 'a\uFFFDb');
+      expect(htmlToPlainText('<p>a&#xFFFFFFFFFFFFFFFFFFFF;b</p>'), 'a\uFFFDb');
+      expect(htmlToPlainText('<p>&#00000000000000000065;</p>'), 'A');
+    });
   });
 
   group('bodies built to stall the parser stay linear', () {

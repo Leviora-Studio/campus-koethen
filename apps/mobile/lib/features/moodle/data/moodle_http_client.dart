@@ -5,6 +5,8 @@ import 'dart:convert';
 
 import 'package:dio/dio.dart';
 
+import '../../../core/isolates/run_isolated.dart';
+
 import '../domain/moodle_account.dart';
 import '../domain/moodle_announcement.dart';
 import '../domain/moodle_api_client.dart';
@@ -25,6 +27,11 @@ const Duration kMoodleSendTimeout = Duration(seconds: 20);
 /// streamed download, for its next chunk. Dio treats it as an idle timeout.
 const Duration kMoodleReceiveTimeout = Duration(seconds: 30);
 
+/// How long reading one answer into the app's own types may take, in the
+/// background. A large course is read in a fraction of a second even on a
+/// slow phone.
+const Duration kMoodleParseTimeLimit = Duration(seconds: 20);
+
 /// The one component that talks to Moodle over the network.
 ///
 /// The security policy here is central and non-bypassable:
@@ -38,11 +45,17 @@ const Duration kMoodleReceiveTimeout = Duration(seconds: 30);
 ///  * no token, password, full URL or full response body ever reaches a thrown
 ///    error — only a [MoodleFailure] classification.
 class MoodleHttpClient implements MoodleApiClient {
-  MoodleHttpClient({Dio? dio, this.profile = const MoodleProfile()})
-    : _dio = dio ?? _defaultDio();
+  MoodleHttpClient({
+    Dio? dio,
+    this.profile = const MoodleProfile(),
+    this.parseTimeLimit = kMoodleParseTimeLimit,
+  }) : _dio = dio ?? _defaultDio();
 
   final Dio _dio;
   final MoodleProfile profile;
+
+  /// How long reading one answer may take ([kMoodleParseTimeLimit]).
+  final Duration parseTimeLimit;
 
   @override
   Future<int> replyToForumPost({
@@ -99,7 +112,7 @@ class MoodleHttpClient implements MoodleApiClient {
       'page': '$page',
       'perpage': '25',
     });
-    return parseForumDiscussions(json);
+    return _read(parseForumDiscussions, json);
   }
 
   @override
@@ -118,12 +131,12 @@ class MoodleHttpClient implements MoodleApiClient {
       'sortdirection': 'ASC',
       'includeinlineattachments': '0',
     });
-    return parseForumPosts(
-      json,
+    return _read(_forumPostsOf, (
+      json: json,
       courseId: courseId,
       forumId: forumId,
       discussionId: discussionId,
-    );
+    ));
   }
 
   static Dio _defaultDio() {
@@ -157,7 +170,7 @@ class MoodleHttpClient implements MoodleApiClient {
   @override
   Future<MoodleSiteInfo> getSiteInfo(String token) async {
     final Object? json = await _rest(token, 'core_webservice_get_site_info');
-    return parseSiteInfo(json);
+    return _read(parseSiteInfo, json);
   }
 
   @override
@@ -167,7 +180,7 @@ class MoodleHttpClient implements MoodleApiClient {
       'core_course_get_enrolled_courses_by_timeline_classification',
       <String, String>{'classification': 'inprogress'},
     );
-    return parseCourses(json);
+    return _read(parseCourses, json);
   }
 
   @override
@@ -180,7 +193,7 @@ class MoodleHttpClient implements MoodleApiClient {
       'core_course_get_contents',
       <String, String>{'courseid': '$courseId'},
     );
-    return parseSections(json);
+    return _read(parseSections, json);
   }
 
   @override
@@ -220,7 +233,7 @@ class MoodleHttpClient implements MoodleApiClient {
       'mod_assign_get_assignments',
       params,
     );
-    return parseAssignments(json);
+    return _read(parseAssignments, json);
   }
 
   @override
@@ -233,7 +246,7 @@ class MoodleHttpClient implements MoodleApiClient {
       'mod_assign_get_submission_status',
       <String, String>{'assignid': '$assignmentId'},
     );
-    return parseSubmissionStatus(json);
+    return _read(parseSubmissionStatus, json);
   }
 
   @override
@@ -254,7 +267,12 @@ class MoodleHttpClient implements MoodleApiClient {
         'mod_forum_get_forum_discussions',
         <String, String>{'forumid': '$forumId'},
       );
-      out.addAll(parseDiscussions(discussionsJson, courseId: courseId));
+      out.addAll(
+        await _read(_discussionsOf, (
+          json: discussionsJson,
+          courseId: courseId,
+        )),
+      );
     }
     return out;
   }
@@ -276,7 +294,24 @@ class MoodleHttpClient implements MoodleApiClient {
         'limittononsuspendedevents': '1',
       },
     );
-    return parseDeadlines(json);
+    return _read(parseDeadlines, json);
+  }
+
+  /// [argument] — an answer from Moodle — read by [parse] in a background
+  /// isolate ([runIsolated]), or a [MoodleFailure] when that takes longer
+  /// than [parseTimeLimit].
+  ///
+  /// Course editors write the HTML in descriptions, intros and posts, and
+  /// every field of it is reduced to text while it is read: at worst a
+  /// twentieth of a second each, several times that on a phone, for as many
+  /// fields as a course has. On the app's own isolate that froze it for the
+  /// whole sync.
+  Future<R> _read<A, R>(R Function(A) parse, A argument) async {
+    try {
+      return await runIsolated(parse, argument, timeLimit: parseTimeLimit);
+    } on IsolatedWorkFailed {
+      throw const MoodleFailure(MoodleFailureKind.invalidResponse);
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -388,3 +423,18 @@ class MoodleHttpClient implements MoodleApiClient {
     }
   }
 }
+
+// Top-level, so that nothing but the answer goes to the isolate with them.
+
+List<MoodleForumPost> _forumPostsOf(
+  ({Object? json, int courseId, int forumId, int discussionId}) answer,
+) => parseForumPosts(
+  answer.json,
+  courseId: answer.courseId,
+  forumId: answer.forumId,
+  discussionId: answer.discussionId,
+);
+
+List<MoodleAnnouncement> _discussionsOf(
+  ({Object? json, int courseId}) answer,
+) => parseDiscussions(answer.json, courseId: answer.courseId);

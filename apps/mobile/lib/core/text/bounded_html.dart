@@ -229,17 +229,25 @@ dom.DocumentFragment? parseBoundedHtmlFragment(String html) =>
       return dom.DocumentFragment()..nodes.addAll(nodes);
     });
 
+/// Whether [parseBoundedHtml] and [parseBoundedHtmlFragment] refuse [html]
+/// before they parse it: in a few linear passes, without building anything.
+bool htmlRefusedBeforeParse(String html) =>
+    htmlNamesLongerThanAllowed(html) ||
+    htmlTagsNestDeeperThan(html, maxWork: maxHtmlParseWork) ||
+    htmlMostParsedNodes(html) > maxHtmlParseNodes;
+
 T? _parseBounded<T extends dom.Node>(String html, T Function(String) parse) {
-  if (htmlTagsNestDeeperThan(html, maxWork: maxHtmlParseWork) ||
-      htmlMostParsedNodes(html) > maxHtmlParseNodes) {
-    return null;
-  }
+  if (htmlRefusedBeforeParse(html)) return null;
   final T root;
   try {
     root = parse(
-      html.replaceAllMapped(_renamed, (Match tag) => '<${tag[1]}$_alias'),
+      withoutOverlongCharacterReferences(html)
+          .replaceAllMapped(_renamed, (Match tag) => '<${tag[1]}$_alias'),
     );
   } on _ParseTooCostly {
+    return null;
+  } on FormatException {
+    // Anything else the tokenizer cannot read: shown as text.
     return null;
   }
   if (domNestsDeeperThan(root, maxNodes: htmlNodeBudget(html))) return null;
@@ -271,8 +279,13 @@ const Set<String> _tableParts = <String>{
 /// The parser, charged for its work as it reads each token: the elements it
 /// has open, which it may search, and — inside a table, where it moves
 /// content out in front of the table — the nodes beside the table, which it
-/// searches for the table's place. Stops with [_ParseTooCostly] once it has
-/// spent [maxHtmlParseSteps].
+/// searches for the table's place. Inside SVG or MathML it is charged for
+/// the names it lowercases on its way down the open elements, and for the
+/// encoding of an `annotation-xml`, lowercased for every token inside it.
+/// Stops with [_ParseTooCostly] once it has spent [maxHtmlParseSteps].
+///
+/// It keeps no parse errors: nothing reads them, and a single tag can
+/// report one for each of a million repeated attributes.
 class _BoundedParser extends html_parser.HtmlParser {
   _BoundedParser(super.input);
 
@@ -284,18 +297,115 @@ class _BoundedParser extends html_parser.HtmlParser {
   bool inForeignContent(dynamic token, int type) {
     final List<dom.Element> open = tree.openElements;
     _steps += open.length + 1;
-    if (open.isNotEmpty && _tableParts.contains(open.last.localName)) {
-      for (int i = open.length - 1; i >= 0; i--) {
-        if (open[i].localName == 'table') {
-          _steps += open[i].parentNode?.nodes.length ?? 0;
-          break;
+    if (open.isNotEmpty) {
+      final dom.Element current = open.last;
+      if (_tableParts.contains(current.localName)) {
+        for (int i = open.length - 1; i >= 0; i--) {
+          if (open[i].localName == 'table') {
+            _steps += open[i].parentNode?.nodes.length ?? 0;
+            break;
+          }
+        }
+      } else if (current.namespaceUri != _htmlNamespace) {
+        _steps += current.attributes['encoding']?.length ?? 0;
+        for (int i = open.length - 1; i >= 0; i--) {
+          if (open[i].namespaceUri == _htmlNamespace) break;
+          _steps += open[i].localName?.length ?? 0;
         }
       }
     }
     if (_steps > maxHtmlParseSteps) throw const _ParseTooCostly();
     return super.inForeignContent(token, type);
   }
+
+  @override
+  void parseError(
+    Object? span,
+    String errorcode, [
+    Map<String, Object?>? datavars,
+  ]) {}
 }
+
+const String _htmlNamespace = 'http://www.w3.org/1999/xhtml';
+
+/// The longest name of a tag that untrusted HTML may hold. The longest an
+/// HTML, SVG or Office tag has is about twenty-five characters.
+///
+/// The tokenizer builds a tag's name one character at a time, copying all
+/// it has so far each time, so a name costs the square of its length: a
+/// tag of 200,000 letters took two seconds.
+const int maxHtmlNameLength = 128;
+
+/// The longest doctype untrusted HTML may hold, for the same reason; the
+/// longest standard one, with both its identifiers, has about 120
+/// characters.
+const int maxHtmlDoctypeLength = 1024;
+
+/// Whether a tag name in [html] is longer than [maxHtmlNameLength] or a
+/// doctype longer than [maxHtmlDoctypeLength], judged in one pass.
+///
+/// A name runs as far as the tokenizer reads it: from `<` or `</` and a
+/// letter up to whitespace, `/` or `>` — a `<` inside does not end it. Text
+/// that only looks like a tag, in a comment or a style block, counts too.
+bool htmlNamesLongerThanAllowed(String html) {
+  final int length = html.length;
+  int i = html.indexOf('<');
+  while (i >= 0 && i + 1 < length) {
+    int start = i + 1;
+    if (html.codeUnitAt(start) == 0x2F) start++; // `/`
+    if (start < length && _isAsciiLetter(html.codeUnitAt(start))) {
+      int end = start + 1;
+      while (end < length && !_endsName(html.codeUnitAt(end))) {
+        end++;
+        if (end - start > maxHtmlNameLength) return true;
+      }
+      i = html.indexOf('<', end);
+    } else if (_startsDoctype(html, i + 1)) {
+      int end = html.indexOf('>', i);
+      if (end < 0) end = length;
+      if (end - i > maxHtmlDoctypeLength) return true;
+      i = html.indexOf('<', end);
+    } else {
+      i = html.indexOf('<', i + 1);
+    }
+  }
+  return false;
+}
+
+bool _isAsciiLetter(int unit) {
+  final int letter = unit | 0x20; // ASCII lower case
+  return letter >= 0x61 && letter <= 0x7A;
+}
+
+/// Whitespace, `/` or `>`: what ends a tag's name.
+bool _endsName(int unit) =>
+    unit == 0x20 ||
+    unit == 0x09 ||
+    unit == 0x0A ||
+    unit == 0x0C ||
+    unit == 0x0D ||
+    unit == 0x2F ||
+    unit == 0x3E;
+
+final RegExp _doctype = RegExp('!doctype', caseSensitive: false);
+
+bool _startsDoctype(String html, int at) => html.startsWith(_doctype, at);
+
+// Leading zeros aside, more digits than any character has: eight decimal or
+// seven hexadecimal digits are past U+10FFFF.
+final RegExp _overlongReference = RegExp(
+  '&#(?:0*[1-9][0-9]{7,}|[xX]0*[1-9a-fA-F][0-9a-fA-F]{6,});?',
+);
+
+/// [html] with every numeric character reference past the last character,
+/// U+10FFFF, written as the U+FFFD it stands for.
+///
+/// The parser reads such a reference as U+FFFD, as a browser does — unless
+/// its number does not fit in an integer: then it throws instead, and any
+/// sender could make a mail, or a course editor a whole Moodle course,
+/// impossible to open with a single `&#99999999999999999999;`.
+String withoutOverlongCharacterReferences(String html) =>
+    html.contains('&#') ? html.replaceAll(_overlongReference, '\uFFFD') : html;
 
 /// Put in front of a renamed element's name; a name that already starts
 /// with it gets it twice, so naming back restores every name exactly.

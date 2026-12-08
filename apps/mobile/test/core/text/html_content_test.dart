@@ -50,6 +50,28 @@ void main() {
       expect(_quick(() => htmlLinkTargets(deep)), isEmpty);
     });
 
+    test('a long encoding of a MathML annotation is read in a moment', () {
+      // Lowercased again for every token inside it: 100 kB took half a
+      // minute, during the sync.
+      final String source =
+          '<math><annotation-xml encoding="${'A' * 100000}">'
+          '${'&' * 20000}</annotation-xml></math>';
+
+      expect(_quick(() => htmlToSafeText(source)), isNotEmpty);
+      expect(_quick(() => htmlLinkTargets(source)), isEmpty);
+    });
+
+    test('a reference too large for any character is the replacement '
+        'character, not a failed sync', () {
+      expect(htmlToSafeText('<p>a&#99999999999999999999;b</p>'), 'a\uFFFDb');
+      expect(
+        htmlLinkTargets(
+          '<a href="https://example.org/&#99999999999999999999;">',
+        ),
+        <String>['https://example.org/\uFFFD'],
+      );
+    });
+
     test('ordinary HTML keeps its text and links', () {
       expect(
         htmlToSafeText('<p>Hallo <b>Welt</b></p><script>x()</script><p>B</p>'),

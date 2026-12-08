@@ -13,6 +13,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:html/dom.dart' as dom;
 
 import '../../../core/images/bounded_image.dart';
+import '../../../core/isolates/run_isolated.dart';
 import '../../../core/links/safe_link_launcher.dart';
 import '../../../core/locale/formatters.dart';
 import '../../../core/media/memory_audio_player.dart';
@@ -48,7 +49,13 @@ class MoodleRichText extends ConsumerWidget {
     if (source == null || source.isEmpty) {
       return Text(breakUnbrokenRuns(fallback));
     }
-    final dom.DocumentFragment? fragment = _parsed(source);
+    // A large source is parsed in the background, its text shown meanwhile.
+    final dom.DocumentFragment? fragment =
+        source.length <= _inlineParseLimit ||
+            _parsedSources.containsKey(source) ||
+            htmlRefusedBeforeParse(source)
+        ? _parsed(source)
+        : ref.watch(_parsedInBackground(source)).value;
     if (fragment == null) return Text(breakUnbrokenRuns(fallback));
     final List<InlineSpan> spans = <InlineSpan>[];
     final List<Widget> blocks = <Widget>[];
@@ -281,6 +288,37 @@ class MoodleRichText extends ConsumerWidget {
   }
 }
 
+/// Sources up to this size are parsed while they are shown, anything larger
+/// in the background ([_parsedInBackground]).
+///
+/// Whoever writes a source chooses what parsing it costs, up to a tenth of a
+/// second, several times that on a phone — and a course page shows one for
+/// each section. Below this size even the costliest is a moment.
+const int _inlineParseLimit = 8 * 1024;
+
+/// How long the background parse of one source may take.
+const Duration _backgroundParseTimeLimit = Duration(seconds: 10);
+
+/// [source] parsed in a background isolate, or `null` when it is to be shown
+/// as text — also when that takes longer than [_backgroundParseTimeLimit].
+/// Kept with the fragments parsed last, which the next build reads.
+final _parsedInBackground = FutureProvider.autoDispose
+    .family<dom.DocumentFragment?, String>((Ref ref, String source) async {
+      dom.DocumentFragment? fragment;
+      try {
+        fragment = await runIsolated(
+          parseBoundedHtmlFragment,
+          source,
+          timeLimit: _backgroundParseTimeLimit,
+        );
+      } catch (_) {
+        // Took too long, or could not be parsed: shown as text.
+        fragment = null;
+      }
+      _remember(source, fragment);
+      return fragment;
+    });
+
 /// The fragments parsed last, by source: a rebuild walks the tree again but
 /// does not parse it again. The walk only reads them.
 final LinkedHashMap<String, dom.DocumentFragment?> _parsedSources =
@@ -294,10 +332,15 @@ dom.DocumentFragment? _parsed(String source) {
     final dom.DocumentFragment? fragment = _parsedSources.remove(source);
     return _parsedSources[source] = fragment;
   }
+  return _remember(source, parseBoundedHtmlFragment(source));
+}
+
+dom.DocumentFragment? _remember(String source, dom.DocumentFragment? fragment) {
+  _parsedSources.remove(source);
   if (_parsedSources.length >= 16) {
     _parsedSources.remove(_parsedSources.keys.first);
   }
-  return _parsedSources[source] = parseBoundedHtmlFragment(source);
+  return _parsedSources[source] = fragment;
 }
 
 class _MoodleEmbeddedAudio extends ConsumerStatefulWidget {

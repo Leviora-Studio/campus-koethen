@@ -172,6 +172,8 @@ void main() {
       ),
     );
     await tester.pump();
+    // A source this large is parsed in the background.
+    await decodeUntil(tester, find.text('Bild 500', skipOffstage: false));
     expect(find.text('Bild 500', skipOffstage: false), findsOneWidget);
     expect(find.text('Bild laden', skipOffstage: false), findsNothing);
   });
@@ -505,6 +507,8 @@ void main() {
         ),
       ),
     );
+    // A source this large is parsed in the background.
+    await decodeUntil(tester, find.textContaining('AAAA', findRichText: true));
 
     expect(watch.elapsed, lessThan(const Duration(seconds: 2)));
     final String shown = tester
@@ -531,10 +535,66 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    // A source this large is parsed in the background.
+    await decodeUntil(tester, find.textContaining('Ende', findRichText: true));
 
     // As written: well under a second. Multiplied — 500 elements in each
     // of 6000 paragraphs — the parse and the walk took seconds.
     expect(watch.elapsed, lessThan(const Duration(seconds: 1)));
     expect(find.textContaining('Ende', findRichText: true), findsOneWidget);
+  });
+
+  testWidgets('long descriptions are read without holding up the screen, '
+      'their text shown meanwhile', (tester) async {
+    // Each passes every check before the parse and then costs the parser a
+    // twentieth of a second, several times that on a phone — and a course
+    // page shows one for each of its sections.
+    //
+    // The first screen of a test run builds slowly on its own.
+    await pumpScreen(
+      tester,
+      const Scaffold(
+        body: MoodleRichText(fallback: '', htmlSource: '<p>Demo</p>'),
+      ),
+    );
+    final Stopwatch watch = Stopwatch()..start();
+    await pumpScreen(
+      tester,
+      Scaffold(
+        body: SingleChildScrollView(
+          child: Column(
+            children: <Widget>[
+              for (int i = 0; i < 12; i++)
+                MoodleRichText(
+                  fallback: 'Demo-Ersatz $i',
+                  htmlSource:
+                      '${'<span>' * 500}${'</y<>' * 7000}<p>Demo-Kurs $i.</p>',
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    expect(watch.elapsed, lessThan(const Duration(milliseconds: 300)));
+    expect(find.text('Demo-Ersatz 0'), findsOneWidget);
+    // Waits, without fake time, for every background parse to answer.
+    for (
+      int i = 0;
+      i < 250 && find.textContaining('Demo-Ersatz').evaluate().isNotEmpty;
+      i++
+    ) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump();
+    }
+    for (int i = 0; i < 12; i++) {
+      expect(
+        find.textContaining('Demo-Kurs $i.', findRichText: true),
+        findsOneWidget,
+      );
+    }
+    expect(find.text('Demo-Ersatz 0'), findsNothing);
   });
 }

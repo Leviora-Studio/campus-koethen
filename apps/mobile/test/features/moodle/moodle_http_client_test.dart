@@ -5,6 +5,9 @@
 // credentials — a scripted adapter stands in for Moodle. The point of these
 // tests is the non-bypassable host/token policy, not Moodle's behaviour.
 
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:campus_koethen/features/moodle/data/moodle_http_client.dart';
 import 'package:campus_koethen/features/moodle/data/moodle_repository_impl.dart';
 import 'package:campus_koethen/features/moodle/domain/moodle_account.dart';
@@ -152,6 +155,63 @@ void main() {
     );
     expect(data['classification'], 'inprogress');
     expect(data, isNot(contains('userid')));
+  });
+
+  test('courses whose descriptions take long to read hold up neither the '
+      'app nor the sync: reading them stops at its time limit', () async {
+    // Each description passes every check before the parse and then spends
+    // most of what the parser may: a twentieth of a second, several times
+    // that on a phone — for every course a course editor gives one.
+    final String summary = '${'<span>' * 500}${'</y<>' * 7900}';
+    final String body = jsonEncode(<String, Object?>{
+      'courses': <Object?>[
+        for (int i = 1; i <= 60; i++)
+          <String, Object?>{
+            'id': i,
+            'fullname': 'Demo-Kurs $i',
+            'summary': summary,
+          },
+      ],
+      'nextoffset': 60,
+    });
+    final Dio dio = Dio()
+      ..httpClientAdapter = FakeHtmlAdapter(
+        (RequestOptions _) => FakeHtmlResponse(body),
+      );
+    final MoodleHttpClient client = MoodleHttpClient(
+      dio: dio,
+      parseTimeLimit: const Duration(milliseconds: 300),
+    );
+    int ticks = 0;
+    final Timer ticker = Timer.periodic(
+      const Duration(milliseconds: 20),
+      (Timer _) => ticks++,
+    );
+    final Stopwatch watch = Stopwatch()..start();
+
+    await expectLater(
+      client.getCourses(token: 'tok-current'),
+      throwsA(const MoodleFailure(MoodleFailureKind.invalidResponse)),
+    );
+    ticker.cancel();
+
+    expect(watch.elapsed, lessThan(const Duration(seconds: 2)));
+    // The app's own isolate kept running meanwhile.
+    expect(ticks, greaterThan(5));
+  });
+
+  test('courses are read in the background as before', () async {
+    final FakeHtmlAdapter adapter = FakeHtmlAdapter(
+      (RequestOptions o) => const FakeHtmlResponse(
+        '{"courses":[{"id":1,"fullname":"Demo &amp; Kurs",'
+        '"summary":"<p>Erste Zeile</p><p>Zweite</p>"}],"nextoffset":1}',
+      ),
+    );
+
+    final courses = await clientWith(adapter).getCourses(token: 'tok-current');
+
+    expect(courses.single.fullName, 'Demo & Kurs');
+    expect(courses.single.summary, 'Erste Zeile\nZweite');
   });
 
   test(

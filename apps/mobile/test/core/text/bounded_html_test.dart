@@ -165,6 +165,75 @@ void main() {
       );
     });
 
+    // What these cost grows with the length of a single string, not with
+    // the number of tokens: the tokenizer builds a tag's name and a
+    // doctype's parts one character at a time, each time copying all it
+    // has so far, and lowercases an `annotation-xml`'s encoding again for
+    // every token inside it. A few hundred kilobytes took seconds.
+    for (final (String name, String source) in <(String, String)>[
+      ('a long tag name', '<a${'b' * 200000}>'),
+      ('a long end tag name in a style block', '<style></${'a' * 200000}'),
+      ('a long doctype name', '<!DOCTYPE ${'a' * 200000}>'),
+      ('a long doctype identifier', '<!DOCTYPE html PUBLIC "${'a' * 200000}">'),
+      (
+        'a long encoding of a MathML annotation',
+        '<math><annotation-xml encoding="${'A' * 40000}">${'&' * 10000}',
+      ),
+    ]) {
+      test('$name costs no more than a moment', () {
+        final Stopwatch watch = Stopwatch()..start();
+        parseBoundedHtmlFragment(source);
+        parseBoundedHtml(source);
+
+        expect(watch.elapsed, lessThan(const Duration(milliseconds: 300)));
+      });
+    }
+
+    test('end tags walking long names of SVG elements cost no more than a '
+        'moment', () {
+      // For an end tag inside SVG the parser lowercases the name of every
+      // element it passes on its way down the open elements.
+      final String name = 'x' * 128;
+      final String source = '<svg>${'<$name>' * 500}${'</y>' * 3900}';
+      final Stopwatch watch = Stopwatch()..start();
+      parseBoundedHtmlFragment(source);
+
+      expect(watch.elapsed, lessThan(const Duration(milliseconds: 300)));
+    });
+
+    test('ordinary names, doctypes and annotations are not refused', () {
+      const String source =
+          '<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" '
+          '"http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">'
+          '<html><body><o:OfficeDocumentSettings></o:OfficeDocumentSettings>'
+          '<w:DontVertAlignCellWithSp/><my-course-banner-element>Kurs'
+          '</my-course-banner-element><math><annotation-xml '
+          'encoding="text/html"><p>Formel</p></annotation-xml></math>'
+          '</body></html>';
+
+      expect(parseBoundedHtml(source), isNotNull);
+      expect(parseBoundedHtmlFragment(source), isNotNull);
+    });
+
+    test('a character reference too large for any character stands for the '
+        'replacement character, as in a browser', () {
+      for (final String reference in <String>[
+        '&#99999999999999999999;',
+        '&#xFFFFFFFFFFFFFFFFFFFF;',
+        '&#99999999999999999999',
+      ]) {
+        final String source = '<p title="$reference">a$reference</p>';
+
+        expect(parseBoundedHtmlFragment(source)!.text, 'a�');
+        expect(
+          parseBoundedHtml(source)!.querySelector('p')!.attributes['title'],
+          '�',
+        );
+      }
+      // Leading zeros are no reason: this is an "A".
+      expect(parseBoundedHtmlFragment('&#00000000000000000065;')!.text, 'A');
+    });
+
     test('a long page of ordinary depth is not refused for its length', () {
       final String source = <String>[
         for (int i = 0; i < 3000; i++)

@@ -3,6 +3,8 @@
 
 import 'package:html/parser.dart' as html_parser;
 
+import '../../../core/text/bounded_html.dart';
+
 // Every pattern here runs over a body any sender chooses, on the UI isolate,
 // during the automatic prefetch. Each one must therefore be linear: no
 // character may be rescanned from a later start position. `[^<>]` stops at
@@ -129,8 +131,15 @@ String htmlToPlainText(String? html) {
 ///
 /// Every remaining `<` is escaped first: the parser then only ever sees
 /// character data, so neither leftover tag-shaped text nor a decoded `&lt;`
-/// can turn into markup. The result is plain text either way.
+/// can turn into markup. The result is plain text either way. A reference
+/// past the last character is U+FFFD, as the parser would read it if it
+/// did not throw ([withoutOverlongCharacterReferences]).
 String _decodeCharacterReferences(String text) {
   if (!text.contains('&')) return text;
-  return html_parser.parseFragment(text.replaceAll('<', '&lt;')).text ?? '';
+  return html_parser
+          .parseFragment(
+            withoutOverlongCharacterReferences(text).replaceAll('<', '&lt;'),
+          )
+          .text ??
+      '';
 }
