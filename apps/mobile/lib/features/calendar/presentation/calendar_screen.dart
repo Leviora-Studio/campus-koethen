@@ -158,7 +158,10 @@ List<Widget> _calendarHeader(
         message: l10n.timetableDisabledMessage,
         icon: AppIcons.cloud_off_outlined,
       ),
-      CalendarTimetableState.needsGroup => const _GroupHint(),
+      CalendarTimetableState.needsGroup => _GroupHint(
+        hostContext: context,
+        hostRef: ref,
+      ),
       CalendarTimetableState.pending => banner(
         l10n.timetablePendingTitle,
         message: l10n.timetablePendingMessage,
@@ -250,11 +253,16 @@ class _ViewControls extends ConsumerWidget {
   }
 }
 
-class _GroupHint extends ConsumerWidget {
-  const _GroupHint();
+/// The hint disappears the moment a course is chosen, so the picker — and
+/// the opt-in that follows the choice — runs from the view that hosts it.
+class _GroupHint extends StatelessWidget {
+  const _GroupHint({required this.hostContext, required this.hostRef});
+
+  final BuildContext hostContext;
+  final WidgetRef hostRef;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final AppLocalizations l10n = context.l10n;
     final AppMetrics metrics = context.metrics;
     return Padding(
@@ -268,7 +276,7 @@ class _GroupHint extends ConsumerWidget {
         icon: AppIcons.schedule_outlined,
         title: l10n.calendarSelectGroupHint,
         action: FilledButton(
-          onPressed: () => showTimetableGroupPickerSheet(context, ref),
+          onPressed: () => showTimetableGroupPickerSheet(hostContext, hostRef),
           // Names the action, not the source: "Stundenplan" is what the
           // control above already says.
           child: Text(l10n.timetableGroupPickerTitle),

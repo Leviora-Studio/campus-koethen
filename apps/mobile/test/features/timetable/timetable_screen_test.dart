@@ -10,6 +10,8 @@ import 'package:campus_koethen/features/calendar/presentation/calendar_entry_she
 import 'package:campus_koethen/features/campusmap/application/campus_map_providers.dart';
 import 'package:campus_koethen/features/campusmap/data/map_asset_loader.dart';
 import 'package:campus_koethen/features/campusmap/domain/map_catalog.dart';
+import 'package:campus_koethen/features/notifications/application/notification_providers.dart';
+import 'package:campus_koethen/features/notifications/domain/notification_permission.dart';
 import 'package:campus_koethen/features/timetable/application/timetable_change.dart';
 import 'package:campus_koethen/features/timetable/application/timetable_change_controller.dart';
 import 'package:campus_koethen/features/timetable/application/timetable_providers.dart';
@@ -24,6 +26,7 @@ import 'package:flutter_test/flutter_test.dart';
 import "package:campus_koethen/core/theme/app_icons.dart";
 
 import '../../support/fake_http_adapter.dart';
+import '../../support/fake_notification_gateway.dart';
 import '../../support/fixtures.dart';
 import '../../support/pump_app.dart';
 
@@ -52,6 +55,30 @@ class _FakeTimetableChangeController extends TimetableChangeController {
     acknowledged.add(groupId);
     changes.removeWhere((TimetableChange change) => change.groupId == groupId);
     state = AsyncData<List<TimetableChange>>(List<TimetableChange>.of(changes));
+  }
+}
+
+/// Writes the way shared preferences does on a device: across a platform
+/// channel, so the screen rebuilds before a write completes.
+class _SlowStore extends InMemoryKeyValueStore {
+  static const Duration _delay = Duration(milliseconds: 20);
+
+  @override
+  Future<void> setString(String key, String value) async {
+    await Future<void>.delayed(_delay);
+    await super.setString(key, value);
+  }
+
+  @override
+  Future<void> setStringList(String key, List<String> value) async {
+    await Future<void>.delayed(_delay);
+    await super.setStringList(key, value);
+  }
+
+  @override
+  Future<bool> remove(String key) async {
+    await Future<void>.delayed(_delay);
+    return super.remove(key);
   }
 }
 
@@ -215,6 +242,36 @@ void main() {
         store.getString(PreferenceKeys.preferredTimetableGroup),
         '22222222-2222-4222-8222-222222222222',
         reason: 'only the Campus UUID is persisted',
+      );
+    });
+
+    testWidgets('a first course choice offers the daily overview', (
+      WidgetTester tester,
+    ) async {
+      // The view that asked for the course is gone the moment one is chosen;
+      // the offer must not have depended on it (UX spec § 2.2 C).
+      await pumpTimetable(
+        tester,
+        store: _SlowStore(),
+        selectMonday: false,
+        overrides: <Override>[
+          notificationGatewayProvider.overrideWithValue(
+            FakeNotificationGateway(
+              permission: NotificationPermissionStatus.notDetermined,
+              permissionDelay: const Duration(milliseconds: 50),
+            ),
+          ),
+        ],
+      );
+
+      await tester.tap(find.text('Kurs auswählen'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('MB1'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Lokale Benachrichtigungen aktivieren?'),
+        findsOneWidget,
       );
     });
 

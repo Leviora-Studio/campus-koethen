@@ -32,14 +32,20 @@ Future<bool> requestNotificationOptIn(
   BuildContext context,
   WidgetRef ref,
 ) async {
-  final NotificationPermissionStatus status = await ref
-      .read(notificationPermissionProvider.notifier)
-      .currentStatus();
+  // Read before the first await: the platform answers after frames have
+  // passed, and the widget that asked may be gone by then, its `ref` with it.
+  final NotificationPermissionController permission = ref.read(
+    notificationPermissionProvider.notifier,
+  );
+  final NotificationSettingsController settings = ref.read(
+    notificationSettingsProvider.notifier,
+  );
+  final NotificationPermissionStatus status = await permission.currentStatus();
 
   // Already allowed: nothing to explain and nothing to ask. Every category is
   // on after the opt-in (P2), which is what the empty disabled set means.
   if (status.allowsDelivery) {
-    await ref.read(notificationSettingsProvider.notifier).setOptedIn(true);
+    await settings.setOptedIn(true);
     return true;
   }
 
@@ -57,17 +63,13 @@ Future<bool> requestNotificationOptIn(
   );
 
   if (proceed != true) {
-    await ref
-        .read(notificationSettingsProvider.notifier)
-        .markPrePromptDeclined();
+    await settings.markPrePromptDeclined();
     return false;
   }
 
-  final NotificationPermissionStatus granted = await ref
-      .read(notificationPermissionProvider.notifier)
-      .request();
+  final NotificationPermissionStatus granted = await permission.request();
   if (!granted.allowsDelivery) return false;
-  await ref.read(notificationSettingsProvider.notifier).setOptedIn(true);
+  await settings.setOptedIn(true);
   return true;
 }
 

@@ -134,7 +134,13 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen>
         ),
       ],
       body: groupId == null
-          ? _OnboardingView(l10n: l10n)
+          ? _OnboardingView(
+              l10n: l10n,
+              // The screen's own context and ref: the onboarding view is
+              // replaced the moment a course is chosen, and the opt-in that
+              // follows the choice must not depend on it.
+              onChooseGroup: () => showTimetableGroupPickerSheet(context, ref),
+            )
           : _buildTimetable(context, l10n),
     );
   }
@@ -203,19 +209,20 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen>
 
 /// Shown until the user has chosen a course. Deliberately not an error state:
 /// nothing went wrong, a decision is simply still missing.
-class _OnboardingView extends ConsumerWidget {
-  const _OnboardingView({required this.l10n});
+class _OnboardingView extends StatelessWidget {
+  const _OnboardingView({required this.l10n, required this.onChooseGroup});
 
   final AppLocalizations l10n;
+  final VoidCallback onChooseGroup;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     return EmptyView(
       icon: AppIcons.calendar_month_outlined,
       title: l10n.timetableNoSelectionTitle,
       message: l10n.timetableNoSelectionMessage,
       action: FilledButton.icon(
-        onPressed: () => showTimetableGroupPickerSheet(context, ref),
+        onPressed: onChooseGroup,
         icon: const Icon(AppIcons.school_outlined),
         label: Text(l10n.timetableChooseGroupAction),
       ),

@@ -25,6 +25,7 @@ class FakeNotificationGateway implements NotificationGateway {
     this.failScheduleForKeys = const <String>{},
     this.failCancellation = false,
     this.scheduleDelay,
+    this.permissionDelay,
   });
 
   NotificationPermissionStatus permission;
@@ -41,6 +42,10 @@ class FakeNotificationGateway implements NotificationGateway {
   /// Slows a single schedule call down, so two overlapping runs can be
   /// observed interleaving — or not.
   Duration? scheduleDelay;
+
+  /// How long the platform takes to report the permission. On a device the
+  /// question crosses a platform channel, so frames pass before the answer.
+  Duration? permissionDelay;
 
   final List<String> calls = <String>[];
   final List<PlannedNotification> pending = <PlannedNotification>[];
@@ -72,7 +77,10 @@ class FakeNotificationGateway implements NotificationGateway {
   }
 
   @override
-  Future<NotificationPermissionStatus> permissionStatus() async => permission;
+  Future<NotificationPermissionStatus> permissionStatus() async {
+    if (permissionDelay != null) await Future<void>.delayed(permissionDelay!);
+    return permission;
+  }
 
   @override
   Future<NotificationPermissionStatus> requestPermission() async {
