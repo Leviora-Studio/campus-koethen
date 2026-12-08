@@ -114,14 +114,29 @@ class NextcloudDavGateway implements NextcloudGateway, NextcloudContactImages {
         // in flight could discard that answer and leave a password issued
         // that nobody can revoke. The poll is bounded by the transport
         // timeouts, and a 200 that lands after a cancel is revoked below.
-        final Response<Object?> response = await _dio.postUri<Object?>(
-          start.pollUri,
-          data: <String, String>{'token': start.pollToken},
-          options: Options(
-            contentType: Headers.formUrlEncodedContentType,
-            responseType: ResponseType.json,
-          ),
-        );
+        final Response<Object?> response;
+        try {
+          response = await _dio.postUri<Object?>(
+            start.pollUri,
+            data: <String, String>{'token': start.pollToken},
+            options: Options(
+              contentType: Headers.formUrlEncodedContentType,
+              responseType: ResponseType.json,
+            ),
+          );
+        } on DioException catch (error) {
+          // While the student signs in in the browser, the app is in the
+          // background, and Android 15+ blocks its network: every poll fails
+          // before it reaches the server. That is the expected state of a
+          // pending login, not a failure of it; the next poll after the
+          // return collects the app password. Bounded by loginTimeout.
+          if (wasCanceled || !_pollNeverReachedServer(error)) rethrow;
+          final bool canceledDuringDelay = await _delayOrCancel(canceled);
+          if (canceledDuringDelay) {
+            throw const NextcloudFailure(NextcloudFailureKind.canceled);
+          }
+          continue;
+        }
         if (wasCanceled) {
           if (response.statusCode == HttpStatus.ok) {
             await _revokeIssuedAfterCancel(response.data);
@@ -1206,6 +1221,13 @@ class NextcloudDavGateway implements NextcloudGateway, NextcloudContactImages {
       throw const NextcloudFailure(NextcloudFailureKind.invalidResponse);
     }
   }
+
+  /// A connection that could not be opened, so the server never saw the poll
+  /// and cannot have spent its one app-password answer on it. A rejected TLS
+  /// handshake is a host problem, not a blocked network, and stays fatal.
+  bool _pollNeverReachedServer(DioException error) =>
+      error.type == DioExceptionType.connectionTimeout ||
+      _mapDio(error).kind == NextcloudFailureKind.networkUnavailable;
 
   Future<bool> _delayOrCancel(Future<void> canceled) =>
       Future.any(<Future<bool>>[

@@ -44,7 +44,10 @@ Campi Anhalt verwendet [Nextcloud Login Flow v2](https://docs.nextcloud.com/serv
    liegen. Die Login-URL wird im **Systembrowser** geöffnet.
 3. Die App pollt den zurückgegebenen Endpunkt im vorgesehenen Ein-Sekunden-Abstand. `404` bedeutet
    „noch nicht abgeschlossen“; nur die einmalige `200`-Antwort wird akzeptiert. Nach 20 Minuten
-   endet der Vorgang.
+   endet der Vorgang. Ein Poll, der den Server gar nicht erreicht (Verbindungsaufbau gesperrt
+   oder fehlgeschlagen, DNS, Connect-Timeout), gilt ebenfalls als „noch nicht abgeschlossen“:
+   Android 15+ sperrt das Netz der App, solange der Browser im Vordergrund ist. Ein abgelehnter
+   TLS-Handshake bleibt sofort ein Fehler. Gilt identisch für den Talk-Login.
 4. `server`, `loginName` und `appPassword` werden streng typisiert geprüft. `server` muss erneut
    exakt `https://cloud.hs-anhalt.de` sein.
 5. Über `/ocs/v2.php/cloud/user?format=json` ermittelt die App die tatsächliche Nutzer-ID für den

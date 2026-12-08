@@ -118,6 +118,138 @@ void main() {
     },
   );
 
+  group(
+    'a poll that cannot reach the server while the browser is in front',
+    () {
+      // Android 15+ blocks the network of an app in the background. While the
+      // student signs in in the browser, every poll fails with a socket error;
+      // once they come back, the next poll collects the app password.
+      final NextcloudLoginStart start = NextcloudLoginStart(
+        loginUri: Uri.parse('https://cloud.hs-anhalt.de/login/v2/flow/id'),
+        pollUri: Uri.parse('https://cloud.hs-anhalt.de/login/v2/poll'),
+        pollToken: 'poll-secret',
+      );
+
+      for (final (String name, DioException Function(RequestOptions) blocked)
+          in <(String, DioException Function(RequestOptions))>[
+            (
+              'blocked socket',
+              (RequestOptions request) => DioException(
+                requestOptions: request,
+                type: DioExceptionType.connectionError,
+                error: const SocketException('Operation not permitted'),
+              ),
+            ),
+            (
+              'failed host lookup',
+              (RequestOptions request) => DioException(
+                requestOptions: request,
+                type: DioExceptionType.connectionError,
+                error: const SocketException('Failed host lookup'),
+              ),
+            ),
+            (
+              'connect timeout',
+              (RequestOptions request) => DioException(
+                requestOptions: request,
+                type: DioExceptionType.connectionTimeout,
+              ),
+            ),
+          ]) {
+        test('keeps polling after a $name', () async {
+          var polls = 0;
+          final _Adapter adapter = _Adapter((RequestOptions request) {
+            if (request.uri.path == '/login/v2/poll') {
+              polls++;
+              if (polls <= 2) throw blocked(request);
+              return _Response.json(<String, Object?>{
+                'server': 'https://cloud.hs-anhalt.de',
+                'loginName': 'student-login',
+                'appPassword': 'issued-secret',
+              });
+            }
+            if (request.uri.path == '/ocs/v2.php/cloud/user') {
+              return _Response.json(<String, Object?>{
+                'ocs': <String, Object?>{
+                  'meta': <String, Object?>{'statuscode': 100},
+                  'data': <String, Object?>{'id': 'actual-dav-uid'},
+                },
+              });
+            }
+            throw StateError('Unexpected ${request.method} ${request.path}');
+          });
+
+          final NextcloudCredential credential = await _gateway(adapter)
+              .completeLogin(start, canceled: Completer<void>().future);
+
+          expect(credential.userId, 'actual-dav-uid');
+          expect(credential.appPassword, 'issued-secret');
+          expect(polls, 3);
+        });
+      }
+
+      test('still stops at once on a rejected TLS handshake', () async {
+        var polls = 0;
+        final _Adapter adapter = _Adapter((RequestOptions request) {
+          polls++;
+          throw DioException(
+            requestOptions: request,
+            type: DioExceptionType.connectionError,
+            error: const HandshakeException('certificate rejected'),
+          );
+        });
+
+        await expectLater(
+          _gateway(adapter)
+              .completeLogin(start, canceled: Completer<void>().future),
+          throwsA(
+            const NextcloudFailure(NextcloudFailureKind.tlsOrHostRejected),
+          ),
+        );
+        expect(polls, 1);
+      });
+
+      test(
+        'times out instead of failing when the network never returns',
+        () async {
+          final _Adapter adapter = _Adapter((RequestOptions request) {
+            throw DioException(
+              requestOptions: request,
+              type: DioExceptionType.connectionError,
+              error: const SocketException('Operation not permitted'),
+            );
+          });
+
+          await expectLater(
+            _gateway(adapter)
+                .completeLogin(start, canceled: Completer<void>().future),
+            throwsA(const NextcloudFailure(NextcloudFailureKind.loginTimedOut)),
+          );
+        },
+      );
+
+      test('a cancel during the blocked phase stops the polling', () async {
+        final Completer<void> canceled = Completer<void>();
+        var polls = 0;
+        final _Adapter adapter = _Adapter((RequestOptions request) {
+          polls++;
+          if (polls == 2) canceled.complete();
+          throw DioException(
+            requestOptions: request,
+            type: DioExceptionType.connectionError,
+            error: const SocketException('Operation not permitted'),
+          );
+        });
+
+        await expectLater(
+          _gateway(adapter).completeLogin(start, canceled: canceled.future),
+          throwsA(const NextcloudFailure(NextcloudFailureKind.canceled)),
+        );
+        expect(polls, 2);
+      });
+    },
+  );
+
   test('revokes an issued app password when uid resolution fails', () async {
     var revocations = 0;
     final _Adapter adapter = _Adapter((RequestOptions request) {
