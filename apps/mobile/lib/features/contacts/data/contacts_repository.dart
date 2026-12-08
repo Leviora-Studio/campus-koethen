@@ -52,6 +52,9 @@ class ContactsRepository {
     return _endpoint.load<ContactArea>(
       path: '/contact-areas/$slug',
       cacheKey: CacheKeys.contactArea(locale, slug),
+      sameResourceCacheKeys: CacheKeys.inEveryLocale(
+        (String other) => CacheKeys.contactArea(other, slug),
+      ),
       locale: locale,
       parse: (Object? data) {
         final ContactArea? area = ContactArea.fromJson(data);

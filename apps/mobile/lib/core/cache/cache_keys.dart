@@ -2,8 +2,11 @@
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
 import 'dart:convert';
+import 'dart:ui' show Locale;
 
 import 'package:crypto/crypto.dart';
+
+import '../locale/locale_mode.dart';
 
 /// Keys of the persistent content cache.
 ///
@@ -35,6 +38,14 @@ abstract final class CacheKeys {
     [] => '-',
     final List<String> selected => _selection(selected),
   };
+
+  /// The key [key] gives one resource in each supported locale. A resource
+  /// the API says is gone is gone in every language, and so is each copy.
+  static List<String> inEveryLocale(
+    String Function(String locale) key,
+  ) => <String>[
+    for (final Locale locale in AppLocales.supported) key(locale.languageCode),
+  ];
 
   static const String timetableRangeNamespace = 'timetable.entries';
   static const String publicCalendarRangeNamespace = 'calendars.public.events';

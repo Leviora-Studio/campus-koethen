@@ -52,6 +52,9 @@ class CanteenRepository {
     return _endpoint.load<CanteenMenu>(
       path: '/canteens/$slug/menu',
       cacheKey: CacheKeys.canteenMenu(locale, slug),
+      sameResourceCacheKeys: CacheKeys.inEveryLocale(
+        (String other) => CacheKeys.canteenMenu(other, slug),
+      ),
       locale: locale,
       query: <String, Object?>{
         'from': AppDateFormats.isoDate(start),

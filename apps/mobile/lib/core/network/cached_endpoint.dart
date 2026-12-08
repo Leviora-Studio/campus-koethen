@@ -1,6 +1,7 @@
 // Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
+import '../cache/cache_keys.dart';
 import '../cache/content_cache.dart';
 import 'api_client.dart';
 import 'api_failure.dart';
@@ -36,6 +37,11 @@ class CachedEndpoint {
     /// such as paginated feeds can disable both for every page after page one.
     bool writeToCache = true,
     Duration? freshFor,
+
+    /// The keys holding the same resource in the other locales
+    /// ([CacheKeys.inEveryLocale]). A resource the API says is gone is gone
+    /// in every language; its copy in each of them goes with [cacheKey].
+    Iterable<String> sameResourceCacheKeys = const <String>[],
   }) async {
     if (freshFor != null) {
       final Loaded<T>? cached = await _readCache<T>(
@@ -71,7 +77,9 @@ class CachedEndpoint {
         // The API named this resource and said it does not exist — taken
         // down in the CMS, say. That is an answer, not an outage: the copy
         // goes, rather than staying visible as "offline" until evicted.
-        await _deleteCache(cacheKey);
+        for (final String key in <String>{cacheKey, ...sameResourceCacheKeys}) {
+          await _deleteCache(key);
+        }
         rethrow;
       }
       if (!allowCacheFallback) rethrow;

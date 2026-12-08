@@ -11,6 +11,7 @@
 /// list or room catalogue.
 library;
 
+import 'package:campus_koethen/core/cache/cache_keys.dart';
 import 'package:campus_koethen/core/cache/content_cache.dart';
 import 'package:campus_koethen/core/network/api_failure.dart';
 import 'package:campus_koethen/core/network/cached_endpoint.dart';
@@ -141,6 +142,41 @@ void main() {
         ),
       );
       expect(await cache.read(_cacheKey), isNull);
+    },
+  );
+
+  test(
+    'a resource the API says is gone is dropped in every language',
+    () async {
+      // Taken down in the CMS, the area is gone in English as well; its English
+      // copy must not stay visible offline after the German view learned it.
+      String key(String locale) => 'canteen.menu.$locale.demo';
+      await cache.write(key('de'), <String, dynamic>{'data': <Object>[]});
+      await cache.write(key('en'), <String, dynamic>{'data': <Object>[]});
+      await cache.write('canteen.menu.en.other', <String, dynamic>{
+        'data': <Object>[],
+      });
+      server
+        ..statusCode = 404
+        ..body = _error('CANTEEN_NOT_FOUND');
+
+      await expectLater(
+        CachedEndpoint(
+          client: fakeApiClient(server.adapter),
+          cache: cache,
+        ).load<List<Canteen>>(
+          path: '/canteens/demo/menu',
+          cacheKey: key('de'),
+          sameResourceCacheKeys: CacheKeys.inEveryLocale(key),
+          locale: 'de',
+          parse: Canteen.listFromJson,
+        ),
+        throwsA(isA<ApiFailure>()),
+      );
+
+      expect(await cache.read(key('de')), isNull);
+      expect(await cache.read(key('en')), isNull);
+      expect(await cache.read('canteen.menu.en.other'), isNotNull);
     },
   );
 

@@ -64,6 +64,9 @@ class TimetableRepository {
   }) => _endpoint.load<TimetableGroup>(
     path: '/timetable/groups/$groupId',
     cacheKey: CacheKeys.timetableGroup(locale, groupId),
+    sameResourceCacheKeys: CacheKeys.inEveryLocale(
+      (String other) => CacheKeys.timetableGroup(other, groupId),
+    ),
     locale: locale,
     parse: (Object? data) {
       final TimetableGroup? group = TimetableGroup.fromJson(data);
@@ -109,6 +112,9 @@ class TimetableRepository {
       return await _endpoint.load<List<TimetableModule>>(
         path: '/timetable/modules',
         cacheKey: CacheKeys.timetableModules(locale, groupId),
+        sameResourceCacheKeys: CacheKeys.inEveryLocale(
+          (String other) => CacheKeys.timetableModules(other, groupId),
+        ),
         locale: locale,
         query: <String, Object?>{'groupId': groupId},
         parse: TimetableModule.listFromJson,
@@ -178,6 +184,9 @@ class TimetableRepository {
   }) => _endpoint.load<TimetableLessonInfoOptions>(
     path: '/timetable/lesson-info',
     cacheKey: CacheKeys.timetableLessonInfo(locale, groupId),
+    sameResourceCacheKeys: CacheKeys.inEveryLocale(
+      (String other) => CacheKeys.timetableLessonInfo(other, groupId),
+    ),
     locale: locale,
     query: <String, Object?>{'groupId': groupId},
     parse: TimetableLessonInfoOptions.fromJson,
