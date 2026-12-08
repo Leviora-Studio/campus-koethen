@@ -58,6 +58,107 @@ bool _closesOnItsOwn(String name, Map<String, int> openByName) {
   return _optionalEndElements.contains(name);
 }
 
+/// The parts of a table, which the parser ignores outside one.
+const Set<String> _partsOfATable = <String>{
+  'tr', 'td', 'th', 'thead', 'tbody', 'tfoot', 'colgroup', //
+};
+
+/// The elements the parser reads inside a select; it ignores all others.
+const Set<String> _partsOfASelect = <String>{'select', 'option', 'optgroup'};
+
+// Where the parser stops looking for an element to close: the elements that
+// bound its scopes.
+const Set<String> _defaultScope = <String>{
+  'applet', 'caption', 'html', 'table', 'td', 'th', 'marquee', 'object', //
+  'template', 'svg', 'math',
+};
+const Set<String> _buttonScope = <String>{..._defaultScope, 'button'};
+const Set<String> _listItemScope = <String>{..._defaultScope, 'ol', 'ul'};
+const Set<String> _definitionScope = <String>{..._defaultScope, 'dl'};
+const Set<String> _rubyScope = <String>{..._defaultScope, 'ruby'};
+const Set<String> _tableScope = <String>{'html', 'table', 'template'};
+
+/// Elements whose start tag closes an open paragraph first.
+const Set<String> _closesParagraph = <String>{
+  'address', 'article', 'aside', 'blockquote', 'center', 'details', //
+  'dialog', 'dir', 'div', 'dl', 'fieldset', 'figcaption', 'figure', //
+  'footer', 'header', 'hgroup', 'main', 'menu', 'nav', 'ol', 'p', //
+  'search', 'section', 'summary', 'ul', 'h1', 'h2', 'h3', 'h4', 'h5', //
+  'h6', 'pre', 'listing', 'form', 'plaintext',
+};
+
+/// What the parser closes before it opens [name]: the nearest open element
+/// named in the first of these that has one in its scope, with everything
+/// opened inside it — the cell before a cell, the paragraph before a block.
+/// A scope of `null` means the current element only, and those below it as
+/// long as they are named too.
+List<({Set<String> names, Set<String>? scope})> _closedBefore(String name) =>
+    switch (name) {
+      'td' || 'th' => const [
+        (names: {'td', 'th'}, scope: _tableScope),
+      ],
+      'tr' => const [
+        (names: {'tr'}, scope: _tableScope),
+        (names: {'td', 'th'}, scope: _tableScope),
+      ],
+      'thead' || 'tbody' || 'tfoot' => const [
+        (names: {'thead', 'tbody', 'tfoot'}, scope: _tableScope),
+        (names: {'tr', 'td', 'th'}, scope: _tableScope),
+      ],
+      'colgroup' => const [
+        (names: {'colgroup'}, scope: _tableScope),
+      ],
+      'li' => const [
+        (names: {'li'}, scope: _listItemScope),
+        (names: {'p'}, scope: _buttonScope),
+      ],
+      'dd' || 'dt' => const [
+        (names: {'dd', 'dt'}, scope: _definitionScope),
+        (names: {'p'}, scope: _buttonScope),
+      ],
+      'option' => const [
+        (names: {'option'}, scope: null),
+      ],
+      'optgroup' => const [
+        (names: {'option', 'optgroup'}, scope: null),
+      ],
+      'rb' || 'rtc' => const [
+        (names: {'rb', 'rt', 'rtc', 'rp'}, scope: _rubyScope),
+      ],
+      'rt' || 'rp' => const [
+        (names: {'rb', 'rt', 'rp'}, scope: _rubyScope),
+      ],
+      _ when _closesParagraph.contains(name) => const [
+        (names: {'p'}, scope: _buttonScope),
+      ],
+      _ => const [],
+    };
+
+/// How many of the elements [open] holds, from the top, the parser closes
+/// before it opens [name] ([_closedBefore]): none when it closes nothing.
+int _closedCount(String name, List<String> open) {
+  for (final ({Set<String> names, Set<String>? scope}) rule in _closedBefore(
+    name,
+  )) {
+    final Set<String>? scope = rule.scope;
+    if (scope == null) {
+      int count = 0;
+      while (count < open.length &&
+          rule.names.contains(open[open.length - 1 - count])) {
+        count++;
+      }
+      if (count > 0) return count;
+      continue;
+    }
+    for (int i = open.length - 1; i >= 0; i--) {
+      final String element = open[i];
+      if (rule.names.contains(element)) return open.length - i;
+      if (scope.contains(element)) break;
+    }
+  }
+  return 0;
+}
+
 /// How much searching of its open elements the parser may do for one
 /// source, counted as the elements open at each tag ([htmlTagsNestDeeperThan]).
 ///
@@ -83,27 +184,42 @@ bool htmlTagsNestDeeperThan(
   int limit = maxHtmlNesting,
   int? maxWork,
 }) {
+  // The open elements, and for each whether it is a level of nesting: one
+  // whose end tag may be left out is not ([_closesOnItsOwn]), but it is
+  // open — what is opened inside it closes with it.
   final List<String> open = <String>[];
+  final List<bool> nests = <bool>[];
   final Map<String, int> openByName = <String, int>{};
+  int depth = 0;
   int work = 0;
+  void close(int count) {
+    for (int i = 0; i < count; i++) {
+      final String closed = open.removeLast();
+      openByName[closed] = openByName[closed]! - 1;
+      if (nests.removeLast()) depth--;
+    }
+  }
+
   for (final RegExpMatch tag in _tagPattern.allMatches(html)) {
     final String name = tag.group(2)!.toLowerCase();
     work += tag.group(1)!.isNotEmpty && _headings.contains(name)
         ? _headingEndWalks * open.length
         : open.length;
     if (maxWork != null && work > maxWork) return true;
-    if (_voidElements.contains(name) || _closesOnItsOwn(name, openByName)) {
+    if (_voidElements.contains(name)) continue;
+    // Outside a table the parser ignores the parts of one; inside a select
+    // everything but its options.
+    if (_partsOfATable.contains(name) && (openByName['table'] ?? 0) == 0) {
+      continue;
+    }
+    if ((openByName['select'] ?? 0) > 0 && !_partsOfASelect.contains(name)) {
       continue;
     }
     if (tag.group(1)!.isNotEmpty) {
       // The parser ignores an end tag with nothing of its name open; one
       // that matches closes everything opened inside that element as well.
       if ((openByName[name] ?? 0) == 0) continue;
-      String closed;
-      do {
-        closed = open.removeLast();
-        openByName[closed] = openByName[closed]! - 1;
-      } while (closed != name);
+      close(open.length - open.lastIndexOf(name));
       continue;
     }
     // A slash closes an element only inside SVG or MathML: `<div/>` opens a
@@ -112,9 +228,12 @@ bool htmlTagsNestDeeperThan(
         ((openByName['svg'] ?? 0) > 0 || (openByName['math'] ?? 0) > 0)) {
       continue;
     }
+    close(_closedCount(name, open));
+    final bool level = !_closesOnItsOwn(name, openByName);
     open.add(name);
+    nests.add(level);
     openByName[name] = (openByName[name] ?? 0) + 1;
-    if (open.length > limit) return true;
+    if (level && ++depth > limit) return true;
   }
   return false;
 }
@@ -339,9 +458,8 @@ const Set<String> _tableParts = <String>{
 /// [_ParseTooCostly] once it has spent its budget: [maxHtmlParseSteps],
 /// unless it is given less.
 ///
-/// It keeps no parse errors: nothing reads them, and a single tag can
-/// report one for each of a million repeated attributes.
-class _BoundedParser extends html_parser.HtmlParser {
+/// It keeps no parse errors ([QuietHtmlParser]).
+class _BoundedParser extends QuietHtmlParser {
   _BoundedParser(super.input, this._maxSteps);
 
   final int _maxSteps;
@@ -376,6 +494,14 @@ class _BoundedParser extends html_parser.HtmlParser {
     if (_steps > _maxSteps) throw const _ParseTooCostly();
     return super.inForeignContent(token, type);
   }
+}
+
+/// An HTML parser that keeps no list of the errors in its input: nothing
+/// reads them, and any sender can fill a body with them — a single tag can
+/// report one for each of a million repeated attributes, every one kept
+/// until the parse ends.
+class QuietHtmlParser extends html_parser.HtmlParser {
+  QuietHtmlParser(super.input);
 
   @override
   void parseError(

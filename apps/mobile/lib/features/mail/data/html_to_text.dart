@@ -1,12 +1,11 @@
 // Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
-import 'package:html/parser.dart' as html_parser;
-
 import '../../../core/text/bounded_html.dart';
 
-// Every pattern here runs over a body any sender chooses, on the UI isolate,
-// during the automatic prefetch. Each one must therefore be linear: no
+// Every pattern here runs over a body any sender chooses, during the
+// automatic prefetch — in the background, within a time limit, which a body
+// must not be able to exhaust. Each one must therefore be linear: no
 // character may be rescanned from a later start position. `[^<>]` stops at
 // the next angle bracket for that reason, and trailing whitespace is trimmed
 // by hand — `[^>]+` and `[ \t]+$` turned a run of unclosed brackets or spaces
@@ -67,6 +66,33 @@ String _trimLineEnd(String line) {
   return end == line.length ? line : line.substring(0, end);
 }
 
+/// [html] without its comments, each replaced by nothing — Outlook's
+/// conditional ones (`<!--[if mso]>…<![endif]-->`) included, with every tag
+/// inside them. As in a browser, `<!-->` and `<!--->` are empty comments and
+/// an unclosed one hides the rest. A pointer only ever moves forward.
+String _dropComments(String html) {
+  int open = html.indexOf('<!--');
+  if (open < 0) return html;
+  final StringBuffer out = StringBuffer();
+  int cursor = 0;
+  while (open >= 0) {
+    out.write(html.substring(cursor, open));
+    final int body = open + 4;
+    if (html.startsWith('>', body)) {
+      cursor = body + 1;
+    } else if (html.startsWith('->', body)) {
+      cursor = body + 2;
+    } else {
+      final int close = html.indexOf('-->', body);
+      if (close < 0) return out.toString();
+      cursor = close + 3;
+    }
+    open = html.indexOf('<!--', cursor);
+  }
+  out.write(html.substring(cursor));
+  return out.toString();
+}
+
 /// Replaces every closed `<script>` or `<style>` block, content included,
 /// with a space. An opener without its closer is left to the tag stripper,
 /// as before. One pass over the openers and one per closer kind: a pointer
@@ -111,8 +137,8 @@ String _dropScriptsAndStyles(String html) {
 /// ever fetched. Scripts, styles and tags are removed rather than interpreted.
 String htmlToPlainText(String? html) {
   if (html == null || html.trim().isEmpty) return '';
-  String text = html;
-  // Drop script/style blocks entirely, including their content.
+  // Drop comments, then script/style blocks, entirely, content included.
+  String text = _dropComments(html);
   text = _dropScriptsAndStyles(text);
   // Turn common block/line breaks into newlines before stripping tags.
   text = text.replaceAll(_brPattern, '\n');
@@ -133,13 +159,12 @@ String htmlToPlainText(String? html) {
 /// character data, so neither leftover tag-shaped text nor a decoded `&lt;`
 /// can turn into markup. The result is plain text either way. A reference
 /// past the last character is U+FFFD, as the parser would read it if it
-/// did not throw ([withoutOverlongCharacterReferences]).
+/// did not throw ([withoutOverlongCharacterReferences]). The parser keeps
+/// none of the errors it meets ([QuietHtmlParser]).
 String _decodeCharacterReferences(String text) {
   if (!text.contains('&')) return text;
-  return html_parser
-          .parseFragment(
-            withoutOverlongCharacterReferences(text).replaceAll('<', '&lt;'),
-          )
-          .text ??
+  return QuietHtmlParser(
+        withoutOverlongCharacterReferences(text).replaceAll('<', '&lt;'),
+      ).parseFragment().text ??
       '';
 }

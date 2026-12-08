@@ -77,6 +77,36 @@ void main() {
     });
   });
 
+  group('comments', () {
+    test('are dropped with every tag inside them, Outlook\'s conditional '
+        'ones too', () {
+      expect(
+        htmlToPlainText(
+          '<p>Vorher</p><!-- <p>versteckt</p> --><p>Nachher</p>'
+          '<!--[if mso]><table><tr><td>Nur Outlook</td></tr></table>'
+          '<![endif]-->',
+        ),
+        'Vorher\nNachher',
+      );
+    });
+
+    test('an unclosed one hides the rest, as in a browser', () {
+      expect(htmlToPlainText('<p>Sichtbar</p><!-- <p>weg</p>'), 'Sichtbar');
+    });
+
+    test('an empty one closes at once, as in a browser', () {
+      expect(htmlToPlainText('a<!-->b<!--->c'), 'abc');
+    });
+
+    test('many unclosed openers stay linear', () {
+      expect(_linear(() => htmlToPlainText('x${'<!--' * 50000}')), 'x');
+      expect(
+        _linear(() => htmlToPlainText('${'<!-- a -- >' * 50000}x')),
+        isEmpty,
+      );
+    });
+  });
+
   group('bodies built to stall the parser stay linear', () {
     test('a long run of unclosed angle brackets', () {
       final String body = '<' * 200000;
@@ -153,6 +183,44 @@ void main() {
         exceedsMailHtmlNesting('${'<p>a' * 5000}${'<li>b' * 5000}'),
         isFalse,
       );
+    });
+
+    test('what was opened inside an element whose end tag may be omitted '
+        'closes with it: sloppy tables and paragraphs do not add up', () {
+      // Each new cell closes the one before, and the font left open in it;
+      // each new paragraph the span left open in the one before.
+      expect(
+        exceedsMailHtmlNesting(
+          '<table>${'<tr><td><font face="Arial">Zeile' * 600}</table>',
+        ),
+        isFalse,
+      );
+      expect(exceedsMailHtmlNesting('<p><span>Absatz' * 600), isFalse);
+      expect(
+        exceedsMailHtmlNesting('<ul>${'<li><b>Punkt' * 600}</ul>'),
+        isFalse,
+      );
+      expect(
+        exceedsMailHtmlNesting('<select>${'<option><i>Demo' * 600}</select>'),
+        isFalse,
+      );
+      expect(
+        _linear(
+          () => exceedsMailHtmlNesting(
+            '<table>${'<tbody><colgroup><tr><td>x' * 20000}</table>',
+          ),
+        ),
+        isFalse,
+      );
+    });
+
+    test('but only where the parser closes them: what stays open nests', () {
+      // Outside a table the parser ignores a cell: the fonts nest.
+      expect(exceedsMailHtmlNesting('<td><font>Zeile' * 600), isTrue);
+      // A cell of an inner table closes nothing of the outer one.
+      expect(exceedsMailHtmlNesting('<table><tr><td><div>' * 600), isTrue);
+      // A list item closes nothing outside its own list.
+      expect(exceedsMailHtmlNesting('<li><ul><span>' * 600), isTrue);
     });
 
     test('unclosed containers do add up', () {

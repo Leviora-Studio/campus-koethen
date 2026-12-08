@@ -18,6 +18,19 @@ int _nodes(dom.Node root) {
 }
 
 void main() {
+  test('a quiet parser keeps no list of the errors in its input', () {
+    final String malformed = '<p a a a>&x; &y; </q>' * 200;
+    expect(
+      (html_parser.HtmlParser(malformed)..parseFragment()).errors,
+      isNotEmpty,
+      reason: 'the fixture must be full of errors',
+    );
+
+    final QuietHtmlParser quiet = QuietHtmlParser(malformed);
+    expect(quiet.parseFragment().text, contains('&x;'));
+    expect(quiet.errors, isEmpty);
+  });
+
   group('a fragment of untrusted HTML', () {
     test('keeps formatting a block closed to the one element its tags '
         'spell out', () {
