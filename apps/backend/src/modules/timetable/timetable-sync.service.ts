@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { ENV } from '../../config/app-config.module';
 import { Env } from '../../config/env.schema';
 import { PrismaService } from '../../prisma/prisma.service';
+import { SYNC_TRANSACTION } from '../../prisma/sync-transaction';
 import { addCalendarDays, campusToday } from '../../common/time/campus-date';
 import {
   resolveTimetableGroupVisibility,
@@ -416,7 +417,7 @@ export class TimetableSyncService {
         },
         // Headroom rather than a surprise P2028 later. It is reserve now, not a
         // necessity: a run without changes is one read and one stamp.
-        { timeout: 120_000, maxWait: 10_000 },
+        SYNC_TRANSACTION,
       );
 
       // Only now — after a COMPLETE, non-empty, successful import — may a group
@@ -1028,7 +1029,7 @@ export class TimetableSyncService {
         // tables exclusively and runs hourly, so holding one transaction for a
         // few seconds costs nothing; the default 5s was simply too tight for a
         // real timetable.
-        { timeout: 120_000, maxWait: 10_000 },
+        SYNC_TRANSACTION,
       );
 
       // Catalogue de-duplication is derived presentation state. A failure here
