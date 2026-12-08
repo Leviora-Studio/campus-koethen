@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../grades/application/grade_account_controller.dart';
+import '../../grades/application/grades_controller.dart';
 import '../../grades/domain/grade_credentials.dart';
 import '../../mail/application/mail_account_controller.dart';
 import '../../moodle/application/moodle_account_controller.dart';
@@ -172,7 +173,8 @@ class _GradesUniversityServiceAdapter implements UniversityServiceAdapter {
 
   /// A changed password for the account already set up here is checked
   /// against its own portal only. Setup looks for a portal again and starts
-  /// with an empty report, which would cost a legacy account its grades.
+  /// with an empty report, which would cost a legacy account its grades. An
+  /// account whose state could not be read is set up again, as before.
   @override
   Future<void> connect(
     UniversityIdentity identity, {
@@ -181,21 +183,32 @@ class _GradesUniversityServiceAdapter implements UniversityServiceAdapter {
     final GradeAccountController controller = _ref.read(
       gradeAccountControllerProvider.notifier,
     );
-    final GradeAccountState account = await _ref.read(
-      gradeAccountControllerProvider.future,
-    );
-    final String? current = account.username;
-    if (account.isSignedIn &&
-        current != null &&
+    GradeAccountState? account;
+    try {
+      account = await _ref.read(gradeAccountControllerProvider.future);
+    } catch (_) {
+      account = null;
+    }
+    final String? current = account?.username;
+    if (current != null &&
         current.toLowerCase() ==
             normalizeUsername(identity.username).toLowerCase()) {
       await controller.reauthenticate(password: identity.password);
+      _reloadShownGrades();
       return;
     }
     await controller.signIn(
       username: identity.username,
       password: identity.password,
     );
+  }
+
+  /// An open grades list may still show the rejected password. Unlike setup,
+  /// a new password leaves the account state as it was, so the list is loaded
+  /// again here, as the password dialog on the grades screen does.
+  void _reloadShownGrades() {
+    if (!_ref.read(gradesControllerProvider.exists)) return;
+    _ref.read(gradesControllerProvider.notifier).refresh().ignore();
   }
 
   @override
@@ -213,6 +226,7 @@ class _GradesUniversityServiceAdapter implements UniversityServiceAdapter {
     await _ref
         .read(gradeAccountControllerProvider.notifier)
         .reauthenticate(password: password);
+    _reloadShownGrades();
     return username;
   }
 

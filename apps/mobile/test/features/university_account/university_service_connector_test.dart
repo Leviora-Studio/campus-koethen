@@ -7,8 +7,10 @@ import 'package:campus_koethen/features/community/application/community_provider
 import 'package:campus_koethen/features/settings/application/sign_out_everywhere_controller.dart';
 import 'package:campus_koethen/features/settings/domain/direct_service.dart';
 import 'package:campus_koethen/features/grades/application/grade_account_controller.dart';
+import 'package:campus_koethen/features/grades/application/grades_controller.dart';
 import 'package:campus_koethen/features/grades/application/grades_providers.dart';
 import 'package:campus_koethen/features/grades/domain/grade_credentials.dart';
+import 'package:campus_koethen/features/grades/domain/grade_failure.dart';
 import 'package:campus_koethen/features/grades/domain/grade_portal.dart';
 import 'package:campus_koethen/features/mail/application/mail_providers.dart';
 import 'package:campus_koethen/features/moodle/application/moodle_providers.dart';
@@ -1097,6 +1099,50 @@ void main() {
 
       expect(result.reconnectedServices, <DirectService>{DirectService.grades});
       expectPortalAndReportKept(container);
+    });
+
+    test('an open grades list no longer shows the rejected password', () async {
+      final ProviderContainer container = await legacyAccount(
+        <DirectService, _RecordingAdapter>{},
+        connected: <DirectService>{DirectService.grades},
+      );
+      container.listen(gradesControllerProvider, (_, _) {});
+      await container.read(gradesControllerProvider.future);
+      legacy.error = const GradeFailure(GradeFailureKind.invalidCredentials);
+      await container.read(gradesControllerProvider.notifier).refresh();
+      expect(container.read(gradesControllerProvider).value?.error, isNotNull);
+      legacy.error = null;
+
+      await container
+          .read(universityServiceConnectorProvider)
+          .replaceIdentityAndReconnect(DirectService.grades, newPassword);
+      await pumpEventQueue();
+
+      expect(container.read(gradesControllerProvider).value?.error, isNull);
+    });
+
+    test('an account whose state could not be read is set up again', () async {
+      final ProviderContainer container = await legacyAccount(
+        <DirectService, _RecordingAdapter>{},
+        connected: <DirectService>{DirectService.grades},
+      );
+      gradeStore.readError = StateError('demo keystore failure');
+      container.invalidate(gradeAccountControllerProvider);
+      await expectLater(
+        container.read(gradeAccountControllerProvider.future),
+        throwsA(anything),
+      );
+      gradeStore.readError = null;
+
+      await container
+          .read(universityServiceConnectorProvider)
+          .replaceIdentityAndReconnect(DirectService.grades, newPassword);
+
+      expect(gradeStore.lastWritten?.password, newPassword.password);
+      expect(
+        container.read(gradeAccountControllerProvider).value?.isSignedIn,
+        isTrue,
+      );
     });
   });
 }
