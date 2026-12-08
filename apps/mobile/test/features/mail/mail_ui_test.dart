@@ -936,6 +936,68 @@ void main() {
       expect(find.text('Datum'), findsOneWidget);
     });
 
+    testWidgets('a subject, sender and address with no place to break are '
+        'laid out at once', (WidgetTester tester) async {
+      // Any sender writes the headers, of any length. The line breaker
+      // searches an unbreakable run again for every line it cuts from it.
+      final String subject = 'S' * (256 * 1024);
+      final String name = 'N' * (256 * 1024);
+      final String email = '${'e' * (64 * 1024)}@example.test';
+      final store = InMemoryMailCredentialStore()..write(_creds);
+      Finder shownWithBreaks(String header) => find.byWidgetPredicate(
+        (Widget widget) =>
+            widget is Text &&
+            (widget.data?.contains('\u200b') ?? false) &&
+            widget.data!.replaceAll('\u200b', '').contains(header),
+        skipOffstage: false,
+      );
+      Future<void> open(MailMessageDetail detail) async {
+        final Stopwatch watch = Stopwatch()..start();
+        await pumpScreen(
+          tester,
+          const MailMessageScreen(id: '1'),
+          overrides: _mail(FakeMailGateway(detail: detail), store),
+        );
+        await tester.pumpAndSettle();
+        expect(watch.elapsed, lessThan(const Duration(seconds: 3)));
+        expect(tester.takeException(), isNull);
+      }
+
+      await open(
+        MailMessageDetail(
+          id: '1',
+          subject: subject,
+          from: const MailAddress(email: 'demo@hs-anhalt.de'),
+          to: const <MailAddress>[MailAddress(email: 'stud@hs-anhalt.de')],
+          date: null,
+          body: 'Demo Text',
+        ),
+      );
+      expect(shownWithBreaks(subject), findsOneWidget);
+
+      await open(
+        MailMessageDetail(
+          id: '1',
+          subject: 'Demo',
+          from: MailAddress(email: email, name: name),
+          to: const <MailAddress>[MailAddress(email: 'stud@hs-anhalt.de')],
+          date: null,
+          body: 'Demo Text',
+        ),
+      );
+      expect(shownWithBreaks(name), findsWidgets);
+      expect(shownWithBreaks(email), findsWidgets);
+      final Stopwatch watch = Stopwatch()..start();
+      await tester.ensureVisible(find.textContaining('An mich'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining('An mich'));
+      await tester.pumpAndSettle();
+      expect(watch.elapsed, lessThan(const Duration(seconds: 3)));
+      expect(tester.takeException(), isNull);
+      // The details name the sender with the address.
+      expect(shownWithBreaks('$name <$email>'), findsOneWidget);
+    });
+
     testWidgets('hides reply all when it would reach nobody else', (
       WidgetTester tester,
     ) async {
