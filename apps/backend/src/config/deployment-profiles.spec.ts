@@ -53,4 +53,17 @@ describe('deployment profiles', () => {
       }
     }
   });
+
+  // A cron the worker cannot read stops it at boot (env.schema.ts).
+  it.each(profiles)('%s sets only cron expressions the worker can run', (profile) => {
+    const text = readFileSync(join(repositoryRoot, profile), 'utf8');
+    const crons = new Set([...text.matchAll(/\b([A-Z_]+_CRON)\b/g)].map((match) => match[1]!));
+    for (const key of crons) {
+      for (const value of valuesOf(text, key).filter((found) => found.length > 0)) {
+        expect(() =>
+          validateEnv({ DATABASE_URL: 'postgresql://u:p@localhost:5432/db', [key]: value }),
+        ).not.toThrow();
+      }
+    }
+  });
 });

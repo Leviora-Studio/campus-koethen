@@ -54,6 +54,46 @@ describe('validateEnv', () => {
     ).toBe(false);
   });
 
+  // A cron the worker cannot read threw only when its job was built, at the
+  // first boot after a deploy, and took down every other job with it.
+  it('rejects a cron expression the worker could not schedule, naming only the key', () => {
+    let error: unknown;
+    try {
+      validateEnv({ ...BASE, CANTEEN_SYNC_CRON: 'every two hours' });
+    } catch (caught) {
+      error = caught;
+    }
+    expect(error).toBeInstanceOf(EnvValidationError);
+    expect((error as Error).message).toContain('CANTEEN_SYNC_CRON');
+    expect((error as Error).message).not.toContain('every two hours');
+  });
+
+  it.each([
+    'CANTEEN_SYNC_CRON',
+    'WEBUNTIS_GROUP_SYNC_CRON',
+    'WEBUNTIS_ENTRY_SYNC_CRON',
+    'PUBLIC_CALENDAR_CATALOG_SYNC_CRON',
+    'PUBLIC_CALENDAR_EVENT_SYNC_CRON',
+    'SPORTS_SYNC_CRON',
+    'POST_ENGAGEMENT_CLEANUP_CRON',
+    'SYNC_RUN_RETENTION_CRON',
+  ])('validates %s', (key) => {
+    expect(() => validateEnv({ ...BASE, [key]: '61 * * * *' })).toThrow(EnvValidationError);
+  });
+
+  it('keeps sync runs for 30 days and prunes them once a night', () => {
+    const env = validateEnv({ ...BASE });
+    expect(env.SYNC_RUN_RETENTION_DAYS).toBe(30);
+    expect(env.SYNC_RUN_RETENTION_CRON).toBe('50 3 * * *');
+    expect(validateEnv({ ...BASE, SYNC_RUN_RETENTION_DAYS: '90' }).SYNC_RUN_RETENTION_DAYS).toBe(
+      90,
+    );
+    // Less than a week would leave too little to look back on after a holiday.
+    expect(() => validateEnv({ ...BASE, SYNC_RUN_RETENTION_DAYS: '3' })).toThrow(
+      EnvValidationError,
+    );
+  });
+
   it('accepts a 210-day WebUntis horizon for a full semester', () => {
     expect(validateEnv({ ...BASE, WEBUNTIS_LOOKAHEAD_DAYS: '210' }).WEBUNTIS_LOOKAHEAD_DAYS).toBe(
       210,

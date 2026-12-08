@@ -1,3 +1,4 @@
+import { validateCronExpression } from 'cron';
 import { z } from 'zod';
 
 /**
@@ -34,6 +35,19 @@ const ianaTimeZone = z
     },
     { message: 'must be a valid IANA time zone' },
   );
+
+/**
+ * A schedule the worker can run. Checked here rather than when the job is
+ * built: a typo used to surface only at the worker's first boot after a
+ * deploy, and took every other job down with it. The message never repeats
+ * the value.
+ */
+const cronExpression = z
+  .string()
+  .min(1)
+  .refine((value) => validateCronExpression(value).valid, {
+    message: 'must be a valid cron expression',
+  });
 
 export const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -93,7 +107,7 @@ export const envSchema = z.object({
   /** Politeness delay between per-canteen requests, in milliseconds. */
   CANTEEN_REQUEST_SPACING_MS: z.coerce.number().int().min(0).max(60_000).default(1_000),
   /** Every two hours. Deliberately not aggressive. */
-  CANTEEN_SYNC_CRON: z.string().min(1).default('0 */2 * * *'),
+  CANTEEN_SYNC_CRON: cronExpression.default('0 */2 * * *'),
   CANTEEN_SYNC_ON_BOOT: booleanFromEnv.default(true),
   /** Data older than this is reported to the client as `dataStale`. */
   CANTEEN_STALE_AFTER_MINUTES: z.coerce.number().int().min(5).max(10_080).default(240),
@@ -127,9 +141,9 @@ export const envSchema = z.object({
     .max(64_000_000)
     .default(16_000_000),
   /** Daily catalogue refresh, before the per-class entry requests. */
-  WEBUNTIS_GROUP_SYNC_CRON: z.string().min(1).default('0 2 * * *'),
+  WEBUNTIS_GROUP_SYNC_CRON: cronExpression.default('0 2 * * *'),
   /** The public view requires one request per class; avoid an hourly full scan. */
-  WEBUNTIS_ENTRY_SYNC_CRON: z.string().min(1).default('15 2 * * *'),
+  WEBUNTIS_ENTRY_SYNC_CRON: cronExpression.default('15 2 * * *'),
   WEBUNTIS_SYNC_ON_BOOT: booleanFromEnv.default(true),
   WEBUNTIS_LOOKBACK_DAYS: z.coerce.number().int().min(0).max(90).default(7),
   WEBUNTIS_LOOKAHEAD_DAYS: z.coerce.number().int().min(1).max(210).default(28),
@@ -151,14 +165,14 @@ export const envSchema = z.object({
    * Catalogue (Strapi → read-model): every 10 minutes, so a newly published
    * calendar appears quickly. The reconcile is cheap (a bounded Strapi read).
    */
-  PUBLIC_CALENDAR_CATALOG_SYNC_CRON: z.string().min(1).default('*/10 * * * *'),
+  PUBLIC_CALENDAR_CATALOG_SYNC_CRON: cronExpression.default('*/10 * * * *'),
   /**
    * Events: every 10 minutes. Kept polite by conditional requests
    * (If-None-Match / If-Modified-Since → 304) and a content-hash short-circuit,
    * so unchanged feeds skip parsing/persistence; the overlap guard prevents
    * runs from piling up.
    */
-  PUBLIC_CALENDAR_EVENT_SYNC_CRON: z.string().min(1).default('*/10 * * * *'),
+  PUBLIC_CALENDAR_EVENT_SYNC_CRON: cronExpression.default('*/10 * * * *'),
   PUBLIC_CALENDAR_SYNC_ON_BOOT: booleanFromEnv.default(true),
   /** Largest feed we will buffer, as a runaway guard. */
   PUBLIC_CALENDAR_MAX_FEED_BYTES: z.coerce
@@ -234,7 +248,7 @@ export const envSchema = z.object({
    */
   SPORTS_ENABLED: booleanFromEnv.default(true),
   /** Every six hours, plus once at worker start. */
-  SPORTS_SYNC_CRON: z.string().min(1).default('0 */6 * * *'),
+  SPORTS_SYNC_CRON: cronExpression.default('0 */6 * * *'),
   SPORTS_SYNC_ON_BOOT: booleanFromEnv.default(true),
   SPORTS_SOURCE_BASE_URL: z.url({ protocol: /^https$/ }).default('https://b.anny.co/api/v1'),
   /** Becomes a path segment of the source URL, so only a plain slug is accepted. */
@@ -269,7 +283,7 @@ export const envSchema = z.object({
    */
   POST_ENGAGEMENT_CLEANUP_ENABLED: booleanFromEnv.default(true),
   /** Once a night, outside the timetable and canteen runs. */
-  POST_ENGAGEMENT_CLEANUP_CRON: z.string().min(1).default('40 3 * * *'),
+  POST_ENGAGEMENT_CLEANUP_CRON: cronExpression.default('40 3 * * *'),
   /**
    * The most reactions a post takes, and the most votes each of its polls
    * takes. Installation IDs are chosen by the client, so without a ceiling
@@ -282,6 +296,14 @@ export const envSchema = z.object({
   // --- Worker scheduling --------------------------------------------------
   /** Explicit wall-clock zone for every cron expression. */
   WORKER_TIME_ZONE: ianaTimeZone.default('UTC'),
+  /**
+   * Days a sync run's record is kept. The records are the only diagnostics
+   * there are (no logs); the newest successful run of each source stays
+   * whatever its age, because the API reads its freshness from it.
+   */
+  SYNC_RUN_RETENTION_DAYS: z.coerce.number().int().min(7).max(3650).default(30),
+  /** Once a night, after the engagement cleanup. */
+  SYNC_RUN_RETENTION_CRON: cronExpression.default('50 3 * * *'),
 
   // --- Controlled user-test data ------------------------------------------
   /**

@@ -1,107 +1,55 @@
 import { NestFactory } from '@nestjs/core';
-import type { CronJob } from 'cron';
-import { WorkerModule } from './worker.module';
+import type { INestApplicationContext } from '@nestjs/common';
+import { exitOnBootFailure, NEST_BOOT_OPTIONS } from './common/boot/boot-failure';
 import { ENV } from './config/app-config.module';
 import { Env } from './config/env.schema';
 import { CanteenSyncService } from './modules/canteen/canteen-sync.service';
 import { PostEngagementCleanupService } from './modules/posts/post-engagement-cleanup.service';
 import { PublicCalendarSyncService } from './modules/public-calendar/public-calendar-sync.service';
 import { SportsSyncService } from './modules/sports/sports-sync.service';
+import { SyncRunMaintenanceService } from './modules/sync-runs/sync-run-maintenance.service';
 import { TimetableSyncService } from './modules/timetable/timetable-sync.service';
-import { createWorkerCronJob } from './worker-cron';
-
-class WorkerJob {
-  private running = false;
-  private readonly job: CronJob;
-
-  constructor(
-    cron: string,
-    timeZone: string,
-    private readonly run: () => Promise<unknown>,
-  ) {
-    this.job = createWorkerCronJob(cron, timeZone, () => {
-      void this.trigger();
-    });
-  }
-
-  async trigger(): Promise<void> {
-    if (this.running) return;
-    this.running = true;
-    try {
-      await this.run();
-    } catch {
-      // A failure in one source must leave the other jobs and the next tick available.
-    } finally {
-      this.running = false;
-    }
-  }
-
-  start(): void {
-    this.job.start();
-  }
-
-  stop(): void {
-    void this.job.stop();
-  }
-}
+import { WorkerModule } from './worker.module';
+import { handleSignalsOnce, WorkerRuntime } from './worker-runtime';
+import { scheduleWorkerJobs } from './worker-schedule';
 
 async function bootstrap(): Promise<void> {
-  const app = await NestFactory.createApplicationContext(WorkerModule, { logger: false });
-  app.enableShutdownHooks();
+  const app = await NestFactory.createApplicationContext(WorkerModule, NEST_BOOT_OPTIONS);
   const env = app.get<Env>(ENV);
-  const canteen = app.get(CanteenSyncService);
-  const timetable = app.get(TimetableSyncService);
-  const calendars = app.get(PublicCalendarSyncService);
-  const sports = app.get(SportsSyncService);
-  const engagement = app.get(PostEngagementCleanupService);
+  const runtime = new WorkerRuntime(env.WORKER_TIME_ZONE, () => app.close());
 
-  await canteen.seedCanteens();
-
-  const job = (cron: string, run: () => Promise<unknown>) =>
-    new WorkerJob(cron, env.WORKER_TIME_ZONE, run);
-
-  const canteenJob = job(env.CANTEEN_SYNC_CRON, () => canteen.syncAll());
-  const groupJob = job(env.WEBUNTIS_GROUP_SYNC_CRON, async () => {
-    const context = await timetable.syncContext();
-    if (context.status === 'success') await timetable.syncGroups();
-  });
-  const entryJob = job(env.WEBUNTIS_ENTRY_SYNC_CRON, () => {
-    const { from, to } = timetable.windowFor();
-    return timetable.syncEntries(from, to);
-  });
-  const catalogJob = job(env.PUBLIC_CALENDAR_CATALOG_SYNC_CRON, () => calendars.syncCatalog());
-  const eventsJob = job(env.PUBLIC_CALENDAR_EVENT_SYNC_CRON, () => calendars.syncEvents());
-  const sportsJob = job(env.SPORTS_SYNC_CRON, () => sports.sync());
-  const engagementJob = job(env.POST_ENGAGEMENT_CLEANUP_CRON, () => engagement.run());
-
-  const jobs = [canteenJob];
-  if (env.WEBUNTIS_ENABLED) jobs.push(groupJob, entryJob);
-  if (env.PUBLIC_CALENDAR_ENABLED) jobs.push(catalogJob, eventsJob);
-  if (env.SPORTS_ENABLED) jobs.push(sportsJob);
-  if (env.POST_ENGAGEMENT_CLEANUP_ENABLED) jobs.push(engagementJob);
-
-  for (const scheduled of jobs) scheduled.start();
-
-  if (env.CANTEEN_SYNC_ON_BOOT) await canteenJob.trigger();
-  if (env.WEBUNTIS_ENABLED && env.WEBUNTIS_SYNC_ON_BOOT) {
-    await groupJob.trigger();
-    await entryJob.trigger();
-  }
-  if (env.PUBLIC_CALENDAR_ENABLED && env.PUBLIC_CALENDAR_SYNC_ON_BOOT) {
-    await catalogJob.trigger();
-    await eventsJob.trigger();
-  }
-  if (env.SPORTS_ENABLED && env.SPORTS_SYNC_ON_BOOT) await sportsJob.trigger();
-
-  function shutdown(): void {
-    for (const scheduled of jobs) scheduled.stop();
-    void app.close().then(
+  // The worker's own handler only, no Nest shutdown hooks: both closed the
+  // application on the same signal. Installed before the boot syncs, which
+  // can take minutes, so a stop during them waits for the one in flight too.
+  handleSignalsOnce(['SIGTERM', 'SIGINT'], () => {
+    void runtime.shutdown().then(
       () => process.exit(0),
       () => process.exit(1),
     );
-  }
-  process.on('SIGTERM', shutdown);
-  process.on('SIGINT', shutdown);
+  });
+
+  await runtime.track(boot(app, env, runtime));
 }
 
-void bootstrap().catch(() => process.exit(1));
+async function boot(app: INestApplicationContext, env: Env, runtime: WorkerRuntime): Promise<void> {
+  const runs = app.get(SyncRunMaintenanceService);
+  // Before any job starts, so every run still 'running' was cut off.
+  await runs.markInterrupted();
+  const canteen = app.get(CanteenSyncService);
+  await canteen.seedCanteens();
+
+  const bootSequence = scheduleWorkerJobs(runtime, env, {
+    canteen,
+    timetable: app.get(TimetableSyncService),
+    calendars: app.get(PublicCalendarSyncService),
+    sports: app.get(SportsSyncService),
+    engagement: app.get(PostEngagementCleanupService),
+    runs,
+  });
+  runtime.start();
+
+  // Once a stop has begun, each further trigger returns at once.
+  for (const job of bootSequence) await job.trigger();
+}
+
+void bootstrap().catch(exitOnBootFailure('Campus worker'));

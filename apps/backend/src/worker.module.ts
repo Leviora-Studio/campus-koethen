@@ -6,6 +6,7 @@ import { PostEngagementCleanupModule } from './modules/posts/post-engagement-cle
 import { PublicCalendarModule } from './modules/public-calendar/public-calendar.module';
 import { SportsModule } from './modules/sports/sports.module';
 import { StrapiModule } from './modules/strapi/strapi.module';
+import { SyncRunsModule } from './modules/sync-runs/sync-runs.module';
 import { TimetableModule } from './modules/timetable/timetable.module';
 import { UserTestDataModule } from './modules/user-test-data/user-test-data.module';
 
@@ -26,6 +27,7 @@ import { UserTestDataModule } from './modules/user-test-data/user-test-data.modu
     PublicCalendarModule,
     SportsModule,
     PostEngagementCleanupModule,
+    SyncRunsModule,
     UserTestDataModule,
   ],
 })

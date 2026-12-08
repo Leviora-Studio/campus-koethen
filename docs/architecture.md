@@ -196,6 +196,19 @@ API, aber nicht den Prozess — ein Sync-Fehler kann die API nicht blockieren. J
 eigenen Overlap-Guard; Mensa, Stundenplan, Kalender und Hochschulsport sind unabhängig voneinander
 schaltbar.
 
+Ein abgeschalteter Bereich bekommt gar keinen Job. Alle Cron-Ausdrücke werden schon beim Start
+gegen dasselbe Format geprüft, das der Worker nutzt; ein Tippfehler bricht den Start mit dem Namen
+der Variablen ab (nie mit ihrem Wert). Bei `SIGTERM`/`SIGINT` startet der Worker keinen neuen Lauf
+mehr, lässt laufende Jobs bis zu 25 s zu Ende laufen (Compose gewährt 30 s) und schließt die
+Datenbankverbindung erst danach. Läufe, die trotzdem `running` geblieben sind (Absturz, Kill),
+schließt der nächste Start als `failed` mit Klassifikation `interrupted`.
+
+Die Sync-Läufe sind die einzige Diagnose (es gibt keine Logs). Der Worker löscht einmal pro Nacht
+(`SYNC_RUN_RETENTION_CRON`, Standard `50 3 * * *`) Läufe, die älter als
+`SYNC_RUN_RETENTION_DAYS` (Standard 30) sind. Der jüngste erfolgreiche Lauf jeder Quelle bleibt
+unabhängig vom Alter erhalten, weil die API `lastSuccessfulSyncAt` und beim Stundenplan das
+bestätigte Fenster aus ihm liest.
+
 ### 3.3 `apps/mobile` — Flutter
 
 Feature-first, Riverpod für State, go_router für Navigation, dio als HTTP-Client:
