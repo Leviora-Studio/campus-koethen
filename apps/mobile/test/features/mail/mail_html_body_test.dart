@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:campus_koethen/core/images/bounded_image.dart';
@@ -141,6 +142,28 @@ void main() {
     expect(_text('Demo'), findsOneWidget);
     await _untilShown(tester, _text('Ende'));
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('thousands of rules opening a body are dropped in one go', (
+    tester,
+  ) async {
+    // Each was removed from the front on its own, moving all the rest: most
+    // of a second for twelve thousand, on the frame that shows the body.
+    await _pumpHtml(tester, '${'<hr>' * 12000}<p>Ende</p>');
+    final Finder end = _text('Ende');
+    int slowest = 0;
+    for (int i = 0; i < 100 && end.evaluate().isEmpty; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      final Stopwatch frame = Stopwatch()..start();
+      await tester.pump();
+      slowest = math.max(slowest, frame.elapsedMilliseconds);
+    }
+
+    expect(end, findsOneWidget);
+    expect(find.byType(Divider), findsNothing);
+    expect(slowest, lessThan(300));
   });
 
   testWidgets('a data table of one long row above many short ones is laid '

@@ -410,11 +410,14 @@ class _MailHtmlRenderer {
     // The message header already ends in a rule. A forward with an empty
     // preface opens with the client's own separator, which would draw a
     // second line under it with a blank band between the two.
-    while (blocks.isNotEmpty &&
-        (blocks.first is Divider || blocks.first is _Gap)) {
-      blocks.removeAt(0);
+    // Removed in one go: one at a time from the front, each removal moves
+    // all the rest, and a body can open with thousands of rules.
+    int leading = 0;
+    while (leading < blocks.length &&
+        (blocks[leading] is Divider || blocks[leading] is _Gap)) {
+      leading++;
     }
-    return blocks;
+    return blocks..removeRange(0, leading);
   }
 
   /// A sender's colour only where it stays readable on the app's
@@ -514,10 +517,11 @@ class _Flow {
     while (_out.isNotEmpty && _out.last is _Gap) {
       _out.removeLast();
     }
-    while (_out.isNotEmpty && _out.first is _Gap) {
-      _out.removeAt(0);
+    int leading = 0;
+    while (leading < _out.length && _out[leading] is _Gap) {
+      leading++;
     }
-    return _out;
+    return _out..removeRange(0, leading);
   }
 
   List<Widget> _sub(Iterable<dom.Node> nodes, _Ctx ctx) =>
