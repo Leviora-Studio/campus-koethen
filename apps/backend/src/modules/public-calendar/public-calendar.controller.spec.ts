@@ -257,4 +257,20 @@ describe('PublicCalendarController date range', () => {
       controller.aggregated(locale, { calendar: 'a', from: '2026-05-01', to: '2026-05-31' }),
     ).resolves.toBeDefined();
   });
+
+  it('bounds raw calendar count before deduplication, rejects non-strings and caps slug length', async () => {
+    const { controller, getAggregatedEvents } = harness();
+
+    await expect(
+      controller.aggregated(locale, { calendar: Array.from({ length: 51 }, () => 'cal-a') }),
+    ).rejects.toBeInstanceOf(ApiError);
+    await expect(
+      controller.aggregated(locale, { calendar: [{ nested: 'obj' }] }),
+    ).rejects.toBeInstanceOf(ApiError);
+    await expect(
+      controller.aggregated(locale, { calendar: 'a'.repeat(101) }),
+    ).rejects.toBeInstanceOf(ApiError);
+    await expect(controller.single(locale, 'a'.repeat(101), {})).rejects.toBeInstanceOf(ApiError);
+    expect(getAggregatedEvents).not.toHaveBeenCalled();
+  });
 });

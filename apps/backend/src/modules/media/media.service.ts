@@ -3,7 +3,7 @@ import { BodyTooLargeError, readBoundedBytes, releaseBody } from '../../common/h
 import { ENV } from '../../config/app-config.module';
 import { Env } from '../../config/env.schema';
 import { parseIfNoneMatch } from './media.conditional';
-import { isAllowedAttachmentType, isAllowedMediaType, normaliseMediaPath } from './media.path';
+import { canonicalAttachmentType, canonicalMediaType, normaliseMediaPath } from './media.path';
 
 export interface MediaFile {
   kind: 'file';
@@ -100,7 +100,7 @@ export class MediaService {
         // to issue one.
         redirect: 'error',
         headers: {
-          Accept: 'image/*',
+          Accept: options.attachment ? '*/*' : 'image/*',
           ...(validator === null ? {} : { 'If-None-Match': validator.header }),
         },
       });
@@ -129,12 +129,10 @@ export class MediaService {
         throw new MediaError('unavailable');
       }
 
-      const contentType = response.headers.get('content-type');
-      if (
-        !(options.attachment
-          ? isAllowedAttachmentType(contentType)
-          : isAllowedMediaType(contentType))
-      ) {
+      const contentType = options.attachment
+        ? canonicalAttachmentType(response.headers.get('content-type'))
+        : canonicalMediaType(response.headers.get('content-type'));
+      if (contentType === null) {
         await releaseBody(response);
         throw new MediaError('unsupported');
       }
@@ -153,7 +151,7 @@ export class MediaService {
       return {
         kind: 'file',
         body,
-        contentType: contentType as string,
+        contentType,
         etag: response.headers.get('etag'),
       };
     } catch (error) {

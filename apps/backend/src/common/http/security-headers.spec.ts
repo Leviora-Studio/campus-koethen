@@ -56,14 +56,19 @@ describe('createSecurityHeaders', () => {
     expect(API_CONTENT_SECURITY_POLICY).toContain("default-src 'none'");
   });
 
-  // Swagger UI is a real page with an inline configuration block. A
-  // `default-src 'none'` there would answer with a blank screen.
-  it.each(['/docs', '/docs/', '/docs/swagger-ui-bundle.js', '/docs-json'])(
-    'gives %s the docs policy instead',
+  // Swagger UI loads same-origin scripts and styles only. Pinning default-src,
+  // script-src, connect-src and object-src prevents external loading or inline
+  // script execution on the API origin while keeping the bundled UI working.
+  it.each(['/docs', '/docs/', '/DOCS/', '/docs/swagger-ui-bundle.js', '/docs-json'])(
+    'gives %s the tightened docs policy instead',
     (path) => {
       const policy = run(path).headers['Content-Security-Policy'];
       expect(policy).toBe(DOCS_CONTENT_SECURITY_POLICY);
-      expect(policy).not.toContain('default-src');
+      expect(policy).toContain("default-src 'none'");
+      expect(policy).toContain("script-src 'self'");
+      expect(policy).toContain("connect-src 'self'");
+      expect(policy).toContain("object-src 'none'");
+      expect(policy).not.toContain("'unsafe-eval'");
     },
   );
 

@@ -27,6 +27,11 @@ import {
 } from './public-calendar.types';
 
 const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const MAX_CALENDAR_SLUG_LENGTH = 100;
+
+function isCalendarSlug(value: string): boolean {
+  return value.length > 0 && value.length <= MAX_CALENDAR_SLUG_LENGTH && SLUG_PATTERN.test(value);
+}
 
 @ApiTags('public-calendars')
 @Controller({ path: 'calendars', version: '1' })
@@ -71,21 +76,24 @@ export class PublicCalendarController {
 
   private parseCalendars(raw: unknown, locale: Locale): string[] {
     const values = Array.isArray(raw) ? raw : raw === undefined ? [] : [raw];
+    // Counted before deduplication so repeated slugs cannot bypass the cap.
+    if (values.length > this.env.PUBLIC_CALENDAR_API_MAX_CALENDARS) {
+      throw new ApiError('VALIDATION_FAILED', locale, ['calendar: too many calendars requested']);
+    }
     const slugs: string[] = [];
     for (const v of values) {
-      const s = String(v).trim();
-      if (!SLUG_PATTERN.test(s)) {
+      if (typeof v !== 'string') {
+        throw new ApiError('VALIDATION_FAILED', locale, ['calendar: invalid slug']);
+      }
+      const s = v.trim();
+      if (!isCalendarSlug(s)) {
         throw new ApiError('VALIDATION_FAILED', locale, [
           `calendar: invalid slug "${s.slice(0, 40)}"`,
         ]);
       }
       slugs.push(s);
     }
-    const unique = [...new Set(slugs)];
-    if (unique.length > this.env.PUBLIC_CALENDAR_API_MAX_CALENDARS) {
-      throw new ApiError('VALIDATION_FAILED', locale, ['calendar: too many calendars requested']);
-    }
-    return unique;
+    return [...new Set(slugs)];
   }
 
   /**
@@ -248,7 +256,7 @@ export class PublicCalendarController {
     @Param('slug') slug: string,
     @Query() query: Record<string, unknown>,
   ): Promise<ApiResponse<PublicCalendarEventDto[]>> {
-    if (!SLUG_PATTERN.test(slug) || !this.editorial)
+    if (!isCalendarSlug(slug) || !this.editorial)
       throw new ApiError('PUBLIC_CALENDAR_NOT_FOUND', locale.resolvedLocale);
     const range = this.range(query, locale.resolvedLocale);
     const catalogue = await this.editorial.listCalendars(locale, true);
@@ -292,7 +300,7 @@ export class PublicCalendarController {
     @Param('slug') slug: string,
     @Query() query: Record<string, unknown>,
   ): Promise<ApiResponse<PublicCalendarEventDto[]>> {
-    if (!SLUG_PATTERN.test(slug))
+    if (!isCalendarSlug(slug))
       throw new ApiError('PUBLIC_CALENDAR_NOT_FOUND', locale.resolvedLocale);
     const range = this.range(query, locale.resolvedLocale);
     const catalogue = this.editorial ? await this.editorial.listCalendars(locale, true) : null;

@@ -10,10 +10,11 @@ import { RoomsService } from './rooms.service';
 import { RoomDto, RoomResponseDto, RoomsResponseDto } from './rooms.types';
 
 const KEY_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const MAX_ROOM_KEY_LENGTH = 120;
 
 const filterSchema = z.object({
-  buildingKey: z.string().regex(KEY_PATTERN).max(120).optional(),
-  floorKey: z.string().regex(KEY_PATTERN).max(120).optional(),
+  buildingKey: z.string().regex(KEY_PATTERN).max(MAX_ROOM_KEY_LENGTH).optional(),
+  floorKey: z.string().regex(KEY_PATTERN).max(MAX_ROOM_KEY_LENGTH).optional(),
 });
 
 @ApiTags('rooms')
@@ -49,7 +50,7 @@ export class RoomsController {
     @RequestLocale() locale: LocaleResolution,
     @Param('roomKey') roomKey: string,
   ): Promise<ApiResponse<RoomDto>> {
-    if (!KEY_PATTERN.test(roomKey)) {
+    if (roomKey.length > MAX_ROOM_KEY_LENGTH || !KEY_PATTERN.test(roomKey)) {
       throw new ApiError('ROOM_NOT_FOUND', locale.resolvedLocale);
     }
     const { data, translationFallback } = await this.rooms.getRoom(locale, roomKey);

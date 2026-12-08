@@ -85,14 +85,26 @@ export class MediaController {
   })
   @Header('X-Content-Type-Options', 'nosniff')
   @Header('Content-Disposition', 'attachment')
-  @Header('Cache-Control', 'public, max-age=86400')
-  async attachment(@Param('filename') filename: string, @Res() response: Response): Promise<void> {
+  async attachment(
+    @Param('filename') filename: string,
+    @Headers('if-none-match') ifNoneMatch: string | undefined,
+    @Res() response: Response,
+  ): Promise<void> {
     try {
-      const result = await this.media.fetch(`/uploads/${filename}`, { attachment: true });
-      if (result.kind === 'file') {
-        response.setHeader('Content-Type', result.contentType);
-        response.send(result.body);
-      } else response.status(304).end();
+      const result = await this.media.fetch(`/uploads/${filename}`, {
+        ifNoneMatch,
+        attachment: true,
+      });
+      response.setHeader('Cache-Control', IMAGE_CACHE_CONTROL);
+      if (result.etag) {
+        response.setHeader('ETag', result.etag);
+      }
+      if (result.kind === 'not-modified') {
+        response.status(304).end();
+        return;
+      }
+      response.setHeader('Content-Type', result.contentType);
+      response.send(result.body);
     } catch (error) {
       throw MediaController.toApiError(error);
     }

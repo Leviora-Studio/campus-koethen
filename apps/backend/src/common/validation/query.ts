@@ -2,7 +2,6 @@ import { z } from 'zod';
 import { ApiError } from '../errors/api-error';
 import { Locale } from '../locale/locale';
 import { addCalendarDays, campusToday } from '../time/campus-date';
-import { asString } from '../util/coerce';
 
 /**
  * Query parsing helpers.
@@ -33,9 +32,22 @@ export function parseWith<T>(schema: z.ZodType<T>, value: unknown, locale: Local
   return result.data;
 }
 
+function positiveIntParam(max: number, fallback: number) {
+  return z
+    .union([
+      z.number(),
+      z
+        .string()
+        .regex(/^\d+$/, 'must be a positive integer')
+        .transform((value) => Number.parseInt(value, 10)),
+    ])
+    .pipe(z.number().int().min(1).max(max))
+    .default(fallback);
+}
+
 export const paginationSchema = z.object({
-  page: z.coerce.number().int().min(1).max(MAX_PAGE).default(1),
-  pageSize: z.coerce.number().int().min(1).max(MAX_PAGE_SIZE).default(DEFAULT_PAGE_SIZE),
+  page: positiveIntParam(MAX_PAGE, 1),
+  pageSize: positiveIntParam(MAX_PAGE_SIZE, DEFAULT_PAGE_SIZE),
 });
 
 /**
@@ -63,7 +75,21 @@ export const MAX_FILTER_LIST_BYTES = 24 * 1024;
 
 /** Splits a CSV filter and enforces {@link MAX_FILTER_LIST_BYTES} and {@link MAX_FILTER_VALUES}. */
 function parseFilterList(raw: unknown, name: string, locale: Locale): string[] {
-  const value = Array.isArray(raw) ? raw.join(',') : asString(raw);
+  let value: string;
+  if (typeof raw === 'string') {
+    value = raw;
+  } else if (Array.isArray(raw)) {
+    if (!raw.every((item): item is string => typeof item === 'string')) {
+      throw new ApiError('VALIDATION_FAILED', locale, [
+        `${name}: expected a string or list of strings`,
+      ]);
+    }
+    value = raw.join(',');
+  } else {
+    throw new ApiError('VALIDATION_FAILED', locale, [
+      `${name}: expected a string or list of strings`,
+    ]);
+  }
   if (Buffer.byteLength(value, 'utf8') > MAX_FILTER_LIST_BYTES) {
     throw new ApiError('VALIDATION_FAILED', locale, [
       `${name}: the list must not exceed ${MAX_FILTER_LIST_BYTES} bytes`,

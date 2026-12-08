@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { safeHttpsUrl } from '../../common/validation/safe-url';
 import { isAllowedAttachmentType, isAllowedMediaType, publicMediaUrl } from '../media/media.path';
 import { allDayMarkers, campusDayStart, campusToday } from '../../common/time/campus-date';
 import { computeEventKey } from './public-calendar.service';
@@ -17,7 +18,10 @@ const zone = z
   });
 const link = z.object({
   label: z.string().min(1).max(160),
-  url: z.string().url().max(2048).startsWith('https://'),
+  url: z
+    .string()
+    .max(2048)
+    .refine((value) => safeHttpsUrl(value) !== null),
 });
 const media = z.object({
   url: z.string(),

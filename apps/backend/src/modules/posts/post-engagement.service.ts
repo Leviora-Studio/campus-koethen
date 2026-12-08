@@ -44,21 +44,30 @@ export class PostEngagementService {
       orderBy: { postSlug: 'asc' },
       _count: { _all: true },
     });
-    const [reactions, votes, myReactions, myVotes] = await this.prisma.$transaction(
-      [
-        reactionCounts,
-        voteCounts,
-        this.prisma.postReaction.findMany({
-          where: { ...where, installation: installation ?? '' },
-          select: { postSlug: true, emoji: true },
-        }),
-        this.prisma.postPollVote.findMany({
-          where: { ...where, installation: installation ?? '' },
-          select: { postSlug: true, pollKey: true, optionKey: true },
-        }),
-      ],
-      { isolationLevel: 'RepeatableRead' },
-    );
+    const [reactions, votes, myReactions, myVotes] =
+      installation === undefined
+        ? [
+            ...(await this.prisma.$transaction([reactionCounts, voteCounts], {
+              isolationLevel: 'RepeatableRead',
+            })),
+            [],
+            [],
+          ]
+        : await this.prisma.$transaction(
+            [
+              reactionCounts,
+              voteCounts,
+              this.prisma.postReaction.findMany({
+                where: { ...where, installation },
+                select: { postSlug: true, emoji: true },
+              }),
+              this.prisma.postPollVote.findMany({
+                where: { ...where, installation },
+                select: { postSlug: true, pollKey: true, optionKey: true },
+              }),
+            ],
+            { isolationLevel: 'RepeatableRead' },
+          );
 
     const result = new Map<string, Engagement>(
       slugs.map((slug) => [slug, { reactions: [], votes: [], myReaction: null, myVotes: [] }]),

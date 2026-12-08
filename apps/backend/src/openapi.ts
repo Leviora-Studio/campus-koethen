@@ -51,6 +51,6 @@ export function setupOpenApiDocs(app: INestApplication, enabled: boolean): boole
     return false;
   }
   const document = SwaggerModule.createDocument(app, buildOpenApiConfig(new DocumentBuilder()));
-  SwaggerModule.setup('docs', app, document, { jsonDocumentUrl: 'docs-json' });
+  SwaggerModule.setup('docs', app, document, { jsonDocumentUrl: 'docs-json', raw: ['json'] });
   return true;
 }

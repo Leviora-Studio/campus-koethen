@@ -20,6 +20,7 @@ import {
 import { ROOM_REFERENCE_FIELDS, mapRoomReferences } from '../rooms/rooms.service';
 import { Locale } from '../../common/locale/locale';
 import { asString } from '../../common/util/coerce';
+import { safeHttpsUrl } from '../../common/validation/safe-url';
 import { isSlug } from '../../common/validation/slug';
 import { CampusSite, isCampusSite } from '../../common/site/campus-site';
 
@@ -49,16 +50,7 @@ function str(value: unknown): string | null {
   return typeof value === 'string' && value.trim().length > 0 ? value : null;
 }
 
-function httpsUrl(value: unknown): string | null {
-  if (typeof value !== 'string' || value.length === 0) {
-    return null;
-  }
-  try {
-    return new URL(value).protocol === 'https:' ? value : null;
-  } catch {
-    return null;
-  }
-}
+const httpsUrl = safeHttpsUrl;
 
 /** A syntactically implausible address is dropped rather than shown as a dead link. */
 function email(value: unknown): string | null {

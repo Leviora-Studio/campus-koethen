@@ -53,6 +53,14 @@ describe('locale contract', () => {
     it('treats an empty query locale as absent rather than invalid', () => {
       expect(resolveLocale({ queryLocale: '', acceptLanguage: 'en' }).resolvedLocale).toBe('en');
     });
+
+    it('rejects duplicate or non-string query locale values (HPP)', () => {
+      expect(() => resolveLocale({ queryLocale: ['de', 'fr'] })).toThrow(UnsupportedLocaleError);
+      expect(() => resolveLocale({ queryLocale: ['de', 'en'] })).toThrow(UnsupportedLocaleError);
+      expect(() => resolveLocale({ queryLocale: { nested: 'de' } })).toThrow(
+        UnsupportedLocaleError,
+      );
+    });
   });
 
   describe('parseAcceptLanguage', () => {

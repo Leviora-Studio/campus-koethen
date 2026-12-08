@@ -17,7 +17,7 @@ export const RequestLocale = createParamDecorator(
 
     try {
       return resolveLocale({
-        queryLocale: typeof queryLocale === 'string' ? queryLocale : undefined,
+        queryLocale,
         acceptLanguage: request.headers['accept-language'],
       });
     } catch (error) {

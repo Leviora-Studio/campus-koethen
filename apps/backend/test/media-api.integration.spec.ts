@@ -212,4 +212,37 @@ describe('/v1/media (integration)', () => {
       expect(res.headers['x-content-type-options']).toBe('nosniff');
     });
   });
+
+  describe('attachment conditional requests', () => {
+    it('publishes ETag and answers 304 on /v1/media/files/:filename without pulling bytes', async () => {
+      const PDF = Buffer.from('%PDF-1.4');
+      let bytesServed = 0;
+      fetchMock = jest.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
+        const headers = (init?.headers ?? {}) as Record<string, string>;
+        if (headers['If-None-Match'] === ETAG) {
+          return new Response(null, { status: 304, headers: { etag: ETAG } });
+        }
+        bytesServed += PDF.byteLength;
+        return new Response(new Uint8Array(PDF), {
+          status: 200,
+          headers: { 'content-type': 'application/pdf; name=foo', etag: ETAG },
+        });
+      });
+
+      const first = await request(app.getHttpServer())
+        .get('/v1/media/files/report_123.pdf')
+        .expect(200);
+      expect(first.headers['etag']).toBe(ETAG);
+      expect(first.headers['content-type']).toBe('application/pdf');
+      expect(first.headers['content-disposition']).toBe('attachment');
+      expect(first.headers['cache-control']).toBe('public, max-age=86400');
+
+      const cached = await request(app.getHttpServer())
+        .get('/v1/media/files/report_123.pdf')
+        .set('If-None-Match', ETAG)
+        .expect(304);
+      expect(cached.headers['etag']).toBe(ETAG);
+      expect(bytesServed).toBe(PDF.byteLength);
+    });
+  });
 });

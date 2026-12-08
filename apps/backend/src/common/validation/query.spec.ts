@@ -115,6 +115,11 @@ describe('list filter parsing', () => {
         expect(apiError.getStatus()).toBe(400);
         expect(apiError.details?.join(' ')).toContain(name);
       });
+
+      it('refuses structured objects or non-string array entries (HPP)', () => {
+        expect(() => parse({ nested: 'value' })).toThrow(ApiError);
+        expect(() => parse(['valid', { nested: 'value' }])).toThrow(ApiError);
+      });
     });
   }
 });
@@ -279,5 +284,13 @@ describe('pagination parsing', () => {
 
   it('keeps the defaults', () => {
     expect(paginationSchema.parse({})).toEqual({ page: 1, pageSize: 20 });
+  });
+
+  it('rejects HPP arrays, objects, booleans, and non-decimal numbers', () => {
+    expect(paginationSchema.safeParse({ page: ['2'] }).success).toBe(false);
+    expect(paginationSchema.safeParse({ page: ['1', '2'] }).success).toBe(false);
+    expect(paginationSchema.safeParse({ page: true }).success).toBe(false);
+    expect(paginationSchema.safeParse({ page: { a: '1' } }).success).toBe(false);
+    expect(paginationSchema.safeParse({ pageSize: '0x10' }).success).toBe(false);
   });
 });

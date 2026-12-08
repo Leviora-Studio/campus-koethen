@@ -1,9 +1,10 @@
 import { VersioningType } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import type { Express } from 'express';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module';
 import { exitOnBootFailure, NEST_BOOT_OPTIONS } from './common/boot/boot-failure';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
+import { registerJsonBodyParser } from './common/http/request-body';
 import { RequestHeadLimitedExpressAdapter } from './common/http/request-head-limit';
 import { createResponseCompression } from './common/http/response-compression';
 import { createSecurityHeaders } from './common/http/security-headers';
@@ -13,10 +14,15 @@ import { setupOpenApiDocs } from './openapi';
 
 async function bootstrap(): Promise<void> {
   // Node's 16 KiB head limit is below the longest filter list the API accepts.
-  const app = await NestFactory.create(
+  // Default 100 KiB JSON + urlencoded body parsers stay off; the API only takes
+  // tiny JSON payloads and enforces the 1 KiB ceiling explicitly below.
+  const app = await NestFactory.create<NestExpressApplication>(
     AppModule,
     new RequestHeadLimitedExpressAdapter(),
-    NEST_BOOT_OPTIONS,
+    {
+      ...NEST_BOOT_OPTIONS,
+      bodyParser: false,
+    },
   );
 
   const env = app.get<Env>(ENV);
@@ -27,11 +33,12 @@ async function bootstrap(): Promise<void> {
 
   // Express announces itself by default. The version it runs is nobody's
   // business and knowing it only helps someone pick an exploit.
-  (app.getHttpAdapter().getInstance() as Express).disable('x-powered-by');
+  app.disable('x-powered-by');
 
   // First in the chain, so the guards are on every response — including the
   // ones the exception filter produces and the bytes the media endpoint sends.
   app.use(createSecurityHeaders({ production: env.NODE_ENV === 'production' }));
+  registerJsonBodyParser(app);
 
   // Ahead of every route, so it also covers /docs and /docs-json. Purely a
   // transport encoding: a client that offers no `Accept-Encoding` gets exactly

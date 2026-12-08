@@ -82,9 +82,12 @@ export interface LocaleResolution {
 }
 
 export function resolveLocale(input: {
-  queryLocale?: string | undefined;
+  queryLocale?: unknown;
   acceptLanguage?: string | undefined;
 }): LocaleResolution {
+  if (input.queryLocale !== undefined && typeof input.queryLocale !== 'string') {
+    throw new UnsupportedLocaleError('(invalid)');
+  }
   const queryLocale = input.queryLocale?.trim();
 
   if (queryLocale) {

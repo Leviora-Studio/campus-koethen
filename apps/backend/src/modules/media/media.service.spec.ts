@@ -247,5 +247,24 @@ describe('MediaService', () => {
         new MediaService(env).fetch('/uploads/foto_5a141d3978.png'),
       ).rejects.toMatchObject({ kind: 'unavailable' });
     });
+
+    it('normalises contentType to the bare allowlisted MIME type and sends Accept: */* for attachments', async () => {
+      let seenAccept: string | undefined;
+      fetchMock = jest.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
+        seenAccept = ((init?.headers ?? {}) as Record<string, string>)['Accept'];
+        return new Response(new Uint8Array([0x25, 0x50, 0x44, 0x46]), {
+          status: 200,
+          headers: { 'content-type': 'APPLICATION/PDF; charset=utf-8; x=1', etag: 'W/"pdf"' },
+        });
+      });
+
+      const file = await new MediaService(env).fetch('/uploads/doc.pdf', { attachment: true });
+      expect(seenAccept).toBe('*/*');
+      expect(file).toMatchObject({
+        kind: 'file',
+        contentType: 'application/pdf',
+        etag: 'W/"pdf"',
+      });
+    });
   });
 });

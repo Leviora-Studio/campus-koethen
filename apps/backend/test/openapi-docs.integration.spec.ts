@@ -33,6 +33,8 @@ describe('OpenAPI docs exposure (integration)', () => {
       await request(app.getHttpServer()).get('/docs').expect(200);
       const json = await request(app.getHttpServer()).get('/docs-json').expect(200);
       expect((json.body as { openapi?: string }).openapi).toBeDefined();
+      // Only JSON is published; the undocumented YAML route stays off.
+      await request(app.getHttpServer()).get('/docs-yaml').expect(404);
     } finally {
       await app.close();
     }

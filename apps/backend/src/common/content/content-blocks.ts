@@ -1,4 +1,5 @@
 import { publicMediaUrl } from '../../modules/media/media.path';
+import { isSafeLinkUrl } from '../validation/safe-url';
 /**
  * Sanitiser for Strapi "blocks" rich text — see docs/api.md §5.
  *
@@ -14,8 +15,6 @@ import { publicMediaUrl } from '../../modules/media/media.path';
  *     link targets are restricted to schemes that are safe to hand to the
  *     operating system.
  */
-
-const ALLOWED_LINK_SCHEMES = ['https:', 'mailto:', 'tel:'] as const;
 
 const MIN_HEADING_LEVEL = 1;
 const MAX_HEADING_LEVEL = 6;
@@ -79,21 +78,6 @@ export interface SanitizedContent {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function isSafeLinkUrl(url: unknown): url is string {
-  if (typeof url !== 'string' || url.length === 0) {
-    return false;
-  }
-  if (!/^(https:|mailto:|tel:)/i.test(url)) {
-    return false;
-  }
-  try {
-    const parsed = new URL(url);
-    return (ALLOWED_LINK_SCHEMES as readonly string[]).includes(parsed.protocol);
-  } catch {
-    return false;
-  }
 }
 
 function sanitizeTextNode(node: Record<string, unknown>): TextNode | null {

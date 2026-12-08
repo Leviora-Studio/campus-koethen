@@ -61,6 +61,22 @@ export class AllExceptionsFilter implements ExceptionFilter {
       return;
     }
 
+    // Express body-parser raises http-errors (e.g. 413 PayloadTooLargeError or
+    // 400 SyntaxError) that are not Nest HttpExceptions. Answer with the real
+    // 4xx status and a generic localised message rather than an opaque 500.
+    const rawStatus = AllExceptionsFilter.clientErrorStatus(exception);
+    if (rawStatus !== null) {
+      response.status(rawStatus).json({
+        error: {
+          status: rawStatus,
+          code: 'VALIDATION_FAILED',
+          message: messageFor('VALIDATION_FAILED', locale),
+          requestId,
+        },
+      });
+      return;
+    }
+
     response.status(HttpStatus.INTERNAL_SERVER_ERROR).json({
       error: {
         status: HttpStatus.INTERNAL_SERVER_ERROR,
@@ -78,6 +94,20 @@ export class AllExceptionsFilter implements ExceptionFilter {
    * missing is not a statement about posts, and the resource-specific codes are
    * raised deliberately by the handlers that know what was looked up.
    */
+  private static clientErrorStatus(exception: unknown): number | null {
+    if (typeof exception !== 'object' || exception === null) return null;
+    const candidate =
+      'status' in exception
+        ? exception.status
+        : 'statusCode' in exception
+          ? exception.statusCode
+          : undefined;
+    if (candidate === 400 || candidate === 413 || candidate === 415) {
+      return candidate;
+    }
+    return null;
+  }
+
   private static codeForStatus(status: number): ApiErrorCode {
     if (status === Number(HttpStatus.NOT_FOUND)) return 'NOT_FOUND';
     if (status >= 500) return 'INTERNAL_ERROR';

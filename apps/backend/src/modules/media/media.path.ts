@@ -120,6 +120,38 @@ export function publicMediaUrl(value: unknown): string | null {
  */
 const ALLOWED_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/avif']);
 
+const ALLOWED_ATTACHMENT_TYPES = new Set([
+  ...ALLOWED_TYPES,
+  'application/pdf',
+  'text/plain',
+  'text/calendar',
+  'text/csv',
+  'application/zip',
+  'application/msword',
+  'application/vnd.ms-excel',
+  'application/vnd.ms-powerpoint',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  'application/vnd.oasis.opendocument.text',
+  'application/vnd.oasis.opendocument.spreadsheet',
+  'application/vnd.oasis.opendocument.presentation',
+]);
+
+function bareMediaType(value: string | null | undefined): string | null {
+  if (!value) {
+    return null;
+  }
+  const type = value.split(';', 1)[0]?.trim().toLowerCase() ?? '';
+  return type.length > 0 ? type : null;
+}
+
+/** Canonical bare allowlisted raster MIME type, or `null` when refused. */
+export function canonicalMediaType(value: string | null | undefined): string | null {
+  const type = bareMediaType(value);
+  return type !== null && ALLOWED_TYPES.has(type) ? type : null;
+}
+
 /**
  * Whether an upstream content type may be forwarded.
  *
@@ -128,33 +160,16 @@ const ALLOWED_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/g
  * file proxy for anything an editor ever put into the media library.
  */
 export function isAllowedMediaType(value: string | null | undefined): boolean {
-  if (!value) {
-    return false;
-  }
-  const type = value.split(';', 1)[0]?.trim().toLowerCase() ?? '';
-  return ALLOWED_TYPES.has(type);
+  return canonicalMediaType(value) !== null;
+}
+
+/** Canonical bare allowlisted attachment MIME type, or `null` when refused. */
+export function canonicalAttachmentType(value: string | null | undefined): string | null {
+  const type = bareMediaType(value);
+  return type !== null && ALLOWED_ATTACHMENT_TYPES.has(type) ? type : null;
 }
 
 /** Downloads only: active documents are never served inline on the API origin. */
 export function isAllowedAttachmentType(value: string | null): boolean {
-  const type = value?.split(';', 1)[0]?.trim().toLowerCase();
-  return (
-    isAllowedMediaType(value) ||
-    new Set([
-      'application/pdf',
-      'text/plain',
-      'text/calendar',
-      'text/csv',
-      'application/zip',
-      'application/msword',
-      'application/vnd.ms-excel',
-      'application/vnd.ms-powerpoint',
-      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-      'application/vnd.oasis.opendocument.text',
-      'application/vnd.oasis.opendocument.spreadsheet',
-      'application/vnd.oasis.opendocument.presentation',
-    ]).has(type ?? '')
-  );
+  return canonicalAttachmentType(value) !== null;
 }

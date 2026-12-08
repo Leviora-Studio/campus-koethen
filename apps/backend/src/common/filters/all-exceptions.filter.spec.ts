@@ -128,4 +128,20 @@ describe('AllExceptionsFilter', () => {
     expect(body.error.code).toBe('INTERNAL_ERROR');
     expect(JSON.stringify(body.error)).not.toContain('user:pw@db');
   });
+
+  it('answers a body-parser 413 PayloadTooLargeError with 413 VALIDATION_FAILED and no-store', () => {
+    const { host, captured } = hostFor();
+    const tooLarge = Object.assign(new Error('request entity too large'), {
+      status: 413,
+      type: 'entity.too.large',
+    });
+
+    new AllExceptionsFilter().catch(tooLarge, host);
+
+    const { status, body, headers } = captured();
+    expect(status).toBe(413);
+    expect(body.error.code).toBe('VALIDATION_FAILED');
+    expect(headers['cache-control']).toBe('no-store');
+    expect(JSON.stringify(body.error)).not.toContain('entity too large');
+  });
 });
