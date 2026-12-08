@@ -29,7 +29,9 @@ class ApiClient {
               responseType: ResponseType.json,
               headers: const <String, String>{'Accept': 'application/json'},
             ),
-          );
+          ) {
+    _dio.interceptors.add(const _CleartextGuard());
+  }
 
   final Dio _dio;
 
@@ -138,6 +140,35 @@ class ApiClient {
       kind: ApiFailureKind.unknown,
       code: code,
       statusCode: status,
+    );
+  }
+}
+
+/// Refuses a request that would leave this device in the clear.
+///
+/// iOS ATS and Android's `usesCleartextTraffic=false` cover the platforms'
+/// own network stacks only. dio talks through `dart:io` sockets, which
+/// neither rule reaches. Release builds already refuse a non-HTTPS
+/// `API_BASE_URL`; this guard keeps every other build, and reactions and
+/// votes sent through [ApiClient.dio], from sending plain HTTP to another
+/// machine. A development API on this device stays reachable.
+class _CleartextGuard extends Interceptor {
+  const _CleartextGuard();
+
+  @override
+  void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
+    final Uri uri = options.uri;
+    if (uri.scheme == 'https' ||
+        (uri.scheme == 'http' && ApiConfig.isLoopbackHost(uri.host))) {
+      handler.next(options);
+      return;
+    }
+    handler.reject(
+      DioException(
+        requestOptions: options,
+        type: DioExceptionType.connectionError,
+        message: 'Plain HTTP to another machine is refused.',
+      ),
     );
   }
 }

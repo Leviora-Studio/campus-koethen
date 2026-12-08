@@ -35,6 +35,12 @@ class EwsDeadlineExceeded implements Exception {
   const EwsDeadlineExceeded();
 }
 
+/// Not sent: the endpoint is not HTTPS, so the password would travel in the
+/// clear.
+class EwsEndpointRefused implements Exception {
+  const EwsEndpointRefused();
+}
+
 /// Every request of the app to the pinned EWS endpoint, one after the other.
 ///
 /// The university account locks after a few failed logins, and each EWS
@@ -57,6 +63,10 @@ class EwsSession {
   /// Posts [body] to [uri] with Basic authentication. Refuses an answer of
   /// more than [maxBytes] while it arrives and cancels the whole request
   /// after [deadline]; a redirect is returned as its status, never followed.
+  ///
+  /// [uri] must be HTTPS ([EwsEndpointRefused] otherwise). The platforms'
+  /// cleartext rules do not reach dio's `dart:io` sockets, so this is the
+  /// check that keeps the password off a plaintext connection.
   Future<EwsReply> post(
     Dio dio,
     Uri uri,
@@ -66,6 +76,9 @@ class EwsSession {
     required int maxBytes,
     required Duration deadline,
   }) => _serial(() async {
+    if (uri.scheme != 'https' || uri.userInfo.isNotEmpty) {
+      throw const EwsEndpointRefused();
+    }
     final Digest fingerprint = _fingerprintOf(credentials);
     final refused = _refused;
     if (refused != null &&

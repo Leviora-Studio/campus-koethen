@@ -43,6 +43,32 @@ import flutter_local_notifications
       .setMethodCallHandler(PhotoLocation.handle)
     FlutterMethodChannel(name: "campus_koethen/voice_recorder", binaryMessenger: messenger)
       .setMethodCallHandler(voiceRecorder.handle)
+    FlutterMethodChannel(name: "campus_koethen/backup_exclusion", binaryMessenger: messenger)
+      .setMethodCallHandler(BackupExclusion.handle)
+  }
+}
+
+/// Keeps a folder of the app out of the device backup (iCloud and computer),
+/// contents included. Only folders inside the app's own Library directory.
+private enum BackupExclusion {
+  static func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    guard call.method == "exclude", let path = call.arguments as? String else {
+      result(FlutterMethodNotImplemented); return
+    }
+    let library = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask)[0]
+      .standardizedFileURL.path
+    var url = URL(fileURLWithPath: path, isDirectory: true).standardizedFileURL
+    guard url.path.hasPrefix(library + "/") else {
+      result(FlutterError(code: "outside", message: nil, details: nil)); return
+    }
+    var values = URLResourceValues()
+    values.isExcludedFromBackup = true
+    do {
+      try url.setResourceValues(values)
+      result(nil)
+    } catch {
+      result(FlutterError(code: "unavailable", message: nil, details: nil))
+    }
   }
 }
 

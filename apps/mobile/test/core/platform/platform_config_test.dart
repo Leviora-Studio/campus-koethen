@@ -36,9 +36,8 @@ void main() {
       final String project = _source('ios/Runner.xcodeproj/project.pbxproj');
 
       expect(
-        RegExp(
-          r'/\* PrivacyInfo\.xcprivacy in Resources \*/,',
-        ).allMatches(project),
+        RegExp(r'/\* PrivacyInfo\.xcprivacy in Resources \*/,')
+            .allMatches(project),
         hasLength(2),
       );
     });

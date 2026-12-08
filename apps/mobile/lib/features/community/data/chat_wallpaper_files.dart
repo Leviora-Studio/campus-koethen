@@ -10,12 +10,13 @@ import 'package:flutter/painting.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../../../core/storage/backup_exclusion.dart';
 import '../domain/chat_look.dart';
 
 /// Own chat wallpapers as files on this device. They never leave it: no
-/// upload, no backend, no Talk. File names are random, so neither the name
-/// nor the folder tells which chat uses a picture; that mapping lives in
-/// the encrypted Talk cache.
+/// upload, no backend, no Talk, and no device backup. File names are random,
+/// so neither the name nor the folder tells which chat uses a picture; that
+/// mapping lives in the encrypted Talk cache.
 abstract interface class ChatWallpaperFiles {
   /// Keeps [bytes] and returns the new file's id.
   Future<String> save(Uint8List bytes);
@@ -27,19 +28,38 @@ abstract interface class ChatWallpaperFiles {
 }
 
 class DeviceChatWallpaperFiles implements ChatWallpaperFiles {
-  DeviceChatWallpaperFiles();
+  DeviceChatWallpaperFiles({
+    this._supportDirectory = getApplicationSupportDirectory,
+    this._backupExclusion = const BackupExclusion(),
+  });
+
+  final Future<Directory> Function() _supportDirectory;
+  final BackupExclusion _backupExclusion;
 
   Directory? _dir;
+  bool _excluded = false;
 
-  Future<Directory> _folder() async {
+  /// The folder, kept out of the iOS backup. The pictures went into the
+  /// iCloud and computer backups; without the encrypted mapping, whose key
+  /// stays on this device, they are of no use anywhere else, only a copy of
+  /// private photos.
+  ///
+  /// A picture is written only into an excluded folder ([mustBeExcluded]).
+  /// Showing or tidying the pictures already there does not wait for it.
+  Future<Directory> _folder({bool mustBeExcluded = false}) async {
     final Directory dir =
         _dir ??
-        Directory(
-          '${(await getApplicationSupportDirectory()).path}/'
-          'chat_wallpapers',
-        );
+        Directory('${(await _supportDirectory()).path}/chat_wallpapers');
     _dir = dir;
     if (!await dir.exists()) await dir.create(recursive: true);
+    if (!_excluded) {
+      try {
+        await _backupExclusion.exclude(dir);
+        _excluded = true;
+      } catch (_) {
+        if (mustBeExcluded) rethrow;
+      }
+    }
     return dir;
   }
 
@@ -47,7 +67,7 @@ class DeviceChatWallpaperFiles implements ChatWallpaperFiles {
 
   @override
   Future<String> save(Uint8List bytes) async {
-    final Directory dir = await _folder();
+    final Directory dir = await _folder(mustBeExcluded: true);
     final Random random = Random.secure();
     final String id = <String>[
       for (int i = 0; i < 16; i++)

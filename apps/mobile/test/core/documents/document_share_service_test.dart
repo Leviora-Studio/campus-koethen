@@ -64,18 +64,24 @@ void main() {
     // the first share sheet was still handing its copy to another app. Then
     // it waited instead, and a second share sheet opened once the first one
     // was closed.
+    final Completer<void> firstOpened = Completer<void>();
     final Completer<void> firstSheet = Completer<void>();
     final List<String> handedOut = <String>[];
     final DocumentShareService slow = DocumentShareService(
       temporaryDirectory: () async => temp,
       share: (ShareParams params) async {
         handedOut.add(params.files!.single.path);
-        if (handedOut.length == 1) await firstSheet.future;
+        if (handedOut.length == 1) {
+          firstOpened.complete();
+          await firstSheet.future;
+        }
       },
     );
 
+    // Writing the copy is real file I/O: wait for the sheet itself, not for
+    // a number of event loop turns.
     final Future<void> first = slow.share(document('erste.pdf'));
-    await pumpEventQueue();
+    await firstOpened.future;
     await DocumentShareService(
       temporaryDirectory: () async => temp,
       share: (ShareParams params) async =>
@@ -97,14 +103,18 @@ void main() {
     () async {
       // share_plus does not always learn that its sheet was closed. Sharing
       // then stayed blocked until the app was restarted.
+      final Completer<void> opened = Completer<void>();
       final DocumentShareService stuck = DocumentShareService(
         temporaryDirectory: () async => temp,
-        share: (ShareParams params) => Completer<void>().future,
+        share: (ShareParams params) {
+          opened.complete();
+          return Completer<void>().future;
+        },
         sheetTimeout: const Duration(seconds: 1),
       );
 
       final Future<void> first = stuck.share(document('erste.pdf'));
-      await pumpEventQueue();
+      await opened.future;
       await service.share(document('zweite.pdf'));
       expect(shared, isEmpty);
 

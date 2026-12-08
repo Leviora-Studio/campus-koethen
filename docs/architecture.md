@@ -482,7 +482,9 @@ Durchgehende Regeln:
 | E-Mail-Kopfzeilen, begrenzte Inhalte, Adress-/Suchindex, optionale Anhänge         | verschlüsselte `hive_ce`-Box (Retention: 500 Header, 200 Bodies, 100 MiB)                            |
 | Antragsentwürfe, eingereichte Vorgänge, **Statuslinks**                            | verschlüsselte `hive_ce`-Box `campus_requests_secure_v1` (Schlüssel `campus_requests_secure_key_v1`) |
 | Hochgeladene Nachweise inkl. **Kopie des Studierendenausweises**                   | verschlüsselte `hive_ce`-Box `campus_request_files_v1` (Schlüssel `campus_request_files_key_v1`)     |
-| Aufgabenliste                                                                      | `hive_ce`, rein lokal, ohne Netz                                                                     |
+| Aufgabenliste                                                                      | verschlüsselte `hive_ce`-Box `campus_todos_secure_v1` (Schlüssel `todos.key.v1`)                     |
+| Gemerkte Events                                                                    | verschlüsselte `hive_ce`-Box `campus_saved_events_secure_v1` (Schlüssel `savedEvents.key.v1`)        |
+| Eigene Chat-Hintergrundbilder                                                      | Dateien im App-Support-Ordner, unter iOS vom Gerätebackup ausgenommen                                |
 | News, Kanäle, Kontakte, Mensadaten, Kalender-/Stundenplanfenster                   | `hive_ce` (Inhaltscache; 128 Einträge/20 MiB, Namespace-LRU, 90-Tage-Fenster-Retention)              |
 | Kanal-Abos, Kalenderquellen einschließlich Exchange-Opt-in, Sprache, Theme, Mensa  | `SharedPreferences` (kleine Skalare)                                                                 |
 | Benachrichtigungs-Opt-in und Kategorieschalter                                     | `SharedPreferences` (vier kleine Skalare)                                                            |
@@ -494,6 +496,26 @@ Sie ist **gerätegebunden** (`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`)
 gelangt in ein Gerätebackup oder den iCloud-Schlüsselbund und lässt sich auf einem anderen
 Gerät wiederherstellen. Der Preis ist bewusst gewählt — beim Gerätewechsel werden die Konten
 erneut angemeldet. Ein Test verhindert, dass eine einzelne Stelle wieder eigene Optionen setzt.
+
+Aufgabenliste und gemerkte Events lagen bis Dezember 2026 in unverschlüsselten Boxen
+(`campus_todos_v1`, `campus_saved_events_v1`), die unter iOS auch ins Gerätebackup gingen. Beim
+ersten Öffnen kopiert die App sie in die verschlüsselten Boxen, markiert die Kopie und löscht die
+alte Box; ein fehlgeschlagenes Löschen wird beim nächsten Öffnen nachgeholt, ohne erneut zu
+kopieren (`apps/mobile/lib/core/cache/encrypted_user_box.dart`). Hive verschlüsselt nur Werte,
+nicht die Schlüssel der Einträge: Gemerkte Events stehen deshalb unter einem HMAC-SHA-256 der
+Event-Referenz mit einem zufälligen Salz, das selbst verschlüsselt in der Box liegt, und die Box
+wird nach dem Umschlüsseln verdichtet, damit die alten Schlüssel aus der Datei verschwinden. Weil
+der Boxschlüssel gerätegebunden ist, beginnen beide Listen nach der Wiederherstellung eines
+iOS-Backups auf einem anderen Gerät leer. Eigene Chat-Hintergrundbilder sind unter iOS vor dem
+ersten Bild vom Backup ausgenommen (`isExcludedFromBackup`); ohne diese Ausnahme speichert die App
+kein Bild. Android erlaubt für die App ohnehin kein Backup.
+
+Die Klartextregeln der Plattformen (iOS ATS, Android `usesCleartextTraffic=false`) gelten nur für
+deren eigene Netzwerkschichten. dio und enough_mail verbinden sich über `dart:io`, das keine der
+beiden Regeln erreicht. Jeder Client lehnt Klartext deshalb selbst ab, bevor etwas gesendet wird:
+die Campus-API (außer zu diesem Gerät während der Entwicklung), die Exchange-Sitzung, Moodle,
+Nextcloud, Talk, die Prüfungsportale, das Antragsportal und Mail. Die Tests dazu stehen in
+`apps/mobile/test/core/network/cleartext_refusal_test.dart` und den dort genannten Dateien.
 
 Der Mailcache nutzt `campus_mail_cache_secure_v2`; sein gerätegebundener Schlüssel
 `mail.cache.key.v2` liegt im Keychain/Keystore. Beim Upgrade wird der unverschlüsselte
