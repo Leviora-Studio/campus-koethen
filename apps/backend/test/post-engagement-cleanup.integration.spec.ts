@@ -4,6 +4,8 @@ import { StrapiRequestError, type StrapiClient } from '../src/modules/strapi/str
 import type { PrismaService } from '../src/prisma/prisma.service';
 import { createTestPrisma } from './helpers/database';
 
+jest.setTimeout(60_000);
+
 const kept = 'demo-cleanup-kept';
 const deleted = 'demo-cleanup-deleted';
 

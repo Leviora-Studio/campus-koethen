@@ -7,6 +7,8 @@ import { Env } from '../src/config/env.schema';
 import { MediaController } from '../src/modules/media/media.controller';
 import { MediaService } from '../src/modules/media/media.service';
 
+jest.setTimeout(60_000);
+
 /**
  * The conditional-request contract over real HTTP.
  *

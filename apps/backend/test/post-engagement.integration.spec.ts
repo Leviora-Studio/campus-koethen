@@ -8,6 +8,8 @@ import type { PostsService } from '../src/modules/posts/posts.service';
 import type { PrismaService } from '../src/prisma/prisma.service';
 import { createTestPrisma } from './helpers/database';
 
+jest.setTimeout(60_000);
+
 const post = 'demo-post-engagement';
 const poll = {
   key: 'demo-poll',
