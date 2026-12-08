@@ -370,7 +370,7 @@ function harness(
     WEBUNTIS_LOOKBACK_DAYS: 7,
     WEBUNTIS_LOOKAHEAD_DAYS: 28,
   } as Env);
-  return { store, service };
+  return { store, service, client };
 }
 
 describe('TimetableSyncService group links', () => {
@@ -533,6 +533,54 @@ describe('TimetableSyncService group links', () => {
           data: expect.objectContaining({ status: 'success', groupsUnconfirmed: 0 }),
         }),
       );
+    });
+
+    it('keeps syncing when a school year in the window has no classes yet', async () => {
+      // WebUntis lists the next school year weeks before it is set up. Its
+      // empty catalogue says nothing about the current year, and it must not
+      // stop the current year's changes and cancellations from arriving.
+      const { store, service, client } = harness(
+        {},
+        {
+          49: {
+            [CLASS_A]: response([day(CLASS_A, [lesson(7001)])]),
+            [CLASS_B]: response([day(CLASS_B, [lesson(8001)])]),
+          },
+          51: {},
+        },
+      );
+      (client.fetchClasses as jest.Mock).mockImplementation(async (yearId: number) => ({
+        resourceType: 'CLASS',
+        classes:
+          yearId === 51
+            ? []
+            : [CLASS_A, CLASS_B].map((id) => ({
+                class: { id, shortName: `DEMO${id}` },
+                department: null,
+              })),
+      }));
+      store.seed('7009', ['group-a']);
+
+      const outcome = await service.syncEntries(RANGE.from, RANGE.to);
+
+      expect(outcome.status).toBe('success');
+      expect(store.groupsOf('7001')).toEqual(['group-a']);
+      expect(store.entry('7009')).toBeUndefined();
+      const yearsAsked = (client.fetchEntries as jest.Mock).mock.calls.map(
+        ([yearId]: [number]) => yearId,
+      );
+      expect(yearsAsked).not.toContain(51);
+    });
+
+    it('still fails when no school year in the window has any class', async () => {
+      const { store, service, client } = harness({});
+      (client.fetchClasses as jest.Mock).mockResolvedValue({ resourceType: 'CLASS', classes: [] });
+      store.seed('7009', ['group-a']);
+
+      const outcome = await service.syncEntries(RANGE.from, RANGE.to);
+
+      expect(outcome.status).toBe('failed');
+      expect(store.groupsOf('7009')).toEqual(['group-a']);
     });
 
     it('keeps the plan of a class whose answer in another school year reports errors', async () => {

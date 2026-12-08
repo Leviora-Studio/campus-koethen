@@ -741,10 +741,16 @@ export class TimetableSyncService {
       // plan untouched — without aborting the run for every other class.
       const confirmedDays = new Map<string, Set<string>>();
       const faultyGroupIds = new Set<string>();
+      // WebUntis lists the next school year weeks before it has classes. An
+      // empty catalogue confirms nothing and is skipped like an empty answer,
+      // so the other year's changes still arrive; only a window in which no
+      // year has a single class fails the run.
+      let emptyCatalogues = 0;
       for (const context of contexts) {
         const catalogue = await this.client.fetchClasses(context.id);
         if (catalogue.classes.length === 0) {
-          throw new WebUntisError('malformed', 'A timetable class catalogue was empty.');
+          emptyCatalogues++;
+          continue;
         }
         for (const item of catalogue.classes) {
           const classId = item.class.id;
@@ -770,6 +776,9 @@ export class TimetableSyncService {
             confirmedDays.set(externalId, covered);
           }
         }
+      }
+      if (emptyCatalogues === contexts.length) {
+        throw new WebUntisError('malformed', 'A timetable class catalogue was empty.');
       }
       // A faulty answer in one school year leaves the class unconfirmed in
       // every year: the source may reuse a class id across them.
@@ -1046,9 +1055,18 @@ export class TimetableSyncService {
           // classes are current, the unconfirmed ones kept their stored plan,
           // and `partial` would mark the whole timetable as stale.
           groupsUnconfirmed: unconfirmedGroupIds.size,
-          ...(unconfirmedGroupIds.size > 0
+          ...(unconfirmedGroupIds.size > 0 || emptyCatalogues > 0
             ? {
-                errorMessage: `${unconfirmedGroupIds.size} class(es) unconfirmed (upstream errors or no day for the class); their stored plan kept`,
+                errorMessage: [
+                  unconfirmedGroupIds.size > 0
+                    ? `${unconfirmedGroupIds.size} class(es) unconfirmed (upstream errors or no day for the class); their stored plan kept`
+                    : null,
+                  emptyCatalogues > 0
+                    ? `${emptyCatalogues} school year(s) without classes skipped; their stored plan kept`
+                    : null,
+                ]
+                  .filter((note) => note !== null)
+                  .join('; '),
               }
             : {}),
         },
