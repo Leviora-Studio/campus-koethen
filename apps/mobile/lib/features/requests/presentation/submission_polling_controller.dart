@@ -14,27 +14,38 @@ class SubmissionPollingController {
   Timer? _resume;
   bool _disposed = false;
 
+  /// Polling was started and not stopped since: the screen is in the
+  /// foreground. A rate-limit pause keeps it set.
+  bool _wanted = false;
+
   bool get isRunning => _periodic?.isActive ?? false;
 
   void start() {
     if (_disposed) return;
-    _periodic?.cancel();
-    _resume?.cancel();
-    _resume = null;
+    _wanted = true;
+    _cancelTimers();
     _periodic = Timer.periodic(interval, (_) => unawaited(onPoll()));
   }
 
   void stop() {
+    _wanted = false;
+    _cancelTimers();
+  }
+
+  /// Pauses polling that is running for [duration]. Does nothing once it was
+  /// stopped: a rate limit answered after the app left the foreground must
+  /// not start polling again in the background.
+  void pauseFor(Duration duration) {
+    if (_disposed || !_wanted) return;
+    _cancelTimers();
+    _resume = Timer(duration, start);
+  }
+
+  void _cancelTimers() {
     _periodic?.cancel();
     _periodic = null;
     _resume?.cancel();
     _resume = null;
-  }
-
-  void pauseFor(Duration duration) {
-    if (_disposed) return;
-    stop();
-    _resume = Timer(duration, start);
   }
 
   void dispose() {
