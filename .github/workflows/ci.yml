@@ -100,6 +100,11 @@ jobs:
             exit 1
           fi
 
+      - name: OpenAPI contract keeps its invariants
+        # Read-only routes, no upstream identifiers: checked on the contract
+        # that was just regenerated, not only on a developer's machine.
+        run: pnpm --filter @campus/openapi test
+
   map:
     name: Campus map — validate catalogue and generated assets
     runs-on: ubuntu-latest
