@@ -136,18 +136,21 @@ export class PostsService {
     droppedBlockTypes: string[];
   }>(POSTS_CACHE_TTL_MS);
 
+  // Short bounded negative cache for missing post slugs so repeated probes or
+  // engagement writes for nonexistent slugs do not amplify live Strapi reads.
+  private readonly missingPostCache = new TtlCache<true>(15_000, 128);
+
   constructor(private readonly strapi: StrapiClient) {}
 
   /**
    * Cache key for a list query.
    *
-   * Slugs are sorted because `?channels=a,b` and `?channels=b,a` ask Strapi the
-   * same `$in` question and must not occupy two entries. The `present` flag is
-   * part of the key on purpose: "no parameter" and "empty parameter" mean
-   * opposite things in this API.
+   * Slugs are deduplicated and sorted because `?channels=a,b` and `?channels=b,a`
+   * ask Strapi the same `$in` question and must not occupy two entries. JSON
+   * encoding keeps every list unambiguously separated.
    */
   private static listKey(parts: Array<string | number | boolean>, ...slugs: string[][]): string {
-    return [...parts, ...slugs.map((list) => [...list].sort().join(','))].join('|');
+    return JSON.stringify([parts, ...slugs.map((list) => [...new Set(list)].sort())]);
   }
 
   private async fetch(path: string, query: Record<string, unknown>): Promise<Raw[]> {
@@ -605,7 +608,17 @@ export class PostsService {
       throw new ApiError('POST_NOT_FOUND', locale.resolvedLocale);
     }
     const key = `${locale.resolvedLocale}:${slug}`;
-    return this.postDetailCache.getOrSet(key, () => this.fetchPostBySlug(locale, slug));
+    if (this.missingPostCache.has(key)) {
+      throw new ApiError('POST_NOT_FOUND', locale.resolvedLocale);
+    }
+    try {
+      return await this.postDetailCache.getOrSet(key, () => this.fetchPostBySlug(locale, slug));
+    } catch (error) {
+      if (error instanceof ApiError && error.code === 'POST_NOT_FOUND') {
+        this.missingPostCache.set(key, true);
+      }
+      throw error;
+    }
   }
 
   private async fetchPostBySlug(

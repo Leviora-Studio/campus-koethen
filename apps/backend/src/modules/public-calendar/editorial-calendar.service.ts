@@ -45,7 +45,16 @@ const de: LocaleResolution = { requestedLocale: 'de', resolvedLocale: 'de' };
 /** Editorial data stays in Strapi; the operational database holds only Google imports. */
 @Injectable()
 export class EditorialCalendarService {
-  private readonly cache = new TtlCache<{ entries: unknown[]; truncated: boolean }>(30_000, 8);
+  // Separate caches so user-parameterised date-range queries cannot evict the
+  // shared calendar catalogue.
+  private readonly catalogueCache = new TtlCache<{ entries: unknown[]; truncated: boolean }>(
+    30_000,
+    8,
+  );
+  private readonly entriesCache = new TtlCache<{ entries: unknown[]; truncated: boolean }>(
+    30_000,
+    64,
+  );
   constructor(
     private readonly strapi: StrapiClient,
     private readonly google: PublicCalendarService,
@@ -53,8 +62,13 @@ export class EditorialCalendarService {
     @Inject(ENV) private readonly env: Env,
   ) {}
 
-  private async read(path: string, query: Record<string, unknown>, limit = 10_000) {
-    return this.cache.getOrSet(JSON.stringify([path, query, limit]), async () => {
+  private async read(
+    path: string,
+    query: Record<string, unknown>,
+    limit = 10_000,
+    cache = this.entriesCache,
+  ) {
+    return cache.getOrSet(JSON.stringify([path, query, limit]), async () => {
       const entries: unknown[] = [];
       let bytes = 0;
       for (let page = 1; page <= 100; page++) {
@@ -92,31 +106,41 @@ export class EditorialCalendarService {
   }
 
   async listCalendars(locale: LocaleResolution = de, includeUnmapped = false) {
-    const raw = await this.read('/api/public-calendars', {
-      locale: 'de',
-      filters: { isActive: { $eq: true } },
-      fields: [
-        'slug',
-        'name',
-        'googleShareUrl',
-        'colorHex',
-        'isActive',
-        'sortOrder',
-        'defaultSubscribed',
-        'includeEventDescription',
-        'includeEventLocation',
-      ],
-      sort: ['sortOrder:asc', 'slug:asc'],
-      populate: { channel: { fields: ['slug', 'colorHex'] }, location: LOCATION_POPULATE },
-    });
+    const raw = await this.read(
+      '/api/public-calendars',
+      {
+        locale: 'de',
+        filters: { isActive: { $eq: true } },
+        fields: [
+          'slug',
+          'name',
+          'googleShareUrl',
+          'colorHex',
+          'isActive',
+          'sortOrder',
+          'defaultSubscribed',
+          'includeEventDescription',
+          'includeEventLocation',
+        ],
+        sort: ['sortOrder:asc', 'slug:asc'],
+        populate: { channel: { fields: ['slug', 'colorHex'] }, location: LOCATION_POPULATE },
+      },
+      10_000,
+      this.catalogueCache,
+    );
     const imported = await this.google.listCalendars(locale, true);
     const translations =
       locale.resolvedLocale === 'en'
-        ? await this.read('/api/public-calendars', {
-            locale: 'en',
-            filters: { isActive: { $eq: true } },
-            fields: ['slug', 'name'],
-          })
+        ? await this.read(
+            '/api/public-calendars',
+            {
+              locale: 'en',
+              filters: { isActive: { $eq: true } },
+              fields: ['slug', 'name'],
+            },
+            10_000,
+            this.catalogueCache,
+          )
         : { entries: [], truncated: false };
     const names = new Map<string, string>();
     for (const entry of translations.entries) {
@@ -280,9 +304,12 @@ export class EditorialCalendarService {
         if (mapped && overlapsCampusRange(mapped, from, to)) entries.push(mapped);
       }
     }
+    const limit = this.env.PUBLIC_CALENDAR_API_MAX_EVENTS;
     let truncated = google.truncated || editorialTruncated;
     if (includePosts && selected.some((c) => c.channelSlug)) {
-      for (let page = 1; page <= 100; page++) {
+      const maxPostPages = 20;
+      let postEntriesAdded = 0;
+      for (let page = 1; page <= maxPostPages; page++) {
         const result = await this.posts.getEvents(locale, {
           // Berlin calendar days: the bounds are Berlin midnights, which a UTC
           // ISO date would place on the previous day.
@@ -291,7 +318,7 @@ export class EditorialCalendarService {
           channels: selected.map((c) => c.channelSlug).filter(Boolean),
           channelsParamPresent: true,
           page,
-          pageSize: 100,
+          pageSize: 50,
         });
         translationFallback ||= result.translationFallback;
         for (const post of result.data) {
@@ -325,13 +352,16 @@ export class EditorialCalendarService {
             links: [],
             attachments: [],
           });
+          postEntriesAdded += 1;
         }
         if (page >= result.pagination.totalPages) break;
-        if (page === 100) truncated = true;
+        if (postEntriesAdded >= limit || page === maxPostPages) {
+          truncated = true;
+          break;
+        }
       }
     }
     const merged = mergeCalendarEntries(entries);
-    const limit = this.env.PUBLIC_CALENDAR_API_MAX_EVENTS;
     return {
       events: merged.slice(0, limit),
       truncated: truncated || merged.length > limit,

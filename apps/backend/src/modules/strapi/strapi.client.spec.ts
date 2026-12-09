@@ -247,6 +247,28 @@ describe('StrapiClient', () => {
    * that is. "Strapi is ready" would then rest on a 200 from somewhere else.
    */
   describe('probe', () => {
+    it('releases the response body on both 200 and 503 answers', async () => {
+      for (const status of [200, 503]) {
+        let cancelled = false;
+        const stream = new ReadableStream<Uint8Array>({
+          cancel() {
+            cancelled = true;
+          },
+        });
+        fetchMock = jest
+          .spyOn(globalThis, 'fetch')
+          .mockResolvedValue(new Response(stream, { status }));
+        const client = new StrapiClient(env);
+        if (status === 200) {
+          await client.probe(1_000);
+        } else {
+          await expect(client.probe(1_000)).rejects.toBeInstanceOf(StrapiRequestError);
+        }
+        expect(cancelled).toBe(true);
+        fetchMock.mockRestore();
+      }
+    });
+
     it('refuses to follow a redirect, like the read path', async () => {
       let seen: RequestInit = {};
       fetchMock = jest

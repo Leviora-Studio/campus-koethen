@@ -59,6 +59,15 @@ export class MediaService {
   /** An editorial image far above this is a mistake, not a photo. */
   static readonly maxBytes = 12 * 1024 * 1024;
 
+  /**
+   * Ceiling on distinct simultaneous upstream media downloads so concurrent
+   * cache-miss bursts cannot exhaust the Node heap (at most 16 × 12 MiB).
+   */
+  static readonly maxConcurrentFetches = 16;
+
+  private readonly inFlight = new Map<string, Promise<MediaResult>>();
+  private activeFetches = 0;
+
   constructor(@Inject(ENV) private readonly env: Env) {
     this.baseUrl = env.STRAPI_BASE_URL.replace(/\/+$/, '');
   }
@@ -67,10 +76,9 @@ export class MediaService {
    * Fetches one image, revalidating instead of re-downloading when the client
    * already has a copy.
    *
-   * The endpoint has always handed out Strapi's ETag; without this it never
-   * accepted one back, so a revalidating client pulled the full image through
-   * this process every time — the most expensive path in the API measured in
-   * bytes.
+   * Unconditional requests for the same canonical path share a single in-flight
+   * upstream download so concurrent bursts do not buffer duplicate 12 MiB
+   * copies on the heap.
    */
   async fetch(
     path: string,
@@ -88,6 +96,33 @@ export class MediaService {
     // ASCII — so a forwarded value cannot carry a CR, LF or NUL and cannot
     // smuggle a second header onto the outgoing request.
     const validator = parseIfNoneMatch(options.ifNoneMatch);
+    const attachment = options.attachment === true;
+
+    if (validator === null) {
+      const key = `${attachment ? 'file' : 'img'}:${safe}`;
+      const existing = this.inFlight.get(key);
+      if (existing) {
+        return existing;
+      }
+      const pending = this.fetchBounded(safe, null, attachment).finally(() => {
+        this.inFlight.delete(key);
+      });
+      this.inFlight.set(key, pending);
+      return pending;
+    }
+
+    return this.fetchBounded(safe, validator, attachment);
+  }
+
+  private async fetchBounded(
+    safe: string,
+    validator: ReturnType<typeof parseIfNoneMatch>,
+    attachment: boolean,
+  ): Promise<MediaResult> {
+    if (this.activeFetches >= MediaService.maxConcurrentFetches) {
+      throw new MediaError('unavailable');
+    }
+    this.activeFetches += 1;
 
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.env.STRAPI_TIMEOUT_MS);
@@ -100,17 +135,27 @@ export class MediaService {
         // to issue one.
         redirect: 'error',
         headers: {
-          Accept: options.attachment ? '*/*' : 'image/*',
+          Accept: attachment ? '*/*' : 'image/*',
           ...(validator === null ? {} : { 'If-None-Match': validator.header }),
         },
       });
 
-      // Checked before `response.ok`, which is false for a 304. Nothing else
-      // is inspected: a 304 carries no content type and no body, so the type
-      // and size guards below have nothing to guard. Only honoured when we
-      // actually asked conditionally — an unsolicited 304 is a broken upstream,
-      // not an answer.
+      // Checked before `response.ok`, which is false for a 304. Only honoured
+      // when we actually asked conditionally — an unsolicited 304 is a broken
+      // upstream, not an answer. If the upstream includes a Content-Type header
+      // on the 304, verify it against the allowlist before answering 304.
       if (validator !== null && response.status === 304) {
+        const headerType = response.headers.get('content-type');
+        if (headerType !== null) {
+          const allowed = attachment
+            ? canonicalAttachmentType(headerType)
+            : canonicalMediaType(headerType);
+          if (allowed === null) {
+            await releaseBody(response);
+            throw new MediaError('unsupported');
+          }
+        }
+        await releaseBody(response);
         // RFC 9110 §15.4.5 says a 304 SHOULD carry the validator. When it does
         // not, the client's own tag stands in — but only when it named exactly
         // one, since echoing a whole list as an ETag would be nonsense.
@@ -129,7 +174,7 @@ export class MediaService {
         throw new MediaError('unavailable');
       }
 
-      const contentType = options.attachment
+      const contentType = attachment
         ? canonicalAttachmentType(response.headers.get('content-type'))
         : canonicalMediaType(response.headers.get('content-type'));
       if (contentType === null) {
@@ -163,6 +208,7 @@ export class MediaService {
       }
       throw new MediaError('unavailable');
     } finally {
+      this.activeFetches -= 1;
       clearTimeout(timer);
     }
   }

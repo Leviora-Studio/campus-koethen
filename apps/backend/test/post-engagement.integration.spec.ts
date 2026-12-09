@@ -107,4 +107,69 @@ describe('post engagement with isolated PostgreSQL', () => {
       { pollKey: poll.key, optionKey: 'second', count: 1 },
     ]);
   });
+
+  it('enforces the engagement ceiling strictly under concurrent writes without TOCTOU overflow', async () => {
+    const small = new PostEngagementController(service(2));
+    const tokens = Array.from({ length: 10 }, () => randomBytes(32).toString('hex'));
+
+    const reactionResults = await Promise.allSettled(
+      tokens.map((t) => small.react(post, { emoji: '👍' }, t)),
+    );
+    expect(reactionResults.filter((r) => r.status === 'fulfilled')).toHaveLength(2);
+    expect(await prisma.postReaction.count({ where: { postSlug: post } })).toBe(2);
+
+    const voteResults = await Promise.allSettled(
+      tokens.map((t) => small.vote(post, { pollKey: poll.key, optionKey: 'first' }, t)),
+    );
+    expect(voteResults.filter((r) => r.status === 'fulfilled')).toHaveLength(2);
+    expect(await prisma.postPollVote.count({ where: { postSlug: post } })).toBe(2);
+  });
+
+  it('caps distinct emojis per post to prevent unbounded read/render cardinality', async () => {
+    const emojis = [
+      '😀',
+      '😃',
+      '😄',
+      '😁',
+      '😆',
+      '😅',
+      '🤣',
+      '😂',
+      '🙂',
+      '🙃',
+      '😉',
+      '😊',
+      '😇',
+      '🥰',
+      '😍',
+      '🤩',
+      '😘',
+      '😗',
+      '😚',
+      '😙',
+      '🥲',
+      '😋',
+      '😛',
+      '😜',
+    ];
+    const tokens = Array.from({ length: emojis.length + 2 }, () => randomBytes(32).toString('hex'));
+
+    for (let i = 0; i < emojis.length; i += 1) {
+      await app.react(post, { emoji: emojis[i]! }, tokens[i]);
+    }
+
+    // A 25th distinct emoji is rejected even when total reactions are far below 10,000.
+    await expect(app.react(post, { emoji: '🤪' }, tokens[emojis.length])).rejects.toMatchObject({
+      code: 'ENGAGEMENT_LIMIT_REACHED',
+    });
+
+    // Reacting with an already-present emoji still succeeds.
+    await app.react(post, { emoji: '😀' }, tokens[emojis.length]);
+
+    // An installation that is the sole holder of an emoji can still switch to a new one.
+    await app.react(post, { emoji: '🤪' }, tokens[1]);
+
+    const read = (await app.read(post)).data[post]!;
+    expect(read.reactions).toHaveLength(24);
+  });
 });

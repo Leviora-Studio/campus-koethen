@@ -39,10 +39,10 @@ export const DOCS_CONTENT_SECURITY_POLICY =
 /** One year, subdomains included. Only ever sent when TLS is actually in use. */
 export const HSTS_VALUE = 'max-age=31536000; includeSubDomains';
 
-/** Paths that serve the OpenAPI page and document rather than API JSON. */
+/** Paths that serve the HTML OpenAPI UI (never `/docs-json`, which is pure JSON). */
 function isDocsPath(path: string): boolean {
   const lower = path.toLowerCase();
-  return lower === '/docs' || lower.startsWith('/docs/') || lower === '/docs-json';
+  return lower === '/docs' || lower.startsWith('/docs/');
 }
 
 export interface SecurityHeaderOptions {
@@ -56,6 +56,8 @@ export interface SecurityHeaderOptions {
    * in the developer's browser for a year.
    */
   production: boolean;
+  /** Whether `/docs` Swagger UI is mounted; when false, `/docs` keeps the strict API CSP. */
+  docsEnabled?: boolean;
 }
 
 /**
@@ -66,6 +68,7 @@ export interface SecurityHeaderOptions {
  * suddenly be sniffable or framable.
  */
 export function createSecurityHeaders(options: SecurityHeaderOptions): RequestHandler {
+  const docsEnabled = options.docsEnabled === true;
   return function securityHeaders(request: Request, response: Response, next: NextFunction): void {
     // A browser must never guess at a content type here: the media endpoint
     // serves bytes that came from an upload directory.
@@ -77,7 +80,9 @@ export function createSecurityHeaders(options: SecurityHeaderOptions): RequestHa
     response.setHeader('Referrer-Policy', 'no-referrer');
     response.setHeader(
       'Content-Security-Policy',
-      isDocsPath(request.path) ? DOCS_CONTENT_SECURITY_POLICY : API_CONTENT_SECURITY_POLICY,
+      docsEnabled && isDocsPath(request.path)
+        ? DOCS_CONTENT_SECURITY_POLICY
+        : API_CONTENT_SECURITY_POLICY,
     );
     if (options.production) {
       response.setHeader('Strict-Transport-Security', HSTS_VALUE);

@@ -15,7 +15,7 @@ import {
 describe('createSecurityHeaders', () => {
   const run = (
     path: string,
-    options: { production: boolean } = { production: false },
+    options: { production: boolean; docsEnabled?: boolean } = { production: false },
   ): { headers: Record<string, string>; nextCalled: boolean } => {
     const headers: Record<string, string> = {};
     const response = {
@@ -59,18 +59,33 @@ describe('createSecurityHeaders', () => {
   // Swagger UI loads same-origin scripts and styles only. Pinning default-src,
   // script-src, connect-src and object-src prevents external loading or inline
   // script execution on the API origin while keeping the bundled UI working.
-  it.each(['/docs', '/docs/', '/DOCS/', '/docs/swagger-ui-bundle.js', '/docs-json'])(
-    'gives %s the tightened docs policy instead',
+  it.each(['/docs', '/docs/', '/DOCS/', '/docs/swagger-ui-bundle.js'])(
+    'gives %s the tightened docs policy only when docs are enabled',
     (path) => {
-      const policy = run(path).headers['Content-Security-Policy'];
-      expect(policy).toBe(DOCS_CONTENT_SECURITY_POLICY);
-      expect(policy).toContain("default-src 'none'");
-      expect(policy).toContain("script-src 'self'");
-      expect(policy).toContain("connect-src 'self'");
-      expect(policy).toContain("object-src 'none'");
-      expect(policy).not.toContain("'unsafe-eval'");
+      const enabled = run(path, { production: false, docsEnabled: true }).headers[
+        'Content-Security-Policy'
+      ];
+      expect(enabled).toBe(DOCS_CONTENT_SECURITY_POLICY);
+      expect(enabled).toContain("default-src 'none'");
+      expect(enabled).toContain("script-src 'self'");
+      expect(enabled).toContain("connect-src 'self'");
+      expect(enabled).toContain("object-src 'none'");
+      expect(enabled).not.toContain("'unsafe-eval'");
+
+      const disabled = run(path, { production: true, docsEnabled: false }).headers[
+        'Content-Security-Policy'
+      ];
+      expect(disabled).toBe(API_CONTENT_SECURITY_POLICY);
     },
   );
+
+  it('keeps the strict API policy on /docs-json because it serves JSON, not HTML', () => {
+    expect(
+      run('/docs-json', { production: false, docsEnabled: true }).headers[
+        'Content-Security-Policy'
+      ],
+    ).toBe(API_CONTENT_SECURITY_POLICY);
+  });
 
   // `/docsomething` is not the docs page; a prefix test would have said it was.
   it('does not mistake a route that merely begins with docs for the docs page', () => {

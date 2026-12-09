@@ -24,8 +24,8 @@ describe('parseIfNoneMatch', () => {
     });
   });
 
-  it('accepts the wildcard and names no tag', () => {
-    expect(parseIfNoneMatch('*')).toEqual({ header: '*', sole: null });
+  it('refuses the wildcard * so it cannot act as an existence oracle for disallowed uploads', () => {
+    expect(parseIfNoneMatch('*')).toBeNull();
   });
 
   it('ignores surrounding whitespace', () => {

@@ -118,6 +118,17 @@ describe('extractCalendarId — rejected cid', () => {
     ).toThrow(InvalidShareUrlError);
   });
 
+  it.each([
+    ['dot segment', '.'],
+    ['parent traversal segment', '..'],
+    ['embedded slash', 'a/b@group.calendar.google.com'],
+    ['embedded backslash', 'a\\b@group.calendar.google.com'],
+    ['C1 control char', 'a\u0085b@group.calendar.google.com'],
+    ['BiDi override char', 'a\u202Eb@group.calendar.google.com'],
+  ])('rejects decoded calendar id with %s', (_label, badId) => {
+    expect(() => extractCalendarId(shareUrl(cidFor(badId)))).toThrow(InvalidShareUrlError);
+  });
+
   it('rejects a non-base64 cid', () => {
     expect(() => extractCalendarId(shareUrl('!!!not-base64!!!'))).toThrow(InvalidShareUrlError);
   });

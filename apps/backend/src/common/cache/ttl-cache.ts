@@ -42,6 +42,22 @@ export class TtlCache<V> {
     return this.entries.size;
   }
 
+  /** Whether a live, non-expired entry exists for `key`. */
+  has(key: string): boolean {
+    const cached = this.entries.get(key);
+    if (!cached) return false;
+    if (cached.expiresAt <= Date.now()) {
+      this.entries.delete(key);
+      return false;
+    }
+    return true;
+  }
+
+  /** Explicitly stores a bounded entry (e.g. for short-lived negative caches). */
+  set(key: string, value: V): void {
+    this.store(key, value);
+  }
+
   async getOrSet(key: string, factory: () => Promise<V>): Promise<V> {
     const cached = this.entries.get(key);
     if (cached) {

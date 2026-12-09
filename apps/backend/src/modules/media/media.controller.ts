@@ -1,7 +1,8 @@
-import { Controller, Get, Header, Headers, Param, Res } from '@nestjs/common';
+import { Controller, Get, Header, Headers, Param, Req, Res } from '@nestjs/common';
 import { ApiHeader, ApiOperation, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import { ApiError } from '../../common/errors/api-error';
+import { normaliseRequestedMediaFilename } from './media.path';
 import { MediaError, MediaService } from './media.service';
 
 /**
@@ -49,14 +50,16 @@ export class MediaController {
   // Belt and braces for a byte-serving endpoint: nothing here should ever be
   // interpreted as a document by a client that guesses at content types.
   @Header('X-Content-Type-Options', 'nosniff')
-  @Header('Content-Disposition', 'inline')
   async get(
     @Param('filename') filename: string,
     @Headers('if-none-match') ifNoneMatch: string | undefined,
+    @Req() request: Request,
     @Res() response: Response,
   ): Promise<void> {
+    const safePath = MediaController.resolveRequestPath(request, 'uploads', filename);
     try {
-      const result = await this.media.fetch(`/uploads/${filename}`, { ifNoneMatch });
+      const result = await this.media.fetch(safePath, { ifNoneMatch });
+      response.setHeader('Content-Disposition', 'inline');
       response.setHeader('Cache-Control', IMAGE_CACHE_CONTROL);
       if (result.etag) {
         response.setHeader('ETag', result.etag);
@@ -84,17 +87,19 @@ export class MediaController {
     summary: 'Download an editorial attachment (bounded upload path; no redirects).',
   })
   @Header('X-Content-Type-Options', 'nosniff')
-  @Header('Content-Disposition', 'attachment')
   async attachment(
     @Param('filename') filename: string,
     @Headers('if-none-match') ifNoneMatch: string | undefined,
+    @Req() request: Request,
     @Res() response: Response,
   ): Promise<void> {
+    const safePath = MediaController.resolveRequestPath(request, 'files', filename);
     try {
-      const result = await this.media.fetch(`/uploads/${filename}`, {
+      const result = await this.media.fetch(safePath, {
         ifNoneMatch,
         attachment: true,
       });
+      response.setHeader('Content-Disposition', 'attachment');
       response.setHeader('Cache-Control', IMAGE_CACHE_CONTROL);
       if (result.etag) {
         response.setHeader('ETag', result.etag);
@@ -108,6 +113,25 @@ export class MediaController {
     } catch (error) {
       throw MediaController.toApiError(error);
     }
+  }
+
+  /**
+   * Media routes accept only the exact canonical lowercase path with no query
+   * string, no trailing slash, and no padded filenames. Refusing query strings
+   * and case/slash variants here prevents distinct edge-cache keys from
+   * multiplying for one underlying asset or bypassing edge media rules.
+   */
+  private static resolveRequestPath(
+    request: Request,
+    routeSegment: 'uploads' | 'files',
+    filename: string,
+  ): string {
+    const url = request.originalUrl ?? request.url ?? '';
+    const safePath = normaliseRequestedMediaFilename(filename);
+    if (safePath === null || url !== `/v1/media/${routeSegment}/${filename}`) {
+      throw new ApiError('MEDIA_NOT_FOUND');
+    }
+    return safePath;
   }
 
   private static toApiError(error: unknown): ApiError {

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { ApiError } from '../errors/api-error';
 import { Locale } from '../locale/locale';
 import { addCalendarDays, campusToday } from '../time/campus-date';
+import { isSlug } from './slug';
 
 /**
  * Query parsing helpers.
@@ -106,14 +107,23 @@ function parseFilterList(raw: unknown, name: string, locale: Locale): string[] {
       `${name}: at most ${MAX_FILTER_VALUES} values are allowed`,
     ]);
   }
+  const unique: string[] = [];
+  const seen = new Set<string>();
   for (const entry of entries) {
     if (entry.length > MAX_FILTER_VALUE_LENGTH) {
       throw new ApiError('VALIDATION_FAILED', locale, [
         `${name}: a value must not exceed ${MAX_FILTER_VALUE_LENGTH} characters`,
       ]);
     }
+    if (!isSlug(entry, MAX_FILTER_VALUE_LENGTH)) {
+      throw new ApiError('VALIDATION_FAILED', locale, [`${name}: invalid slug`]);
+    }
+    if (!seen.has(entry)) {
+      seen.add(entry);
+      unique.push(entry);
+    }
   }
-  return entries;
+  return unique;
 }
 
 /**
@@ -167,7 +177,14 @@ export function parseTags(
  * `2025-02-29` as 2025-03-01. Only the round trip back to the same string
  * proves the input names a real day.
  */
+const MIN_ISO_YEAR = 1970;
+const MAX_ISO_YEAR = 2100;
+
 export function parseIsoDayUtc(value: string): number {
+  const year = Number.parseInt(value.slice(0, 4), 10);
+  if (!Number.isInteger(year) || year < MIN_ISO_YEAR || year > MAX_ISO_YEAR) {
+    return Number.NaN;
+  }
   const parsed = Date.parse(`${value}T00:00:00.000Z`);
   if (Number.isNaN(parsed)) {
     return Number.NaN;

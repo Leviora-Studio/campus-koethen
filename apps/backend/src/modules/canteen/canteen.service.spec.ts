@@ -100,6 +100,21 @@ describe('CanteenService freshness lookup', () => {
     expect(prisma.$queryRaw).not.toHaveBeenCalled();
   });
 
+  it('refuses invalid canteen slugs including NUL bytes before querying PostgreSQL', async () => {
+    const prisma = {
+      canteen: { findFirst: jest.fn() },
+    };
+    const service = new CanteenService(prisma as unknown as PrismaService, env);
+    const range = { from: '2026-08-24', to: '2026-08-25' };
+
+    for (const bad of ['bad\x00slug', '../etc', 'UPPER', 'a'.repeat(101), '']) {
+      await expect(service.getMenu(de, bad, range)).rejects.toMatchObject({
+        code: 'CANTEEN_NOT_FOUND',
+      });
+    }
+    expect(prisma.canteen.findFirst).not.toHaveBeenCalled();
+  });
+
   it('caches ingredient definitions across getMenu calls', async () => {
     const prisma = {
       canteen: { findFirst: jest.fn().mockResolvedValue(canteenRow) },

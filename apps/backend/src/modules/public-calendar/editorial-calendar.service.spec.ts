@@ -198,4 +198,21 @@ describe('editorial calendars', () => {
     expect(result.events).toHaveLength(1);
     expect(result.events[0]?.source).toBe('post');
   });
+
+  it('isolates the calendar catalogue cache from parameterized date-range queries', async () => {
+    const { service, get } = fixture();
+
+    await service.listCalendars(locale);
+    const catalogCallsBefore = get.mock.calls.filter(([p]) => p === '/api/public-calendars').length;
+
+    // Fire 12 distinct date-range queries (exceeding the old shared 8-slot cache).
+    for (let day = 1; day <= 12; day += 1) {
+      const from = new Date(Date.UTC(2026, 10, day));
+      const to = new Date(Date.UTC(2026, 10, day + 1));
+      await service.events(['demo'], from, to, locale);
+    }
+
+    const catalogCallsAfter = get.mock.calls.filter(([p]) => p === '/api/public-calendars').length;
+    expect(catalogCallsAfter).toBe(catalogCallsBefore);
+  });
 });

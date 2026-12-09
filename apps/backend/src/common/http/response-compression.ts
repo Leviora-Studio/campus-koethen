@@ -57,8 +57,23 @@ export const COMPRESSION_THRESHOLD_BYTES = 1024;
  * the well-understood one: JSON, text, the OpenAPI document, the docs page.
  */
 export function shouldCompress(request: Request, response: Response): boolean {
+  const path = typeof request.path === 'string' ? request.path.toLowerCase() : '';
+  if (path.startsWith('/v1/media/')) {
+    return false;
+  }
   const contentType = response.getHeader('Content-Type');
   if (typeof contentType === 'string' && contentType.trim().toLowerCase().startsWith('image/')) {
+    return false;
+  }
+  const disposition = response.getHeader('Content-Disposition');
+  if (
+    typeof disposition === 'string' &&
+    disposition.trim().toLowerCase().startsWith('attachment')
+  ) {
+    return false;
+  }
+  const cacheControl = response.getHeader('Cache-Control');
+  if (typeof cacheControl === 'string' && /\b(?:private|no-store)\b/i.test(cacheControl)) {
     return false;
   }
   return compression.filter(request, response);

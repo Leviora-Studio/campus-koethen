@@ -34,9 +34,22 @@ import {
 /** A timetable window is bounded; an unbounded range is an availability risk. */
 const MAX_RANGE_DAYS = 42;
 
+// eslint-disable-next-line no-control-regex
+const NO_ASCII_CONTROL = /^[^\x00-\x1f\x7f]*$/;
+
 const groupsQuerySchema = paginationSchema.extend({
-  query: z.string().trim().max(100).optional(),
-  department: z.string().trim().max(100).optional(),
+  query: z
+    .string()
+    .regex(NO_ASCII_CONTROL, 'must not contain control characters')
+    .trim()
+    .max(100)
+    .optional(),
+  department: z
+    .string()
+    .regex(NO_ASCII_CONTROL, 'must not contain control characters')
+    .trim()
+    .max(100)
+    .optional(),
 });
 
 const groupParamSchema = z.object({ groupId: z.uuid('must be a Campus group id') });

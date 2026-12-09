@@ -1,4 +1,4 @@
-import { Controller, Get, Res } from '@nestjs/common';
+import { Controller, Get, Header, Res } from '@nestjs/common';
 import { ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -46,6 +46,7 @@ export class HealthController {
    * incident into a restart loop.
    */
   @Get('live')
+  @Header('Cache-Control', 'no-store')
   @ApiOperation({ summary: 'Liveness probe — process only, never a dependency.' })
   @ApiOkResponse({ schema: { example: { status: 'ok', uptimeSeconds: 1234 } } })
   live(): { status: 'ok'; uptimeSeconds: number } {
@@ -60,6 +61,7 @@ export class HealthController {
    * rather than a hidden failure.
    */
   @Get('ready')
+  @Header('Cache-Control', 'no-store')
   @ApiOperation({ summary: 'Readiness probe — bounded database and CMS checks.' })
   async ready(@Res({ passthrough: true }) res: Response): Promise<{
     status: 'ok' | 'degraded';

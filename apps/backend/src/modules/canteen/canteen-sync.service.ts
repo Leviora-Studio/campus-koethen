@@ -192,9 +192,7 @@ export class CanteenSyncService {
     try {
       removed = await this.persist(record.id, meals, definitions, placeholders);
     } catch (error) {
-      return fail(
-        `persistence failed: ${error instanceof Error ? error.message : 'unknown error'}`,
-      );
+      return fail(`persistence failed (${error instanceof Error ? error.name : 'unknown'})`);
     }
 
     await this.prisma.syncRun.update({

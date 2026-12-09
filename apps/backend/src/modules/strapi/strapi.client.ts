@@ -295,8 +295,9 @@ export class StrapiClient {
   async probe(timeoutMs: number): Promise<void> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
+    let response: Response | undefined;
     try {
-      const response = await fetch(`${this.baseUrl}/_health`, {
+      response = await fetch(`${this.baseUrl}/_health`, {
         method: 'GET',
         signal: controller.signal,
         // Same reason as the read path above, and it was missed here at first:
@@ -315,6 +316,7 @@ export class StrapiClient {
     } catch (error) {
       throw this.toStrapiError(error);
     } finally {
+      if (response) await releaseBody(response);
       clearTimeout(timer);
     }
   }

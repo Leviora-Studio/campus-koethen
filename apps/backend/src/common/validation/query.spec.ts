@@ -120,6 +120,14 @@ describe('list filter parsing', () => {
         expect(() => parse({ nested: 'value' })).toThrow(ApiError);
         expect(() => parse(['valid', { nested: 'value' }])).toThrow(ApiError);
       });
+
+      it('refuses non-slug characters, NUL bytes and cache-key delimiters, and deduplicates valid slugs', () => {
+        expect(() => parse('campus-news\x00')).toThrow(ApiError);
+        expect(() => parse('campus-news|other')).toThrow(ApiError);
+        expect(() => parse('UPPERCASE')).toThrow(ApiError);
+        expect(() => parse('../etc')).toThrow(ApiError);
+        expect(parse('a,b,a')).toEqual({ values: ['a', 'b'], present: true });
+      });
     });
   }
 });
@@ -149,6 +157,9 @@ describe('date range parsing', () => {
     ['day 00', '2026-03-00'],
     ['day 32', '2026-03-32'],
     ['month 13', '2026-13-01'],
+    ['extreme future year that overflows 9999', '9999-12-01'],
+    ['year 0000 (JS Date.UTC 1900-shift range)', '0000-01-01'],
+    ['year 0099 (JS Date.UTC 1900-shift range)', '0099-06-15'],
   ])('refuses %s (%s) instead of shifting it', (_label, day) => {
     const result = parse({ from: day, to: '2026-03-05' });
     expect(result.success).toBe(false);

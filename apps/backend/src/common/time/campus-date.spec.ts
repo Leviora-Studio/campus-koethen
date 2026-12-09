@@ -48,4 +48,9 @@ describe('campusDayStart / campusDayEnd', () => {
     expect(campusDayStart(day).toISOString()).toBe(start);
     expect(campusDayEnd(day).toISOString()).toBe(end);
   });
+
+  it('does not shift two-digit years by +1900 in campusOffsetMs', () => {
+    const start = campusDayStart('0050-06-15');
+    expect(start.getUTCFullYear()).toBe(50);
+  });
 });

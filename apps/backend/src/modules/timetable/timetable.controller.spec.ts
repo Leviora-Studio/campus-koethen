@@ -128,4 +128,19 @@ describe('TimetableController groups metadata', () => {
       totalPages: 11,
     });
   });
+
+  it('rejects NUL bytes and ASCII control characters in query and department filters', async () => {
+    const listGroups = jest.fn();
+    const service = { listGroups, featureEnabled: true } as unknown as TimetableService;
+    const controller = new TimetableController(service, { WEBUNTIS_LOOKAHEAD_DAYS: 28 } as Env);
+    const locale = { requestedLocale: 'de', resolvedLocale: 'de' } as const;
+
+    await expect(controller.groups(locale, { query: 'inf\x00ormatik' })).rejects.toMatchObject({
+      code: 'VALIDATION_FAILED',
+    });
+    await expect(controller.groups(locale, { department: 'fb5\r\n' })).rejects.toMatchObject({
+      code: 'VALIDATION_FAILED',
+    });
+    expect(listGroups).not.toHaveBeenCalled();
+  });
 });

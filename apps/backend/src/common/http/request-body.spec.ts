@@ -1,6 +1,7 @@
 // Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
+import { gzipSync } from 'node:zlib';
 import { Controller, Post, Body, Put } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
@@ -63,6 +64,21 @@ describe('registerJsonBodyParser', () => {
         status: 413,
         code: 'VALIDATION_FAILED',
       });
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('refuses compressed JSON request bodies (inflate: false) with 415', async () => {
+    const app = await boot();
+    try {
+      const res = await request(app.getHttpServer())
+        .put('/probe/json')
+        .set('Content-Type', 'application/json')
+        .set('Content-Encoding', 'gzip')
+        .send(gzipSync(Buffer.from(JSON.stringify({ emoji: '👍' }))))
+        .expect(415);
+      expect(res.headers['cache-control']).toBe('no-store');
     } finally {
       await app.close();
     }

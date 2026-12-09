@@ -19,5 +19,6 @@ export function registerJsonBodyParser(app: NestExpressApplication): void {
   app.useBodyParser('json', {
     limit: MAX_REQUEST_BODY_BYTES,
     strict: true,
+    inflate: false,
   });
 }

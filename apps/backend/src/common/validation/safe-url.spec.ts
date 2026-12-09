@@ -20,6 +20,14 @@ describe('safeHttpsUrl', () => {
     expect(safeHttpsUrl('https://example.org/\u202Egpj.exe')).toBeNull();
     expect(safeHttpsUrl('https://example.org/\u2066spoof')).toBeNull();
     expect(safeHttpsUrl('https://')).toBeNull();
+    expect(safeHttpsUrl('https:evil.example')).toBeNull();
+    expect(safeHttpsUrl('https:/evil.example')).toBeNull();
+    expect(safeHttpsUrl('https:\\\\evil.example')).toBeNull();
+    expect(safeHttpsUrl('https://@evil.example/')).toBeNull();
+    expect(safeHttpsUrl('https://:@evil.example/')).toBeNull();
+    expect(safeHttpsUrl('https://trusted.example\\@evil.example/')).toBeNull();
+    expect(safeHttpsUrl(' https://example.org ')).toBeNull();
+    expect(safeHttpsUrl(`https://example.org/${'a'.repeat(3000)}`)).toBeNull();
     expect(safeHttpsUrl('')).toBeNull();
     expect(safeHttpsUrl(null)).toBeNull();
   });

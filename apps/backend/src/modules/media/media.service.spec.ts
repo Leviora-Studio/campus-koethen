@@ -212,12 +212,55 @@ describe('MediaService', () => {
       });
     }
 
-    it('accepts `*` and a list of tags, which real clients do send', async () => {
-      for (const value of ['*', 'W/"a", "b"']) {
-        const captured = captureHeaders();
-        await new MediaService(env).fetch('/uploads/foto_5a141d3978.png', { ifNoneMatch: value });
-        expect(captured.seen).toMatchObject({ 'If-None-Match': value });
-        fetchMock.mockRestore();
+    it('accepts a list of tags and refuses `*` so disallowed uploads cannot return 304', async () => {
+      const capturedList = captureHeaders();
+      await new MediaService(env).fetch('/uploads/foto_5a141d3978.png', {
+        ifNoneMatch: 'W/"a", "b"',
+      });
+      expect(capturedList.seen).toMatchObject({ 'If-None-Match': 'W/"a", "b"' });
+      fetchMock.mockRestore();
+
+      const capturedWildcard = captureHeaders();
+      await new MediaService(env).fetch('/uploads/foto_5a141d3978.png', { ifNoneMatch: '*' });
+      expect(capturedWildcard.seen).not.toHaveProperty('If-None-Match');
+    });
+
+    it('refuses a 304 when upstream reports a disallowed content type', async () => {
+      fetchMock = jest.spyOn(globalThis, 'fetch').mockImplementation(
+        async () =>
+          new Response(null, {
+            status: 304,
+            headers: { 'content-type': 'image/svg+xml', etag: 'W/"svg"' },
+          }),
+      );
+
+      await expect(
+        new MediaService(env).fetch('/uploads/foto_5a141d3978.svg', { ifNoneMatch: 'W/"svg"' }),
+      ).rejects.toMatchObject({ kind: 'unsupported' });
+    });
+
+    it('coalesces concurrent unconditional fetches for the same media asset', async () => {
+      let calls = 0;
+      fetchMock = jest.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+        calls += 1;
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        return new Response(new Uint8Array([1, 2, 3]), {
+          status: 200,
+          headers: { 'content-type': 'image/png', etag: 'W/"abc"' },
+        });
+      });
+
+      const service = new MediaService(env);
+      const results = await Promise.all([
+        service.fetch('/uploads/foto_5a141d3978.png'),
+        service.fetch('/uploads/foto_5a141d3978.png'),
+        service.fetch('/uploads/foto_5a141d3978.png'),
+      ]);
+
+      expect(calls).toBe(1);
+      expect(results).toHaveLength(3);
+      for (const r of results) {
+        expect(r).toMatchObject({ kind: 'file', contentType: 'image/png' });
       }
     });
 

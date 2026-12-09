@@ -96,6 +96,24 @@ export function normaliseMediaPath(value: unknown): string | null {
 }
 
 /**
+ * Strict validation for an incoming HTTP `:filename` route segment.
+ *
+ * Unlike {@link normaliseMediaPath} (which tolerates surrounding whitespace on
+ * Strapi DTO fields), incoming URL segments are never trimmed: accepting
+ * `/v1/media/uploads/photo.jpg%20` would mint distinct edge-cache keys for the
+ * same asset and bypass proxy cache locks.
+ */
+export function normaliseRequestedMediaFilename(filename: unknown): string | null {
+  if (typeof filename !== 'string' || filename.length === 0 || filename.length > 512) {
+    return null;
+  }
+  if (!SAFE_SEGMENT.test(filename) || filename === '.' || filename === '..') {
+    return null;
+  }
+  return `${UPLOAD_PREFIX}${filename}`;
+}
+
+/**
  * The public URL this API publishes for a media file.
  *
  * Always relative: the client resolves it against the Campus API it is already

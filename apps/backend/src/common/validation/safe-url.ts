@@ -4,21 +4,37 @@
 // Control characters, C1 controls, line/paragraph separators and Unicode BiDi
 // overrides (which allow visual URL spoofing in client UIs).
 // eslint-disable-next-line no-control-regex
-const UNSAFE_URL_CHARS = /[\x00-\x1f\x7f-\x9f\u2028-\u202e\u2066-\u2069]/;
+export const UNSAFE_URL_CHARS = /[\x00-\x1f\x7f-\x9f\u2028-\u202e\u2066-\u2069]/;
 
+const MAX_URL_LENGTH = 2048;
 const SAFE_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const SAFE_TEL = /^\+?[0-9][0-9\-(). ]*$/;
 const ALLOWED_MAILTO_PARAMS = new Set(['subject', 'body', 'cc']);
 
 /**
- * Returns `value` when it is a clean `https:` URL without embedded credentials
- * (`user:pass@host`) or control/BiDi characters; otherwise `null`.
+ * Returns `value` when it is a clean `https://` URL without embedded
+ * credentials (`user:pass@host`), backslashes, whitespace padding or
+ * control/BiDi characters; otherwise `null`.
  */
 export function safeHttpsUrl(value: unknown): string | null {
-  if (typeof value !== 'string' || value.length === 0 || UNSAFE_URL_CHARS.test(value)) {
+  if (
+    typeof value !== 'string' ||
+    value.length === 0 ||
+    value.length > MAX_URL_LENGTH ||
+    value.trim() !== value ||
+    UNSAFE_URL_CHARS.test(value)
+  ) {
     return null;
   }
-  if (!/^https:/i.test(value)) {
+  if (!/^https:\/\//i.test(value)) {
+    return null;
+  }
+  // Reject backslashes and empty/non-empty `@` userinfo in the authority before
+  // WHATWG URL normalisation can silently rewrite them.
+  const rest = value.slice('https://'.length);
+  const authorityEnd = rest.search(/[/?#]/);
+  const authority = authorityEnd === -1 ? rest : rest.slice(0, authorityEnd);
+  if (authority.length === 0 || authority.includes('@') || authority.includes('\\')) {
     return null;
   }
   try {

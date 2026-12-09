@@ -20,7 +20,7 @@ import {
 import { ROOM_REFERENCE_FIELDS, mapRoomReferences } from '../rooms/rooms.service';
 import { Locale } from '../../common/locale/locale';
 import { asString } from '../../common/util/coerce';
-import { safeHttpsUrl } from '../../common/validation/safe-url';
+import { safeHttpsUrl, UNSAFE_URL_CHARS } from '../../common/validation/safe-url';
 import { isSlug } from '../../common/validation/slug';
 import { CampusSite, isCampusSite } from '../../common/site/campus-site';
 
@@ -52,13 +52,21 @@ function str(value: unknown): string | null {
 
 const httpsUrl = safeHttpsUrl;
 
-/** A syntactically implausible address is dropped rather than shown as a dead link. */
+/** A syntactically implausible or control-bearing address is dropped rather than shown as a dead link. */
 function email(value: unknown): string | null {
   const candidate = str(value);
-  if (!candidate) {
+  if (!candidate || UNSAFE_URL_CHARS.test(candidate)) {
     return null;
   }
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(candidate) ? candidate : null;
+}
+
+function phone(value: unknown): string | null {
+  const candidate = str(value);
+  if (!candidate || UNSAFE_URL_CHARS.test(candidate)) {
+    return null;
+  }
+  return candidate;
 }
 
 function mapPerson(raw: unknown, locale: Locale): ContactPersonDto | null {
@@ -78,7 +86,7 @@ function mapPerson(raw: unknown, locale: Locale): ContactPersonDto | null {
     role: str(raw['role']),
     description: str(raw['description']),
     email: email(raw['email']),
-    phone: str(raw['phone']),
+    phone: phone(raw['phone']),
     website: httpsUrl(raw['website']),
     profileImage: image,
     sortOrder: typeof raw['sortOrder'] === 'number' ? raw['sortOrder'] : 0,
@@ -103,7 +111,7 @@ function mapAreaBase(raw: Raw): Omit<ContactAreaListItemDto, 'personCount'> {
     image: isRecord(raw['image']) ? publicMediaUrl(raw['image']['url']) : null,
     sortOrder: typeof raw['sortOrder'] === 'number' ? raw['sortOrder'] : 0,
     generalEmail: email(raw['generalEmail']),
-    phone: str(raw['phone']),
+    phone: phone(raw['phone']),
     website: httpsUrl(raw['website']),
     appointmentBookingUrl: httpsUrl(raw['appointmentBookingUrl']),
     address: str(raw['address']),

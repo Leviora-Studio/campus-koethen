@@ -13,6 +13,15 @@ export function installationHash(token: string): string {
   return createHash('sha256').update(token).digest('hex');
 }
 
+/**
+ * Maximum number of distinct emojis any single post may accumulate.
+ *
+ * `rgiEmoji` accepts thousands of Unicode sequences; without a distinct-emoji
+ * ceiling per post, an unauthenticated client could add thousands of distinct
+ * emojis and inflate every uncached `/v1/app/post-engagement` feed batch.
+ */
+export const MAX_DISTINCT_EMOJIS_PER_POST = 24;
+
 export interface Engagement {
   reactions: { emoji: string; count: number }[];
   votes: { pollKey: string; optionKey: string; count: number }[];
@@ -75,6 +84,12 @@ export class PostEngagementService {
     for (const row of reactions) {
       result.get(row.postSlug)?.reactions.push({ emoji: row.emoji, count: row._count._all });
     }
+    for (const engagement of result.values()) {
+      engagement.reactions.sort((a, b) => b.count - a.count || a.emoji.localeCompare(b.emoji));
+      if (engagement.reactions.length > MAX_DISTINCT_EMOJIS_PER_POST) {
+        engagement.reactions = engagement.reactions.slice(0, MAX_DISTINCT_EMOJIS_PER_POST);
+      }
+    }
     for (const row of votes) {
       result.get(row.postSlug)?.votes.push({
         pollKey: row.pollKey,
@@ -99,21 +114,36 @@ export class PostEngagementService {
       return;
     }
 
-    // An installation already counted always changes its reaction; a new
-    // one is only taken while the post is below its ceiling. Concurrent new
-    // installations can pass the count together, so the ceiling may be
-    // exceeded by a handful of rows, never without bound.
-    const written = await this.prisma.$executeRaw`
-      INSERT INTO "post_reactions" ("postSlug", "installation", "emoji")
-      SELECT ${postSlug}, ${installation}, ${emoji}
-      WHERE EXISTS (
-          SELECT 1 FROM "post_reactions"
-          WHERE "postSlug" = ${postSlug} AND "installation" = ${installation}
-        )
-        OR (SELECT count(*) FROM "post_reactions" WHERE "postSlug" = ${postSlug})
-          < ${this.env.POST_ENGAGEMENT_MAX_PER_POST}
-      ON CONFLICT ("postSlug", "installation") DO UPDATE SET "emoji" = EXCLUDED."emoji"
-    `;
+    // Serialize writers per post via a transaction-scoped advisory lock so
+    // concurrent requests cannot bypass POST_ENGAGEMENT_MAX_PER_POST or the
+    // distinct-emoji ceiling under READ COMMITTED isolation.
+    const written = await this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`post_reaction:${postSlug}`}))`;
+      return tx.$executeRaw`
+        INSERT INTO "post_reactions" ("postSlug", "installation", "emoji")
+        SELECT ${postSlug}, ${installation}, ${emoji}
+        WHERE (
+            EXISTS (
+              SELECT 1 FROM "post_reactions"
+              WHERE "postSlug" = ${postSlug} AND "installation" = ${installation}
+            )
+            OR (SELECT count(*) FROM "post_reactions" WHERE "postSlug" = ${postSlug})
+              < ${this.env.POST_ENGAGEMENT_MAX_PER_POST}
+          )
+          AND (
+            EXISTS (
+              SELECT 1 FROM "post_reactions"
+              WHERE "postSlug" = ${postSlug} AND "emoji" = ${emoji}
+                AND "installation" <> ${installation}
+            )
+            OR (
+              SELECT count(DISTINCT "emoji") FROM "post_reactions"
+              WHERE "postSlug" = ${postSlug} AND "installation" <> ${installation}
+            ) < ${MAX_DISTINCT_EMOJIS_PER_POST}
+          )
+        ON CONFLICT ("postSlug", "installation") DO UPDATE SET "emoji" = EXCLUDED."emoji"
+      `;
+    });
     if (written === 0) throw new ApiError('ENGAGEMENT_LIMIT_REACHED');
   }
 
@@ -124,22 +154,25 @@ export class PostEngagementService {
     if (poll?.key !== pollKey || !poll.options.some((option) => option.key === optionKey)) {
       throw new ApiError('VALIDATION_FAILED');
     }
-    // The same ceiling as for reactions, per poll.
-    const written = await this.prisma.$executeRaw`
-      INSERT INTO "post_poll_votes" ("postSlug", "pollKey", "installation", "optionKey")
-      SELECT ${postSlug}, ${pollKey}, ${installation}, ${optionKey}
-      WHERE EXISTS (
-          SELECT 1 FROM "post_poll_votes"
-          WHERE "postSlug" = ${postSlug} AND "pollKey" = ${pollKey}
-            AND "installation" = ${installation}
-        )
-        OR (
-          SELECT count(*) FROM "post_poll_votes"
-          WHERE "postSlug" = ${postSlug} AND "pollKey" = ${pollKey}
-        ) < ${this.env.POST_ENGAGEMENT_MAX_PER_POST}
-      ON CONFLICT ("postSlug", "pollKey", "installation")
-      DO UPDATE SET "optionKey" = EXCLUDED."optionKey"
-    `;
+    // The same ceiling and advisory lock as for reactions, scoped per poll.
+    const written = await this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`post_poll:${postSlug}:${pollKey}`}))`;
+      return tx.$executeRaw`
+        INSERT INTO "post_poll_votes" ("postSlug", "pollKey", "installation", "optionKey")
+        SELECT ${postSlug}, ${pollKey}, ${installation}, ${optionKey}
+        WHERE EXISTS (
+            SELECT 1 FROM "post_poll_votes"
+            WHERE "postSlug" = ${postSlug} AND "pollKey" = ${pollKey}
+              AND "installation" = ${installation}
+          )
+          OR (
+            SELECT count(*) FROM "post_poll_votes"
+            WHERE "postSlug" = ${postSlug} AND "pollKey" = ${pollKey}
+          ) < ${this.env.POST_ENGAGEMENT_MAX_PER_POST}
+        ON CONFLICT ("postSlug", "pollKey", "installation")
+        DO UPDATE SET "optionKey" = EXCLUDED."optionKey"
+      `;
+    });
     if (written === 0) throw new ApiError('ENGAGEMENT_LIMIT_REACHED');
   }
 }

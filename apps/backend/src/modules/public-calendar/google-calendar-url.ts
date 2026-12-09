@@ -135,12 +135,19 @@ function decodeCalendarId(cid: string): string {
   if (calendarId.length > MAX_CALENDAR_ID_LENGTH)
     throw new InvalidShareUrlError('calendarIdTooLong');
 
-  // No control chars, NUL, newlines, or leading/trailing/embedded whitespace.
+  // No control chars, C1/BiDi overrides, NUL, newlines, path/query delimiters,
+  // dot segments, or leading/trailing/embedded whitespace.
   // Real Google ids are e-mail-like: letters, digits and a small punctuation set.
   // eslint-disable-next-line no-control-regex
-  if (/[\x00-\x1f\x7f]/.test(calendarId)) throw new InvalidShareUrlError('calendarIdUnsafeChars');
-  if (/\s/.test(calendarId)) throw new InvalidShareUrlError('calendarIdUnsafeChars');
-  if (calendarId.trim() !== calendarId) throw new InvalidShareUrlError('calendarIdUnsafeChars');
+  if (/[\x00-\x1f\x7f-\x9f\u2028-\u202e\u2066-\u2069]/.test(calendarId)) {
+    throw new InvalidShareUrlError('calendarIdUnsafeChars');
+  }
+  if (/\s/.test(calendarId) || /[\\/?#]/.test(calendarId)) {
+    throw new InvalidShareUrlError('calendarIdUnsafeChars');
+  }
+  if (calendarId === '.' || calendarId === '..' || calendarId.trim() !== calendarId) {
+    throw new InvalidShareUrlError('calendarIdUnsafeChars');
+  }
 
   return calendarId;
 }

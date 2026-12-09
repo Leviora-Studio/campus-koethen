@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { TtlCache } from '../../common/cache/ttl-cache';
 import { ApiError } from '../../common/errors/api-error';
 import { Locale, LocaleResolution } from '../../common/locale/locale';
-import { parseStrapiList, StrapiClient, StrapiRequestError } from '../strapi/strapi.client';
+import { listAll, StrapiClient, StrapiRequestError } from '../strapi/strapi.client';
 import { catalogRoom, CatalogRoom } from './room-catalog';
 import { RoomDto, RoomReferenceDto } from './rooms.types';
 
@@ -88,24 +88,7 @@ export class RoomsService {
 
   private async fetch(query: Record<string, unknown>): Promise<Raw[]> {
     try {
-      const rows: Raw[] = [];
-
-      for (let page = 1; ; page += 1) {
-        const response = parseStrapiList(
-          await this.strapi.get<unknown>(ROOMS_PATH, {
-            ...query,
-            pagination: { page, pageSize: 100 },
-          }),
-        );
-        rows.push(...response.data);
-
-        const pageCount = response.meta?.pagination?.pageCount;
-        if (typeof pageCount !== 'number' || !Number.isInteger(pageCount) || page >= pageCount) {
-          break;
-        }
-      }
-
-      return rows;
+      return await listAll(this.strapi, ROOMS_PATH, query);
     } catch (error) {
       if (error instanceof StrapiRequestError) {
         throw new ApiError(error.kind === 'timeout' ? 'UPSTREAM_TIMEOUT' : 'UPSTREAM_UNAVAILABLE');

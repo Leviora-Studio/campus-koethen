@@ -63,4 +63,40 @@ describe('shouldCompress', () => {
     // Named so the integration test and the documentation cannot drift from it.
     expect(COMPRESSION_THRESHOLD_BYTES).toBe(1024);
   });
+
+  it('refuses media attachment paths and private/no-store responses', () => {
+    const mediaReq = { path: '/v1/media/files/notes_123.txt', headers: {} } as unknown as Request;
+    const textRes = {
+      getHeader: (name: string) =>
+        name.toLowerCase() === 'content-type' ? 'text/plain' : undefined,
+    } as unknown as Response;
+    expect(shouldCompress(mediaReq, textRes)).toBe(false);
+
+    const attachmentRes = {
+      getHeader: (name: string) => {
+        const lower = name.toLowerCase();
+        if (lower === 'content-type') return 'text/plain';
+        if (lower === 'content-disposition') return 'attachment';
+        return undefined;
+      },
+    } as unknown as Response;
+    expect(
+      shouldCompress({ path: '/other', headers: {} } as unknown as Request, attachmentRes),
+    ).toBe(false);
+
+    const privateRes = {
+      getHeader: (name: string) => {
+        const lower = name.toLowerCase();
+        if (lower === 'content-type') return 'application/json';
+        if (lower === 'cache-control') return 'private, no-store';
+        return undefined;
+      },
+    } as unknown as Response;
+    expect(
+      shouldCompress(
+        { path: '/v1/app/post-engagement', headers: {} } as unknown as Request,
+        privateRes,
+      ),
+    ).toBe(false);
+  });
 });

@@ -96,9 +96,14 @@ export class TimetableSyncService {
         status,
         finishedAt: new Date(),
         errorCode: code,
-        // Classification only — the client's message is already scrubbed of
-        // host, headers and payload.
-        errorMessage: error instanceof Error ? error.message.slice(0, 300) : 'unknown error',
+        // Classification only — WebUntisError messages are already scrubbed of
+        // host, headers and payload; unexpected/driver errors only record name.
+        errorMessage:
+          error instanceof WebUntisError
+            ? error.message.slice(0, 300)
+            : error instanceof Error
+              ? error.name.slice(0, 100)
+              : 'unknown error',
       },
     });
 

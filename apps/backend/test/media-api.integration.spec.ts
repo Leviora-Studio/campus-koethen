@@ -200,7 +200,7 @@ describe('/v1/media (integration)', () => {
       expect(res.headers['cache-control']).toBe('no-store');
     });
 
-    it('keeps the security headers on an error answer', async () => {
+    it('keeps the security headers on an error answer and omits Content-Disposition', async () => {
       fetchMock = jest
         .spyOn(globalThis, 'fetch')
         .mockImplementation(async () => new Response('not found', { status: 404 }));
@@ -210,6 +210,45 @@ describe('/v1/media (integration)', () => {
         .expect(404);
 
       expect(res.headers['x-content-type-options']).toBe('nosniff');
+      expect(res.headers['content-disposition']).toBeUndefined();
+
+      const att = await request(app.getHttpServer())
+        .get('/v1/media/files/missing_123.pdf')
+        .expect(404);
+      expect(att.headers['content-disposition']).toBeUndefined();
+    });
+
+    it('rejects cache-busting query strings and padded whitespace filenames without contacting Strapi', async () => {
+      fetchMock = jest.spyOn(globalThis, 'fetch');
+
+      await request(app.getHttpServer())
+        .get('/v1/media/uploads/foto_5a141d3978.png?cb=1')
+        .expect(404);
+      await request(app.getHttpServer())
+        .get('/v1/media/uploads/foto_5a141d3978.png?v=')
+        .expect(404);
+      await request(app.getHttpServer()).get('/v1/media/files/report_123.pdf?cb=1').expect(404);
+      await request(app.getHttpServer())
+        .get('/v1/media/uploads/foto_5a141d3978.png%20')
+        .expect(404);
+      await request(app.getHttpServer()).get('/v1/media/files/%20report_123.pdf').expect(404);
+
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('rejects non-canonical casing and trailing slashes so edge cache keys cannot multiply', async () => {
+      stubCms();
+
+      for (const nonCanonical of [
+        '/v1/Media/uploads/foto_5a141d3978.png',
+        '/v1/media/UPLOADS/foto_5a141d3978.png',
+        '/v1/media/FILES/foto_5a141d3978.png',
+        '/v1/media/uploads/foto_5a141d3978.png/',
+        '/v1/media/files/foto_5a141d3978.png/',
+      ]) {
+        await request(app.getHttpServer()).get(nonCanonical).expect(404);
+      }
+      expect(fetchMock).not.toHaveBeenCalled();
     });
   });
 

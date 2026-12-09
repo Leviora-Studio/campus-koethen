@@ -34,10 +34,19 @@ async function bootstrap(): Promise<void> {
   // Express announces itself by default. The version it runs is nobody's
   // business and knowing it only helps someone pick an exploit.
   app.disable('x-powered-by');
+  // Match route casing and trailing slashes strictly so case or slash variants
+  // cannot bypass reverse-proxy prefix rules or multiply edge cache keys.
+  app.set('case sensitive routing', true);
+  app.set('strict routing', true);
 
   // First in the chain, so the guards are on every response — including the
   // ones the exception filter produces and the bytes the media endpoint sends.
-  app.use(createSecurityHeaders({ production: env.NODE_ENV === 'production' }));
+  app.use(
+    createSecurityHeaders({
+      production: env.NODE_ENV === 'production',
+      docsEnabled: env.DOCS_ENABLED,
+    }),
+  );
   registerJsonBodyParser(app);
 
   // Ahead of every route, so it also covers /docs and /docs-json. Purely a
