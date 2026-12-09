@@ -1,6 +1,8 @@
 // Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
+import 'dart:convert';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -73,18 +75,42 @@ class SafeLinkLauncher {
     bool allowBodyNewlines = false,
   }) {
     if (_invalidPercentEscape.hasMatch(raw)) return true;
-    final String decoded;
-    try {
-      // `uri.toString()` is ASCII with percent-encoded UTF-8, so valid Unicode
-      // hostnames (e.g. Cyrillic look-alikes) decode cleanly while encoded
-      // controls (`%0D`, `%0A`, `%00`) and BiDi overrides (`%E2%80%AE`) surface.
-      decoded = Uri.decodeComponent(uri.toString());
-    } on ArgumentError {
-      return true;
-    }
+    // `uri.toString()` is ASCII with percent-encoded UTF-8, so valid Unicode
+    // hostnames (e.g. Cyrillic look-alikes) decode cleanly while encoded
+    // controls (`%0D`, `%0A`, `%00`) and BiDi overrides (`%E2%80%AE`) surface.
+    final String? decoded = _percentDecoded(uri.toString());
+    if (decoded == null) return true;
     return allowBodyNewlines
         ? _unsafeBodyChars.hasMatch(decoded)
         : _unsafeChars.hasMatch(decoded);
+  }
+
+  /// [text] with its percent escapes resolved, or `null` when it is not the
+  /// plain ASCII a parsed [Uri] prints.
+  ///
+  /// Deliberately not [Uri.decodeComponent]: that throws a [FormatException]
+  /// for escapes that are not UTF-8, and older sites still link with Latin-1
+  /// ones (`k%F6then`). The link sits in a mail, a chat message or an
+  /// editorial contact, so the exception surfaced in whoever rendered it. Here
+  /// a stray byte becomes U+FFFD and everything around it is still decoded,
+  /// so it cannot hide an encoded control or direction override either.
+  static String? _percentDecoded(String text) {
+    final List<int> bytes = <int>[];
+    for (int i = 0; i < text.length; i++) {
+      final int unit = text.codeUnitAt(i);
+      if (unit > 0x7F) return null;
+      if (unit != 0x25) {
+        bytes.add(unit);
+        continue;
+      }
+      final int? byte = i + 2 < text.length
+          ? int.tryParse(text.substring(i + 1, i + 3), radix: 16)
+          : null;
+      if (byte == null) return null;
+      bytes.add(byte);
+      i += 2;
+    }
+    return utf8.decode(bytes, allowMalformed: true);
   }
 
   static Uri? _parse(String? rawUrl) {

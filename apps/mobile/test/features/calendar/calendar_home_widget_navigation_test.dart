@@ -17,6 +17,25 @@ import '../../support/pump_app.dart';
 void main() {
   final uri = Uri.parse('campuskoethen://calendar?homeWidget=1');
 
+  test('a launch URL with an undecodable query is no widget launch', () {
+    // Any website (iOS) or app (Android) can open a campuskoethen:// URL, and
+    // the router asks this question in its redirect: it must answer, not
+    // throw, when the query holds bytes that are not UTF-8.
+    for (final String outside in <String>[
+      'campuskoethen://calendar?homeWidget=%FF',
+      'campuskoethen://calendar?%E4=1&homeWidget=1',
+      'campuskoethen://calendar?x=%C3',
+    ]) {
+      expect(
+        isCalendarHomeWidgetLaunch(Uri.parse(outside)),
+        isFalse,
+        reason: outside,
+      );
+    }
+    expect(isCalendarHomeWidgetLaunch(uri), isTrue);
+    expect(isCalendarHomeWidgetLaunch(null), isFalse);
+  });
+
   for (final coldStart in [true, false]) {
     testWidgets(
       'a widget opens the calendar on a ${coldStart ? 'cold' : 'warm'} start',

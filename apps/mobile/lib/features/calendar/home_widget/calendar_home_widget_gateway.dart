@@ -81,8 +81,21 @@ final Provider<CalendarHomeWidgetGateway> calendarHomeWidgetGatewayProvider =
       (Ref ref) => const PlatformCalendarHomeWidgetGateway(),
     );
 
-bool isCalendarHomeWidgetLaunch(Uri? uri) =>
-    uri != null &&
-    uri.scheme == 'campuskoethen' &&
-    uri.host == 'calendar' &&
-    uri.queryParameters.containsKey('homeWidget');
+/// Whether [uri] is the calendar link the home-screen widget opens.
+///
+/// Asked about every `campuskoethen://` URL the platform hands over, and any
+/// website (iOS) or app (Android) can open one. [Uri.queryParameters] throws
+/// when the query holds escapes that are not UTF-8; such a URL is simply not
+/// the widget's, rather than an exception in the router's redirect.
+bool isCalendarHomeWidgetLaunch(Uri? uri) {
+  if (uri == null || uri.scheme != 'campuskoethen' || uri.host != 'calendar') {
+    return false;
+  }
+  try {
+    return uri.queryParameters.containsKey('homeWidget');
+  } on FormatException {
+    return false;
+  } on ArgumentError {
+    return false;
+  }
+}

@@ -96,6 +96,27 @@ void main() {
         expect(SafeLinkLauncher.isAllowed(bad), isFalse, reason: bad);
       }
     });
+
+    test('judges percent escapes that are not UTF-8 without throwing', () {
+      // Older sites still link with Latin-1 escapes (`k%F6then`). Decoded as
+      // UTF-8 they are malformed, which must not surface as an exception in
+      // whoever renders the mail, chat message or contact holding the link.
+      for (final String ok in <String>[
+        'https://example.org/k%F6then',
+        'https://example.org/suche?q=%E4pfel',
+        'https://example.org/%FF',
+      ]) {
+        expect(SafeLinkLauncher.isAllowed(ok), isTrue, reason: ok);
+      }
+      // A stray byte must not hide an encoded control or direction override.
+      for (final String bad in <String>[
+        'https://example.org/%FF%0D%0AInjected',
+        'https://example.org/%FF?q=%00',
+        'https://example.org/%E4%E2%80%AEgpj.exe',
+      ]) {
+        expect(SafeLinkLauncher.isAllowed(bad), isFalse, reason: bad);
+      }
+    });
   });
 
   group('telUri', () {

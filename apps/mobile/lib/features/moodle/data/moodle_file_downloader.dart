@@ -201,8 +201,17 @@ class MoodleFileDownloaderImpl implements MoodleFileDownloader {
         return null;
       }
     }
-    for (final MapEntry<String, List<String>> entry
-        in uri.queryParametersAll.entries) {
+    final Map<String, List<String>> parameters;
+    try {
+      parameters = uri.queryParametersAll;
+    } on FormatException {
+      // Escapes that are not UTF-8: refused like any other unknown query,
+      // instead of a raw parser error reaching the file tile.
+      return null;
+    } on ArgumentError {
+      return null;
+    }
+    for (final MapEntry<String, List<String>> entry in parameters.entries) {
       if (entry.value.length != 1) return null;
       final String paramValue = entry.value.single;
       switch (entry.key) {
