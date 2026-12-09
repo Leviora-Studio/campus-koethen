@@ -140,6 +140,26 @@ void main() {
     },
   );
 
+  test('refuses a path that does not decode as a classified failure', () async {
+    final FakeBytesAdapter adapter = FakeBytesAdapter(
+      (RequestOptions o) => FakeBytes.single(bytes(8)),
+    );
+    for (final String name in <String>['k%F6then.pdf', '%FF.pdf', '%C3.pdf']) {
+      await expectLater(
+        downloaderWith(adapter).download(
+          token: 'tok',
+          fileUrl:
+              'https://moodle.hs-anhalt.de/webservice/pluginfile.php/12/'
+              'mod_resource/content/1/$name',
+          fileName: 'file.pdf',
+        ),
+        throwsA(const MoodleFailure(MoodleFailureKind.tlsOrHostRejected)),
+        reason: name,
+      );
+    }
+    expect(adapter.requests, isEmpty);
+  });
+
   test('refuses non-pluginfile paths, traversal, fragments and disallowed '
       'query parameters before attaching the token', () async {
     final FakeBytesAdapter adapter = FakeBytesAdapter(

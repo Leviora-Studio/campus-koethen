@@ -4,6 +4,7 @@
 import 'dart:convert';
 
 import '../../../core/documents/app_document.dart';
+import '../../../core/network/uri_segments.dart';
 import '../../../core/security/session_guard.dart';
 import '../../../core/time/clock.dart';
 import '../domain/moodle_account.dart';
@@ -62,19 +63,21 @@ class MoodleRepositoryImpl implements MoodleRepository {
     MoodleDownloadCancel? cancel,
   }) => _withActiveSession((token, lease) async {
     final uri = Uri.tryParse(file.fileUrl);
+    final segments = uri == null ? null : decodedPathSegments(uri);
     if (uri == null ||
+        segments == null ||
         !const MoodleProfile().allows(uri) ||
         uri.hasQuery ||
         uri.hasFragment ||
-        uri.pathSegments.length < 7 ||
-        uri.pathSegments[0] != 'webservice' ||
-        uri.pathSegments[1] != 'pluginfile.php' ||
-        !RegExp(r'^[1-9][0-9]*$').hasMatch(uri.pathSegments[2]) ||
-        uri.pathSegments[3] != 'mod_forum' ||
-        uri.pathSegments[4] != 'attachment' ||
-        !RegExp(r'^[1-9][0-9]*$').hasMatch(uri.pathSegments[5]) ||
-        uri.pathSegments.last != file.fileName ||
-        uri.pathSegments
+        segments.length < 7 ||
+        segments[0] != 'webservice' ||
+        segments[1] != 'pluginfile.php' ||
+        !RegExp(r'^[1-9][0-9]*$').hasMatch(segments[2]) ||
+        segments[3] != 'mod_forum' ||
+        segments[4] != 'attachment' ||
+        !RegExp(r'^[1-9][0-9]*$').hasMatch(segments[5]) ||
+        segments.last != file.fileName ||
+        segments
             .skip(6)
             .any(
               (part) =>
@@ -163,8 +166,9 @@ class MoodleRepositoryImpl implements MoodleRepository {
         uri.hasFragment) {
       throw const MoodleFailure(MoodleFailureKind.invalidResponse);
     }
-    final segments = uri.pathSegments;
-    if (segments.length != 7 ||
+    final segments = decodedPathSegments(uri);
+    if (segments == null ||
+        segments.length != 7 ||
         segments[0] != 'webservice' ||
         segments[1] != 'pluginfile.php' ||
         !RegExp(r'^[1-9][0-9]*$').hasMatch(segments[2]) ||

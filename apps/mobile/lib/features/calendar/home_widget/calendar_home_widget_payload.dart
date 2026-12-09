@@ -140,12 +140,26 @@ String? _boundedText(String? value, int maximumLength) {
   if (value == null) return null;
   final String clean = value.replaceAll(_controlCharacters, '').trim();
   if (clean.isEmpty) return null;
-  return clean.length <= maximumLength
-      ? clean
-      : clean.substring(0, maximumLength);
+  // The cut counts UTF-16 code units and may fall inside a character; the
+  // half it leaves goes, like one the source already carried. JSON writes
+  // such a half as a lone escape, and the decoder of the iOS widget refuses
+  // the whole payload for it.
+  final String bounded =
+      (clean.length <= maximumLength
+              ? clean
+              : clean.substring(0, maximumLength))
+          .replaceAll(_unpairedSurrogate, '')
+          .trim();
+  return bounded.isEmpty ? null : bounded;
 }
 
 final RegExp _controlCharacters = RegExp(r'[\x00-\x1f\x7f]');
+
+/// Half of a character outside the Basic Multilingual Plane: a high surrogate
+/// no low one follows, or a low one no high one precedes.
+final RegExp _unpairedSurrogate = RegExp(
+  r'[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]',
+);
 
 class _Candidate {
   const _Candidate({

@@ -215,6 +215,27 @@ void main() {
     },
   );
 
+  test('a forum attachment whose path does not decode is an invalid '
+      'response', () async {
+    tokens.token = const MoodleToken(value: 'tok', userId: 7);
+    repo = MoodleRepositoryImpl(
+      apiClient: api,
+      tokenStore: tokens,
+      cacheStore: cache,
+      fileDownloader: _ImageDownloader(),
+      clock: clock,
+    );
+    await expectLater(
+      repo.loadForumAttachment(
+        const MoodleFile(
+          fileName: 'k%F6then.pdf',
+          fileUrl: 'https://moodle.hs-anhalt.de/webservice/pluginfile.php/42/mod_forum/attachment/13/k%F6then.pdf',
+        ),
+      ),
+      throwsA(const MoodleFailure(MoodleFailureKind.invalidResponse)),
+    );
+  });
+
   test(
     'opened forum attachment is available offline but not after access denial',
     () async {

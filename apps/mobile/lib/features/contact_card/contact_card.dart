@@ -3,6 +3,7 @@
 
 import 'dart:convert';
 
+import '../../core/network/uri_segments.dart';
 import '../nextcloud/domain/nextcloud_contact_image.dart';
 
 enum ContactField {
@@ -154,9 +155,11 @@ Uri? _httpsUri(String value) {
 bool _isWebexLink(String value) {
   final uri = _httpsUri(value);
   if (uri != null) {
+    final segments = decodedPathSegments(uri);
     return (uri.host == 'webex.com' || uri.host.endsWith('.webex.com')) &&
-        uri.pathSegments.isNotEmpty &&
-        uri.pathSegments.first.isNotEmpty;
+        segments != null &&
+        segments.isNotEmpty &&
+        segments.first.isNotEmpty;
   }
 
   // Cisco's one-to-one action with exactly one email parameter.

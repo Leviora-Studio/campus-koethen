@@ -458,6 +458,99 @@ describe('PublicCalendarSyncService (integration)', () => {
       expect(keys).toContain('vor-400-tagen');
       expect(keys).toContain('vor-300-tagen');
     });
+
+    it('removes a withdrawn event that began before the window and still reaches into it', async () => {
+      // The feed answers for every occurrence that overlaps the window, also
+      // for one that began before it: a lecture period of several weeks. Once
+      // the source no longer carries it, it has to go. The API serves rows by
+      // overlap and would otherwise show it beside its replacement until the
+      // day it ends.
+      await seedReadyCalendar();
+      const calendar = await prisma.publicCalendar.findUniqueOrThrow({
+        where: { slug: 'beispielkalender-a' },
+      });
+      const day = 86_400_000;
+      const beforeWindow = env.PUBLIC_CALENDAR_LOOKBACK_DAYS + 5;
+      await prisma.publicCalendarEvent.createMany({
+        data: [
+          {
+            calendarId: calendar.id,
+            occurrenceKey: 'laeuft-noch',
+            uid: 'laeuft-noch',
+            title: 'Zurückgezogener Beispielzeitraum',
+            startsAt: new Date(Date.now() - beforeWindow * day),
+            endsAt: new Date(Date.now() + 5 * day),
+          },
+          {
+            calendarId: calendar.id,
+            occurrenceKey: 'laengst-vorbei',
+            uid: 'laengst-vorbei',
+            title: 'Vergangener Beispieltermin',
+            startsAt: new Date(Date.now() - (beforeWindow + 1) * day),
+            endsAt: new Date(Date.now() - beforeWindow * day),
+          },
+        ],
+      });
+
+      ics.next = okBody(icsWith([{ uid: 'b', dayOffset: 3, summary: 'Neuer Termin' }]));
+      const outcome = await sync.syncCalendarEvents('beispielkalender-a');
+
+      expect(outcome.status).toBe('success');
+      // The seeded appointment and the withdrawn period; what ended before
+      // the window is not the feed's to confirm and stays.
+      expect(outcome.removed).toBe(2);
+      const keys = (await prisma.publicCalendarEvent.findMany({ select: { occurrenceKey: true } }))
+        .map((row) => row.occurrenceKey)
+        .sort();
+      expect(keys).toEqual(['b', 'laengst-vorbei']);
+      const served = await read.getAggregatedEvents(
+        ['beispielkalender-a'],
+        new Date(),
+        new Date(Date.now() + 7 * day),
+      );
+      expect(served.events.map((event) => event.title)).toEqual(['Neuer Termin']);
+    });
+
+    it('keeps an event that began before the window while the feed still carries it', async () => {
+      const day = 86_400_000;
+      const stamp = (offsetDays: number): string =>
+        new Date(Date.now() + offsetDays * day)
+          .toISOString()
+          .replace(/[-:]/g, '')
+          .replace(/\.\d{3}Z$/, 'Z');
+      const feed = (summary: string): string =>
+        [
+          'BEGIN:VCALENDAR',
+          'VERSION:2.0',
+          'PRODID:-//Synthetic//Test//EN',
+          'BEGIN:VEVENT',
+          'UID:laeuft-noch',
+          'DTSTAMP:20260101T000000Z',
+          `DTSTART:${stamp(-(env.PUBLIC_CALENDAR_LOOKBACK_DAYS + 5))}`,
+          `DTEND:${stamp(5)}`,
+          'SUMMARY:Beispielzeitraum',
+          'END:VEVENT',
+          'BEGIN:VEVENT',
+          'UID:b',
+          'DTSTAMP:20260101T000000Z',
+          `DTSTART:${stamp(3)}`,
+          `DTEND:${stamp(3)}`,
+          `SUMMARY:${summary}`,
+          'END:VEVENT',
+          'END:VCALENDAR',
+        ].join('\r\n') + '\r\n';
+
+      await seedReadyCalendar(feed('Neuer Termin'));
+      ics.next = okBody(feed('Neuer Termin (verschoben)'));
+      const outcome = await sync.syncCalendarEvents('beispielkalender-a');
+
+      expect(outcome.status).toBe('success');
+      expect(outcome.removed).toBe(0);
+      const keys = (await prisma.publicCalendarEvent.findMany({ select: { occurrenceKey: true } }))
+        .map((row) => row.occurrenceKey)
+        .sort();
+      expect(keys).toEqual(['b', 'laeuft-noch']);
+    });
   });
 
   describe('review regressions', () => {

@@ -1,6 +1,7 @@
 // Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
+import '../../../core/network/uri_segments.dart';
 import 'moodle_profile.dart';
 
 import 'package:xml/xml.dart';
@@ -129,8 +130,9 @@ Uri? _resolveEmbeddedUri(String raw, Uri? base, RegExp extensions) {
       base.hasFragment) {
     return null;
   }
-  final parts = base.pathSegments;
-  if (parts.length != 7 ||
+  final parts = decodedPathSegments(base);
+  if (parts == null ||
+      parts.length != 7 ||
       parts[0] != 'webservice' ||
       parts[1] != 'pluginfile.php' ||
       !RegExp(r'^[1-9][0-9]*$').hasMatch(parts[2]) ||
@@ -186,9 +188,12 @@ Uri? _parseEmbeddedUri(String raw, RegExp extensions) {
       ? '/pluginfile.php/'
       : null;
   if (prefix == null) return null;
-  final parts = uri.pathSegments;
+  // Null for escapes that are not UTF-8: no Moodle file, not an exception
+  // in the page that embeds it.
+  final parts = decodedPathSegments(uri);
   final start = prefix.startsWith('/webservice/') ? 2 : 1;
-  if (parts.length < start + 4 ||
+  if (parts == null ||
+      parts.length < start + 4 ||
       !RegExp(r'^[1-9][0-9]*$').hasMatch(parts[start]) ||
       parts
           .skip(start)

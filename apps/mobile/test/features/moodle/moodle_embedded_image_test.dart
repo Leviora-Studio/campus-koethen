@@ -95,6 +95,40 @@ void main() {
       isNull,
     );
   });
+  test('a path whose escapes are not UTF-8 names no Moodle file', () {
+    // Uri.pathSegments decodes lazily and throws for these, after
+    // Uri.tryParse has accepted the address; any course author can write one.
+    for (final input in [
+      'https://moodle.hs-anhalt.de/pluginfile.php/123/mod_forum/post/456/Gr%FC%DFe.png',
+      '/pluginfile.php/1/mod_forum/post/2/a%FF.png',
+      'https://moodle.hs-anhalt.de/webservice/pluginfile.php/1/mod_page/content/2/%C3.png',
+    ]) {
+      expect(parseMoodleEmbeddedImageUri(input), isNull, reason: input);
+      expect(resolveMoodleEmbeddedImageUri(input), isNull, reason: input);
+      expect(
+        resolveMoodleEmbeddedAudioUri(input.replaceAll('.png', '.mp3')),
+        isNull,
+        reason: input,
+      );
+    }
+    final base = Uri.parse(
+      'https://moodle.hs-anhalt.de/webservice/pluginfile.php/99/mod_book/chapter/13/index.html',
+    );
+    expect(
+      resolveMoodleEmbeddedImageUri('images/a%FF.png', base: base),
+      isNull,
+    );
+    expect(
+      resolveMoodleEmbeddedImageUri(
+        'images/demo.png',
+        base: Uri.parse(
+          'https://moodle.hs-anhalt.de/webservice/pluginfile.php/99/mod_book/chapter/%FF/index.html',
+        ),
+      ),
+      isNull,
+    );
+  });
+
   test('accepts only Moodle plugin files and maps to the webservice route', () {
     expect(
       parseMoodleEmbeddedImageUri(

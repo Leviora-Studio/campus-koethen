@@ -3,6 +3,7 @@
 
 import 'dart:convert';
 
+import '../../../core/network/uri_segments.dart';
 import '../../../core/text/html_content.dart';
 import '../domain/moodle_account.dart';
 import '../domain/moodle_announcement.dart';
@@ -535,8 +536,9 @@ List<MoodleFile> _parseModuleContents(Object? json, {bool isBook = false}) {
           const MoodleProfile().allows(uri) &&
           !uri.hasQuery &&
           !uri.hasFragment) {
-        final segments = uri.pathSegments;
-        if (segments.length == 7 &&
+        final segments = decodedPathSegments(uri);
+        if (segments != null &&
+            segments.length == 7 &&
             segments[0] == 'webservice' &&
             segments[1] == 'pluginfile.php' &&
             RegExp(r'^[1-9][0-9]*$').hasMatch(segments[2]) &&

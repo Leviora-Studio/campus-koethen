@@ -108,6 +108,31 @@ void main() {
       expect(sections.single.modules.single.files.last.bookChapterId, isNull);
     },
   );
+  test('a book file whose address does not decode is listed without a '
+      'chapter', () {
+    final sections = parseSections([
+      {
+        'name': 'Demo',
+        'modules': [
+          {
+            'id': 42,
+            'name': 'Buch',
+            'modname': 'book',
+            'contents': [
+              {
+                'type': 'file',
+                'filename': 'index.html',
+                'filepath': '/13/',
+                'content': 'Demo Kapitel',
+                'fileurl': 'https://moodle.hs-anhalt.de/webservice/pluginfile.php/99/mod_book/chapter/%FF/index.html',
+              },
+            ],
+          },
+        ],
+      },
+    ]);
+    expect(sections.single.modules.single.files.single.bookChapterId, isNull);
+  });
   group('forum response validation', () {
     test(
       'validates attachment metadata and constructs a Moodle-only download',

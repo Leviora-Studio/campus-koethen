@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 
 import '../../../core/documents/app_document.dart';
+import '../../../core/network/uri_segments.dart';
 import '../domain/moodle_downloader.dart';
 import '../domain/moodle_failure.dart';
 import '../domain/moodle_profile.dart';
@@ -186,8 +187,9 @@ class MoodleFileDownloaderImpl implements MoodleFileDownloader {
       return null;
     }
     if (!uri.path.startsWith('/webservice/pluginfile.php/')) return null;
-    final List<String> segments = uri.pathSegments;
-    if (segments.length < 6 ||
+    final List<String>? segments = decodedPathSegments(uri);
+    if (segments == null ||
+        segments.length < 6 ||
         segments[0] != 'webservice' ||
         segments[1] != 'pluginfile.php' ||
         !_positiveInt.hasMatch(segments[2])) {

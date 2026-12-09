@@ -47,6 +47,8 @@ function matchesFilter(value: unknown, filter: Row): boolean {
         return (operand as unknown[]).some((item) => same(value, item));
       case 'notIn':
         return !(operand as unknown[]).some((item) => same(value, item));
+      case 'gt':
+        return time(value) > time(operand);
       case 'gte':
         return time(value) >= time(operand);
       case 'lt':

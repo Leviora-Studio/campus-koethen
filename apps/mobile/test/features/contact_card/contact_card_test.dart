@@ -29,6 +29,17 @@ void main() {
     }
   });
 
+  test('a Webex web link whose path does not decode is not accepted', () {
+    // The form validator asks accepts() directly: it must answer, not throw.
+    for (final demoLink in [
+      'https://demo.webex.com/%FF',
+      'https://webex.com/meet/k%F6then',
+    ]) {
+      expect(ContactField.webex.accepts(demoLink), isFalse, reason: demoLink);
+    }
+    expect(ContactField.webex.accepts('https://webex.com/meet/demo'), isTrue);
+  });
+
   test('Webex app links accept only the one-to-one email action', () {
     for (final demoLink in [
       'webexteams://im?space=demo',

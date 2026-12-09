@@ -240,6 +240,27 @@ void main() {
       expect(find.text('https://example.org/embed/demo'), findsOneWidget);
     },
   );
+  testWidgets('a picture whose address does not decode leaves the text '
+      'around it standing', (tester) async {
+    await pumpScreen(
+      tester,
+      const Scaffold(
+        body: MoodleRichText(
+          fallback: '',
+          htmlSource:
+              '<p>Davor</p>'
+              '<img alt="Skizze" src="/pluginfile.php/1/mod_forum/post/2/a%FF.png">'
+              '<audio src="/pluginfile.php/1/mod_forum/post/2/Gr%FC%DFe.mp3"></audio>'
+              '<p>Danach</p>',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.textContaining('Davor'), findsOneWidget);
+    expect(find.text('Skizze'), findsOneWidget);
+    expect(find.textContaining('Danach'), findsOneWidget);
+  });
   testWidgets('numbers ordered lists and ignores an exported document head', (
     tester,
   ) async {

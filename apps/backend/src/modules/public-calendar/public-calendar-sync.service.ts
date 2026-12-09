@@ -770,11 +770,17 @@ export class PublicCalendarSyncService {
         });
       }
 
-      // Delete only WITHIN the confirmed window and only rows not seen this run.
+      // Delete only what the feed answered for and no longer carries: rows
+      // not seen this run that OVERLAP the window, by the very test the parser
+      // applies before it hands an occurrence over. One that began before the
+      // window and still reaches into it belongs to that answer too, and the
+      // API serves it for as long as it is stored. What ended before the
+      // window stays, as does what begins after it.
       const removed = await tx.publicCalendarEvent.deleteMany({
         where: {
           calendarId,
-          startsAt: { gte: win.from, lte: win.to },
+          endsAt: { gt: win.from },
+          startsAt: { lt: win.to },
           occurrenceKey: { notIn: keptKeys.length > 0 ? keptKeys : ['__none__'] },
         },
       });

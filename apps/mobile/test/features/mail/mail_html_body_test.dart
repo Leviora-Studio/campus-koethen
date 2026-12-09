@@ -255,6 +255,31 @@ void main() {
     expect(text.replaceAll('\u200b', ''), alt);
   });
 
+  testWidgets('a data picture whose type does not decode leaves the text '
+      'around it standing', (WidgetTester tester) async {
+    // `UriData` accepts such a source and throws only once its media type is
+    // read — an ArgumentError, which took the place of the whole body.
+    for (final String source in <String>[
+      'data:image/ä;base64,AAAA',
+      'data:image/%zz;base64,AAAA',
+      'data:image/png%;base64,AAAA',
+      'data:image/%FF;base64,AAAA',
+    ]) {
+      expect(decodeMailDataImage(source), isNull, reason: source);
+    }
+
+    await _pumpHtml(
+      tester,
+      '<p>Davor</p><img alt="Skizze" src="data:image/ä;base64,AAAA">'
+      '<img src="data:image/%zz;base64,AAAA"><p>Danach</p>',
+    );
+
+    expect(tester.takeException(), isNull);
+    expect(_text('Davor'), findsOneWidget);
+    expect(_text('Skizze'), findsOneWidget);
+    expect(_text('Danach'), findsOneWidget);
+  });
+
   testWidgets('the pictures of one message share one budget of pixels', (
     tester,
   ) async {

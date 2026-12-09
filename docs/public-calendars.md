@@ -109,7 +109,9 @@ alte Daten nicht bis zum nächsten Worker-Lauf ungeprüft ausgeliefert werden (K
   Feed-Laufs wird als isoliertes Fehlerergebnis erfasst und stoppt die übrigen Feeds nicht.
 - Pro Kalender: SyncRun `running` → ICS laden (bytebegrenzt) → validieren → parsen → im Zielfenster
   expandieren → **Transaktion**: upsert + Löschen **nur** im bestätigten Fenster für nicht mehr
-  gesehene `occurrenceKey` → Status/`lastSuccessfulSyncAt` setzen.
+  gesehene `occurrenceKey` → Status/`lastSuccessfulSyncAt` setzen. „Im Fenster“ heißt hier wie
+  beim Expandieren: Der Termin **überlappt** das Fenster. Ein zurückgezogener Termin, der vor dem
+  Fenster begann und noch hineinreicht, wird daher ebenfalls entfernt.
 - **Leerer** Feed darf einen vorhandenen erfolgreichen Terminbestand nicht löschen. Ohne
   vorherigen Bestand ist ein leerer Erstimport zulässig. „Leer“ heißt: Der Feed enthält
   **keinen einzigen** verwertbaren VEVENT. Ein gültiger Feed, dessen Termine nur außerhalb des

@@ -72,6 +72,10 @@ Uint8List? decodeMailDataImage(String source) {
     return data.contentAsBytes();
   } on FormatException {
     return null;
+  } on ArgumentError {
+    // The media type is decoded only when read, and one that is not ASCII or
+    // carries a broken escape throws this instead.
+    return null;
   }
 }
 
