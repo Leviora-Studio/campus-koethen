@@ -6,12 +6,11 @@ import 'package:flutter/foundation.dart';
 import 'application_files.dart';
 import 'idempotency_key.dart';
 
-/// The two kinds of submission this area handles.
+/// The two kinds of case this area knows.
 ///
-/// They share almost nothing — different endpoint, different content type,
-/// different fields, files on one side and none on the other — so they are
-/// separate types below rather than one model with fields that are impossible
-/// for half its instances.
+/// Feedback is written and sent here. A finance application is filed in the
+/// browser (AGENTS.md §2); the kind remains for the cases and drafts an
+/// earlier version left on the device, which are still listed.
 enum RequestKind {
   financeApplication('finance-application'),
   feedback('feedback');
@@ -29,11 +28,11 @@ enum RequestKind {
   }
 }
 
-/// A file the user picked to send along.
+/// A file an earlier version stored with an application draft.
 ///
-/// Only a reference. The bytes live in the app's **encrypted** attachment
-/// store, and [path] is the identifier inside it — not a plaintext file the
-/// rest of the system could read.
+/// Only a reference. The bytes lie in the app's **encrypted** attachment
+/// store, and [path] is the identifier inside it — what is needed to delete
+/// them with their draft.
 @immutable
 class RequestAttachment {
   const RequestAttachment({
@@ -86,15 +85,15 @@ class RequestAttachment {
 /// A timeout, a dropped connection or an ambiguous 5xx leaves one question
 /// open that the app cannot answer by itself: did the submission arrive? The
 /// idempotency key answers it — resending the **same key with the same data**
-/// replays the original answer instead of filing a second application.
+/// replays the original answer instead of filing a second case.
 ///
 /// That guarantee has two conditions, and this type exists to hold both:
 ///
 /// * **The data must not change.** While this is set, its draft is frozen. The
 ///   editor refuses edits rather than letting somebody adjust a sentence and
 ///   resend under a key that now means something else — which the endpoint
-///   answers with 409, and which would be a genuine second application if the
-///   key had already expired.
+///   answers with 409, and which would be a genuine second case if the key
+///   had already expired.
 /// * **The key must still exist server-side.** Keys are kept for 30 days.
 ///   After that a retry is an ordinary new submission and files a second case,
 ///   so past [expiresAt] the app stops promising duplicate-free retries and
@@ -140,7 +139,7 @@ class PendingSubmission {
   }
 }
 
-/// A locally stored, editable draft.
+/// A locally stored draft.
 ///
 /// Drafts are user-authored data rather than a cache, so nothing here is ever
 /// discarded to make room. They stay on the device until the user submits or
@@ -172,18 +171,9 @@ sealed class RequestDraft {
 
   RequestKind get kind;
 
-  /// Whether this draft holds anything worth keeping.
-  bool get isEmpty;
-
   /// A frozen draft is waiting on the outcome of a send attempt and must not
   /// be edited — see [PendingSubmission].
   bool get isFrozen => pending != null;
-
-  /// What the retry guarantee is computed over: the exact normalised payload.
-  ///
-  /// Deliberately excludes ids, timestamps and the key itself — two drafts
-  /// that would produce byte-identical requests must produce the same value.
-  String get payloadFingerprint;
 
   Map<String, dynamic> toJson();
 
@@ -218,12 +208,12 @@ sealed class RequestDraft {
       : IdempotencyKey.generate();
 }
 
-/// A request for money, submitted as `multipart/form-data`.
+/// An application draft that an earlier version of the app stored.
 ///
-/// Exactly the five documented fields plus two optional annexes. There is no
-/// amount, no category, no purpose and no contact address: the endpoint does
-/// not take them, and the numbers live inside the attached PDF where the
-/// committee expects them.
+/// New finance applications are filed in the browser (AGENTS.md §2), so this
+/// is a record, not a form: it is read, listed and deleted, never edited or
+/// sent. It still writes itself back unchanged, because the store saves the
+/// whole list of drafts whenever any of them changes.
 @immutable
 class FinanceApplicationDraft extends RequestDraft {
   const FinanceApplicationDraft({
@@ -238,97 +228,20 @@ class FinanceApplicationDraft extends RequestDraft {
     this.files = const <ApplicationFileSlot, RequestAttachment>{},
   });
 
-  /// Which board the application is addressed to. Comes from the endpoint's
-  /// own list; never invented here.
+  /// Which board the application was addressed to.
   final int? locationId;
 
-  /// Subject of the application — the wire field `title`.
+  /// Subject of the application; what the list shows.
   final String title;
 
-  /// Name of the person applying — the wire field `applicant`.
+  /// Name of the person applying.
   final String applicant;
 
-  /// The picked file per multipart slot.
+  /// The stored file per slot — removed together with the draft.
   final Map<ApplicationFileSlot, RequestAttachment> files;
-
-  /// Both wire fields are capped at 200 characters by the endpoint.
-  static const int textMaxLength = 200;
 
   @override
   RequestKind get kind => RequestKind.financeApplication;
-
-  RequestAttachment? fileFor(ApplicationFileSlot slot) => files[slot];
-
-  @override
-  bool get isEmpty =>
-      title.trim().isEmpty &&
-      applicant.trim().isEmpty &&
-      locationId == null &&
-      files.isEmpty;
-
-  @override
-  String get payloadFingerprint => <String>[
-    'application',
-    '${locationId ?? ''}',
-    title.trim(),
-    applicant.trim(),
-    for (final ApplicationFileSlot slot in ApplicationFileSlot.values)
-      '${slot.field}=${files[slot]?.path ?? ''}:${files[slot]?.sizeBytes ?? ''}',
-  ].join('\u0000');
-
-  FinanceApplicationDraft copyWith({
-    String? title,
-    String? applicant,
-    int? locationId,
-    bool clearLocation = false,
-    Map<ApplicationFileSlot, RequestAttachment>? files,
-    DateTime? updatedAt,
-    PendingSubmission? pending,
-    bool clearPending = false,
-  }) => FinanceApplicationDraft(
-    id: id,
-    createdAt: createdAt,
-    updatedAt: updatedAt ?? this.updatedAt,
-    // Never replaced: a new key would turn a retry into a second application.
-    idempotencyKey: idempotencyKey,
-    pending: clearPending ? null : (pending ?? this.pending),
-    locationId: clearLocation ? null : (locationId ?? this.locationId),
-    title: title ?? this.title,
-    applicant: applicant ?? this.applicant,
-    files: files ?? this.files,
-  );
-
-  /// This draft released from its pending attempt, under a **new** key.
-  ///
-  /// Only for the person's explicit decision to send it as a new case: the
-  /// old key belongs to an attempt that may already have become a case, and
-  /// an edited payload under it would only earn a 409.
-  FinanceApplicationDraft asNewCase({required String idempotencyKey}) =>
-      FinanceApplicationDraft(
-        id: id,
-        createdAt: createdAt,
-        updatedAt: updatedAt,
-        idempotencyKey: idempotencyKey,
-        locationId: locationId,
-        title: title,
-        applicant: applicant,
-        files: files,
-      );
-
-  /// Replaces or clears one slot.
-  FinanceApplicationDraft withFile(
-    ApplicationFileSlot slot,
-    RequestAttachment? file,
-  ) {
-    final Map<ApplicationFileSlot, RequestAttachment> next =
-        Map<ApplicationFileSlot, RequestAttachment>.of(files);
-    if (file == null) {
-      next.remove(slot);
-    } else {
-      next[slot] = file;
-    }
-    return copyWith(files: next);
-  }
 
   @override
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -370,11 +283,8 @@ class FinanceApplicationDraft extends RequestDraft {
       updatedAt: RequestDraft._date(json['updatedAt']),
       idempotencyKey: RequestDraft._key(json['idempotencyKey']),
       pending: PendingSubmission.fromJson(json['pending']),
-      // Carried over from older drafts unchanged — these three still mean
-      // exactly what they used to. Everything else that version wrote
-      // (category, amount, purpose, description, contact details) is dropped:
-      // the endpoint has no such fields, so keeping them would only preserve
-      // the illusion that they are going to be sent.
+      // Everything else the oldest version wrote (category, amount, purpose,
+      // description, contact details) is dropped: nothing shows it.
       locationId: json['locationId'] is int ? json['locationId'] as int : null,
       title: RequestDraft._string(json['title']),
       applicant: RequestDraft._string(json['applicant']),
@@ -422,11 +332,14 @@ class FeedbackDraft extends RequestDraft {
     return trimmed.isEmpty ? null : trimmed;
   }
 
-  @override
+  /// Whether this draft holds anything worth keeping.
   bool get isEmpty =>
       feedback.trim().isEmpty && submitterName.trim().isEmpty && areaId == null;
 
-  @override
+  /// What the retry guarantee is computed over: the exact normalised payload.
+  ///
+  /// Deliberately excludes ids, timestamps and the key itself — two drafts
+  /// that would produce byte-identical requests must produce the same value.
   String get payloadFingerprint => <String>[
     'feedback',
     '${areaId ?? ''}',
@@ -446,6 +359,7 @@ class FeedbackDraft extends RequestDraft {
     id: id,
     createdAt: createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
+    // Never replaced: a new key would turn a retry into a second case.
     idempotencyKey: idempotencyKey,
     pending: clearPending ? null : (pending ?? this.pending),
     areaId: clearArea ? null : (areaId ?? this.areaId),
@@ -453,7 +367,11 @@ class FeedbackDraft extends RequestDraft {
     feedback: feedback ?? this.feedback,
   );
 
-  /// See [FinanceApplicationDraft.asNewCase].
+  /// This draft released from its pending attempt, under a **new** key.
+  ///
+  /// Only for the person's explicit decision to send it as a new case: the
+  /// old key belongs to an attempt that may already have become a case, and
+  /// an edited payload under it would only earn a 409.
   FeedbackDraft asNewCase({required String idempotencyKey}) => FeedbackDraft(
     id: id,
     createdAt: createdAt,

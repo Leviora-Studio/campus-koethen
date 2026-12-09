@@ -28,7 +28,7 @@ class GremioOrigin {
   /// Returns `null` for anything that is not usable as an origin: empty, not
   /// absolute, not HTTPS, or carrying credentials. A build configured with
   /// `http://` is not quietly upgraded — it is refused, because the whole
-  /// point of this transport is that a student card and a bearer-equivalent
+  /// point of this transport is that personal details and a bearer-equivalent
   /// link never travel in the clear.
   static GremioOrigin? parse(String? baseUrl) {
     final String trimmed = (baseUrl ?? '').trim();

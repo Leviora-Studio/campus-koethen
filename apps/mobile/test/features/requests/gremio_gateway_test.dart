@@ -5,12 +5,9 @@
 library;
 
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:campus_koethen/features/requests/data/feedback_areas_repository.dart';
 import 'package:campus_koethen/features/requests/data/gremio_request_gateway.dart';
-import 'package:campus_koethen/features/requests/data/locations_repository.dart';
-import 'package:campus_koethen/features/requests/domain/application_files.dart';
 import 'package:campus_koethen/features/requests/domain/request_drafts.dart';
 import 'package:campus_koethen/features/requests/domain/request_gateway.dart';
 import 'package:campus_koethen/features/requests/domain/request_validation.dart';
@@ -22,43 +19,13 @@ import '../../support/fake_gremio.dart';
 const String _key = '550e8400-e29b-41d4-a716-446655440000';
 final DateTime _now = DateTime(2026, 8, 6, 12);
 
-Future<(GremioRequestGateway, FakeGremioAdapter, FakeAttachmentStore)> _build(
+Future<(GremioRequestGateway, FakeGremioAdapter)> _build(
   FakeGremioResponse Function(RequestOptions) handler,
 ) async {
   final FakeGremioAdapter adapter = FakeGremioAdapter(handler);
-  final FakeAttachmentStore store = FakeAttachmentStore();
   return (
-    GremioRequestGateway(
-      dio: fakeGremioDio(adapter),
-      baseUrl: kFakeBaseUrl,
-      attachments: store,
-    ),
+    GremioRequestGateway(dio: fakeGremioDio(adapter), baseUrl: kFakeBaseUrl),
     adapter,
-    store,
-  );
-}
-
-Future<FinanceApplicationDraft> _application(FakeAttachmentStore store) async {
-  final RequestAttachment antrag = (await store.put(
-    'antrag.pdf',
-    Uint8List.fromList(<int>[1, 2, 3]),
-  ))!;
-  final RequestAttachment ausweis = (await store.put(
-    'ausweis.png',
-    Uint8List.fromList(<int>[4, 5, 6]),
-  ))!;
-  return FinanceApplicationDraft(
-    id: 'draft-1',
-    createdAt: _now,
-    updatedAt: _now,
-    idempotencyKey: _key,
-    locationId: 7,
-    title: 'Grillabend am FB5',
-    applicant: 'Testperson',
-    files: <ApplicationFileSlot, RequestAttachment>{
-      ApplicationFileSlot.financeRequest: antrag,
-      ApplicationFileSlot.studentCard: ausweis,
-    },
   );
 }
 
@@ -86,144 +53,17 @@ const FakeGremioResponse _created = FakeGremioResponse(<String, dynamic>{
 }, statusCode: 201);
 
 void main() {
-  group('submitting an application', () {
-    test('posts multipart to the documented path with the key', () async {
-      final (gateway, adapter, store) = await _build((_) => _created);
-
-      final SubmissionResult result = await gateway.submitApplication(
-        await _application(store),
-      );
-
-      expect(result, isA<SubmissionAccepted>());
-      expect(adapter.lastRequest.path, contains('/api/public/v1/applications'));
-      expect(adapter.lastRequest.method, 'POST');
-      expect(adapter.lastRequest.followRedirects, isFalse);
-      expect(
-        adapter.lastRequest.headers['Idempotency-Key'],
-        _key,
-        reason: 'the key is mandatory and belongs to the draft',
-      );
-      expect(adapter.lastRequest.contentType, contains('multipart/form-data'));
-      expect(
-        store.wholeFileReads,
-        0,
-        reason: 'multipart must consume the bounded attachment stream',
-      );
-    });
-
-    test('sends exactly the documented fields, and nothing else', () async {
-      final (gateway, adapter, store) = await _build((_) => _created);
-
-      await gateway.submitApplication(await _application(store));
-      final String body = adapter.bodies.last;
-
-      for (final String field in <String>[
-        'locationId',
-        'title',
-        'applicant',
-        'finance_request',
-        'student_card',
-      ]) {
-        expect(body, contains('name="$field"'), reason: field);
-      }
-      for (final String never in <String>[
-        'category',
-        'amount',
-        'purpose',
-        'description',
-        'contactName',
-        'contactEmail',
-        'ts',
-        'sig',
-        'website',
-      ]) {
-        expect(body, isNot(contains('name="$never"')), reason: never);
-      }
-      // Optional annexes are absent when nothing was picked.
-      expect(body, isNot(contains('name="annex_a"')));
-      expect(body, isNot(contains('name="annex_b"')));
-    });
-
-    test('sends the annexes when they are there', () async {
-      final (gateway, adapter, store) = await _build((_) => _created);
-      final FinanceApplicationDraft base = await _application(store);
-      final RequestAttachment annex = (await store.put(
-        'anlage.pdf',
-        Uint8List.fromList(<int>[7]),
-      ))!;
-
-      await gateway.submitApplication(
-        base.withFile(ApplicationFileSlot.annexA, annex),
-      );
-
-      expect(adapter.bodies.last, contains('name="annex_a"'));
-    });
-
-    test('refuses to send an incomplete draft at all', () async {
-      final (gateway, adapter, store) = await _build((_) => _created);
-      final FinanceApplicationDraft draft = (await _application(store))
-          .copyWith(title: '');
-
-      final SubmissionResult result = await gateway.submitApplication(draft);
-
-      expect(result, isA<SubmissionRejected>());
-      expect(
-        adapter.requests,
-        isEmpty,
-        reason: 'no rate-limit slot is burned for an answer we already know',
-      );
-    });
-
-    test('reports a missing attachment at its own field', () async {
-      final (gateway, _, store) = await _build((_) => _created);
-      final FinanceApplicationDraft draft = await _application(store);
-      // The draft outlived its bytes — cleared storage, a restored backup.
-      store.entries.clear();
-
-      final SubmissionResult result = await gateway.submitApplication(draft);
-
-      expect(result, isA<SubmissionRejected>());
-      expect(
-        (result as SubmissionRejected).fieldErrors.keys,
-        contains(RequestField.financeRequestFile),
-      );
-    });
-
-    test(
-      'still submits a migrated draft whose old reference has no size',
-      () async {
-        final (gateway, adapter, store) = await _build((_) => _created);
-        final FinanceApplicationDraft base = await _application(store);
-        final RequestAttachment current = base.fileFor(
-          ApplicationFileSlot.financeRequest,
-        )!;
-        final FinanceApplicationDraft migrated = base.withFile(
-          ApplicationFileSlot.financeRequest,
-          RequestAttachment(fileName: current.fileName, path: current.path),
-        );
-
-        final SubmissionResult result = await gateway.submitApplication(
-          migrated,
-        );
-
-        expect(result, isA<SubmissionAccepted>());
-        expect(adapter.requests, hasLength(1));
-      },
-    );
-  });
-
   group('nothing was sent', () {
     test(
       'a cancel before the request went out is not an unclear outcome',
       () async {
-        final (gateway, adapter, store) = await _build((_) => _created);
-        final FinanceApplicationDraft draft = await _application(store);
-        // Tapped while the attachments were still being opened: the token was
-        // cancelled before the gateway could bind it to the transport.
+        final (gateway, adapter) = await _build((_) => _created);
+        // The token was cancelled before the gateway could bind it to the
+        // transport.
         final SubmissionCancelToken cancel = SubmissionCancelToken()..cancel();
 
-        final SubmissionResult result = await gateway.submitApplication(
-          draft,
+        final SubmissionResult result = await gateway.submitFeedback(
+          _feedback(),
           cancel: cancel,
         );
 
@@ -238,29 +78,11 @@ void main() {
         expect(adapter.requests, isEmpty);
       },
     );
-
-    test('an unreadable attachment store is not a field error', () async {
-      final (gateway, adapter, store) = await _build((_) => _created);
-      final FinanceApplicationDraft draft = await _application(store);
-      store.failReads = true;
-
-      final SubmissionResult result = await gateway.submitApplication(draft);
-
-      expect(
-        result,
-        isA<SubmissionNotSent>().having(
-          (SubmissionNotSent r) => r.reason,
-          'reason',
-          SubmissionNotSentReason.attachmentsUnavailable,
-        ),
-      );
-      expect(adapter.requests, isEmpty);
-    });
   });
 
   group('submitting feedback', () {
     test('posts JSON to the documented path with the key', () async {
-      final (gateway, adapter, _) = await _build(
+      final (gateway, adapter) = await _build(
         (_) => const FakeGremioResponse(<String, dynamic>{
           'statusUrl': kFakeFeedbackStatusUrl,
           'receiptPdfUrl': kFakeFeedbackReceiptUrl,
@@ -277,7 +99,7 @@ void main() {
     });
 
     test('omits submitterName entirely when the user gave none', () async {
-      final (gateway, adapter, _) = await _build(
+      final (gateway, adapter) = await _build(
         (_) => const FakeGremioResponse(<String, dynamic>{
           'statusUrl': kFakeFeedbackStatusUrl,
           'receiptPdfUrl': kFakeFeedbackReceiptUrl,
@@ -297,7 +119,7 @@ void main() {
     });
 
     test('sends a given name, trimmed', () async {
-      final (gateway, adapter, _) = await _build(
+      final (gateway, adapter) = await _build(
         (_) => const FakeGremioResponse(<String, dynamic>{
           'statusUrl': kFakeFeedbackStatusUrl,
           'receiptPdfUrl': kFakeFeedbackReceiptUrl,
@@ -317,7 +139,7 @@ void main() {
 
   group('the documented answers', () {
     Future<SubmissionResult> answer(FakeGremioResponse response) async {
-      final (gateway, _, _) = await _build((_) => response);
+      final (gateway, _) = await _build((_) => response);
       return gateway.submitFeedback(_feedback());
     }
 
@@ -461,8 +283,8 @@ void main() {
     });
 
     // E-02: the endpoint answered 2xx, so the case may well exist. Calling
-    // that "failed" invited a second submission with the student ID; it is
-    // an unknown outcome that freezes the draft for an identical replay.
+    // that "failed" invited a second submission; it is an unknown outcome
+    // that freezes the draft for an identical replay.
     test('a success without a usable status link is not a success', () async {
       expect(
         await answer(
@@ -521,19 +343,13 @@ void main() {
 
   group('a build without an endpoint', () {
     test('reports "not connected" instead of pretending', () async {
-      final FakeAttachmentStore store = FakeAttachmentStore();
       final GremioRequestGateway gateway = GremioRequestGateway(
         dio: fakeGremioDio(FakeGremioAdapter((_) => _created)),
         baseUrl: '',
-        attachments: store,
       );
 
       expect(
         await gateway.submitFeedback(_feedback()),
-        isA<SubmissionNotConnected>(),
-      );
-      expect(
-        await gateway.submitApplication(await _application(store)),
         isA<SubmissionNotConnected>(),
       );
     });
@@ -542,7 +358,6 @@ void main() {
       final GremioRequestGateway gateway = GremioRequestGateway(
         dio: fakeGremioDio(FakeGremioAdapter((_) => _created)),
         baseUrl: 'http://gremio.example',
-        attachments: FakeAttachmentStore(),
       );
 
       expect(
@@ -552,25 +367,15 @@ void main() {
     });
   });
 
-  group('the pickers', () {
-    test('never fetch over a plain-http base address', () async {
+  group('the area picker', () {
+    test('never fetches over a plain-http base address', () async {
       // HTTPS is mandatory for this whole feature (AGENTS.md §2). Checking
       // only for an empty address let an http:// value read in the clear.
       final FakeGremioAdapter adapter = FakeGremioAdapter(
-        (_) => const FakeGremioResponse(<String, dynamic>{
-          'locations': <Object>[],
-          'areas': <Object>[],
-        }),
+        (_) => const FakeGremioResponse(<String, dynamic>{'areas': <Object>[]}),
       );
       final Dio dio = fakeGremioDio(adapter);
 
-      expect(
-        await LocationsRepository(
-          dio: dio,
-          baseUrl: 'http://gremio.example',
-        ).fetch(),
-        isEmpty,
-      );
       expect(
         await FeedbackAreasRepository(
           dio: dio,
@@ -580,7 +385,7 @@ void main() {
       );
       expect(adapter.requests, isEmpty);
 
-      await LocationsRepository(dio: dio, baseUrl: kFakeBaseUrl).fetch();
+      await FeedbackAreasRepository(dio: dio, baseUrl: kFakeBaseUrl).fetch();
       expect(adapter.requests, hasLength(1), reason: 'HTTPS still works');
     });
   });
@@ -596,7 +401,7 @@ void main() {
           'number': null,
         }, statusCode: 201),
       ]) {
-        final (gateway, _, _) = await _build((_) => response);
+        final (gateway, _) = await _build((_) => response);
         final SubmissionResult result = await gateway.submitFeedback(
           _feedback(submitterName: 'Max Mustermann'),
         );

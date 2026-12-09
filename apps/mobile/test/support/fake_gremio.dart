@@ -123,7 +123,10 @@ Dio fakeGremioDio(FakeGremioAdapter adapter) {
 }
 
 /// An [AttachmentStore] that keeps bytes in a map.
-class FakeAttachmentStore implements AttachmentStore, StreamingAttachmentStore {
+///
+/// The app can only remove such files any more, so a test puts one there with
+/// [seed] — standing in for what an earlier version stored.
+class FakeAttachmentStore implements AttachmentStore {
   bool wipeSucceeds = true;
   int wipes = 0;
 
@@ -136,54 +139,15 @@ class FakeAttachmentStore implements AttachmentStore, StreamingAttachmentStore {
 
   final Map<String, Uint8List> entries = <String, Uint8List>{};
   int _next = 0;
-  int wholeFileReads = 0;
 
-  /// Reads that fail like a box that cannot be opened (locked keystore).
-  bool failReads = false;
-
-  @override
-  Future<RequestAttachment?> put(String fileName, Uint8List bytes) async {
+  /// A stored file, as a draft of an earlier version references it.
+  RequestAttachment seed(String fileName, List<int> bytes) {
     final String id = 'fake-${_next++}';
-    entries[id] = bytes;
+    entries[id] = Uint8List.fromList(bytes);
     return RequestAttachment(
       fileName: fileName,
       path: id,
       sizeBytes: bytes.length,
-    );
-  }
-
-  @override
-  Future<Uint8List?> read(RequestAttachment attachment) async {
-    wholeFileReads++;
-    if (failReads) throw const AttachmentStoreUnavailable();
-    return entries[attachment.path];
-  }
-
-  @override
-  Future<RequestAttachment?> putStream(
-    String fileName,
-    int expectedLength,
-    Stream<List<int>> bytes,
-  ) async {
-    final BytesBuilder builder = BytesBuilder(copy: false);
-    await for (final List<int> chunk in bytes) {
-      builder.add(chunk);
-    }
-    final Uint8List materialized = builder.takeBytes();
-    if (materialized.length != expectedLength) {
-      throw const AttachmentLimitExceeded();
-    }
-    return put(fileName, materialized);
-  }
-
-  @override
-  Future<StoredAttachmentStream?> openRead(RequestAttachment attachment) async {
-    if (failReads) throw const AttachmentStoreUnavailable();
-    final Uint8List? bytes = entries[attachment.path];
-    if (bytes == null) return null;
-    return StoredAttachmentStream(
-      length: bytes.length,
-      open: () => Stream<List<int>>.value(bytes),
     );
   }
 
@@ -271,7 +235,7 @@ class ScriptedRequestGateway implements RequestGateway {
 
   SubmissionResult result;
 
-  /// When set, every answer waits for it — an upload still in flight.
+  /// When set, every answer waits for it — a request still in flight.
   Completer<void>? gate;
 
   /// When set, the gateway throws this instead of answering.
@@ -283,7 +247,12 @@ class ScriptedRequestGateway implements RequestGateway {
   /// The cancel token of the latest attempt, if the caller passed one.
   SubmissionCancelToken? lastCancel;
 
-  Future<SubmissionResult> _answer(RequestDraft draft) async {
+  @override
+  Future<SubmissionResult> submitFeedback(
+    FeedbackDraft draft, {
+    SubmissionCancelToken? cancel,
+  }) async {
+    lastCancel = cancel;
     keysUsed.add(draft.idempotencyKey);
     fingerprints.add(draft.payloadFingerprint);
     final Completer<void>? waiting = gate;
@@ -291,29 +260,6 @@ class ScriptedRequestGateway implements RequestGateway {
     final Object? thrown = failure;
     if (thrown != null) throw thrown;
     return result;
-  }
-
-  @override
-  Future<SubmissionResult> submitApplication(
-    FinanceApplicationDraft draft, {
-    SubmissionProgress? onProgress,
-    SubmissionCancelToken? cancel,
-  }) {
-    // Reported so a test can assert the form actually shows progress.
-    onProgress?.call(1, 1);
-    lastCancel = cancel;
-    return _answer(draft);
-  }
-
-  @override
-  Future<SubmissionResult> submitFeedback(
-    FeedbackDraft draft, {
-    SubmissionProgress? onProgress,
-    SubmissionCancelToken? cancel,
-  }) {
-    onProgress?.call(1, 1);
-    lastCancel = cancel;
-    return _answer(draft);
   }
 }
 

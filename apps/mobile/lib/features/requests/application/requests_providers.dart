@@ -5,14 +5,13 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/case_document_downloader.dart';
+import '../data/encrypted_attachment_store.dart';
 import '../data/encrypted_request_store.dart';
 import '../data/feedback_areas_repository.dart';
 import '../data/gremio_request_gateway.dart';
 import '../data/gremio_status_gateway.dart';
-import '../data/locations_repository.dart';
 import '../data/requests_api_config.dart';
-import '../data/attachment_picker.dart';
-import '../domain/application_location.dart';
+import '../domain/attachment_store.dart';
 import '../domain/feedback_area.dart';
 import '../domain/gremio_origin.dart';
 import '../domain/request_gateway.dart';
@@ -30,12 +29,23 @@ final Provider<RequestStore> requestStoreProvider = Provider<RequestStore>((
   return EncryptedRequestStore();
 });
 
+/// The files of application drafts an earlier version stored on this device.
+///
+/// Nothing is written into it any more; it exists so those copies can be
+/// removed — with their draft, or with everything else. A wipe seals the
+/// store; the next generation gets a fresh one.
+final Provider<AttachmentStore> attachmentStoreProvider =
+    Provider<AttachmentStore>((Ref ref) {
+      ref.watch(requestsDataGenerationProvider);
+      return EncryptedAttachmentStore();
+    });
+
 /// A `dio` of its own, deliberately **not** the Campus API client.
 ///
 /// Different host, different timeouts, and — the reason that matters — no
 /// shared interceptors: no `LogInterceptor`, no campus auth, nothing that
 /// logs or reports may ever see this traffic (AGENTS.md §2, §3). Every request
-/// here carries either an identity document or a bearer-equivalent link.
+/// here carries either personal details or a bearer-equivalent link.
 ///
 /// **Redirects are never followed.** Dio's default is to follow them, and a
 /// `303` on a `POST` is followed cross-host as a `GET` that still carries the
@@ -66,7 +76,6 @@ final Provider<RequestGateway> requestGatewayProvider =
           ? GremioRequestGateway(
               dio: ref.watch(requestsDioProvider),
               baseUrl: RequestsApiConfig.baseUrl,
-              attachments: ref.watch(attachmentStoreProvider),
             )
           : const NotConnectedRequestGateway(),
     );
@@ -104,26 +113,12 @@ final Provider<GremioOrigin?> requestsOriginProvider = Provider<GremioOrigin?>(
   (Ref ref) => RequestsApiConfig.origin,
 );
 
-final Provider<LocationsRepository> locationsRepositoryProvider =
-    Provider<LocationsRepository>(
-      (Ref ref) => LocationsRepository(
-        dio: ref.watch(requestsDioProvider),
-        baseUrl: RequestsApiConfig.baseUrl,
-      ),
-    );
-
 final Provider<FeedbackAreasRepository> feedbackAreasRepositoryProvider =
     Provider<FeedbackAreasRepository>(
       (Ref ref) => FeedbackAreasRepository(
         dio: ref.watch(requestsDioProvider),
         baseUrl: RequestsApiConfig.baseUrl,
       ),
-    );
-
-/// The selectable locations, fetched on demand.
-final FutureProvider<List<ApplicationLocation>> applicationLocationsProvider =
-    FutureProvider<List<ApplicationLocation>>(
-      (Ref ref) => ref.watch(locationsRepositoryProvider).fetch(),
     );
 
 /// The selectable feedback areas, fetched on demand.

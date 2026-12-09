@@ -4,17 +4,13 @@
 /// Where drafts, cases and a student card actually end up on disk.
 library;
 
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:campus_koethen/core/cache/encrypted_box.dart';
 import 'package:campus_koethen/features/requests/application/requests_providers.dart';
-import 'package:campus_koethen/features/requests/data/attachment_picker.dart';
 import 'package:campus_koethen/features/requests/data/encrypted_attachment_store.dart';
 import 'package:campus_koethen/features/requests/data/encrypted_request_store.dart';
-import 'package:campus_koethen/features/requests/domain/attachment_store.dart';
 import 'package:campus_koethen/features/requests/domain/request_drafts.dart';
 import 'package:campus_koethen/features/requests/domain/submitted_case.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -436,98 +432,76 @@ void main() {
     });
   });
 
+  // The app no longer stores or reads such files (AGENTS.md §2: a new finance
+  // application is filed in the browser). What an earlier version left in the
+  // box has to stay removable, in both layouts it wrote: one entry per file,
+  // or a metadata entry plus numbered chunks.
   group('the encrypted attachment store', () {
-    test('round-trips bytes without writing them anywhere else', () async {
-      final RecordingBox box = RecordingBox();
-      final EncryptedAttachmentStore store = EncryptedAttachmentStore(box: box);
-      final Uint8List bytes = Uint8List.fromList(<int>[1, 2, 3, 4]);
+    const RequestAttachment card = RequestAttachment(
+      fileName: 'ausweis.pdf',
+      path: 'attachment:aaaa',
+      sizeBytes: 3,
+    );
+    const RequestAttachment annex = RequestAttachment(
+      fileName: 'anlage.pdf',
+      path: 'attachment:bbbb',
+    );
 
-      final RequestAttachment? stored = await store.put('ausweis.pdf', bytes);
+    RecordingBox boxOfAnEarlierVersion() =>
+        RecordingBox()
+          ..entries.addAll(<String, String>{
+            // Chunked: metadata under the identifier, the bytes beside it.
+            'attachment:aaaa': '{"version":2,"size":3,"chunks":2}',
+            'attachment:aaaa.chunk.0': base64Encode(<int>[1, 2]),
+            'attachment:aaaa.chunk.1': base64Encode(<int>[3]),
+            // The oldest layout: the whole file in one entry.
+            'attachment:bbbb': base64Encode(<int>[4, 5, 6]),
+            // Another draft's file whose identifier merely starts the same way.
+            'attachment:aaaab': '{"version":2,"size":1,"chunks":1}',
+            'attachment:aaaab.chunk.0': base64Encode(<int>[7]),
+          });
 
-      expect(stored, isNotNull);
-      expect(stored!.fileName, 'ausweis.pdf');
-      expect(stored.sizeBytes, 4);
-      expect(await store.read(stored), bytes);
-      // The identifier is a store key, never a file-system path a crash could
-      // leave behind in the clear.
-      expect(stored.path, startsWith('attachment:'));
-      expect(box.entries.keys, contains(stored.path));
-      expect(
-        box.entries.length,
-        2,
-        reason: 'metadata plus one encrypted chunk',
-      );
+    test('deleting a file removes its entry and every chunk of it', () async {
+      final RecordingBox box = boxOfAnEarlierVersion();
+
+      await EncryptedAttachmentStore(box: box).delete(card);
+
+      expect(box.entries.keys, <String>[
+        'attachment:bbbb',
+        'attachment:aaaab',
+        'attachment:aaaab.chunk.0',
+      ]);
     });
 
-    test('stores a large attachment in bounded encrypted chunks', () async {
-      final RecordingBox box = RecordingBox();
-      final EncryptedAttachmentStore store = EncryptedAttachmentStore(box: box);
-      final Uint8List bytes = Uint8List(
-        EncryptedAttachmentStore.chunkBytes * 2 + 17,
-      );
+    test('deleting a file stored as one entry removes it', () async {
+      final RecordingBox box = boxOfAnEarlierVersion();
 
-      final RequestAttachment stored = (await store.put('large.pdf', bytes))!;
+      await EncryptedAttachmentStore(box: box).delete(annex);
 
-      expect(box.entries.length, 4, reason: 'metadata plus three chunks');
-      expect(box.entries.containsKey(stored.path), isTrue);
-      expect(await store.read(stored), bytes);
+      expect(box.entries.containsKey('attachment:bbbb'), isFalse);
+      expect(box.entries, hasLength(5));
     });
 
-    test('reports a failed write rather than a dangling reference', () async {
-      final EncryptedAttachmentStore store = EncryptedAttachmentStore(
-        box: RecordingBox(failWrites: true),
-      );
+    test('deleting the files of a draft leaves other files alone', () async {
+      final RecordingBox box = boxOfAnEarlierVersion();
 
-      expect(
-        await store.put('ausweis.pdf', Uint8List.fromList(<int>[1])),
-        isNull,
-      );
+      await EncryptedAttachmentStore(box: box)
+          .deleteAll(<RequestAttachment>[card, annex]);
+
+      expect(box.entries.keys, <String>[
+        'attachment:aaaab',
+        'attachment:aaaab.chunk.0',
+      ]);
     });
 
-    test('removes chunks when committing their metadata fails', () async {
-      final RecordingBox box = RecordingBox(failOnWriteNumber: 2);
-      final EncryptedAttachmentStore store = EncryptedAttachmentStore(box: box);
+    test('a file that is already gone is not an error', () async {
+      final RecordingBox box = boxOfAnEarlierVersion();
 
-      expect(
-        await store.put('ausweis.pdf', Uint8List.fromList(<int>[1, 2, 3])),
-        isNull,
-      );
-      expect(box.entries, isEmpty);
-    });
-
-    test('a missing entry reads as null, not as a crash', () async {
-      final EncryptedAttachmentStore store = EncryptedAttachmentStore(
-        box: RecordingBox(),
+      await EncryptedAttachmentStore(box: box).delete(
+        const RequestAttachment(fileName: 'x.pdf', path: 'attachment:gone'),
       );
 
-      expect(
-        await store.read(
-          const RequestAttachment(fileName: 'x.pdf', path: 'attachment:gone'),
-        ),
-        isNull,
-      );
-    });
-
-    test('a box it cannot open is reported, not read as a gone file', () async {
-      // Read tolerantly, a locked keystore looked like a missing file — and
-      // the form then blamed the student-card slot for a storage fault.
-      final RecordingBox box = RecordingBox();
-      final EncryptedAttachmentStore store = EncryptedAttachmentStore(box: box);
-      final RequestAttachment stored = (await store.put(
-        'ausweis.pdf',
-        Uint8List.fromList(<int>[1, 2, 3]),
-      ))!;
-      box.unavailable = true;
-
-      await expectLater(
-        store.openRead(stored),
-        throwsA(isA<AttachmentStoreUnavailable>()),
-      );
-      await expectLater(
-        store.read(stored),
-        throwsA(isA<AttachmentStoreUnavailable>()),
-      );
-      expect(box.entries, isNotEmpty, reason: 'nothing is discarded');
+      expect(box.entries, hasLength(6));
     });
 
     test('its own box is never recreated empty when unreadable', () {
@@ -536,31 +510,13 @@ void main() {
       expect(EncryptedAttachmentStore.defaultBox().discardUnreadable, isFalse);
     });
 
-    test('deleting removes the bytes', () async {
-      final RecordingBox box = RecordingBox();
-      final EncryptedAttachmentStore store = EncryptedAttachmentStore(box: box);
-      final RequestAttachment stored = (await store.put(
-        'ausweis.pdf',
-        Uint8List.fromList(<int>[1]),
-      ))!;
-
-      await store.deleteAll(<RequestAttachment>[stored]);
-
-      expect(box.entries, isEmpty);
-      expect(await store.read(stored), isNull);
+    test('an attachment never names its own path in a log line', () {
+      expect(card.toString(), contains('ausweis.pdf'));
+      expect(card.toString(), isNot(contains(card.path)));
     });
 
-    test('an attachment never names its own path in a log line', () async {
-      final RequestAttachment stored = (await EncryptedAttachmentStore(
-        box: RecordingBox(),
-      ).put('ausweis.pdf', Uint8List.fromList(<int>[1])))!;
-
-      expect(stored.toString(), contains('ausweis.pdf'));
-      expect(stored.toString(), isNot(contains(stored.path)));
-    });
-
-    test('after the wipe it stays closed: an upload still arriving keeps '
-        'nothing', () async {
+    test('the wipe removes box and key, and a late delete brings neither '
+        'back', () async {
       final Directory directory = await Directory.systemTemp.createTemp(
         'attachment-store-test-',
       );
@@ -570,36 +526,29 @@ void main() {
         await Hive.close();
         await directory.delete(recursive: true);
       });
-      final EncryptedAttachmentStore store = EncryptedAttachmentStore(
-        box: EncryptedBox(
-          boxName: 'campus_request_files_v1',
-          keyStorageKey: 'campus_request_files_key_v1',
-          storage: const FlutterSecureStorage(),
-          hive: Hive,
-          initializeHive: () async {},
-          discardUnreadable: false,
-        ),
+      final EncryptedBox box = EncryptedBox(
+        boxName: 'campus_request_files_v1',
+        keyStorageKey: 'campus_request_files_key_v1',
+        storage: const FlutterSecureStorage(),
+        hive: Hive,
+        initializeHive: () async {},
+        discardUnreadable: false,
       );
-      const int chunk = EncryptedAttachmentStore.chunkBytes;
-      final StreamController<List<int>> picked = StreamController<List<int>>();
-      final Future<RequestAttachment?> upload = store.putStream(
-        'ausweis.pdf',
-        2 * chunk,
-        picked.stream,
-      );
-      // The first half of a student-ID copy is stored, then the person wipes.
-      picked.add(Uint8List(chunk));
-      await pumpEventQueue();
-      expect(await store.wipeEverything(), isTrue);
-      picked.add(Uint8List(chunk));
-      await picked.close();
+      // What an earlier version stored: the copy of a student card.
+      expect(await box.writeChecked(card.path, base64Encode(<int>[1])), isTrue);
+      expect(await const FlutterSecureStorage().readAll(), isNotEmpty);
+      final EncryptedAttachmentStore store = EncryptedAttachmentStore(box: box);
 
-      expect(await upload, isNull);
+      expect(await store.wipeEverything(), isTrue);
+      // A draft deleted in the same moment still asks for its files.
+      await store.delete(card);
+
       expect(
         await const FlutterSecureStorage().readAll(),
         isEmpty,
         reason: 'no key was created again for the wiped box',
       );
+      expect(await Hive.boxExists('campus_request_files_v1'), isFalse);
     });
   });
 

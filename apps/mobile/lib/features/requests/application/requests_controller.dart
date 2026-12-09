@@ -3,8 +3,6 @@
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../data/attachment_picker.dart';
-import '../domain/application_files.dart';
 import '../domain/attachment_store.dart';
 import '../domain/idempotency_key.dart';
 import '../domain/request_drafts.dart';
@@ -51,7 +49,7 @@ class SubmitStoreUnavailable extends SubmitOutcome {
 
 /// Nothing was sent: this draft is already being submitted.
 ///
-/// A second form on the same draft must not start a parallel upload under
+/// A second form on the same draft must not start a parallel request under
 /// the same key.
 class SubmitInFlight extends SubmitOutcome {
   const SubmitInFlight();
@@ -104,6 +102,10 @@ class SubmitDiscarded extends SubmitOutcome {
 }
 
 /// Locally stored drafts, newest first.
+///
+/// Feedback drafts are written, sent and released here. An application draft
+/// that an earlier version stored is only listed and deleted: new finance
+/// applications are filed in the browser (AGENTS.md §2).
 class RequestsController extends AsyncNotifier<List<RequestDraft>> {
   RequestStore get _store => ref.read(requestStoreProvider);
   AttachmentStore get _attachments => ref.read(attachmentStoreProvider);
@@ -141,24 +143,16 @@ class RequestsController extends AsyncNotifier<List<RequestDraft>> {
     return null;
   }
 
-  /// Creates an empty application draft.
+  /// Creates an empty feedback draft.
   ///
   /// Not persisted yet: an editor the user opens and immediately leaves should
   /// not litter the list with blanks. [save] is what writes.
-  FinanceApplicationDraft createApplication({required DateTime now}) =>
-      FinanceApplicationDraft(
-        id: 'draft-${now.microsecondsSinceEpoch}',
-        createdAt: now,
-        updatedAt: now,
-        // Once, here — so a retry after a timeout carries the same key and the
-        // receiving system replays instead of filing a second application.
-        idempotencyKey: IdempotencyKey.generate(),
-      );
-
   FeedbackDraft createFeedback({required DateTime now}) => FeedbackDraft(
     id: 'draft-${now.microsecondsSinceEpoch}',
     createdAt: now,
     updatedAt: now,
+    // Once, here — so a retry after a timeout carries the same key and the
+    // receiving system replays instead of filing a second case.
     idempotencyKey: IdempotencyKey.generate(),
   );
 
@@ -168,7 +162,7 @@ class RequestsController extends AsyncNotifier<List<RequestDraft>> {
   /// editor without typing anything should leave no trace. A **frozen** draft
   /// is refused: its bytes are the retry payload, and changing them under the
   /// same key is what turns a replay into a conflict or a duplicate.
-  Future<void> save(RequestDraft draft, {required DateTime now}) async {
+  Future<void> save(FeedbackDraft draft, {required DateTime now}) async {
     if (_isInFlight(draft.id)) return;
     final List<RequestDraft> current = await _loaded();
     final RequestDraft? existing = byId(draft.id);
@@ -177,21 +171,15 @@ class RequestsController extends AsyncNotifier<List<RequestDraft>> {
     final List<RequestDraft> next = current
         .where((RequestDraft d) => d.id != draft.id)
         .toList();
-    if (!draft.isEmpty) next.add(_touch(draft, now));
+    if (!draft.isEmpty) next.add(draft.copyWith(updatedAt: now));
     await _persist(next);
   }
 
-  static RequestDraft _touch(RequestDraft draft, DateTime now) =>
-      switch (draft) {
-        FinanceApplicationDraft() => draft.copyWith(updatedAt: now),
-        FeedbackDraft() => draft.copyWith(updatedAt: now),
-      };
-
-  /// Deletes a draft and the attachments it owned.
+  /// Deletes a draft — and, for an application draft of an earlier version,
+  /// the files stored with it.
   ///
-  /// Refused while the draft is being sent: its files are what is on the wire,
-  /// and an unclear outcome would freeze it again — pointing at files that no
-  /// longer exist.
+  /// Refused while the draft is being sent: an unclear outcome would freeze
+  /// it again, and a deleted draft must not be brought back by that.
   Future<void> delete(String id) async {
     if (_isInFlight(id)) return;
     final List<RequestDraft> current = await _loaded();
@@ -200,16 +188,6 @@ class RequestsController extends AsyncNotifier<List<RequestDraft>> {
     if (draft is FinanceApplicationDraft) {
       await _attachments.deleteAll(draft.files.values);
     }
-  }
-
-  /// Deletes a file the draft [draftId] no longer references (replaced or
-  /// removed in the form). Refused while that draft is being sent.
-  Future<void> discardAttachment(
-    String draftId,
-    RequestAttachment attachment,
-  ) async {
-    if (_isInFlight(draftId)) return;
-    await _attachments.delete(attachment);
   }
 
   bool _isInFlight(String id) =>
@@ -222,21 +200,19 @@ class RequestsController extends AsyncNotifier<List<RequestDraft>> {
   /// 1. send;
   /// 2. on success, **store the case first** — the status link is the only way
   ///    back and cannot be recovered from anywhere;
-  /// 3. only then remove the draft;
-  /// 4. only then delete its attachments.
+  /// 3. only then remove the draft.
   ///
-  /// Any failure short of that leaves the draft and its files exactly where
-  /// they were. Nothing the user typed or picked is ever lost to an error.
+  /// Any failure short of that leaves the draft exactly where it was. Nothing
+  /// the user typed is ever lost to an error.
   ///
   /// While it runs, the draft is **in flight** ([requestsInFlightProvider]):
-  /// saving, deleting, unfreezing, discarding its files and a second submit
-  /// are all refused, from this screen or any other. And it never throws — a
-  /// storage failure is an outcome the form has to show, not a crash that
-  /// leaves its spinner running.
+  /// saving, deleting, unfreezing and a second submit are all refused, from
+  /// this screen or any other. And it never throws — a storage failure is an
+  /// outcome the form has to show, not a crash that leaves its spinner
+  /// running.
   Future<SubmitOutcome> submit(
-    RequestDraft draft, {
+    FeedbackDraft draft, {
     required DateTime now,
-    SubmissionProgress? onProgress,
     SubmissionCancelToken? cancel,
   }) async {
     final RequestsInFlight inFlight = ref.read(
@@ -250,7 +226,6 @@ class RequestsController extends AsyncNotifier<List<RequestDraft>> {
       final SubmitOutcome outcome = await _submit(
         draft,
         now: now,
-        onProgress: onProgress,
         cancel: token,
         isCurrent: () => inFlight.isCurrent(generation),
       );
@@ -264,11 +239,10 @@ class RequestsController extends AsyncNotifier<List<RequestDraft>> {
   /// this attempt ran. From then on nothing is written: no case, no frozen
   /// draft — the store the person just emptied stays empty.
   Future<SubmitOutcome> _submit(
-    RequestDraft draft, {
+    FeedbackDraft draft, {
     required DateTime now,
     required SubmissionCancelToken cancel,
     required bool Function() isCurrent,
-    SubmissionProgress? onProgress,
   }) async {
     // Before anything goes out: an accepted case has to be recordable, and
     // the case list is what it is recorded into.
@@ -295,18 +269,7 @@ class RequestsController extends AsyncNotifier<List<RequestDraft>> {
     final RequestGateway gateway = ref.read(requestGatewayProvider);
     SubmissionResult result;
     try {
-      result = switch (draft) {
-        FinanceApplicationDraft() => await gateway.submitApplication(
-          draft,
-          onProgress: onProgress,
-          cancel: cancel,
-        ),
-        FeedbackDraft() => await gateway.submitFeedback(
-          draft,
-          onProgress: onProgress,
-          cancel: cancel,
-        ),
-      };
+      result = await gateway.submitFeedback(draft, cancel: cancel);
     } catch (_) {
       // Whatever the client threw, the bytes may already have left. Unknown,
       // not failed: the draft freezes and a retry replays under the same key.
@@ -329,7 +292,7 @@ class RequestsController extends AsyncNotifier<List<RequestDraft>> {
   }
 
   Future<SubmitOutcome> _record(
-    RequestDraft draft,
+    FeedbackDraft draft,
     SubmissionAccepted accepted,
     DateTime now,
     bool Function() isCurrent,
@@ -341,10 +304,7 @@ class RequestsController extends AsyncNotifier<List<RequestDraft>> {
       statusUrl: accepted.statusUrl,
       receiptPdfUrl: accepted.receiptPdfUrl,
       number: accepted.number,
-      localTitle: switch (draft) {
-        FinanceApplicationDraft() => draft.title.trim(),
-        FeedbackDraft() => draft.feedback.trim(),
-      },
+      localTitle: draft.feedback.trim(),
       wasReplay: accepted.wasReplay,
     );
 
@@ -367,17 +327,9 @@ class RequestsController extends AsyncNotifier<List<RequestDraft>> {
         _current.where((RequestDraft d) => d.id != draft.id).toList(),
       );
     } catch (_) {
-      // The case is safely recorded — that is what counts. The leftover draft
-      // on disk still names its files, so they stay until it is deleted; a
-      // replay of it under the same key files nothing new.
+      // The case is safely recorded — that is what counts. A replay of the
+      // leftover draft under the same key files nothing new.
       return SubmitRecorded(submitted);
-    }
-    if (draft is FinanceApplicationDraft) {
-      // Safe now: the case is recorded, so these bytes are no longer the only
-      // copy of anything that still has to be sent.
-      try {
-        await _attachments.deleteAll(draft.files.values);
-      } catch (_) {}
     }
     return SubmitRecorded(submitted);
   }
@@ -386,7 +338,7 @@ class RequestsController extends AsyncNotifier<List<RequestDraft>> {
   ///
   /// The freeze is in this session's state either way ([_persist] publishes
   /// before it writes), so the form stays locked even when the disk refused.
-  Future<bool> _freezeSafely(RequestDraft draft, DateTime now) async {
+  Future<bool> _freezeSafely(FeedbackDraft draft, DateTime now) async {
     try {
       await _freeze(draft, now);
       return true;
@@ -395,20 +347,16 @@ class RequestsController extends AsyncNotifier<List<RequestDraft>> {
     }
   }
 
-  Future<void> _freeze(RequestDraft draft, DateTime now) async {
+  Future<void> _freeze(FeedbackDraft draft, DateTime now) async {
     final PendingSubmission pending = PendingSubmission(
       // The clock starts at the FIRST attempt: a later retry must not extend
       // a window the server measures from the original.
       firstAttemptAt: draft.pending?.firstAttemptAt ?? now,
       fingerprint: draft.payloadFingerprint,
     );
-    final RequestDraft frozen = switch (draft) {
-      FinanceApplicationDraft() => draft.copyWith(pending: pending),
-      FeedbackDraft() => draft.copyWith(pending: pending),
-    };
     await _persist(<RequestDraft>[
       ..._current.where((RequestDraft d) => d.id != draft.id),
-      frozen,
+      draft.copyWith(pending: pending),
     ]);
   }
 
@@ -426,15 +374,12 @@ class RequestsController extends AsyncNotifier<List<RequestDraft>> {
     if (_isInFlight(id)) return;
     final List<RequestDraft> current = await _loaded();
     final RequestDraft? draft = byId(id);
-    if (draft == null) return;
-    final String key = IdempotencyKey.generate();
-    final RequestDraft thawed = switch (draft) {
-      FinanceApplicationDraft() => draft.asNewCase(idempotencyKey: key),
-      FeedbackDraft() => draft.asNewCase(idempotencyKey: key),
-    };
+    // An application draft cannot be sent from here any more, so there is
+    // nothing to release it for.
+    if (draft is! FeedbackDraft) return;
     await _persist(<RequestDraft>[
       ...current.where((RequestDraft d) => d.id != id),
-      thawed,
+      draft.asNewCase(idempotencyKey: IdempotencyKey.generate()),
     ]);
   }
 
@@ -448,7 +393,7 @@ class RequestsController extends AsyncNotifier<List<RequestDraft>> {
 /// The ids of drafts whose submission is running right now.
 ///
 /// Also the handle a local wipe uses on them: [abandonAll] cancels every
-/// running upload and makes its result stale, so nothing it returns is
+/// running request and makes its result stale, so nothing it returns is
 /// written back into the emptied store.
 class RequestsInFlight extends Notifier<Set<String>> {
   final Map<String, SubmissionCancelToken> _tokens =
@@ -475,7 +420,7 @@ class RequestsInFlight extends Notifier<Set<String>> {
   /// Whether an attempt started in [generation] may still write its result.
   bool isCurrent(int generation) => generation == _generation;
 
-  /// Cancels every running upload and discards what they return.
+  /// Cancels every running request and discards what they return.
   void abandonAll() {
     _generation++;
     for (final SubmissionCancelToken token in _tokens.values.toList()) {
@@ -495,11 +440,3 @@ requestsProvider =
       // of a "loading" state every write would wait on.
       retry: (_, _) => null,
     );
-
-/// The file slots of an application, in form order.
-const List<ApplicationFileSlot> kApplicationSlotOrder = <ApplicationFileSlot>[
-  ApplicationFileSlot.financeRequest,
-  ApplicationFileSlot.studentCard,
-  ApplicationFileSlot.annexA,
-  ApplicationFileSlot.annexB,
-];

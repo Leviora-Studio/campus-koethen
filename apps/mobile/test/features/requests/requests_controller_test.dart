@@ -6,14 +6,12 @@
 library;
 
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:campus_koethen/features/requests/application/case_status_controller.dart';
 import 'package:campus_koethen/features/requests/application/requests_controller.dart';
 import 'package:campus_koethen/features/requests/application/requests_local_data_wiper.dart';
 import 'package:campus_koethen/features/requests/application/requests_providers.dart';
 import 'package:campus_koethen/features/requests/application/submissions_controller.dart';
-import 'package:campus_koethen/features/requests/data/attachment_picker.dart';
 import 'package:campus_koethen/features/requests/data/encrypted_request_store.dart';
 import 'package:campus_koethen/features/requests/domain/application_files.dart';
 import 'package:campus_koethen/features/requests/domain/case_status.dart';
@@ -108,49 +106,6 @@ void main() {
       expect(store.drafts, hasLength(1));
       expect(store.drafts.single.id, draft.id);
     });
-
-    test('deletes the attachments only after the case is recorded', () async {
-      final FakeAttachmentStore attachments = FakeAttachmentStore();
-      final FlakyRequestStore store = FlakyRequestStore();
-      final ProviderContainer container = _container(
-        store: store,
-        gateway: ScriptedRequestGateway(_accepted),
-        attachments: attachments,
-      );
-      await container.read(requestsProvider.future);
-      await container.read(submissionsProvider.future);
-
-      final RequestAttachment file = (await attachments.put(
-        'antrag.pdf',
-        Uint8List.fromList(<int>[1]),
-      ))!;
-      final RequestAttachment card = (await attachments.put(
-        'ausweis.pdf',
-        Uint8List.fromList(<int>[2]),
-      ))!;
-      final FinanceApplicationDraft draft = container
-          .read(requestsProvider.notifier)
-          .createApplication(now: _now)
-          .copyWith(
-            locationId: 1,
-            title: 'Titel',
-            applicant: 'Person',
-            files: <ApplicationFileSlot, RequestAttachment>{
-              ApplicationFileSlot.financeRequest: file,
-              ApplicationFileSlot.studentCard: card,
-            },
-          );
-      await container.read(requestsProvider.notifier).save(draft, now: _now);
-
-      await container.read(requestsProvider.notifier).submit(draft, now: _now);
-
-      expect(store.cases, hasLength(1));
-      expect(
-        attachments.entries,
-        isEmpty,
-        reason: 'the student card must not linger once it has been sent',
-      );
-    });
   });
 
   group('a failed submission', () {
@@ -170,36 +125,6 @@ void main() {
       expect(store.drafts, hasLength(1));
       expect((store.drafts.single as FeedbackDraft).feedback, 'Ein Hinweis.');
       expect(store.cases, isEmpty);
-    });
-
-    test('keeps the attachments of a rejected application', () async {
-      final FakeAttachmentStore attachments = FakeAttachmentStore();
-      final ProviderContainer container = _container(
-        store: FlakyRequestStore(),
-        gateway: ScriptedRequestGateway(const SubmissionTooLarge()),
-        attachments: attachments,
-      );
-      await container.read(requestsProvider.future);
-      final RequestAttachment file = (await attachments.put(
-        'antrag.pdf',
-        Uint8List.fromList(<int>[1]),
-      ))!;
-      final FinanceApplicationDraft draft = container
-          .read(requestsProvider.notifier)
-          .createApplication(now: _now)
-          .copyWith(
-            locationId: 1,
-            title: 'T',
-            applicant: 'P',
-            files: <ApplicationFileSlot, RequestAttachment>{
-              ApplicationFileSlot.financeRequest: file,
-            },
-          );
-      await container.read(requestsProvider.notifier).save(draft, now: _now);
-
-      await container.read(requestsProvider.notifier).submit(draft, now: _now);
-
-      expect(attachments.entries, isNotEmpty);
     });
   });
 
@@ -262,7 +187,10 @@ void main() {
 
       await container
           .read(requestsProvider.notifier)
-          .submit(store.drafts.single, now: _now.add(const Duration(hours: 1)));
+          .submit(
+            store.drafts.single as FeedbackDraft,
+            now: _now.add(const Duration(hours: 1)),
+          );
 
       expect(gateway.keysUsed, hasLength(2));
       expect(gateway.keysUsed.first, gateway.keysUsed.last);
@@ -276,7 +204,10 @@ void main() {
 
       await container
           .read(requestsProvider.notifier)
-          .submit(store.drafts.single, now: _now.add(const Duration(days: 2)));
+          .submit(
+            store.drafts.single as FeedbackDraft,
+            now: _now.add(const Duration(days: 2)),
+          );
 
       expect(store.drafts.single.pending!.firstAttemptAt, _now);
     });
@@ -288,7 +219,10 @@ void main() {
 
       final SubmitOutcome outcome = await container
           .read(requestsProvider.notifier)
-          .submit(store.drafts.single, now: _now.add(const Duration(days: 31)));
+          .submit(
+            store.drafts.single as FeedbackDraft,
+            now: _now.add(const Duration(days: 31)),
+          );
 
       expect(outcome, isA<SubmitKeyExpired>());
       expect(
@@ -342,7 +276,7 @@ void main() {
       gateway.result = _accepted;
       await container
           .read(requestsProvider.notifier)
-          .submit(store.drafts.single, now: _now);
+          .submit(store.drafts.single as FeedbackDraft, now: _now);
       expect(gateway.keysUsed.last, newKey);
     });
 
@@ -354,7 +288,7 @@ void main() {
 
       final SubmitOutcome outcome = await container
           .read(requestsProvider.notifier)
-          .submit(store.drafts.single, now: _now);
+          .submit(store.drafts.single as FeedbackDraft, now: _now);
 
       expect(outcome, isA<SubmitGatewaySaid>());
       expect(store.drafts.single.isFrozen, isTrue);
@@ -383,7 +317,7 @@ void main() {
   });
 
   group('wiping while a submission runs', () {
-    test('cancels the upload and writes nothing back', () async {
+    test('cancels the request and writes nothing back', () async {
       final FlakyRequestStore store = FlakyRequestStore();
       final FakeAttachmentStore attachments = FakeAttachmentStore();
       final ScriptedRequestGateway gateway = ScriptedRequestGateway(
@@ -499,43 +433,25 @@ void main() {
         ProviderContainer,
         FlakyRequestStore,
         ScriptedRequestGateway,
-        FakeAttachmentStore,
-        FinanceApplicationDraft,
+        FeedbackDraft,
       )
     >
     sending() async {
       final FlakyRequestStore store = FlakyRequestStore();
-      final FakeAttachmentStore attachments = FakeAttachmentStore();
       final ScriptedRequestGateway gateway = ScriptedRequestGateway(_accepted)
         ..gate = Completer<void>();
       final ProviderContainer container = _container(
         store: store,
         gateway: gateway,
-        attachments: attachments,
+        attachments: FakeAttachmentStore(),
       );
-      await container.read(requestsProvider.future);
       await container.read(submissionsProvider.future);
-      final RequestAttachment card = (await attachments.put(
-        'ausweis.pdf',
-        Uint8List.fromList(<int>[2]),
-      ))!;
-      final FinanceApplicationDraft draft = container
-          .read(requestsProvider.notifier)
-          .createApplication(now: _now)
-          .copyWith(
-            locationId: 1,
-            title: 'Titel',
-            applicant: 'Person',
-            files: <ApplicationFileSlot, RequestAttachment>{
-              ApplicationFileSlot.studentCard: card,
-            },
-          );
-      await container.read(requestsProvider.notifier).save(draft, now: _now);
-      return (container, store, gateway, attachments, draft);
+      final FeedbackDraft draft = await _feedbackDraft(container);
+      return (container, store, gateway, draft);
     }
 
     test('locks the draft until the attempt has ended', () async {
-      final (container, store, gateway, attachments, draft) = await sending();
+      final (container, store, gateway, draft) = await sending();
       final RequestsController controller = container.read(
         requestsProvider.notifier,
       );
@@ -545,17 +461,13 @@ void main() {
       expect(container.read(requestsInFlightProvider), contains(draft.id));
 
       // Every way of changing what is being sent is refused meanwhile.
-      await controller.save(draft.copyWith(title: 'Anders'), now: _now);
+      await controller.save(draft.copyWith(feedback: 'Anders'), now: _now);
       await controller.delete(draft.id);
       await controller.unfreeze(draft.id);
-      await controller.discardAttachment(
-        draft.id,
-        draft.fileFor(ApplicationFileSlot.studentCard)!,
-      );
-      expect((store.drafts.single as FinanceApplicationDraft).title, 'Titel');
-      expect(attachments.entries, hasLength(1));
+      expect((store.drafts.single as FeedbackDraft).feedback, 'Ein Hinweis.');
+      expect(store.drafts.single.idempotencyKey, draft.idempotencyKey);
 
-      // A second form on the same draft cannot start a parallel upload.
+      // A second form on the same draft cannot start a parallel request.
       expect(await controller.submit(draft, now: _now), isA<SubmitInFlight>());
       expect(gateway.keysUsed, hasLength(1));
 
@@ -565,7 +477,7 @@ void main() {
     });
 
     test('a deleted draft is not brought back by the freeze', () async {
-      final (container, store, gateway, attachments, draft) = await sending();
+      final (container, store, gateway, draft) = await sending();
       gateway.result = const SubmissionOutcomeUnknown('transport');
       final RequestsController controller = container.read(
         requestsProvider.notifier,
@@ -577,23 +489,108 @@ void main() {
       gateway.gate!.complete();
       await running;
 
-      // The delete was refused, so the one stored draft is the frozen one —
-      // and its student card is still there to replay.
+      // The delete was refused, so the one stored draft is the frozen one.
+      expect(store.drafts.single.id, draft.id);
       expect(store.drafts.single.isFrozen, isTrue);
-      expect(attachments.entries, hasLength(1));
+    });
+  });
+
+  // New finance applications are filed in the browser (AGENTS.md §2). A draft
+  // an earlier version stored — with the copy of a student card in the
+  // encrypted file store — is still on the device and has to stay removable.
+  group('an application draft of an earlier version', () {
+    Future<
+      (
+        ProviderContainer,
+        FlakyRequestStore,
+        FakeAttachmentStore,
+        ScriptedRequestGateway,
+      )
+    >
+    stored({PendingSubmission? pending}) async {
+      final FakeAttachmentStore attachments = FakeAttachmentStore();
+      final FlakyRequestStore store = FlakyRequestStore()
+        ..drafts = <RequestDraft>[
+          FinanceApplicationDraft(
+            id: 'draft-old',
+            createdAt: _now,
+            updatedAt: _now,
+            idempotencyKey: IdempotencyKey.generate(),
+            pending: pending,
+            locationId: 1,
+            title: 'Grillabend',
+            applicant: 'Testperson',
+            files: <ApplicationFileSlot, RequestAttachment>{
+              ApplicationFileSlot.financeRequest: attachments.seed(
+                'antrag.pdf',
+                <int>[1],
+              ),
+              ApplicationFileSlot.studentCard: attachments.seed(
+                'ausweis.pdf',
+                <int>[2],
+              ),
+            },
+          ),
+        ];
+      final ScriptedRequestGateway gateway = ScriptedRequestGateway(_accepted);
+      final ProviderContainer container = _container(
+        store: store,
+        gateway: gateway,
+        attachments: attachments,
+      );
+      await container.read(requestsProvider.future);
+      return (container, store, attachments, gateway);
+    }
+
+    test('is still listed', () async {
+      final (container, _, _, _) = await stored();
+
+      final RequestDraft listed = container
+          .read(requestsProvider)
+          .value!
+          .single;
+      expect(listed, isA<FinanceApplicationDraft>());
+      expect((listed as FinanceApplicationDraft).title, 'Grillabend');
     });
 
-    test('attachments of a draft at rest can be discarded', () async {
-      final (container, _, _, attachments, draft) = await sending();
+    test('deleting it removes the files stored with it', () async {
+      final (container, store, attachments, _) = await stored();
+      expect(attachments.entries, hasLength(2));
 
-      await container
-          .read(requestsProvider.notifier)
-          .discardAttachment(
-            draft.id,
-            draft.fileFor(ApplicationFileSlot.studentCard)!,
-          );
+      await container.read(requestsProvider.notifier).delete('draft-old');
 
-      expect(attachments.entries, isEmpty);
+      expect(store.drafts, isEmpty);
+      expect(
+        attachments.entries,
+        isEmpty,
+        reason: 'the copy of the student card must not outlive its draft',
+      );
+    });
+
+    test('survives unchanged when another draft is saved', () async {
+      final (container, store, attachments, _) = await stored();
+
+      await _feedbackDraft(container);
+
+      final FinanceApplicationDraft kept = store.drafts
+          .whereType<FinanceApplicationDraft>()
+          .single;
+      expect(kept.title, 'Grillabend');
+      expect(kept.files, hasLength(2));
+      expect(attachments.entries, hasLength(2));
+    });
+
+    test('cannot be released for another send attempt', () async {
+      final (container, store, _, gateway) = await stored(
+        pending: PendingSubmission(firstAttemptAt: _now, fingerprint: 'old'),
+      );
+      final String key = store.drafts.single.idempotencyKey;
+
+      await container.read(requestsProvider.notifier).unfreeze('draft-old');
+
+      expect(store.drafts.single.isFrozen, isTrue);
+      expect(store.drafts.single.idempotencyKey, key);
+      expect(gateway.keysUsed, isEmpty, reason: 'nothing is sent from here');
     });
   });
 

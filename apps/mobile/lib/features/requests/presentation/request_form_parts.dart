@@ -5,20 +5,17 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import "package:campus_koethen/core/theme/app_icons.dart";
 
-import '../../../core/documents/app_document.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimensions.dart';
 import '../../../core/widgets/state_views.dart';
 import '../../../l10n/l10n.dart';
-import '../domain/application_files.dart';
-import '../domain/request_drafts.dart';
 
 /// Asks before a frozen draft whose key has expired is released to be sent
 /// as a new case.
 ///
-/// The one path that can genuinely produce a duplicate, so it is shared by
-/// both forms and never automatic: without it, a frozen draft past the 30-day
-/// window was a dead end (E-05), and the only way out was deleting it.
+/// The one path that can genuinely produce a duplicate, so it is never
+/// automatic: without it, a frozen draft past the 30-day window was a dead
+/// end (E-05), and the only way out was deleting it.
 Future<bool> confirmResubmitAsNew(BuildContext context) async {
   final AppLocalizations l10n = context.l10n;
   final bool? confirmed = await showDialog<bool>(
@@ -218,139 +215,3 @@ class _Retryable extends StatelessWidget {
     ],
   );
 }
-
-/// One of the four named file fields.
-///
-/// Shows what the endpoint will accept *before* the picker opens, and what was
-/// picked afterwards — name, type and size — so a wrong file is visible rather
-/// than discovered on submission.
-class FileSlotField extends StatelessWidget {
-  const FileSlotField({
-    required this.slot,
-    required this.attachment,
-    required this.onPick,
-    required this.onRemove,
-    this.enabled = true,
-    this.errorText,
-    super.key,
-  });
-
-  final ApplicationFileSlot slot;
-  final RequestAttachment? attachment;
-  final VoidCallback onPick;
-  final VoidCallback onRemove;
-  final bool enabled;
-  final String? errorText;
-
-  @override
-  Widget build(BuildContext context) {
-    final AppLocalizations l10n = context.l10n;
-    final AppColors colors = context.colors;
-    final RequestAttachment? file = attachment;
-
-    return Card(
-      margin: EdgeInsets.zero,
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.md),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            RequiredLabel(text: _label(l10n), isRequired: slot.isRequired),
-            Text(
-              l10n.requestsSlotFormats(
-                slot.extensions.map((String e) => e.toUpperCase()).join(', '),
-              ),
-              style: Theme.of(context).textTheme.bodySmall
-                  ?.copyWith(color: colors.textSecondary),
-            ),
-            if (slot == ApplicationFileSlot.studentCard) ...<Widget>[
-              const SizedBox(height: AppSpacing.xs),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Icon(AppIcons.lock_outline, size: AppSizes.iconSmall),
-                  const SizedBox(width: AppSpacing.xs),
-                  Expanded(
-                    child: Text(
-                      l10n.requestsStudentCardPrivacy,
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                  ),
-                ],
-              ),
-            ],
-            const SizedBox(height: AppSpacing.sm),
-            if (file == null)
-              OutlinedButton.icon(
-                onPressed: enabled ? onPick : null,
-                icon: const Icon(AppIcons.attach_file),
-                label: Text(l10n.requestsSlotChoose),
-              )
-            else
-              Row(
-                children: <Widget>[
-                  const Icon(AppIcons.description_outlined),
-                  const SizedBox(width: AppSpacing.sm),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Text(
-                          file.fileName,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        if (file.sizeBytes != null)
-                          Text(
-                            humanFileSize(
-                              file.sizeBytes!,
-                              locale: Localizations.localeOf(context)
-                                  .languageCode,
-                            ),
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                      ],
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: l10n.requestsSlotReplace,
-                    onPressed: enabled ? onPick : null,
-                    icon: const Icon(AppIcons.swap_horiz),
-                  ),
-                  IconButton(
-                    // Was `requestsDeleteDraft`: a screen reader announced
-                    // "delete draft" on the button that only removes one file.
-                    tooltip: l10n.requestsRemoveAttachment,
-                    onPressed: enabled ? onRemove : null,
-                    icon: const Icon(AppIcons.close),
-                  ),
-                ],
-              ),
-            if (errorText != null) ...<Widget>[
-              const SizedBox(height: AppSpacing.xs),
-              Text(
-                errorText!,
-                style: Theme.of(context).textTheme.bodySmall
-                    ?.copyWith(color: Theme.of(context).colorScheme.error),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
-  String _label(AppLocalizations l10n) => applicationSlotLabel(l10n, slot);
-}
-
-/// The visible name of a file slot.
-///
-/// Lifted out of `FileSlotField` so the pre-submit review can name the same
-/// slots with the same words.
-String applicationSlotLabel(AppLocalizations l10n, ApplicationFileSlot slot) =>
-    switch (slot) {
-      ApplicationFileSlot.financeRequest => l10n.requestsSlotFinanceRequest,
-      ApplicationFileSlot.studentCard => l10n.requestsSlotStudentCard,
-      ApplicationFileSlot.annexA => l10n.requestsSlotAnnexA,
-      ApplicationFileSlot.annexB => l10n.requestsSlotAnnexB,
-    };

@@ -3,7 +3,7 @@
 
 import '../domain/gremio_origin.dart';
 
-/// Where applications and feedback are submitted.
+/// Where feedback is submitted and the status of a case is read.
 ///
 /// The origin of the student body's committee system, supplied **exclusively**
 /// via `--dart-define=REQUESTS_BASE_URL=…`. There is no hard-coded host and no
@@ -11,8 +11,8 @@ import '../domain/gremio_origin.dart';
 /// §5).
 ///
 /// The default is deliberately **empty**. A build that was not told where to
-/// submit says so instead of guessing an address — an application sent to the
-/// wrong place is worse than one that was not sent. A value that is not HTTPS
+/// submit says so instead of guessing an address — feedback sent to the
+/// wrong place is worse than feedback that was not sent. A value that is not HTTPS
 /// is treated the same way: refused, not silently upgraded.
 abstract final class RequestsApiConfig {
   static const String baseUrl = String.fromEnvironment('REQUESTS_BASE_URL');
@@ -20,15 +20,14 @@ abstract final class RequestsApiConfig {
   /// Versioned prefix of the public API.
   static const String basePath = '/api/public/v1';
 
-  static const String applicationsPath = '$basePath/applications';
-  static const String locationsPath = '$basePath/locations';
   static const String feedbackPath = '$basePath/feedback';
   static const String feedbackAreasPath = '$basePath/feedback-areas';
   static const String statusPath = '$basePath/status';
 
   static const Duration connectTimeout = Duration(seconds: 15);
 
-  /// Generous: the body carries up to four documents.
+  /// For a JSON body of at most 10,000 characters; generous enough for a
+  /// slow mobile connection.
   static const Duration sendTimeout = Duration(minutes: 2);
   static const Duration receiveTimeout = Duration(seconds: 30);
 

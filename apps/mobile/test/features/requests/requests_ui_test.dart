@@ -1,7 +1,7 @@
 // Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
-/// What the two forms and the detail view actually put on screen.
+/// What the feedback form, the lists and the detail view put on screen.
 library;
 
 import 'dart:async';
@@ -12,9 +12,7 @@ import 'package:campus_koethen/core/theme/app_colors.dart';
 import 'package:campus_koethen/core/theme/app_icons.dart';
 import 'package:campus_koethen/features/requests/application/requests_controller.dart';
 import 'package:campus_koethen/features/requests/application/requests_providers.dart';
-import 'package:campus_koethen/features/requests/data/attachment_picker.dart';
 import 'package:campus_koethen/features/requests/domain/application_files.dart';
-import 'package:campus_koethen/features/requests/domain/application_location.dart';
 import 'package:campus_koethen/features/requests/domain/case_status.dart';
 import 'package:campus_koethen/features/requests/domain/feedback_area.dart';
 import 'package:campus_koethen/features/requests/domain/gremio_origin.dart';
@@ -23,9 +21,7 @@ import 'package:campus_koethen/features/requests/domain/request_gateway.dart';
 import 'package:campus_koethen/features/requests/domain/request_validation.dart';
 import 'package:campus_koethen/features/requests/domain/status_gateway.dart';
 import 'package:campus_koethen/features/requests/domain/submitted_case.dart';
-import 'package:campus_koethen/features/requests/presentation/application_form_screen.dart';
 import 'package:campus_koethen/features/requests/presentation/feedback_form_screen.dart';
-import 'package:campus_koethen/features/requests/presentation/request_form_parts.dart';
 import 'package:campus_koethen/features/requests/presentation/requests_screen.dart';
 import 'package:campus_koethen/features/requests/presentation/submission_detail_screen.dart';
 import 'package:material_ui/material_ui.dart';
@@ -38,11 +34,6 @@ import '../../support/pump_app.dart';
 import '../../support/layout_audit.dart';
 
 final DateTime _now = DateTime(2026, 8, 6, 12);
-
-const List<ApplicationLocation> _locations = <ApplicationLocation>[
-  ApplicationLocation(id: 1, name: 'Standort A'),
-  ApplicationLocation(id: 4, name: 'Zentrale'),
-];
 
 const List<FeedbackArea> _areas = <FeedbackArea>[
   FeedbackArea(id: 1, name: 'Bibliothek'),
@@ -66,7 +57,7 @@ List<Override> _overrides({
   FlakyRequestStore? store,
   ScriptedRequestGateway? gateway,
   ScriptedStatusGateway? status,
-  AsyncValue<List<ApplicationLocation>>? locations,
+  FakeAttachmentStore? attachments,
   AsyncValue<List<FeedbackArea>>? areas,
   SafeLinkLauncher? linkLauncher,
   String? baseUrl = kFakeBaseUrl,
@@ -78,21 +69,13 @@ List<Override> _overrides({
   statusGatewayProvider.overrideWithValue(
     status ?? ScriptedStatusGateway(const StatusUnavailable('n/a')),
   ),
-  attachmentStoreProvider.overrideWithValue(FakeAttachmentStore()),
+  attachmentStoreProvider.overrideWithValue(
+    attachments ?? FakeAttachmentStore(),
+  ),
   requestsEndpointConfiguredProvider.overrideWithValue(true),
   requestsOriginProvider.overrideWithValue(GremioOrigin.parse(baseUrl)),
   if (linkLauncher != null)
     linkLauncherProvider.overrideWithValue(linkLauncher),
-  applicationLocationsProvider.overrideWith(
-    (Ref ref) async => switch (locations) {
-      AsyncData<List<ApplicationLocation>>(
-        :final List<ApplicationLocation> value,
-      ) =>
-        value,
-      AsyncError<List<ApplicationLocation>>(:final Object error) => throw error,
-      _ => _locations,
-    },
-  ),
   feedbackAreasProvider.overrideWith(
     (Ref ref) async => switch (areas) {
       AsyncData<List<FeedbackArea>>(:final List<FeedbackArea> value) => value,
@@ -101,6 +84,18 @@ List<Override> _overrides({
     },
   ),
 ];
+
+/// A surface tall enough for the whole form to be laid out at once.
+///
+/// The form is a lazy list. On the default 800×600 surface a frozen banner or
+/// a list of rejections pushes the send button below what is built at all, so
+/// a test about what happens *after* sending says how much room it needs —
+/// and gives it back, instead of leaving it to whichever test runs next.
+void _useTallSurface(WidgetTester tester) {
+  tester.view.physicalSize = const Size(800, 2600);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+}
 
 /// The order in which labels appear down the **form**.
 ///
@@ -122,172 +117,6 @@ List<String> _labelOrder(WidgetTester tester, List<String> candidates) {
 }
 
 void main() {
-  group('the finance application form', () {
-    testWidgets('asks for the fields in the documented order', (
-      WidgetTester tester,
-    ) async {
-      tester.view.physicalSize = const Size(430, 2600);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-
-      await pumpScreen(
-        tester,
-        const ApplicationFormScreen(),
-        overrides: _overrides(),
-      );
-      await tester.pumpAndSettle();
-
-      expect(
-        _labelOrder(tester, <String>[
-          'Standort',
-          'Antragsgegenstand',
-          'Antragstellende Person',
-          'Finanzantrag',
-          'Studierendenausweis',
-          'Anlage A',
-          'Anlage B',
-        ]),
-        <String>[
-          'Standort',
-          'Antragsgegenstand',
-          'Antragstellende Person',
-          'Finanzantrag',
-          'Studierendenausweis',
-          'Anlage A',
-          'Anlage B',
-        ],
-      );
-      expectFieldsSpaced(tester);
-    });
-
-    testWidgets('shows none of the invented placeholder fields', (
-      WidgetTester tester,
-    ) async {
-      await pumpScreen(
-        tester,
-        const ApplicationFormScreen(),
-        overrides: _overrides(),
-      );
-      await tester.pumpAndSettle();
-
-      for (final String gone in <String>[
-        'Betrag',
-        'Verwendungszweck',
-        'Kategorie',
-        'Beschreibung',
-        'E-Mail',
-      ]) {
-        expect(find.textContaining(gone), findsNothing, reason: gone);
-      }
-    });
-
-    testWidgets('enforces the 200-character limit in the field itself', (
-      WidgetTester tester,
-    ) async {
-      await pumpScreen(
-        tester,
-        const ApplicationFormScreen(),
-        overrides: _overrides(),
-      );
-      await tester.pumpAndSettle();
-
-      final Iterable<TextField> fields = tester.widgetList<TextField>(
-        find.byType(TextField),
-      );
-      expect(fields, hasLength(2));
-      for (final TextField field in fields) {
-        expect(field.maxLength, 200);
-      }
-    });
-
-    testWidgets('says the card is processed internally only', (
-      WidgetTester tester,
-    ) async {
-      await pumpScreen(
-        tester,
-        const ApplicationFormScreen(),
-        overrides: _overrides(),
-      );
-      await tester.pumpAndSettle();
-
-      expect(find.textContaining('nur intern verarbeitet'), findsOneWidget);
-    });
-
-    testWidgets('offers a retry when the locations cannot be loaded', (
-      WidgetTester tester,
-    ) async {
-      await pumpScreen(
-        tester,
-        const ApplicationFormScreen(),
-        overrides: _overrides(
-          locations: AsyncError<List<ApplicationLocation>>(
-            Exception('offline'),
-            StackTrace.empty,
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      expect(
-        find.text('Die Standorte konnten nicht geladen werden.'),
-        findsOneWidget,
-      );
-      expect(find.text('Erneut laden'), findsOneWidget);
-    });
-
-    testWidgets('says so when no location is available at all', (
-      WidgetTester tester,
-    ) async {
-      await pumpScreen(
-        tester,
-        const ApplicationFormScreen(),
-        overrides: _overrides(
-          locations: const AsyncData<List<ApplicationLocation>>(
-            <ApplicationLocation>[],
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      expect(
-        find.text('Zurzeit steht kein Standort zur Auswahl.'),
-        findsOneWidget,
-      );
-    });
-
-    testWidgets('a failed submission keeps everything the user typed', (
-      WidgetTester tester,
-    ) async {
-      final FlakyRequestStore store = FlakyRequestStore();
-      await pumpScreen(
-        tester,
-        const ApplicationFormScreen(),
-        overrides: _overrides(
-          store: store,
-          gateway: ScriptedRequestGateway(
-            const SubmissionRateLimited(retryAfter: Duration(seconds: 30)),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      await tester.enterText(find.byType(TextField).first, 'Grillabend');
-      await tester.enterText(find.byType(TextField).last, 'Testperson');
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.text('Antrag einreichen'));
-      await tester.pumpAndSettle();
-
-      // Still on screen, still filled in.
-      expect(find.text('Grillabend'), findsOneWidget);
-      expect(find.text('Testperson'), findsOneWidget);
-      expect(
-        (store.drafts.single as FinanceApplicationDraft).title,
-        'Grillabend',
-      );
-    });
-  });
-
   group('the feedback form', () {
     testWidgets('asks for area, optional name and text, in that order', (
       WidgetTester tester,
@@ -404,6 +233,7 @@ void main() {
     testWidgets('an expired key offers a deliberate way on (E-05)', (
       WidgetTester tester,
     ) async {
+      _useTallSurface(tester);
       // A frozen feedback whose idempotency key outlived the server's 30 days
       // used to be a dead end: every field locked, no way to send it.
       final FeedbackDraft base = FeedbackDraft(
@@ -472,6 +302,7 @@ void main() {
     testWidgets('a clear refusal of a frozen draft offers a way out', (
       WidgetTester tester,
     ) async {
+      _useTallSurface(tester);
       // The replay was refused outright (here: 404, the area is gone). The
       // banner says "choose another one" — impossible while every field stays
       // frozen, and deleting the draft was the only exit.
@@ -562,6 +393,7 @@ void main() {
     testWidgets('a rejected submission keeps the text', (
       WidgetTester tester,
     ) async {
+      _useTallSurface(tester);
       await pumpScreen(
         tester,
         const FeedbackFormScreen(),
@@ -584,6 +416,7 @@ void main() {
     testWidgets('external rejection text never bypasses localization', (
       WidgetTester tester,
     ) async {
+      _useTallSurface(tester);
       await pumpScreen(
         tester,
         const FeedbackFormScreen(),
@@ -623,77 +456,10 @@ void main() {
   });
 
   group('a submission in flight (E-01, VE-N02)', () {
-    FinanceApplicationDraft completeApplication() => FinanceApplicationDraft(
-      id: 'draft-app',
-      createdAt: _now,
-      updatedAt: _now,
-      idempotencyKey: '550e8400-e29b-41d4-a716-446655440000',
-      locationId: 1,
-      title: 'Grillabend',
-      applicant: 'Testperson',
-      files: const <ApplicationFileSlot, RequestAttachment>{
-        ApplicationFileSlot.financeRequest: RequestAttachment(
-          fileName: 'antrag.pdf',
-          path: 'fake-antrag',
-          sizeBytes: 3,
-        ),
-        ApplicationFileSlot.studentCard: RequestAttachment(
-          fileName: 'ausweis.pdf',
-          path: 'fake-ausweis',
-          sizeBytes: 3,
-        ),
-      },
-    );
-
-    testWidgets('locks every field and file slot while uploading', (
+    testWidgets('locks the feedback form while sending', (
       WidgetTester tester,
     ) async {
-      final FlakyRequestStore store = FlakyRequestStore()
-        ..drafts = <RequestDraft>[completeApplication()];
-      final ScriptedRequestGateway gateway = ScriptedRequestGateway(
-        const SubmissionOutcomeUnknown('transport'),
-      )..gate = Completer<void>();
-      await pumpScreen(
-        tester,
-        const ApplicationFormScreen(draftId: 'draft-app'),
-        overrides: _overrides(store: store, gateway: gateway),
-      );
-      await tester.pumpAndSettle();
-
-      final Finder send = find.text('Antrag einreichen');
-      await tester.ensureVisible(send);
-      await tester.tap(send);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Verbindlich absenden'));
-      // Not pumpAndSettle: the upload spinner never settles.
-      for (int i = 0; i < 6; i++) {
-        await tester.pump(const Duration(milliseconds: 300));
-      }
-      expect(gateway.keysUsed, hasLength(1));
-
-      // Replacing or removing a file now would delete the bytes on the wire.
-      expect(
-        tester
-            .widgetList<FileSlotField>(find.byType(FileSlotField))
-            .every((FileSlotField slot) => !slot.enabled),
-        isTrue,
-      );
-      expect(
-        tester
-            .widgetList<TextField>(find.byType(TextField))
-            .every((TextField field) => field.enabled == false),
-        isTrue,
-      );
-
-      gateway.gate!.complete();
-      await tester.pumpAndSettle();
-      // An unclear outcome keeps it locked — as a frozen draft now.
-      expect(find.text('Ausgang unklar'), findsWidgets);
-    });
-
-    testWidgets('locks the feedback form while uploading', (
-      WidgetTester tester,
-    ) async {
+      _useTallSurface(tester);
       final FlakyRequestStore store = FlakyRequestStore()
         ..drafts = <RequestDraft>[
           FeedbackDraft(
@@ -740,11 +506,20 @@ void main() {
       expect(find.text('Wird übermittelt …'), findsNothing);
     });
 
-    testWidgets('the list marks a running upload and keeps it', (
+    testWidgets('the list marks a running submission and keeps it', (
       WidgetTester tester,
     ) async {
       final FlakyRequestStore store = FlakyRequestStore()
-        ..drafts = <RequestDraft>[completeApplication()];
+        ..drafts = <RequestDraft>[
+          FeedbackDraft(
+            id: 'draft-fb',
+            createdAt: _now,
+            updatedAt: _now,
+            idempotencyKey: '550e8400-e29b-41d4-a716-446655440000',
+            areaId: 1,
+            feedback: 'Mein Hinweis',
+          ),
+        ];
       final ProviderContainer container = await pumpScreen(
         tester,
         const RequestsScreen(),
@@ -752,8 +527,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // The form was left while its upload kept running.
-      container.read(requestsInFlightProvider.notifier).start('draft-app');
+      // The form was left while its request kept running.
+      container.read(requestsInFlightProvider.notifier).start('draft-fb');
       await tester.pumpAndSettle();
 
       expect(find.text('Wird übermittelt …'), findsOneWidget);
@@ -761,6 +536,87 @@ void main() {
         find.widgetWithIcon(IconButton, AppIcons.delete_outline),
       );
       expect(delete.onPressed, isNull);
+    });
+  });
+
+  // New finance applications are filed in the browser (AGENTS.md §2). A draft
+  // an earlier version stored is still on the device — with the copy of a
+  // student card beside it — and the list is the only place to get rid of it.
+  group('an application draft of an earlier version', () {
+    (FlakyRequestStore, FakeAttachmentStore) stored() {
+      final FakeAttachmentStore attachments = FakeAttachmentStore();
+      final FlakyRequestStore store = FlakyRequestStore()
+        ..drafts = <RequestDraft>[
+          FinanceApplicationDraft(
+            id: 'draft-app',
+            createdAt: _now,
+            updatedAt: _now,
+            idempotencyKey: '550e8400-e29b-41d4-a716-446655440000',
+            locationId: 1,
+            title: 'Grillabend',
+            applicant: 'Testperson',
+            files: <ApplicationFileSlot, RequestAttachment>{
+              ApplicationFileSlot.financeRequest: attachments.seed(
+                'antrag.pdf',
+                <int>[1, 2, 3],
+              ),
+              ApplicationFileSlot.studentCard: attachments.seed(
+                'ausweis.pdf',
+                <int>[4, 5, 6],
+              ),
+            },
+          ),
+        ];
+      return (store, attachments);
+    }
+
+    testWidgets('is listed under its subject, without a form to open', (
+      WidgetTester tester,
+    ) async {
+      final (store, attachments) = stored();
+      await pumpScreen(
+        tester,
+        const RequestsScreen(),
+        overrides: _overrides(store: store, attachments: attachments),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Grillabend'), findsOneWidget);
+      final ListTile tile = tester.widget<ListTile>(
+        find.widgetWithText(ListTile, 'Grillabend'),
+      );
+      expect(tile.onTap, isNull, reason: 'there is no form for it any more');
+      // Neither the applicant nor a file name is put on the list.
+      expect(find.textContaining('Testperson'), findsNothing);
+      expect(find.textContaining('ausweis'), findsNothing);
+    });
+
+    testWidgets('can be deleted, and its stored files go with it', (
+      WidgetTester tester,
+    ) async {
+      final (store, attachments) = stored();
+      await pumpScreen(
+        tester,
+        const RequestsScreen(),
+        overrides: _overrides(store: store, attachments: attachments),
+      );
+      await tester.pumpAndSettle();
+      expect(attachments.entries, hasLength(2));
+
+      await tester.tap(
+        find.widgetWithIcon(IconButton, AppIcons.delete_outline),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Entwurf löschen'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Grillabend'), findsNothing);
+      expect(store.drafts, isEmpty);
+      expect(
+        attachments.entries,
+        isEmpty,
+        reason: 'the copy of the student card must not stay behind',
+      );
     });
   });
 

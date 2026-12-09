@@ -376,8 +376,8 @@ class _DraftTile extends ConsumerWidget {
       FinanceApplicationDraft(:final String title) => title,
       FeedbackDraft(:final String feedback) => feedback,
     };
-    // VE-N02: a draft whose upload is still running (the form may have been
-    // left meanwhile) says so and cannot be deleted from under it.
+    // VE-N02: a draft whose submission is still running (the form may have
+    // been left meanwhile) says so and cannot be deleted from under it.
     final bool inFlight = ref
         .watch(requestsInFlightProvider)
         .contains(draft.id);

@@ -4,7 +4,9 @@ Neue Finanzanträge werden im [Antragsportal der Studierendenschaft](https://ant
 gestellt. Die App öffnet das Portal im Browser, und zwar die Wurzel der aus `REQUESTS_BASE_URL`
 konfigurierten Origin; ohne gültige HTTPS-Origin zeigt sie den Button nicht an. Für Feedback spricht die App direkt mit der
 öffentlichen Gremio-API. Bestehende lokale Vorgänge samt geschützten Statuslinks sind weiterhin
-in der Übersicht verfügbar.
+in der Übersicht verfügbar. Antragsentwürfe, die eine frühere App-Version gespeichert hat, bleiben
+dort sichtbar und löschbar; öffnen, bearbeiten oder einreichen lassen sie sich in der App nicht mehr
+(§8).
 
 ## 1. Feedback direkt vom Gerät
 
@@ -82,8 +84,8 @@ angekommen ist. Dann gilt:
 - „Als neuen Vorgang senden“ ist diese Freigabe: Erst nach Bestätigung wird der Entwurf aufgetaut und
   bekommt dabei einen **neuen** Schlüssel. Der alte gehört zu einem Versuch, der bereits ein Vorgang
   geworden sein kann; ein geänderter Entwurf unter ihm bekäme nur `409`.
-- Wird abgebrochen, **bevor** die Anfrage abgeschickt wurde, oder lassen sich die verschlüsselten
-  Anhänge nicht lesen, ist nichts gesendet worden: Der Entwurf wird **nicht** eingefroren.
+- Wird abgebrochen, **bevor** die Anfrage abgeschickt wurde, ist nichts gesendet worden: Der Entwurf
+  wird **nicht** eingefroren.
 
 ## 5. Erfolgreiche Einreichungen
 
@@ -93,8 +95,7 @@ Die Antwort enthält `statusUrl`, `receiptPdfUrl` und optional `number`. Danach 
    gehören.
 2. Vorgang **verschlüsselt speichern**.
 3. Erst dann den Entwurf entfernen.
-4. Erst dann die lokalen Anhänge löschen.
-5. Sofort versuchen, den Status zu laden; scheitert das, bleibt die Einreichung trotzdem gespeichert.
+4. Sofort versuchen, den Status zu laden; scheitert das, bleibt die Einreichung trotzdem gespeichert.
 
 Scheitert Schritt 2, bleibt der Entwurf **mit seinem Schlüssel** erhalten und die App sagt deutlich,
 dass der Vorgang existiert, der Zugang aber verloren gehen könnte. Der Entwurf wird dabei
@@ -108,17 +109,17 @@ einem Timeout eingefroren.
 
 Vor dem Senden prüft die App, ob die gespeicherten Vorgänge lesbar sind. Ist das nicht der Fall,
 wird **nichts** gesendet — sonst ginge der Statuslink der Antwort mangels Speicherziel verloren.
-Solange ein Entwurf gesendet wird, lässt er sich weder ändern noch löschen, seine Dateien nicht
-ersetzen und kein zweiter Versand starten — auch nicht aus einer zweiten Instanz des Formulars; die
-Liste kennzeichnet ihn als „Wird übermittelt …“.
+Solange ein Entwurf gesendet wird, lässt er sich weder ändern noch löschen und kein zweiter Versand
+starten — auch nicht aus einer zweiten Instanz des Formulars; die Liste kennzeichnet ihn als
+„Wird übermittelt …“.
 
 Werden die lokalen Antragsdaten gelöscht, während ein Versand läuft, wird dieser abgebrochen und sein
 Ergebnis verworfen: Weder ein Statuslink noch ein eingefrorener Entwurf wird in den gerade geleerten
 Speicher zurückgeschrieben. Dasselbe gilt für eine Statusabfrage, die beim Löschen noch unterwegs ist:
 Der gelöschte Speicher bleibt versiegelt, die App arbeitet danach mit einem neuen weiter, und eine
 vorher begonnene Aktualisierung der Fallnummer oder des Titels schreibt und zeigt nichts mehr.
-Der Dateispeicher für Anhänge wird ebenso versiegelt: Eine Datei, die beim Löschen noch eingelesen
-wird, legt den Speicher nicht neu an und hinterlässt keinen Teil einer Ausweiskopie.
+Der Dateispeicher mit den Anhängen früherer Antragsentwürfe wird ebenso versiegelt: Ein Entwurf, der
+im selben Moment gelöscht wird, legt den Speicher nicht neu an.
 
 ## 6. Der Statuslink ist ein Bearer-Credential
 
@@ -171,10 +172,10 @@ daraus eine Löschung abzuleiten würde einen Vorgang unerreichbar machen.
 
 ## 8. Lokale Speicherung
 
-| Was                                              | Wo                                         |
-| ------------------------------------------------ | ------------------------------------------ |
-| Entwürfe, Idempotenzdaten, eingereichte Vorgänge | `EncryptedBox` `campus_requests_secure_v1` |
-| Anhänge (inkl. Studierendenausweis)              | `EncryptedBox` `campus_request_files_v1`   |
+| Was                                                          | Wo                                         |
+| ------------------------------------------------------------ | ------------------------------------------ |
+| Entwürfe, Idempotenzdaten, eingereichte Vorgänge             | `EncryptedBox` `campus_requests_secure_v1` |
+| Anhänge früherer Antragsentwürfe (inkl. Studierendenausweis) | `EncryptedBox` `campus_request_files_v1`   |
 
 Der AES-Schlüssel liegt ausschließlich im Keychain/Keystore. **Nichts** davon landet in
 SharedPreferences oder einer unverschlüsselten Hive-Box.
@@ -184,19 +185,16 @@ nicht dekodieren, zeigt die App einen Fehler mit „Erneut laden“ und schreibt
 würde der nächste Schreibvorgang alle Statuslinks überschreiben. Eine Box, die ihr gültiger
 Schlüssel nicht öffnen kann, wird für diese Daten nicht wie ein Cache gelöscht, sondern bleibt bis
 zum nächsten Versuch oder zur ausdrücklichen Löschung liegen. Das gilt für **beide** Boxen, also
-auch für die Anhänge mit dem Studierendenausweis. Ein Anhang, dessen Box sich nicht lesen lässt,
-gilt nicht als fehlende Datei: Gesendet wird nichts, und die App meldet einen Speicherfehler statt
-eines Fehlers am Dateifeld. Einzelne Einträge, die dieser Build nicht versteht, werden bei jedem
-Schreiben unverändert mitgeführt. Lässt sich eine Änderung, ein Löschen oder das Entfernen eines
+auch für die Anhänge mit dem Studierendenausweis. Einzelne Einträge, die dieser Build nicht
+versteht, werden bei jedem Schreiben unverändert mitgeführt. Lässt sich eine Änderung, ein Löschen oder das Entfernen eines
 Vorgangs nicht speichern, sagt die App das.
 
-Die Dateigröße wird über die Picker-Metadaten geprüft, **bevor** Inhalt gelesen wird. Neue Anhänge
-werden in verschlüsselten Blöcken von 256 KiB abgelegt und beim Multipart-Upload blockweise wieder
-entschlüsselt; Einzel-, Anzahl- und Gesamtbudget werden vor und während dieses Pfads erneut geprüft.
-Es entsteht zu **keinem** Zeitpunkt eine entschlüsselte Datei auf der Platte, also auch keine, die
-ein Absturz zurücklassen könnte. Die Originaldatei der Person wird nie verändert oder gelöscht.
-Bereits vorhandene Ganzdatei-Einträge der ersten verschlüsselten Fassung bleiben lesbar und werden
-beim nächsten Ersetzen automatisch im Blockformat gespeichert.
+**Anhänge werden nur noch entfernt.** Die App legt keine Anhänge mehr an und liest keine mehr, weil
+neue Finanzanträge im Browser gestellt werden. Antragsentwürfe einer früheren App-Version bleiben
+gespeichert, werden beim Schreiben anderer Entwürfe unverändert mitgeführt und stehen in der Liste
+unter ihrem Betreff. Dort lassen sie sich löschen; dabei werden ihre verschlüsselt abgelegten Dateien
+mit entfernt — in beiden Ablageformen, die es gab: ein Eintrag je Datei oder ein Metadateneintrag mit
+nummerierten Blöcken. Die Originaldatei der Person hat die App nie verändert oder gelöscht.
 
 **Migration:** Entwürfe der ersten Fassung lagen in einer Klartext-Box (`campus_requests_v1`). Sie
 werden gelesen, verschlüsselt geschrieben, zurückgelesen — und **erst dann** wird die alte Box von der
@@ -246,7 +244,7 @@ Serverseitige `issues` werden über ihre `field`-Werte den echten Formularfelder
 angezeigt. Ein Feldname, den dieser Build nicht kennt, wird zusätzlich als allgemeine Meldung gezeigt
 statt verworfen.
 
-**Keine Eingabe und keine Datei geht durch einen Fehler verloren.** Nach Validierungs-, Netzwerk-,
+**Keine Eingabe geht durch einen Fehler verloren.** Nach Validierungs-, Netzwerk-,
 Server- oder Rate-Limit-Fehlern bleibt das Formular vollständig erhalten.
 
 ## 12. Offene Grenzen der Schnittstelle

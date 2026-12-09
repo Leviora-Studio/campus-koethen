@@ -97,9 +97,7 @@ class MailFilePickCancelled extends MailFilePickResult {
 ///
 /// Wrapped behind a port (rather than the compose screen calling
 /// `file_selector` directly) so widget tests never open a real OS dialog —
-/// see [mailAttachmentPickerProvider] and its test override, analogous to how
-/// `AttachmentPicker` (`features/requests/data/attachment_picker.dart`) is
-/// already wrapped for the same reason.
+/// see [mailAttachmentPickerProvider] and its test override.
 abstract interface class MailAttachmentPicker {
   Future<MailFilePickResult> pickFiles();
 }

@@ -1,7 +1,7 @@
 // Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
-/// The two submission types, their limits, and what survives a version change.
+/// The feedback draft, its limits, and what survives a version change.
 library;
 
 import 'package:campus_koethen/features/requests/domain/application_files.dart';
@@ -15,33 +15,26 @@ import '../../support/fake_gremio.dart';
 
 final DateTime _now = DateTime(2026, 8, 6, 12);
 
-FinanceApplicationDraft _application({
-  int? locationId = 1,
-  String title = 'Grillabend am FB5',
-  String applicant = 'Testperson',
-  Map<ApplicationFileSlot, RequestAttachment>? files,
-}) => FinanceApplicationDraft(
+FinanceApplicationDraft _application() => FinanceApplicationDraft(
   id: 'draft-1',
   createdAt: _now,
   updatedAt: _now,
   idempotencyKey: '550e8400-e29b-41d4-a716-446655440000',
-  locationId: locationId,
-  title: title,
-  applicant: applicant,
-  files:
-      files ??
-      <ApplicationFileSlot, RequestAttachment>{
-        ApplicationFileSlot.financeRequest: const RequestAttachment(
-          fileName: 'antrag.pdf',
-          path: 'a',
-          sizeBytes: 100,
-        ),
-        ApplicationFileSlot.studentCard: const RequestAttachment(
-          fileName: 'ausweis.png',
-          path: 'b',
-          sizeBytes: 100,
-        ),
-      },
+  locationId: 1,
+  title: 'Grillabend am FB5',
+  applicant: 'Testperson',
+  files: <ApplicationFileSlot, RequestAttachment>{
+    ApplicationFileSlot.financeRequest: const RequestAttachment(
+      fileName: 'antrag.pdf',
+      path: 'a',
+      sizeBytes: 100,
+    ),
+    ApplicationFileSlot.studentCard: const RequestAttachment(
+      fileName: 'ausweis.png',
+      path: 'b',
+      sizeBytes: 100,
+    ),
+  },
 );
 
 FeedbackDraft _feedback({
@@ -59,150 +52,55 @@ FeedbackDraft _feedback({
 );
 
 void main() {
-  group('the application draft', () {
-    test('holds exactly the fields the endpoint takes', () {
-      final Map<String, dynamic> json = _application().toJson();
-
-      expect(
-        json.keys,
-        containsAll(<String>['locationId', 'title', 'applicant']),
+  // New finance applications are filed in the browser (AGENTS.md §2). What
+  // an earlier version stored is still read, listed and deleted — and written
+  // back whenever any other draft changes, because the store saves the whole
+  // list.
+  group('an application draft of an earlier version', () {
+    test('writes itself back with everything it was read with', () {
+      final FinanceApplicationDraft original = FinanceApplicationDraft(
+        id: 'draft-1',
+        createdAt: _now,
+        updatedAt: _now.add(const Duration(hours: 1)),
+        idempotencyKey: '550e8400-e29b-41d4-a716-446655440000',
+        pending: PendingSubmission(firstAttemptAt: _now, fingerprint: 'sent'),
+        locationId: 3,
+        title: 'Grillabend am FB5',
+        applicant: 'Testperson',
+        files: _application().files,
       );
-      // Everything the placeholder version invented is gone. Keeping any of it
-      // would preserve the illusion that it is going to be sent.
-      for (final String obsolete in <String>[
-        'category',
-        'amount',
-        'currency',
-        'purpose',
-        'description',
-        'contactName',
-        'contactEmail',
-      ]) {
-        expect(json.containsKey(obsolete), isFalse, reason: obsolete);
+
+      final RequestDraft? restored = RequestDraft.fromJson(original.toJson());
+
+      expect(restored, isA<FinanceApplicationDraft>());
+      final FinanceApplicationDraft draft =
+          restored! as FinanceApplicationDraft;
+      expect(draft.id, original.id);
+      expect(draft.createdAt, original.createdAt);
+      expect(draft.updatedAt, original.updatedAt);
+      expect(draft.idempotencyKey, original.idempotencyKey);
+      expect(draft.pending!.firstAttemptAt, _now);
+      expect(draft.pending!.fingerprint, 'sent');
+      expect(draft.isFrozen, isTrue);
+      expect(draft.locationId, 3);
+      expect(draft.title, 'Grillabend am FB5');
+      expect(draft.applicant, 'Testperson');
+      // The references are what a delete needs to find the stored files.
+      expect(draft.files, original.files);
+      expect(draft.files[ApplicationFileSlot.studentCard]!.sizeBytes, 100);
+      expect(draft.toJson(), original.toJson());
+    });
+
+    test('keeps a file under the slot name it was stored with', () {
+      for (final ApplicationFileSlot slot in ApplicationFileSlot.values) {
+        expect(ApplicationFileSlot.fromStorage(slot.field), slot);
       }
-    });
-
-    test('accepts a complete application', () {
-      expect(RequestValidation.validate(_application()).isValid, isTrue);
-    });
-
-    test('requires location, subject, applicant and both files', () {
-      final RequestValidation result = RequestValidation.validate(
-        _application(
-          locationId: null,
-          title: '  ',
-          applicant: '',
-          files: const <ApplicationFileSlot, RequestAttachment>{},
-        ),
-      );
-
       expect(
-        result.errorFor(RequestField.location),
-        RequestFieldError.locationMissing,
+        ApplicationFileSlot.values.map((ApplicationFileSlot s) => s.field),
+        <String>['finance_request', 'student_card', 'annex_a', 'annex_b'],
+        reason: 'the storage keys of drafts already on devices',
       );
-      expect(
-        result.errorFor(RequestField.title),
-        RequestFieldError.titleMissing,
-      );
-      expect(
-        result.errorFor(RequestField.applicant),
-        RequestFieldError.applicantMissing,
-      );
-      expect(
-        result.errorFor(RequestField.financeRequestFile),
-        RequestFieldError.requiredFileMissing,
-      );
-      expect(
-        result.errorFor(RequestField.studentCardFile),
-        RequestFieldError.requiredFileMissing,
-      );
-      // The annexes are optional and must not be demanded.
-      expect(result.errorFor(RequestField.annexAFile), isNull);
-      expect(result.errorFor(RequestField.annexBFile), isNull);
-    });
-
-    test('caps subject and applicant at 200 characters', () {
-      final String long = 'x' * 201;
-      final RequestValidation result = RequestValidation.validate(
-        _application(title: long, applicant: long),
-      );
-
-      expect(
-        result.errorFor(RequestField.title),
-        RequestFieldError.titleTooLong,
-      );
-      expect(
-        result.errorFor(RequestField.applicant),
-        RequestFieldError.applicantTooLong,
-      );
-      expect(
-        RequestValidation.validate(
-          _application(title: 'x' * 200, applicant: 'y' * 200),
-        ).isValid,
-        isTrue,
-        reason: 'exactly 200 is still allowed',
-      );
-    });
-
-    test('refuses a file of the wrong type in a slot', () {
-      final RequestValidation result = RequestValidation.validate(
-        _application(
-          files: <ApplicationFileSlot, RequestAttachment>{
-            // The finance request is PDF only — a photo does not belong here.
-            ApplicationFileSlot.financeRequest: const RequestAttachment(
-              fileName: 'antrag.png',
-              path: 'a',
-              sizeBytes: 10,
-            ),
-            ApplicationFileSlot.studentCard: const RequestAttachment(
-              fileName: 'ausweis.pdf',
-              path: 'b',
-              sizeBytes: 10,
-            ),
-          },
-        ),
-      );
-
-      expect(
-        result.errorFor(RequestField.financeRequestFile),
-        RequestFieldError.fileWrongType,
-      );
-      expect(result.errorFor(RequestField.studentCardFile), isNull);
-    });
-
-    test('refuses a file over 25 MB', () {
-      const int overLimit = 25 * 1024 * 1024 + 1;
-      final RequestValidation result = RequestValidation.validate(
-        _application(
-          files: <ApplicationFileSlot, RequestAttachment>{
-            ApplicationFileSlot.financeRequest: const RequestAttachment(
-              fileName: 'antrag.pdf',
-              path: 'a',
-              sizeBytes: overLimit,
-            ),
-            ApplicationFileSlot.studentCard: const RequestAttachment(
-              fileName: 'ausweis.pdf',
-              path: 'b',
-              sizeBytes: 10,
-            ),
-          },
-        ),
-      );
-
-      expect(
-        result.errorFor(RequestField.financeRequestFile),
-        RequestFieldError.fileTooLarge,
-      );
-    });
-
-    test('the student card takes PDF, PNG and JPEG', () {
-      const ApplicationFileSlot card = ApplicationFileSlot.studentCard;
-      expect(card.accepts('a.pdf'), isTrue);
-      expect(card.accepts('a.png'), isTrue);
-      expect(card.accepts('a.jpg'), isTrue);
-      expect(card.accepts('a.jpeg'), isTrue);
-      expect(card.accepts('a.docx'), isFalse);
-      expect(card.contentTypeFor('a.jpeg'), 'image/jpeg');
+      expect(ApplicationFileSlot.fromStorage('somethingElse'), isNull);
     });
   });
 
@@ -238,27 +136,21 @@ void main() {
 
     test('counts user-perceived characters like the text field does', () {
       // `TextField.maxLength` counts grapheme clusters. Counting UTF-16 units
-      // here flagged a title the field itself had accepted as too long.
+      // here flagged a name the field itself had accepted as too long.
       const String emoji = '\u{1F389}';
-      final String title = emoji * 200;
-      expect(title.length, 400, reason: 'two UTF-16 units each');
+      final String name = emoji * 200;
+      expect(name.length, 400, reason: 'two UTF-16 units each');
 
       expect(
         RequestValidation.validate(
-          _application(title: title, applicant: emoji * 200),
+          _feedback(submitterName: name, feedback: emoji * 10000),
         ).isValid,
         isTrue,
       );
       expect(
-        RequestValidation.validate(
-          _feedback(submitterName: emoji * 200, feedback: emoji * 10000),
-        ).isValid,
-        isTrue,
-      );
-      expect(
-        RequestValidation.validate(_application(title: emoji * 201))
-            .errorFor(RequestField.title),
-        RequestFieldError.titleTooLong,
+        RequestValidation.validate(_feedback(submitterName: emoji * 201))
+            .errorFor(RequestField.submitterName),
+        RequestFieldError.submitterNameTooLong,
       );
     });
 
@@ -284,18 +176,18 @@ void main() {
 
   group('server-side issues', () {
     test('map onto the real form fields by their wire names', () {
-      expect(RequestField.fromWire('title'), RequestField.title);
-      expect(RequestField.fromWire('applicant'), RequestField.applicant);
-      expect(RequestField.fromWire('locationId'), RequestField.location);
       expect(RequestField.fromWire('areaId'), RequestField.area);
-      expect(RequestField.fromWire('feedback'), RequestField.feedback);
       expect(
-        RequestField.fromWire('finance_request'),
-        RequestField.financeRequestFile,
+        RequestField.fromWire('submitterName'),
+        RequestField.submitterName,
       );
+      expect(RequestField.fromWire('feedback'), RequestField.feedback);
       // A field this build does not know is reported as unmapped rather than
-      // silently swallowed.
+      // silently swallowed — the fields of the application form, which the
+      // app no longer has, included.
       expect(RequestField.fromWire('somethingNew'), isNull);
+      expect(RequestField.fromWire('title'), isNull);
+      expect(RequestField.fromWire('student_card'), isNull);
     });
   });
 
@@ -330,7 +222,7 @@ void main() {
       expect(draft.title, 'Alter Antrag');
       expect(draft.applicant, 'Testperson');
       expect(draft.locationId, 3);
-      expect(draft.fileFor(ApplicationFileSlot.financeRequest), isNotNull);
+      expect(draft.files[ApplicationFileSlot.financeRequest]!.path, 'x');
       // And nothing obsolete comes back out.
       expect(draft.toJson().containsKey('amount'), isFalse);
     });
@@ -380,17 +272,17 @@ void main() {
     });
 
     test('the fingerprint changes when any sent value changes', () {
-      final String base = _application().payloadFingerprint;
+      final String base = _feedback().payloadFingerprint;
 
-      expect(_application(title: 'Anderes').payloadFingerprint, isNot(base));
-      expect(_application(locationId: 2).payloadFingerprint, isNot(base));
+      expect(_feedback(feedback: 'Anderes').payloadFingerprint, isNot(base));
+      expect(_feedback(areaId: 2).payloadFingerprint, isNot(base));
       expect(
-        _application(applicant: 'Andere Person').payloadFingerprint,
+        _feedback(submitterName: 'Andere Person').payloadFingerprint,
         isNot(base),
       );
       // And not when something that is never sent changes.
       expect(
-        _application().copyWith(updatedAt: DateTime(2027)).payloadFingerprint,
+        _feedback().copyWith(updatedAt: DateTime(2027)).payloadFingerprint,
         base,
       );
     });

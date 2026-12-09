@@ -45,8 +45,9 @@ Inhalte erhalten (siehe [`../AGENTS.md`](../AGENTS.md) §2).
 
 Mail, Prüfungsportale, Moodle und Nextcloud sind nutzerauthentifiziert. Der Antragsdienst ist es
 **nicht** — ausschlaggebend ist der
-Inhalt: Eine Einreichung trägt den Namen der antragstellenden Person und eine Kopie des
-Studierendenausweises. Genau solche Daten sollen kein Campi-Anhalt-Backend erreichen.
+Inhalt: Feedback kann einen Namen und persönliche Angaben tragen, und der Statuslink eines Vorgangs
+ist ein Geheimnis. Genau solche Daten sollen kein Campi-Anhalt-Backend erreichen. Neue Finanzanträge
+stellt die Person im Browser; die App sendet dafür nichts.
 
 Details in §7. Für sie gilt umgekehrt: **kein** Backend darf sie jemals abrufen.
 
@@ -505,9 +506,10 @@ Bearer-Credential** — er ist der einzige Zugang zum Vorgang, wird verschlüsse
 **niemals** geloggt, gemeldet, geteilt oder als Route beziehungsweise Query-Parameter verwendet.
 Quittungs- und Dokument-Links tragen denselben Token und werden genauso behandelt. Der Statusabruf
 ist deshalb ein `POST` mit dem Link im JSON-Body und ohne Idempotenzschlüssel; er antwortet
-`Cache-Control: no-store`, weshalb Statusantworten nur im Arbeitsspeicher gehalten werden. Entwürfe,
-Anhänge — einschließlich des Studierendenausweises — und Ergebnis bleiben verschlüsselt auf dem
-Gerät. Ein `400` oder `404` löscht **nie** einen lokal gespeicherten Vorgang.
+`Cache-Control: no-store`, weshalb Statusantworten nur im Arbeitsspeicher gehalten werden. Entwürfe
+und Ergebnis bleiben verschlüsselt auf dem Gerät. Dasselbe gilt für die Anhänge von Antragsentwürfen
+einer früheren App-Version — einschließlich der Kopie des Studierendenausweises —, die sich dort nur
+noch löschen lassen. Ein `400` oder `404` löscht **nie** einen lokal gespeicherten Vorgang.
 Details: [requests.md](requests.md).
 
 **Bekannte Fragilität:** Weder HIS-QIS noch HISinOne bieten eine JSON-API — das gilt für den

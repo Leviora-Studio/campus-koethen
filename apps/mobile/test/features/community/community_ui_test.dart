@@ -42,7 +42,6 @@ import 'package:campus_koethen/features/community/presentation/chat_list_view.da
 import 'package:campus_koethen/app/app_routes.dart';
 import 'package:campus_koethen/features/community/presentation/talk_chat_screen.dart';
 import 'package:campus_koethen/features/requests/application/requests_providers.dart';
-import 'package:campus_koethen/features/requests/data/attachment_picker.dart';
 import 'package:campus_koethen/features/requests/domain/feedback_area.dart';
 import 'package:campus_koethen/features/requests/domain/gremio_origin.dart';
 import 'package:campus_koethen/features/requests/presentation/feedback_form_screen.dart';

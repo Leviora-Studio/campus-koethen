@@ -68,10 +68,11 @@ Besonderheiten, die aus dem Diagramm allein nicht hervorgehen:
 
 - Der **Notenspiegel** ermittelt HISinOne oder HIS-QIS beim Einrichten. Bestehende Konten
   bleiben auf ihrem Portal mit einer getrennten Host-Policy ([grades.md](grades.md)).
-- Die **Antragstellung** ist als einzige der sechs **nicht nutzerauthentifiziert**. Ausschlaggebend
-  ist hier der Inhalt statt der Anmeldung: eine Einreichung trägt den Namen der antragstellenden
-  Person und eine **Kopie des Studierendenausweises**. Der zurückgegebene **Statuslink ist ein
-  Geheimnis** und der einzige Zugang zum Vorgang ([requests.md](requests.md)).
+- Der **Antrags- und Feedbackdienst** ist als einziger der sechs **nicht nutzerauthentifiziert**.
+  Ausschlaggebend ist hier der Inhalt statt der Anmeldung: Feedback kann einen Namen und persönliche
+  Angaben im Text tragen. Der zurückgegebene **Statuslink ist ein Geheimnis** und der einzige Zugang
+  zum Vorgang. Neue Finanzanträge stellt die Person im Browser; die App sendet dafür nichts
+  ([requests.md](requests.md)).
 - **Nextcloud** übernimmt das zentrale Hochschulpasswort nicht. Die App startet Login Flow v2 im
   Systembrowser und speichert nur das danach ausgegebene, widerrufbare App-Passwort im
   Keychain/Keystore. Dateien und Verzeichnislisten bleiben ohne Offline-Cache im Arbeitsspeicher
@@ -333,10 +334,10 @@ Bedrohungsmodell, Sicherheitszusagen und manueller Testcheckliste.
 | Anträge/Feedback | `REQUESTS_BASE_URL` (Build-Environment, **nie** Quellcode-Konstante, **muss** HTTPS sein)                                                                                                                                                                                                                                                 | HTTPS, öffentliche JSON-API                         | Feedback einreichen und Status bestehender Vorgänge per `POST` abrufen. Finanzanträge öffnen im Browser; Entwürfe und Statuslink bleiben auf dem Gerät                                                                                                                                                                                                                                                                                                                 | [requests.md](requests.md)         |
 
 Der Antragsdienst ist **nicht nutzerauthentifiziert**. Er steht hier trotzdem, weil die Begründung
-dieselbe ist wie bei den übrigen Direktdiensten: die Einreichung trägt den Namen der antragstellenden Person
-und eine Kopie des Studierendenausweises, und genau solche Daten sollen kein Campi-Anhalt-Backend
-erreichen. Es gibt hier keine Sitzung zum Beenden — der entsprechende Weg heißt daher „lokale Daten
-löschen" und nicht „abmelden".
+dieselbe ist wie bei den übrigen Direktdiensten: Feedback kann einen Namen und persönliche Angaben
+tragen, und der Statuslink eines Vorgangs ist ein Geheimnis — genau solche Daten sollen kein
+Campi-Anhalt-Backend erreichen. Es gibt hier keine Sitzung zum Beenden — der entsprechende Weg heißt
+daher „lokale Daten löschen" und nicht „abmelden".
 
 Die Mensakartenprüfung startet erst nach einer Aktion in der App. Android nutzt
 ISO-DEP und iOS Core NFC im Vordergrund. Von der letzten erfolgreichen Lesung
@@ -481,7 +482,7 @@ Durchgehende Regeln:
 | Talk-Unterhaltungen, letzte Nachrichten, lokale Chat-Ordner, gemeldete Hinweis-IDs | verschlüsselte `hive_ce`-Box `campus_talk_cache_v1` (Schlüssel `talk.cache.key.v1`)                  |
 | E-Mail-Kopfzeilen, begrenzte Inhalte, Adress-/Suchindex, optionale Anhänge         | verschlüsselte `hive_ce`-Box (Retention: 500 Header, 200 Bodies, 100 MiB)                            |
 | Antragsentwürfe, eingereichte Vorgänge, **Statuslinks**                            | verschlüsselte `hive_ce`-Box `campus_requests_secure_v1` (Schlüssel `campus_requests_secure_key_v1`) |
-| Hochgeladene Nachweise inkl. **Kopie des Studierendenausweises**                   | verschlüsselte `hive_ce`-Box `campus_request_files_v1` (Schlüssel `campus_request_files_key_v1`)     |
+| Frühere Antragsnachweise inkl. **Kopie des Studierendenausweises** (nur löschbar)  | verschlüsselte `hive_ce`-Box `campus_request_files_v1` (Schlüssel `campus_request_files_key_v1`)     |
 | Aufgabenliste                                                                      | verschlüsselte `hive_ce`-Box `campus_todos_secure_v1` (Schlüssel `todos.key.v1`)                     |
 | Gemerkte Events                                                                    | verschlüsselte `hive_ce`-Box `campus_saved_events_secure_v1` (Schlüssel `savedEvents.key.v1`)        |
 | Eigene Chat-Hintergrundbilder                                                      | Dateien im App-Support-Ordner, unter iOS vom Gerätebackup ausgenommen                                |

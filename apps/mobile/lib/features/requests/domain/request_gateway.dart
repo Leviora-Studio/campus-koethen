@@ -63,7 +63,7 @@ class SubmissionRejected extends SubmissionResult {
   final List<String> generalIssues;
 }
 
-/// The chosen location or area no longer exists (404).
+/// The chosen area no longer exists (404).
 class SubmissionTargetGone extends SubmissionResult {
   const SubmissionTargetGone({this.message = ''});
 
@@ -78,7 +78,7 @@ class SubmissionConflict extends SubmissionResult {
   const SubmissionConflict();
 }
 
-/// A file, or the whole request, exceeded the size limit (413).
+/// The request exceeded the size limit (413).
 class SubmissionTooLarge extends SubmissionResult {
   const SubmissionTooLarge();
 }
@@ -100,9 +100,6 @@ class SubmissionRateLimited extends SubmissionResult {
 enum SubmissionNotSentReason {
   /// The person cancelled before the request was dispatched.
   cancelled,
-
-  /// The encrypted attachment store could not be read.
-  attachmentsUnavailable,
 }
 
 /// Nothing left the device.
@@ -142,37 +139,25 @@ class SubmissionOutcomeUnknown extends SubmissionResult {
   final bool acceptedWithoutUsableLink;
 }
 
-/// Port: whatever accepts submissions.
+/// Port: whatever accepts feedback.
 ///
-/// Two methods rather than one over a sealed draft: the endpoints differ in
-/// path, content type and body shape, and a single method would only push that
-/// switch one layer down while making both signatures vaguer.
-/// How far an upload has got: bytes sent and, when the total is known, the
-/// total. A four-document application can take minutes on mobile data.
-typedef SubmissionProgress = void Function(int sent, int total);
-
+/// Feedback only: a new finance application is filed in the committee's own
+/// portal, in the browser (AGENTS.md §2), and never from this app.
 abstract interface class RequestGateway {
-  /// [onProgress] reports upload progress; [cancel] abandons the request.
+  /// [cancel] abandons the request.
   ///
   /// A submission cancelled while the request was under way produces
   /// [SubmissionOutcomeUnknown], exactly like a timeout — the bytes may or may
   /// not have arrived, and the draft has to be frozen so a retry replays under
   /// the same key rather than filing a second case. Cancelled before anything
   /// was dispatched, it is [SubmissionNotSent].
-  Future<SubmissionResult> submitApplication(
-    FinanceApplicationDraft draft, {
-    SubmissionProgress? onProgress,
-    SubmissionCancelToken? cancel,
-  });
-
   Future<SubmissionResult> submitFeedback(
     FeedbackDraft draft, {
-    SubmissionProgress? onProgress,
     SubmissionCancelToken? cancel,
   });
 }
 
-/// A handle the UI keeps so it can abandon an upload in flight.
+/// A handle the app keeps so it can abandon a request in flight.
 ///
 /// Deliberately its own type rather than Dio's `CancelToken`: the domain layer
 /// must not know which HTTP client is underneath.
@@ -196,21 +181,13 @@ class SubmissionCancelToken {
 /// Used when no endpoint is configured for this build.
 ///
 /// Inventing a URL or simulating a success would produce an app that tells
-/// students their application was filed when nobody received it.
+/// students their feedback was filed when nobody received it.
 class NotConnectedRequestGateway implements RequestGateway {
   const NotConnectedRequestGateway();
 
   @override
-  Future<SubmissionResult> submitApplication(
-    FinanceApplicationDraft draft, {
-    SubmissionProgress? onProgress,
-    SubmissionCancelToken? cancel,
-  }) => Future<SubmissionResult>.value(const SubmissionNotConnected());
-
-  @override
   Future<SubmissionResult> submitFeedback(
     FeedbackDraft draft, {
-    SubmissionProgress? onProgress,
     SubmissionCancelToken? cancel,
   }) => Future<SubmissionResult>.value(const SubmissionNotConnected());
 }
