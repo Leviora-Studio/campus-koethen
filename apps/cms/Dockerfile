@@ -154,10 +154,11 @@ RUN mkdir -p /opt/app/public/uploads /opt/app/.tmp \
 # change — a new room, a new floor — fail the image build for a reason that had
 # nothing to do with the packaging this check is about. How many rooms there
 # are is the catalogue's business, and the package's own tests own that number.
+USER node
+
+# Run the room-sync runtime contract check as the unprivileged runtime user.
 RUN test -f dist/scripts/rooms-sync.js \
  && node -e "const m=require('@campus/map');const{catalog,problems}=m.loadCanonical();if(problems.length)throw new Error('catalogue invalid: '+problems.join('; '));if(!catalog.rooms.length)throw new Error('catalogue loaded but carries no rooms — the deployed copy is manifest-only');console.log('rooms-sync runtime contract ok: '+catalog.rooms.length+' rooms, mapVersion '+catalog.mapVersion)"
-
-USER node
 
 EXPOSE 1337
 

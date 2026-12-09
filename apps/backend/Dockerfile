@@ -118,6 +118,10 @@ COPY --from=build /opt/deploy/prisma.config.ts ./prisma.config.ts
 # `prisma validate` parses prisma.config.ts and the schema without opening a
 # connection, so the placeholder URL below is never dialled — it exists only
 # because the config resolves DATABASE_URL eagerly and would otherwise throw.
+USER node
+
+# Run the migration contract check as the runtime user so permission mistakes
+# fail the build rather than surfacing in deployment.
 RUN test -x /opt/app/node_modules/.bin/prisma \
  && test -d /opt/app/prisma/migrations \
  && test -f /opt/app/dist/cli/seed-user-test-data.js \
@@ -125,8 +129,6 @@ RUN test -x /opt/app/node_modules/.bin/prisma \
  && DATABASE_URL='postgresql://placeholder:placeholder@127.0.0.1:5432/placeholder?schema=public' \
     /opt/app/node_modules/.bin/prisma validate \
  && echo 'migration runtime contract ok: prisma config loads and the schema validates'
-
-USER node
 
 EXPOSE 3000
 

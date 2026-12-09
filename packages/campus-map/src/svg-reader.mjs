@@ -257,8 +257,8 @@ function localName(name) {
 /** Every `url(...)` target that is not a local `#fragment`. */
 function externalUrlTargets(value) {
   const out = [];
-  for (const match of value.matchAll(/url\(\s*(['"]?)([^)'"]*)\1\s*\)/gi)) {
-    const target = match[2].trim();
+  for (const match of value.matchAll(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^)\s]+))\s*\)/gi)) {
+    const target = (match[1] ?? match[2] ?? match[3] ?? '').trim();
     if (!target.startsWith('#')) out.push(target);
   }
   return out;

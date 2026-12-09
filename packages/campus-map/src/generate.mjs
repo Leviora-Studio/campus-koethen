@@ -26,7 +26,7 @@
  */
 
 import { readFileSync, readdirSync, writeFileSync, mkdirSync } from 'node:fs';
-import { dirname, join, relative, sep } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 
 import { findRooms, findUnsafe, parseSvgDocument, walkElements } from './svg-reader.mjs';
 import { PACKAGE_ROOT, loadCanonical, validate } from './validate.mjs';
@@ -69,6 +69,30 @@ function classesOf(element) {
   );
 }
 
+const ALLOWED_CSS_PROPERTIES = new Set([
+  'dominant-baseline',
+  'fill',
+  'fill-opacity',
+  'fill-rule',
+  'font-family',
+  'font-size',
+  'font-style',
+  'font-weight',
+  'letter-spacing',
+  'opacity',
+  'paint-order',
+  'stroke',
+  'stroke-dasharray',
+  'stroke-dashoffset',
+  'stroke-linecap',
+  'stroke-linejoin',
+  'stroke-miterlimit',
+  'stroke-opacity',
+  'stroke-width',
+  'text-anchor',
+  'visibility',
+]);
+
 /**
  * Reads the inline stylesheet as an ordered list of simple class rules.
  *
@@ -106,9 +130,14 @@ export function parseClassRules(root) {
       for (const declaration of match[2].split(';')) {
         const separator = declaration.indexOf(':');
         if (separator === -1) continue;
-        const property = declaration.slice(0, separator).trim();
+        const property = declaration.slice(0, separator).trim().toLowerCase();
         const value = declaration.slice(separator + 1).trim();
         if (property.length > 0 && value.length > 0) {
+          if (!ALLOWED_CSS_PROPERTIES.has(property)) {
+            throw new Error(
+              `Unsupported CSS property "${property}" in inline <style> — only safe SVG presentation properties are allowed`,
+            );
+          }
           declarations[property] = value;
         }
       }
@@ -312,10 +341,14 @@ export function buildOutputs(catalog, documents) {
   );
 
   for (const floor of catalog.floors) {
+    const unsafeSource = findUnsafe(documents.get(floor.floorKey));
+    if (unsafeSource.length > 0) {
+      throw new Error(`Refusing to generate an unsafe asset:\n${unsafeSource.join('\n')}`);
+    }
     const svg = buildMobileSvg(documents.get(floor.floorKey));
-    const unsafe = findUnsafe(documents.get(floor.floorKey));
-    if (unsafe.length > 0) {
-      throw new Error(`Refusing to generate an unsafe asset:\n${unsafe.join('\n')}`);
+    const unsafeGenerated = findUnsafe(parseSvgDocument(svg));
+    if (unsafeGenerated.length > 0) {
+      throw new Error(`Refusing to emit an unsafe generated asset:\n${unsafeGenerated.join('\n')}`);
     }
     files.set(`${MOBILE_ASSET_DIR}/${floor.svgPath.replace(/^buildings\//, '')}`, svg);
   }
@@ -438,9 +471,13 @@ export function buildFromCanonical(packageRoot = PACKAGE_ROOT) {
 /** Writes the generated files. Only ever called after a fully successful build. */
 export function writeGenerated({ repoRoot = REPO_ROOT, packageRoot = PACKAGE_ROOT } = {}) {
   const { files } = buildFromCanonical(packageRoot);
+  const resolvedRoot = resolve(repoRoot);
   const written = [];
   for (const [relativePath, content] of files) {
-    const target = join(repoRoot, relativePath);
+    const target = resolve(resolvedRoot, relativePath);
+    if (!target.startsWith(`${resolvedRoot}${sep}`)) {
+      throw new Error(`Refusing to write outside repository root: ${relativePath}`);
+    }
     mkdirSync(dirname(target), { recursive: true });
     writeFileSync(target, content, 'utf8');
     written.push(relativePath);

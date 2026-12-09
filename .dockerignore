@@ -15,6 +15,15 @@
 !**/.env.example
 **/*.pem
 **/*.key
+**/*.p12
+**/*.pfx
+**/*.sqlite*
+**/*.db
+**/*.dump
+
+# Local CMS uploads must never leak into build layers or caches.
+apps/cms/public/uploads/*
+!apps/cms/public/uploads/.gitkeep
 
 # The Flutter app is never part of a server image.
 apps/mobile

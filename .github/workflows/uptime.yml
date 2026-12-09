@@ -17,8 +17,7 @@ on:
     # Every 15 minutes. Gated by DEV_UPTIME_ENABLED below.
     - cron: '*/15 * * * *'
 
-permissions:
-  contents: read
+permissions: {}
 
 jobs:
   check:

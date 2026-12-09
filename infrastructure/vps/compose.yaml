@@ -128,11 +128,13 @@ services:
     # its socket directory and /tmp.
     cap_drop: [ALL]
     read_only: true
+    mem_limit: 512m
+    pids_limit: 200
     tmpfs:
       - /var/run/postgresql:size=1m
       - /tmp:size=64m,mode=1777
     networks:
-      - campus_internal
+      - db_internal
     logging: *default-logging
 
   # Idempotently creates the two isolated, non-superuser application roles and
@@ -168,10 +170,11 @@ services:
         psql --set=ON_ERROR_STOP=1 \
           --set=cms_database="$$CMS_DATABASE_NAME" \
           --set=cms_username="$$CMS_DATABASE_USERNAME" \
-          --set=cms_password="$$CMS_DATABASE_PASSWORD" \
           --set=app_database="$$APP_DATABASE_NAME" \
           --set=app_username="$$APP_DATABASE_USERNAME" \
-          --set=app_password="$$APP_DATABASE_PASSWORD" <<'SQL'
+          --set=admin_database="$$PGDATABASE" <<'SQL'
+        \getenv cms_password CMS_DATABASE_PASSWORD
+        \getenv app_password APP_DATABASE_PASSWORD
         SELECT format(
           'CREATE ROLE %I LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD %L',
           :'cms_username', :'cms_password'
@@ -202,12 +205,16 @@ services:
         SELECT format('CREATE DATABASE %I OWNER %I', :'app_database', :'app_username')
         WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = :'app_database')
         \gexec
-        -- Nobody may connect by default; each role reaches only its own
-        -- database (AGENTS.md §2.3). Idempotent, so existing servers converge.
-        REVOKE CONNECT ON DATABASE :"cms_database" FROM PUBLIC;
-        REVOKE CONNECT ON DATABASE :"app_database" FROM PUBLIC;
+        -- Nobody may connect or create temporary tables by default; each role
+        -- reaches only its own database (AGENTS.md §2.3). Idempotent, so
+        -- existing servers converge.
+        REVOKE ALL ON DATABASE :"cms_database" FROM PUBLIC;
+        REVOKE ALL ON DATABASE :"app_database" FROM PUBLIC;
+        REVOKE ALL ON DATABASE :"admin_database" FROM PUBLIC;
+        REVOKE ALL ON DATABASE template1 FROM PUBLIC;
         GRANT CONNECT ON DATABASE :"cms_database" TO :"cms_username";
         GRANT CONNECT ON DATABASE :"app_database" TO :"app_username";
+        REVOKE ALL ON SCHEMA public FROM PUBLIC;
         SQL
         # Lock the public schema inside each database down to its owner.
         psql --set=ON_ERROR_STOP=1 --dbname="$$CMS_DATABASE_NAME" \
@@ -227,10 +234,12 @@ services:
       - no-new-privileges:true
     cap_drop: [ALL]
     read_only: true
+    mem_limit: 128m
+    pids_limit: 64
     tmpfs:
       - /tmp:size=64m,mode=1777
     networks:
-      - campus_internal
+      - db_internal
     logging: *default-logging
 
   cms:
@@ -266,7 +275,9 @@ services:
       ENCRYPTION_KEY: ${STRAPI_ENCRYPTION_KEY:?Set STRAPI_ENCRYPTION_KEY}
       STRAPI_DEFAULT_LOCALE: ${STRAPI_DEFAULT_LOCALE:-de}
       STRAPI_TELEMETRY_DISABLED: '${STRAPI_TELEMETRY_DISABLED:-true}'
-      SEED_DEMO_CONTENT: '${SEED_DEMO_CONTENT:-false}'
+      # Hardcoded off in server deployments so a misconfigured .env can never
+      # overwrite live editorial entries with demo placeholders.
+      SEED_DEMO_CONTENT: 'false'
       # Unset would mean the plugin default of 1 GB per file against a volume
       # with no quota; the editor role is the lower of the two roles.
       UPLOAD_SIZE_LIMIT_BYTES: ${UPLOAD_SIZE_LIMIT_BYTES:-12582912}
@@ -295,6 +306,8 @@ services:
     # volume, its scratch directory .tmp and /tmp (upload processing).
     cap_drop: [ALL]
     read_only: true
+    mem_limit: 1024m
+    pids_limit: 200
     tmpfs:
       # Each upload lands here with Strapi's optimised copy and its formats,
       # about three times the file: room for several 12 MiB photos at once.
@@ -303,6 +316,7 @@ services:
       - /opt/app/.tmp:size=64m,uid=1000,gid=1000,mode=0700
     networks:
       - campus_internal
+      - db_internal
     logging: *default-logging
 
   migrate:
@@ -322,10 +336,12 @@ services:
       - no-new-privileges:true
     cap_drop: [ALL]
     read_only: true
+    mem_limit: 512m
+    pids_limit: 128
     tmpfs:
       - /tmp:size=64m,mode=1777
     networks:
-      - campus_internal
+      - db_internal
     logging: *default-logging
 
   # Deliberate, one-off user-test dataset management. The fixed entrypoint
@@ -348,10 +364,12 @@ services:
       - no-new-privileges:true
     cap_drop: [ALL]
     read_only: true
+    mem_limit: 512m
+    pids_limit: 128
     tmpfs:
       - /tmp:size=64m,mode=1777
     networks:
-      - campus_internal
+      - db_internal
     logging: *default-logging
 
   api:
@@ -386,10 +404,13 @@ services:
     # the image writes nothing under /opt/app at runtime.
     cap_drop: [ALL]
     read_only: true
+    mem_limit: 512m
+    pids_limit: 200
     tmpfs:
       - /tmp:size=64m,mode=1777
     networks:
       - campus_internal
+      - db_internal
     logging: *default-logging
 
   worker:
@@ -410,15 +431,21 @@ services:
       - no-new-privileges:true
     cap_drop: [ALL]
     read_only: true
+    mem_limit: 512m
+    pids_limit: 200
     tmpfs:
       - /tmp:size=64m,mode=1777
     networks:
       - campus_internal
+      - db_internal
     logging: *default-logging
 
 networks:
   campus_internal:
     driver: bridge
+  db_internal:
+    driver: bridge
+    internal: true
 
 volumes:
   postgres_data:

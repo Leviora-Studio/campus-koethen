@@ -40,11 +40,13 @@ services:
       - no-new-privileges:true
     cap_drop: [ALL]
     read_only: true
+    mem_limit: 512m
+    pids_limit: 200
     tmpfs:
       - /var/run/postgresql:size=1m
       - /tmp:size=64m,mode=1777
     networks:
-      - campus_internal
+      - db_internal
     logging: *default-logging
 
   cms:
@@ -96,6 +98,8 @@ services:
       - no-new-privileges:true
     cap_drop: [ALL]
     read_only: true
+    mem_limit: 1024m
+    pids_limit: 200
     tmpfs:
       # Each upload lands here with Strapi's optimised copy and its formats,
       # about three times the file: room for several 12 MiB photos at once.
@@ -104,6 +108,7 @@ services:
       - /opt/app/.tmp:size=64m,uid=1000,gid=1000,mode=0700
     networks:
       - campus_internal
+      - db_internal
     logging: *default-logging
 
   # One-off task. Run after pulling the new backend image and before starting
@@ -125,10 +130,12 @@ services:
       - no-new-privileges:true
     cap_drop: [ALL]
     read_only: true
+    mem_limit: 512m
+    pids_limit: 128
     tmpfs:
       - /tmp:size=64m,mode=1777
     networks:
-      - campus_internal
+      - db_internal
     logging: *default-logging
 
   api:
@@ -175,10 +182,13 @@ services:
       - no-new-privileges:true
     cap_drop: [ALL]
     read_only: true
+    mem_limit: 512m
+    pids_limit: 200
     tmpfs:
       - /tmp:size=64m,mode=1777
     networks:
       - campus_internal
+      - db_internal
     logging: *default-logging
 
   worker:
@@ -226,15 +236,21 @@ services:
       - no-new-privileges:true
     cap_drop: [ALL]
     read_only: true
+    mem_limit: 512m
+    pids_limit: 200
     tmpfs:
       - /tmp:size=64m,mode=1777
     networks:
       - campus_internal
+      - db_internal
     logging: *default-logging
 
 networks:
   campus_internal:
     driver: bridge
+  db_internal:
+    driver: bridge
+    internal: true
 
 volumes:
   postgres_data:

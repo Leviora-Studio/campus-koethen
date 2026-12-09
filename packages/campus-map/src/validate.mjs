@@ -159,6 +159,13 @@ function checkKeys(catalog, problems) {
         problems.push(`floor "${floor.floorKey}" is missing ${field}`);
       }
     }
+    if (
+      typeof floor.svgPath === 'string' &&
+      floor.svgPath.length > 0 &&
+      !/^(?:[a-z0-9-]+\/)+[a-z0-9-]+\.svg$/.test(floor.svgPath)
+    ) {
+      problems.push(`floor "${floor.floorKey}" has an invalid svgPath "${floor.svgPath}"`);
+    }
     const box = floor.viewBox;
     if (
       !box ||

@@ -22,7 +22,7 @@
  *     --container campus-perf-pg --out artifacts/perf/query-counts.json
  */
 
-import { execFileSync, execSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 
@@ -78,13 +78,17 @@ function psql(sql) {
 }
 
 function containerLog() {
-  // PostgreSQL writes its log to stderr, so the stream has to be merged
-  // explicitly — reading stdout alone yields an empty log and, with it, a
-  // silent zero for every query count.
-  return execSync(`docker logs --tail 40000 ${container} 2>&1`, {
+  // PostgreSQL writes its log to stderr, so stdout and stderr are merged
+  // without passing the container name through a shell.
+  const result = spawnSync('docker', ['logs', '--tail', '40000', container], {
     encoding: 'utf8',
     maxBuffer: 256 * 1024 * 1024,
   });
+  if (result.error) throw result.error;
+  if (result.status !== 0) {
+    throw new Error(`docker logs exited with status ${result.status}`);
+  }
+  return `${result.stdout ?? ''}${result.stderr ?? ''}`;
 }
 
 function sentinel(tag) {

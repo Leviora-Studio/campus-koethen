@@ -21,13 +21,18 @@ set -eu
 : "${CMS_DB_PASSWORD:?CMS_DB_PASSWORD is required}"
 : "${APP_SHADOW_DB_NAME:=campus_app_shadow}"
 
-# Passwords travel as psql variables, never interpolated into SQL text.
+# Passwords are read inside psql via \getenv so they never appear in process
+# arguments (/proc/<pid>/cmdline) and are never interpolated into SQL text.
 psql -v ON_ERROR_STOP=1 \
   --username "$POSTGRES_USER" \
   --dbname "$POSTGRES_DB" \
-  -v app_user="$APP_DB_USER" -v app_password="$APP_DB_PASSWORD" -v app_db="$APP_DB_NAME" \
-  -v cms_user="$CMS_DB_USER" -v cms_password="$CMS_DB_PASSWORD" -v cms_db="$CMS_DB_NAME" \
-  -v shadow_db="$APP_SHADOW_DB_NAME" <<'SQL'
+  -v app_user="$APP_DB_USER" -v app_db="$APP_DB_NAME" \
+  -v cms_user="$CMS_DB_USER" -v cms_db="$CMS_DB_NAME" \
+  -v shadow_db="$APP_SHADOW_DB_NAME" \
+  -v pg_db="$POSTGRES_DB" <<'SQL'
+\getenv app_password APP_DB_PASSWORD
+\getenv cms_password CMS_DB_PASSWORD
+
 -- Plain LOGIN roles: NOSUPERUSER, NOCREATEDB, NOCREATEROLE by default.
 CREATE ROLE :"app_user" WITH LOGIN PASSWORD :'app_password';
 CREATE ROLE :"cms_user" WITH LOGIN PASSWORD :'cms_password';
@@ -41,13 +46,18 @@ CREATE DATABASE :"cms_db" OWNER :"cms_user";
 -- server, never touches a shadow database.
 CREATE DATABASE :"shadow_db" OWNER :"app_user";
 
--- Nobody may connect by default; each role is granted only its own databases.
-REVOKE CONNECT ON DATABASE :"app_db"    FROM PUBLIC;
-REVOKE CONNECT ON DATABASE :"cms_db"    FROM PUBLIC;
-REVOKE CONNECT ON DATABASE :"shadow_db" FROM PUBLIC;
+-- Nobody may connect or create temporary tables by default; each role is
+-- granted only its own databases, and PUBLIC loses default access to postgres
+-- and template1 as well.
+REVOKE ALL ON DATABASE :"app_db"    FROM PUBLIC;
+REVOKE ALL ON DATABASE :"cms_db"    FROM PUBLIC;
+REVOKE ALL ON DATABASE :"shadow_db" FROM PUBLIC;
+REVOKE ALL ON DATABASE :"pg_db"     FROM PUBLIC;
+REVOKE ALL ON DATABASE template1    FROM PUBLIC;
 GRANT  CONNECT ON DATABASE :"app_db"    TO :"app_user";
 GRANT  CONNECT ON DATABASE :"shadow_db" TO :"app_user";
 GRANT  CONNECT ON DATABASE :"cms_db"    TO :"cms_user";
+REVOKE ALL ON SCHEMA public FROM PUBLIC;
 SQL
 
 # Lock the public schema inside each database down to its owner.
@@ -64,4 +74,4 @@ SQL
 done
 
 echo "[initdb] created ${APP_DB_NAME} (owner ${APP_DB_USER}) and ${CMS_DB_NAME} (owner ${CMS_DB_USER})"
-echo "[initdb] both roles are non-superuser; cross-database CONNECT revoked"
+echo "[initdb] both roles are non-superuser; cross-database and default PUBLIC privileges revoked"
