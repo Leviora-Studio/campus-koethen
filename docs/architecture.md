@@ -718,6 +718,9 @@ unveränderlichen `sha-`-Tag; CI verbindet sich nie mit einem Server und deployt
   sonst würde ein Datenbankausfall unnötige Container-Neustarts auslösen.
 - `/health/ready` prüft kontrolliert und **mit Timeout** die Datenbank und die erreichbare
   Strapi-Instanz.
+- Jeder Datenbankzugriff hat ein Zeitlimit für die Verbindung und für die einzelne Anweisung;
+  API und Worker haben getrennte Werte. Details: [operations.md](operations.md), Abschnitt
+  „Zeitlimits der Datenbank“.
 
 ### 7.3 Umgebungswechsel
 

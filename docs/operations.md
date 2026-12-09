@@ -90,6 +90,27 @@ beendet. Ein zweites Signal wird ignoriert.
 Jeder Abgleich schreibt seine Daten in einer Transaktion (Zeitbudget 120 Sekunden). Wird ein Lauf
 trotzdem abgebrochen, rollt die Datenbank sie zurück: Der letzte gute Stand bleibt.
 
+## Zeitlimits der Datenbank
+
+Weder die API noch der Worker warten unbegrenzt auf PostgreSQL. Die Werte stehen im Code
+(`apps/backend/src/prisma/database-timeouts.ts`) und sind bewusst keine Umgebungsvariablen: Ein
+vergessener Eintrag würde dem Worker das kurze Limit der API geben und laufende Importe abbrechen.
+
+| Prozess                             | Verbindung | Einzelne Anweisung |
+| ----------------------------------- | ---------: | -----------------: |
+| API                                 |        5 s |               10 s |
+| Worker und die Sync-/Seed-Kommandos |        5 s |              120 s |
+
+- **Verbindung:** So lange wartet eine Anfrage auf eine freie oder neue Datenbankverbindung.
+  Danach scheitert sie, statt sich hinter einer hängenden Datenbank anzustauen.
+- **Anweisung:** PostgreSQL bricht die Anweisung selbst ab (`statement_timeout`). Bei der API
+  liegt das unter den 30 Sekunden, nach denen die Kante aufgibt; beim Worker entspricht es dem
+  Zeitbudget der Transaktion, in der ein Abgleich schreibt.
+
+Eine abgebrochene Anfrage der API endet als Fehlerantwort. Ein abgebrochener Abgleich rollt
+zurück und wird als `failed` protokolliert: Der letzte gute Stand bleibt. `/health/ready` hat
+weiterhin sein eigenes, kürzeres Limit.
+
 ## Hängende Läufe
 
 Ein Lauf, dessen Worker beendet wurde, bliebe sonst für immer `running`. Beim nächsten Start setzt

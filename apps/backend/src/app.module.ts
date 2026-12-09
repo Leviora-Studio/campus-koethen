@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { AppConfigModule } from './config/app-config.module';
+import { API_DATABASE_TIMEOUTS } from './prisma/database-timeouts';
 import { PrismaModule } from './prisma/prisma.module';
 import { CanteenModule } from './modules/canteen/canteen.module';
 import { CommunityModule } from './modules/community/community.module';
@@ -25,7 +26,7 @@ import { UserTestDataModule } from './modules/user-test-data/user-test-data.modu
 @Module({
   imports: [
     AppConfigModule,
-    PrismaModule,
+    PrismaModule.forRoot(API_DATABASE_TIMEOUTS),
     StrapiModule,
     HealthModule,
     PostsModule,

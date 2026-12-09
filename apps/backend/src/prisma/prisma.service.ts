@@ -3,6 +3,7 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { ENV } from '../config/app-config.module';
 import { Env } from '../config/env.schema';
 import { PrismaClient } from '../generated/prisma/client';
+import { DATABASE_TIMEOUTS, DatabaseTimeouts, databasePoolConfig } from './database-timeouts';
 
 /**
  * Prisma 7 client.
@@ -13,11 +14,15 @@ import { PrismaClient } from '../generated/prisma/client';
  * This connects ONLY to the operational database (campus_app_<env>). Strapi's
  * database is a separate database with a separate role and is never reachable
  * from here — editorial content is read over Strapi's REST API instead.
+ *
+ * How long a connection and a statement may take is the choice of the process
+ * that boots (`DatabaseTimeouts`): the API answers requests, the worker runs
+ * imports, and one limit cannot fit both.
  */
 @Injectable()
 export class PrismaService extends PrismaClient implements OnModuleInit, OnModuleDestroy {
-  constructor(@Inject(ENV) env: Env) {
-    super({ adapter: new PrismaPg({ connectionString: env.DATABASE_URL }) });
+  constructor(@Inject(ENV) env: Env, @Inject(DATABASE_TIMEOUTS) timeouts: DatabaseTimeouts) {
+    super({ adapter: new PrismaPg(databasePoolConfig(env.DATABASE_URL, timeouts)) });
   }
 
   async onModuleInit(): Promise<void> {

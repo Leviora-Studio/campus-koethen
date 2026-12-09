@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { AppConfigModule } from './config/app-config.module';
+import { SYNC_DATABASE_TIMEOUTS } from './prisma/database-timeouts';
 import { PrismaModule } from './prisma/prisma.module';
 import { CanteenModule } from './modules/canteen/canteen.module';
 import { PostEngagementCleanupModule } from './modules/posts/post-engagement-cleanup.module';
@@ -20,7 +21,7 @@ import { UserTestDataModule } from './modules/user-test-data/user-test-data.modu
 @Module({
   imports: [
     AppConfigModule,
-    PrismaModule,
+    PrismaModule.forRoot(SYNC_DATABASE_TIMEOUTS),
     StrapiModule,
     CanteenModule,
     TimetableModule,
