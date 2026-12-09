@@ -339,6 +339,10 @@ export const STRAPI_MAX_LIST_PAGES = 20;
  * catalogue that outgrew one page lost every entry after it without any
  * error. Each page is validated (AGENTS.md §4); a failed page fails the whole
  * read, so a partial catalogue is never cached as if it were complete.
+ *
+ * The same holds for a page that does not say how many there are: a full one
+ * may have a successor, so it is refused as malformed. Only a short page is
+ * known to be the last without that count.
  */
 export async function listAll(
   strapi: Pick<StrapiClient, 'get'>,
@@ -355,9 +359,14 @@ export async function listAll(
     );
     rows.push(...response.data);
     const pageCount = response.meta?.pagination?.pageCount;
-    if (typeof pageCount !== 'number' || !Number.isInteger(pageCount) || page >= pageCount) {
-      break;
+    if (typeof pageCount !== 'number' || !Number.isInteger(pageCount)) {
+      if (response.data.length < STRAPI_LIST_PAGE_SIZE) return rows;
+      throw new StrapiRequestError(
+        'malformed',
+        'Strapi returned a full page without saying whether more follow',
+      );
     }
+    if (page >= pageCount) return rows;
   }
   return rows;
 }

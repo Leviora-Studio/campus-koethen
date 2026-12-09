@@ -26,6 +26,16 @@ describe('validateEnv', () => {
     expect(env.WEBUNTIS_SYNC_ON_BOOT).toBe(true);
   });
 
+  it('caps the occurrences of one calendar below what one statement can name', () => {
+    expect(
+      validateEnv({ ...BASE, PUBLIC_CALENDAR_MAX_OCCURRENCES: '30000' })
+        .PUBLIC_CALENDAR_MAX_OCCURRENCES,
+    ).toBe(30000);
+    expect(() => validateEnv({ ...BASE, PUBLIC_CALENDAR_MAX_OCCURRENCES: '30001' })).toThrow(
+      EnvValidationError,
+    );
+  });
+
   it('sends a neutral public-calendar User-Agent without a made-up contact URL', () => {
     const agent = validateEnv({ ...BASE }).PUBLIC_CALENDAR_USER_AGENT;
     expect(agent).toBe('CampiAnhalt');

@@ -55,6 +55,17 @@ export class EditorialCalendarService {
     30_000,
     64,
   );
+
+  /**
+   * Ceiling on simultaneous Strapi reads. Every distinct date range is its own
+   * cache key, so without it a burst of ranges opened as many paged Strapi
+   * reads at once as there were requests. Beyond the ceiling a request is
+   * answered as unavailable rather than queued, like the media proxy does.
+   */
+  static readonly maxConcurrentReads = 16;
+
+  private activeReads = 0;
+
   constructor(
     private readonly strapi: StrapiClient,
     private readonly google: PublicCalendarService,
@@ -69,40 +80,56 @@ export class EditorialCalendarService {
     cache = this.entriesCache,
   ) {
     return cache.getOrSet(JSON.stringify([path, query, limit]), async () => {
-      const entries: unknown[] = [];
-      let bytes = 0;
-      for (let page = 1; page <= 100; page++) {
-        let raw: unknown;
-        try {
-          raw = await this.strapi.get(path, {
-            ...query,
-            status: 'published',
-            pagination: { page, pageSize: Math.min(100, limit) },
-          });
-        } catch {
-          throw new ApiError('UPSTREAM_UNAVAILABLE');
-        }
-        const parsed = z
-          .object({
-            data: z.array(z.unknown()),
-            meta: z.object({
-              pagination: z.object({ pageCount: z.number().int().min(0).max(100_000) }),
-            }),
-          })
-          .safeParse(raw);
-        if (!parsed.success) throw new ApiError('UPSTREAM_UNAVAILABLE');
-        const response = parsed.data;
-        const remaining = limit - entries.length;
-        for (const entry of response.data.slice(0, remaining)) {
-          bytes += Buffer.byteLength(JSON.stringify(entry));
-          if (bytes > 2 * 1024 * 1024) return { entries, truncated: true };
-          entries.push(entry);
-        }
-        const more = page < response.meta.pagination.pageCount || response.data.length > remaining;
-        if (entries.length >= limit || !more) return { entries, truncated: more };
+      if (this.activeReads >= EditorialCalendarService.maxConcurrentReads) {
+        throw new ApiError('UPSTREAM_UNAVAILABLE');
       }
-      return { entries, truncated: true };
+      this.activeReads += 1;
+      try {
+        return await this.readPages(path, query, limit);
+      } finally {
+        this.activeReads -= 1;
+      }
     });
+  }
+
+  private async readPages(
+    path: string,
+    query: Record<string, unknown>,
+    limit: number,
+  ): Promise<{ entries: unknown[]; truncated: boolean }> {
+    const entries: unknown[] = [];
+    let bytes = 0;
+    for (let page = 1; page <= 100; page++) {
+      let raw: unknown;
+      try {
+        raw = await this.strapi.get(path, {
+          ...query,
+          status: 'published',
+          pagination: { page, pageSize: Math.min(100, limit) },
+        });
+      } catch {
+        throw new ApiError('UPSTREAM_UNAVAILABLE');
+      }
+      const parsed = z
+        .object({
+          data: z.array(z.unknown()),
+          meta: z.object({
+            pagination: z.object({ pageCount: z.number().int().min(0).max(100_000) }),
+          }),
+        })
+        .safeParse(raw);
+      if (!parsed.success) throw new ApiError('UPSTREAM_UNAVAILABLE');
+      const response = parsed.data;
+      const remaining = limit - entries.length;
+      for (const entry of response.data.slice(0, remaining)) {
+        bytes += Buffer.byteLength(JSON.stringify(entry));
+        if (bytes > 2 * 1024 * 1024) return { entries, truncated: true };
+        entries.push(entry);
+      }
+      const more = page < response.meta.pagination.pageCount || response.data.length > remaining;
+      if (entries.length >= limit || !more) return { entries, truncated: more };
+    }
+    return { entries, truncated: true };
   }
 
   async listCalendars(locale: LocaleResolution = de, includeUnmapped = false) {

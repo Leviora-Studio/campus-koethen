@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isoDate } from '../../common/validation/query';
 
 /**
  * Schemas for the public WebUntis timetable view.
@@ -26,8 +27,8 @@ export const appDataSchema = z.object({
     id: z.number().int(),
     name: z.string(),
     dateRange: z.object({
-      start: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-      end: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+      start: isoDate,
+      end: isoDate,
     }),
   }),
 });
@@ -40,8 +41,8 @@ export const schoolYearsSchema = z
       id: z.number().int(),
       name: z.string(),
       dateRange: z.object({
-        start: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-        end: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+        start: isoDate,
+        end: isoDate,
       }),
     }),
   )
@@ -128,7 +129,7 @@ export const entriesResponseSchema = z.object({
   format: z.number().int().nullish(),
   days: z.array(
     z.object({
-      date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+      date: isoDate,
       resourceType: z.string().nullish(),
       resource: resourceRefSchema,
       /** `NO_DATA` when the class has nothing that day. */

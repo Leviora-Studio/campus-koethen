@@ -215,4 +215,46 @@ describe('editorial calendars', () => {
     const catalogCallsAfter = get.mock.calls.filter(([p]) => p === '/api/public-calendars').length;
     expect(catalogCallsAfter).toBe(catalogCallsBefore);
   });
+
+  it('refuses further Strapi reads once its ceiling of simultaneous ones is reached', async () => {
+    // Every distinct date range is its own cache key, so a burst of them
+    // used to open as many Strapi reads at once as there were requests.
+    const { service, get } = fixture();
+    await service.listCalendars(locale);
+
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    get.mockImplementation(async (path: string) => {
+      if (path.includes('calendar-entries')) await gate;
+      return {
+        data: path.includes('calendar-entries') ? [appointment] : [calendar],
+        meta: { pagination: { pageCount: 1 } },
+      };
+    });
+
+    const range = (day: number): [Date, Date] => [
+      new Date(Date.UTC(2026, 10, day)),
+      new Date(Date.UTC(2026, 10, day + 1)),
+    ];
+    const running = Array.from({ length: EditorialCalendarService.maxConcurrentReads }, (_, i) =>
+      service.events(['demo'], ...range(i + 1), locale),
+    );
+    // Let every read reach Strapi.
+    await new Promise((resolve) => setImmediate(resolve));
+
+    await expect(service.events(['demo'], ...range(25), locale)).rejects.toMatchObject({
+      code: 'UPSTREAM_UNAVAILABLE',
+    });
+
+    release();
+    await expect(Promise.all(running)).resolves.toHaveLength(
+      EditorialCalendarService.maxConcurrentReads,
+    );
+    // The slots are free again afterwards.
+    await expect(service.events(['demo'], ...range(26), locale)).resolves.toMatchObject({
+      truncated: false,
+    });
+  });
 });

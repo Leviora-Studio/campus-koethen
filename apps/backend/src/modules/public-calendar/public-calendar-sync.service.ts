@@ -50,8 +50,6 @@ export interface EventOutcome {
 
 const PUBLIC_CALENDAR_FEED_CONCURRENCY = 4;
 
-/** Past occurrences are kept for this many calendar years after they ended. */
-
 const DAY_MS = 86_400_000;
 
 /** Owner of the rows the catalogue mirrors from Strapi. */

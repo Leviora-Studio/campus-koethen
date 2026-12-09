@@ -101,7 +101,7 @@ export class AnnyClient {
     if (
       ids.size !== resources.length ||
       slugs.size !== resources.length ||
-      (total !== undefined && total !== resources.length)
+      total !== resources.length
     ) {
       throw new AnnySourceError('inconsistent', 'pages');
     }

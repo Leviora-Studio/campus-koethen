@@ -58,7 +58,11 @@ export const resourcePageSchema = z.object({
     page: z.object({
       'current-page': z.number().int().min(1),
       'last-page': z.number().int().min(1).max(ANNY_MAX_PAGES),
-      total: z.number().int().min(0).optional(),
+      /**
+       * Required: it is the only proof that no entry went missing between
+       * two page requests.
+       */
+      total: z.number().int().min(0),
     }),
   }),
 });

@@ -182,7 +182,13 @@ export const envSchema = z.object({
     .max(64_000_000)
     .default(8_000_000),
   PUBLIC_CALENDAR_MAX_EVENTS: z.coerce.number().int().min(10).max(50_000).default(5_000),
-  PUBLIC_CALENDAR_MAX_OCCURRENCES: z.coerce.number().int().min(10).max(200_000).default(25_000),
+  /**
+   * Occurrences kept per calendar. The sync names every kept occurrence in
+   * one statement, and PostgreSQL takes at most 32,767 values per statement
+   * from Prisma — so a higher bound would fail the write of a large calendar
+   * on every run instead of capping it.
+   */
+  PUBLIC_CALENDAR_MAX_OCCURRENCES: z.coerce.number().int().min(10).max(30_000).default(25_000),
   /** Counts only the occurrences of one event that REACH the window. */
   PUBLIC_CALENDAR_MAX_OCCURRENCES_PER_EVENT: z.coerce
     .number()

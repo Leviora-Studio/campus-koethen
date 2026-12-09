@@ -104,6 +104,61 @@ describe('parseIcsFeed — source event count', () => {
   });
 });
 
+describe('parseIcsFeed — a UID that cannot be stored', () => {
+  const event = (uid: string, summary: string): string[] => [
+    'BEGIN:VEVENT',
+    `UID:${uid}`,
+    'DTSTAMP:20260301T120000Z',
+    'DTSTART:20260610T080000Z',
+    'DTEND:20260610T093000Z',
+    `SUMMARY:${summary}`,
+    'END:VEVENT',
+  ];
+
+  // PostgreSQL refuses a NUL byte in text, and the unique index over the
+  // occurrence key refuses a key of several kilobytes. Either made the write
+  // of the WHOLE calendar fail, on every run, for one event of the feed.
+  it('skips an event whose UID holds a control character', () => {
+    const feed = parseIcsFeed(
+      ics([
+        ...VCAL_OPEN,
+        ...event('evt-with\u0000nul', 'Beispieltermin mit NUL'),
+        ...event('evt-usable', 'Gültiger Beispieltermin'),
+        ...VCAL_CLOSE,
+      ]),
+      baseOptions(),
+    );
+
+    expect(feed.events.map((entry) => entry.uid)).toEqual(['evt-usable']);
+    expect(feed.sourceEventCount).toBe(1);
+  });
+
+  it('skips an event whose UID is far longer than any real one', () => {
+    const feed = parseIcsFeed(
+      ics([
+        ...VCAL_OPEN,
+        ...event('x'.repeat(5000), 'Beispieltermin mit Riesen-UID'),
+        ...event('evt-usable', 'Gültiger Beispieltermin'),
+        ...VCAL_CLOSE,
+      ]),
+      baseOptions(),
+    );
+
+    expect(feed.events.map((entry) => entry.uid)).toEqual(['evt-usable']);
+    expect(feed.sourceEventCount).toBe(1);
+  });
+
+  it('keeps a UID at the length Google and RFC 7986 use', () => {
+    const uid = `${'a'.repeat(240)}@google.com`;
+    const feed = parseIcsFeed(
+      ics([...VCAL_OPEN, ...event(uid, 'Beispieltermin'), ...VCAL_CLOSE]),
+      baseOptions(),
+    );
+
+    expect(feed.events.map((entry) => entry.uid)).toEqual([uid]);
+  });
+});
+
 describe('parseIcs — single timed events', () => {
   it('parses a UTC timed event to an absolute instant', () => {
     const events = parseIcs(

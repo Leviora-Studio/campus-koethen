@@ -126,6 +126,31 @@ function getDateTimeFormat(tz: string): Intl.DateTimeFormat {
 }
 
 /** Removes control characters (keeping tab/newline), trims and truncates. */
+/**
+ * Longest UID an event may carry. RFC 7986 recommends at most 255 octets and
+ * real feeds stay far below; the bound keeps the unique index over
+ * `occurrenceKey` (UID plus recurrence slot) inside what PostgreSQL can index.
+ */
+const MAX_UID_LENGTH = 512;
+
+/**
+ * Whether a UID can serve as the stored identity of an event.
+ *
+ * The UID is a key, so it cannot be cleaned up the way a title is: cutting or
+ * stripping it could make two different events share one. PostgreSQL refuses a
+ * NUL byte in text and an oversized index entry, and either refusal fails the
+ * write of the WHOLE calendar on every run. One such event is skipped instead,
+ * exactly like one without a UID.
+ */
+function isStorableUid(uid: string): boolean {
+  if (uid.length === 0 || uid.length > MAX_UID_LENGTH) return false;
+  for (let index = 0; index < uid.length; index += 1) {
+    const code = uid.charCodeAt(index);
+    if (code < 0x20 || code === 0x7f) return false;
+  }
+  return true;
+}
+
 function sanitizeText(value: string | null | undefined, maxLength: number): string | null {
   if (value === null || value === undefined) return null;
   // eslint-disable-next-line no-control-regex
@@ -375,7 +400,7 @@ function parseWithinLimits(raw: string, options: ParseOptions): ParsedFeed {
 
   for (const vevent of vevents) {
     const uid = vevent.getFirstPropertyValue('uid');
-    if (typeof uid !== 'string' || uid.length === 0) continue;
+    if (typeof uid !== 'string' || !isStorableUid(uid)) continue;
     // RFC 5545 requires DTSTART in a published VEVENT. Without it there is no
     // occurrence to place, and ical.js hands back `null` as the start — one
     // such component must not fail, and thereby freeze, the whole calendar.

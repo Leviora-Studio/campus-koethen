@@ -133,7 +133,9 @@ export class TimetableService {
       };
     }
 
-    const query = filter.query?.trim();
+    // `contains` becomes a LIKE pattern, in which `%` and `_` are wildcards
+    // and a backslash escapes them. A search is for the characters typed.
+    const query = filter.query?.trim().replace(/[\\%_]/g, '\\$&');
     const where = {
       active: true,
       catalogVisible: true,

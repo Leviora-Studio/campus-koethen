@@ -357,6 +357,37 @@ describe('StrapiClient', () => {
       expect(urls).toHaveLength(1);
     });
 
+    it('refuses a full page that does not say whether more follow', async () => {
+      // Without `pageCount` a full page may be the first of many. Treating it
+      // as the last one cached a cut catalogue as if it were complete.
+      fetchMock = jest.spyOn(globalThis, 'fetch').mockImplementation(
+        async () =>
+          new Response(
+            JSON.stringify({
+              data: Array.from({ length: 100 }, (_, index) => ({ slug: `c${index}` })),
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          ),
+      );
+
+      await expect(listAll(new StrapiClient(env), '/api/channels', {})).rejects.toMatchObject({
+        name: 'StrapiRequestError',
+        kind: 'malformed',
+      });
+    });
+
+    it('takes a short page without pagination metadata as the last one', async () => {
+      fetchMock = jest.spyOn(globalThis, 'fetch').mockImplementation(
+        async () =>
+          new Response(JSON.stringify({ data: [{ slug: 'c0' }, { slug: 'c1' }] }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          }),
+      );
+
+      await expect(listAll(new StrapiClient(env), '/api/channels', {})).resolves.toHaveLength(2);
+    });
+
     it('never reads more than its page bound', async () => {
       const { urls } = pagedStrapi(100 * (STRAPI_MAX_LIST_PAGES + 5));
 

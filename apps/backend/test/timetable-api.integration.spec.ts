@@ -159,6 +159,17 @@ describe('/v1/timetable (integration)', () => {
       expect(byDept.body.data).toHaveLength(1);
     });
 
+    it('treats % and _ in a search as the characters they are', async () => {
+      // Unescaped they are LIKE wildcards: "%" listed the whole catalogue
+      // and "A_N2" found "AIN2".
+      for (const query of ['%25', '_', 'A_N2', 'AIN2%25']) {
+        const res = await request(app.getHttpServer()).get(`/v1/timetable/groups?query=${query}`);
+        expect([query, res.status, res.body.data.length]).toEqual([query, 200, 0]);
+      }
+      const literal = await request(app.getHttpServer()).get('/v1/timetable/groups?query=AIN2 - B');
+      expect(literal.body.data).toHaveLength(1);
+    });
+
     it('filters by department exactly', async () => {
       const res = await request(app.getHttpServer()).get('/v1/timetable/groups?department=FB1');
       expect(res.body.data).toHaveLength(1);

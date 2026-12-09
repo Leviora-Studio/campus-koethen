@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isoDate } from '../../common/validation/query';
 
 /**
  * Explicit schema for the meine-mensa.de response.
@@ -55,7 +56,11 @@ export const foodSchema = z.object({
 export const foodPlanEntrySchema = z.object({
   /** Stable upsert key. */
   id: z.number().int(),
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'expected YYYY-MM-DD'),
+  /**
+   * A day that exists. The pattern alone accepts `2026-02-30`, which the
+   * database then stores as 2 March.
+   */
+  date: isoDate,
   counter_id: z.number().int().nullish(),
   location_id: z.number().int(),
   is_sprint: z.boolean().nullish(),

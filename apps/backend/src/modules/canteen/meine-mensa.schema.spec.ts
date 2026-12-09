@@ -27,6 +27,17 @@ describe('meine-mensa schema', () => {
     expect(result.success).toBe(true);
   });
 
+  it('rejects a day that does not exist instead of storing its neighbour', () => {
+    // The pattern alone lets these through, and the database column then
+    // holds another day (30 February rolls over to 2 March) or none at all.
+    for (const date of ['2026-02-30', '2026-12-32', '2026-13-01', '2026-00-10']) {
+      const result = foodPlanResponseSchema.safeParse({
+        data: [{ id: 1, date, location_id: 7, food: { name: 'Demo-Gericht' } }],
+      });
+      expect([date, result.success]).toEqual([date, false]);
+    }
+  });
+
   it('rejects a structurally malformed response', () => {
     expect(foodPlanResponseSchema.safeParse(fixture('malformed.json')).success).toBe(false);
   });

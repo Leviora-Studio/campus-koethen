@@ -214,10 +214,19 @@ describe('AnnyClient', () => {
     await expect(client.fetchCatalog()).rejects.toMatchObject({ kind: 'malformed' });
   });
 
+  it('rejects a list that does not say how many entries there are', async () => {
+    // The total is what proves that no entry went missing between two page
+    // requests. Without it a shifted list would be stored as complete.
+    stubFetch(() => json({ meta: { page: { 'current-page': 1, 'last-page': 1 } }, data: [] }));
+    const { client } = newClient(makeEnv());
+
+    await expect(client.fetchCatalog()).rejects.toMatchObject({ kind: 'malformed' });
+  });
+
   it('rejects a slug that could leave the path segment', async () => {
     stubFetch(() =>
       json({
-        meta: { page: { 'current-page': 1, 'last-page': 1 } },
+        meta: { page: { 'current-page': 1, 'last-page': 1, total: 1 } },
         data: [
           {
             type: 'resources',

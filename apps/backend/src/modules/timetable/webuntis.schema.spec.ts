@@ -31,6 +31,22 @@ describe('WebUntis schemas', () => {
       expect(result.success).toBe(true);
     });
 
+    it('rejects a school year that starts or ends on a day that does not exist', () => {
+      const raw = fixture('app-data.json') as {
+        currentSchoolYear: { id: number; name: string; dateRange: { start: string; end: string } };
+      };
+      for (const dateRange of [
+        { start: '2026-02-30', end: '2026-09-30' },
+        { start: '2026-04-07', end: '2026-09-31' },
+      ]) {
+        const result = appDataSchema.safeParse({
+          ...raw,
+          currentSchoolYear: { ...raw.currentSchoolYear, dateRange },
+        });
+        expect([dateRange, result.success]).toEqual([dateRange, false]);
+      }
+    });
+
     it('rejects a response without a school year id', () => {
       const raw = fixture('app-data.json') as { currentSchoolYear: Record<string, unknown> };
       const broken = { ...raw, currentSchoolYear: { ...raw.currentSchoolYear, id: undefined } };
@@ -88,6 +104,16 @@ describe('WebUntis schemas', () => {
       const parsed = entriesResponseSchema.parse(fixture('entries-week.json'));
       expect(parsed.days.length).toBeGreaterThan(0);
       expect(parsed.days.some((d) => d.gridEntries.length > 0)).toBe(true);
+    });
+
+    it('rejects a week with a day that does not exist', () => {
+      const raw = fixture('entries-week.json') as { days: Array<{ date: string }> };
+      expect(entriesResponseSchema.safeParse(raw).success).toBe(true);
+
+      for (const date of ['2026-12-32', '2026-02-30']) {
+        raw.days[0]!.date = date;
+        expect([date, entriesResponseSchema.safeParse(raw).success]).toEqual([date, false]);
+      }
     });
 
     it('accepts a structurally valid empty week', () => {
