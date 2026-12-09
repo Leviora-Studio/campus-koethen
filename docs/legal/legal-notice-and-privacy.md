@@ -109,7 +109,7 @@ When you connect the chats to Nextcloud Talk, the app starts the official Login 
 
 ## Funding applications and feedback
 
-When you submit a funding application or feedback, the app sends the information directly and securely to the student body's application portal at https://antrag.sturahsa.de. Funding applications include in particular the location, title, applicant's name, application document, a copy of the student ID and optional attachments; feedback includes the selected area, the text and—only if supplied—the name. The Campus API is not involved in this transfer and does not receive this data. Drafts, attachments, idempotency data and secret status and document links are encrypted on the device. Local draft attachments are removed after a successful submission; submitted cases remain locally until you delete them. The portal's privacy information governs the processing, server-side retention and deletion of submitted data. The student body is responsible for that processing.
+Submit funding applications on the student body’s portal at https://antrag.sturahsa.de. The app opens it in your browser. When you send feedback, the app sends the selected area, text and optional name directly to the portal over an encrypted connection. The Campus API does not receive these details. Feedback drafts, submissions and their secret links are stored encrypted on your device until you delete them. Applications sent from an earlier version can still be viewed on your device. The portal’s own privacy notice applies.
 
 ## Contact cards
 
@@ -125,7 +125,7 @@ For student email, grades, Moodle, Nextcloud and chats, the app only establishes
 
 ## Whether data is required
 
-No registration is required for public content. Technical connection data is unavoidable for an online request. You provide credentials and other information for email, grades, Moodle, Nextcloud, chats, funding applications or feedback voluntarily; without it, the selected feature cannot be used or can be used only to a limited extent. There is no automated decision-making or profiling.
+No registration is required for public content. Technical connection data is unavoidable for an online request. You provide credentials and other information for email, grades, Moodle, Nextcloud, chats or feedback voluntarily; without it, the selected feature cannot be used or can be used only to a limited extent. There is no automated decision-making or profiling.
 
 ## Your rights
 
