@@ -11,6 +11,8 @@ import 'package:dio/dio.dart';
 import 'package:http_parser/http_parser.dart';
 
 import '../../../core/documents/app_document.dart';
+import '../../../core/text/truncate.dart';
+import '../../../core/time/unix_time.dart';
 import '../../nextcloud/data/nextcloud_dav_gateway.dart';
 import '../../nextcloud/domain/nextcloud_account.dart';
 import '../../nextcloud/domain/nextcloud_entry.dart';
@@ -418,9 +420,7 @@ class TalkHttpClient implements TalkApi {
       credential,
       'GET',
       _uri('$_v4/listed-room', <String, Object?>{
-        'searchTerm': searchTerm.length > 200
-            ? searchTerm.substring(0, 200)
-            : searchTerm,
+        'searchTerm': truncateText(searchTerm, 200),
       }),
     );
     return parseRooms(r.data, selfUserId: credential.userId);
@@ -992,7 +992,7 @@ class TalkHttpClient implements TalkApi {
       credential,
       'GET',
       _uri('/ocs/v2.php/core/autocomplete/get', <String, Object?>{
-        'search': trimmed.length > 100 ? trimmed.substring(0, 100) : trimmed,
+        'search': truncateText(trimmed, 100),
         'itemType': 'call',
         'itemId': 'new',
         'shareTypes[]': <int>[0],
@@ -1142,10 +1142,13 @@ class TalkHttpClient implements TalkApi {
     final Object? seconds = data is Map<String, Object?>
         ? data['timestamp']
         : null;
-    if (seconds is! int || seconds <= 0) {
+    final DateTime? remindAt = seconds is int && seconds > 0
+        ? dateTimeFromUnixSeconds(seconds, isUtc: true)
+        : null;
+    if (remindAt == null) {
       throw const TalkFailure(TalkFailureKind.invalidResponse);
     }
-    return DateTime.fromMillisecondsSinceEpoch(seconds * 1000, isUtc: true);
+    return remindAt;
   }
 
   @override

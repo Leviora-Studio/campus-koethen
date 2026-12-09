@@ -138,6 +138,22 @@ void main() {
       );
     });
 
+    test('an absurd Retry-After is capped, a broken one is ignored', () async {
+      Future<Duration?> retryAfter(String header) async => ((await answer(
+        FakeGremioResponse(
+          null,
+          statusCode: 429,
+          headers: <String, String>{'Retry-After': header},
+        ),
+      )) as StatusRateLimited).retryAfter;
+
+      // Larger than any DateTime can be moved by: adding it to "now" threw.
+      expect(await retryAfter('9223372036854775807'), const Duration(hours: 1));
+      expect(await retryAfter('86400'), const Duration(hours: 1));
+      expect(await retryAfter('-5'), isNull);
+      expect(await retryAfter('bald'), isNull);
+    });
+
     test('413 and 415 are protocol faults, reported as unavailable', () async {
       expect(
         await answer(const FakeGremioResponse(null, statusCode: 413)),

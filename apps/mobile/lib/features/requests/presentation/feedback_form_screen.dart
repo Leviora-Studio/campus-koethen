@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import "package:campus_koethen/core/theme/app_icons.dart";
 
 import '../../../app/app_routes.dart';
+import '../../../core/text/truncate.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimensions.dart';
 import '../../../core/theme/app_metrics.dart';
@@ -98,9 +99,10 @@ class _FeedbackFormScreenState extends ConsumerState<FeedbackFormScreen> {
         : controller
               .createFeedback(now: DateTime.now())
               .copyWith(
-                feedback: initialText.length > FeedbackDraft.textMaxLength
-                    ? initialText.substring(0, FeedbackDraft.textMaxLength)
-                    : initialText,
+                feedback: truncateText(
+                  initialText,
+                  FeedbackDraft.textMaxLength,
+                ),
               );
     if (!mounted) return;
     setState(() {

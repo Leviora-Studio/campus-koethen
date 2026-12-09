@@ -154,7 +154,9 @@ class NextcloudDavGateway implements NextcloudGateway, NextcloudContactImages {
           throw const NextcloudFailure(NextcloudFailureKind.loginRejected);
         }
         final Map<String, Object?> body = _objectMap(response.data);
-        final String server = _boundedString(body['server'], max: 2048);
+        // Login name and app password first, and nothing else before the
+        // `try` below: this answer is the only one that carries the app
+        // password, so every later refusal has to be able to revoke it.
         final String loginName = _boundedString(body['loginName'], max: 512);
         final String appPassword = _boundedString(
           body['appPassword'],
@@ -165,7 +167,9 @@ class NextcloudDavGateway implements NextcloudGateway, NextcloudContactImages {
           appPassword: appPassword,
         );
         try {
-          final Uri serverUri = _strictUri(server);
+          final Uri serverUri = _strictUri(
+            _boundedString(body['server'], max: 2048),
+          );
           if (!_profile.allows(serverUri) ||
               (serverUri.path.isNotEmpty && serverUri.path != '/') ||
               serverUri.query.isNotEmpty ||

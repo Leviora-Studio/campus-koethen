@@ -1,6 +1,8 @@
 // Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
+import '../../../core/text/truncate.dart';
+import '../../../core/time/unix_time.dart';
 import '../domain/community_flags.dart';
 import '../domain/talk_capabilities.dart';
 import '../domain/talk_failure.dart';
@@ -162,7 +164,7 @@ DateTime? _statusClearAt(Object? raw) {
   final int? seconds = _int(raw);
   return seconds == null || seconds <= 0
       ? null
-      : DateTime.fromMillisecondsSinceEpoch(seconds * 1000, isUtc: true);
+      : dateTimeFromUnixSeconds(seconds, isUtc: true);
 }
 
 String? _predefinedId(Object? raw) {
@@ -266,7 +268,7 @@ TalkRoom? _tryRoom(Object? raw, {required String selfUserId}) {
     unreadMention:
         _bool(room['unreadMention']) || _bool(room['unreadMentionDirect']),
     lastActivity: lastActivity != null && lastActivity > 0
-        ? DateTime.fromMillisecondsSinceEpoch(lastActivity * 1000, isUtc: true)
+        ? dateTimeFromUnixSeconds(lastActivity, isUtc: true)
         : null,
     lastMessagePreview: lastMessage == null ? null : _previewOf(lastMessage),
     lastReadMessage: _int(room['lastReadMessage']) ?? 0,
@@ -344,7 +346,7 @@ String? _previewOf(Map<String, Object?> message) {
     _mapOrNull(message['messageParameters']),
   ).trim();
   if (rendered.isEmpty) return null;
-  return rendered.length > 200 ? '${rendered.substring(0, 200)}…' : rendered;
+  return rendered.length > 200 ? '${truncateText(rendered, 200)}…' : rendered;
 }
 
 /// Replaces `{placeholder}` with the `name` of its rich object parameter.
@@ -443,6 +445,8 @@ TalkMessage? tryParseMessage(Object? raw, {required String selfUserId}) {
   final String actorType = _string(map['actorType'], max: 50) ?? '';
   final String actorId = _string(map['actorId'], max: 512) ?? '';
   if (id == null || id <= 0 || timestamp == null || text == null) return null;
+  final DateTime? sentAt = dateTimeFromUnixSeconds(timestamp, isUtc: true);
+  if (sentAt == null) return null;
   final Map<String, Object?>? parameters = _mapOrNull(map['messageParameters']);
   final String messageType = _string(map['messageType'], max: 50) ?? '';
   final String system = _string(map['systemMessage'], max: 100) ?? '';
@@ -524,10 +528,7 @@ TalkMessage? tryParseMessage(Object? raw, {required String selfUserId}) {
     id: id,
     actorId: actorId,
     authorName: _string(map['actorDisplayName'], max: 1000) ?? '',
-    timestamp: DateTime.fromMillisecondsSinceEpoch(
-      timestamp * 1000,
-      isUtc: true,
-    ),
+    timestamp: sentAt,
     text: renderRichText(text, parameters),
     kind: kind,
     isOwn: actorType == 'users' && actorId == selfUserId,
@@ -680,5 +681,5 @@ TalkPoll? tryParsePoll(Object? raw, {required String selfUserId}) {
 DateTime? _seconds(Object? raw) {
   final int? seconds = _int(raw);
   if (seconds == null || seconds <= 0) return null;
-  return DateTime.fromMillisecondsSinceEpoch(seconds * 1000, isUtc: true);
+  return dateTimeFromUnixSeconds(seconds, isUtc: true);
 }

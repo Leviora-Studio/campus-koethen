@@ -18,3 +18,27 @@ List<String>? decodedPathSegments(Uri uri) {
     return null;
   }
 }
+
+/// The decoded query parameters of [uri], or `null` when they do not decode.
+///
+/// [Uri.queryParameters] fails the same way [Uri.pathSegments] does.
+Map<String, String>? decodedQueryParameters(Uri uri) {
+  try {
+    return uri.queryParameters;
+  } on FormatException {
+    return null;
+  } on ArgumentError {
+    return null;
+  }
+}
+
+/// Like [decodedQueryParameters], with every value of a repeated key.
+Map<String, List<String>>? decodedQueryParametersAll(Uri uri) {
+  try {
+    return uri.queryParametersAll;
+  } on FormatException {
+    return null;
+  } on ArgumentError {
+    return null;
+  }
+}

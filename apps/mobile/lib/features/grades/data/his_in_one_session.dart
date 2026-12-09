@@ -2,6 +2,7 @@
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
 import 'dart:async';
+import 'dart:io' show TlsException;
 
 import 'package:cookie_jar/cookie_jar.dart';
 import 'package:dio/dio.dart';
@@ -482,8 +483,8 @@ class HisInOneSession {
       case DioExceptionType.cancel:
       case DioExceptionType.unknown:
         final Object? inner = e.error;
-        if (inner is Exception &&
-            inner.runtimeType.toString().contains('Handshake')) {
+        // By type: an obfuscated release build renames the class.
+        if (inner is TlsException) {
           return const HisInOneSessionFailure(
             HisInOneSessionFailureKind.hostRejected,
           );

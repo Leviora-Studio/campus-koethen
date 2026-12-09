@@ -109,6 +109,34 @@ void main() {
       expect(adapter.requests.single.headers.containsKey('X-Ignored'), isFalse);
     });
 
+    test('caps a max-age no date can be moved by at thirty days', () async {
+      // 9e12 seconds is past the largest instant a DateTime can hold; adding
+      // it to "now" threw, and the image never appeared.
+      final _FakeMediaAdapter adapter = _FakeMediaAdapter(
+        (_) => _MediaReply(
+          statusCode: 200,
+          bytes: _onePixelPng,
+          headers: <String, List<String>>{
+            'content-type': <String>['image/png'],
+            'cache-control': <String>['public, max-age=9000000000000'],
+          },
+        ),
+      );
+      final DateTime before = DateTime.now();
+
+      final FileServiceResponse response = await service(adapter).get(validUrl);
+
+      expect(response.statusCode, 200);
+      expect(
+        response.validTill.isAfter(before.add(const Duration(days: 29))),
+        isTrue,
+      );
+      expect(
+        response.validTill.isBefore(before.add(const Duration(days: 31))),
+        isTrue,
+      );
+    });
+
     test('forwards 304 Not Modified without requiring a body', () async {
       final _FakeMediaAdapter adapter = _FakeMediaAdapter(
         (_) => const _MediaReply(

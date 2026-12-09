@@ -7,6 +7,7 @@ import 'package:dio/dio.dart';
 
 import '../domain/case_status.dart';
 import '../domain/gremio_origin.dart';
+import '../domain/retry_after.dart';
 import '../domain/status_gateway.dart';
 import 'requests_api_config.dart';
 
@@ -79,18 +80,15 @@ class GremioStatusGateway implements StatusGateway {
       400 => const StatusLinkInvalid(),
       404 => const StatusNotFound(),
       429 => StatusRateLimited(
-        retryAfter: _retryAfter(response.headers.value('Retry-After')),
+        retryAfter: parseRetryAfterSeconds(
+          response.headers.value('Retry-After'),
+        ),
       ),
       // 413 and 415 are protocol faults on our side. They are reported as
       // unavailable, not as a missing case — deleting a record over one would
       // destroy the only way back to it.
       _ => StatusUnavailable('http-$status'),
     };
-  }
-
-  static Duration? _retryAfter(String? header) {
-    final int? seconds = int.tryParse(header?.trim() ?? '');
-    return seconds == null || seconds < 0 ? null : Duration(seconds: seconds);
   }
 
   static StatusResult _readTransportError(DioException error) {

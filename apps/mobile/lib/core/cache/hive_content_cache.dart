@@ -23,7 +23,9 @@ class HiveContentCache implements ContentCache {
     this._box, {
     DateTime Function()? now,
     this.budget = const ContentCacheBudget(),
+    @visibleForTesting Future<Object?> Function(String raw)? decoder,
   }) : _now = now ?? DateTime.now,
+       _decode = decoder ?? _decodeCacheJson,
        assert(budget.maxEntries > 0 && budget.maxBytes > 0);
 
   static const String boxName = 'campus_content_cache_v1';
@@ -35,6 +37,10 @@ class HiveContentCache implements ContentCache {
 
   final Box<String> _box;
   final DateTime Function() _now;
+
+  /// Throws a [FormatException] for a document that is not JSON, and anything
+  /// else when the decoding itself could not run.
+  final Future<Object?> Function(String raw) _decode;
   final ContentCacheBudget budget;
 
   /// The longest a write goes without a full [prune] pass.
@@ -161,9 +167,14 @@ class HiveContentCache implements ContentCache {
     if (!_storable(key)) return null;
     final String? raw = _box.get(key);
     if (raw == null) return null;
-    final Map<String, dynamic>? envelope = asJsonMap(
-      await decodeCacheDocument(raw),
-    );
+    final Object? document;
+    try {
+      document = await _decode(raw);
+    } catch (_) {
+      // A miss, never a throw: the caller fetches from the network instead.
+      return null;
+    }
+    final Map<String, dynamic>? envelope = asJsonMap(document);
     if (envelope == null) return null;
     final Map<String, dynamic>? payload = asJsonMap(envelope[_payloadKey]);
     final DateTime? cachedAt = asDateTime(envelope[_cachedAtKey]);
@@ -293,9 +304,20 @@ class HiveContentCache implements ContentCache {
       if (key == _accessMetadataKey) continue;
       final String? raw = _box.get(key);
       if (raw == null) continue;
-      final Map<String, dynamic>? envelope = asJsonMap(
-        await decodeCacheDocument(raw),
-      );
+      final Object? document;
+      try {
+        document = await _decode(raw);
+      } on FormatException {
+        invalid.add(key);
+        continue;
+      } catch (_) {
+        // The decoder failed, not the entry: a large document is decoded in
+        // a background isolate, and one that cannot be started says nothing
+        // about what is stored. Deleting here would throw away the last
+        // successful answer of every large document in one pass.
+        continue;
+      }
+      final Map<String, dynamic>? envelope = asJsonMap(document);
       final DateTime? cachedAt = envelope == null
           ? null
           : asDateTime(envelope[_cachedAtKey]);
@@ -514,9 +536,15 @@ const int kCacheDecodeIsolateThreshold = 50 * 1024;
 @visibleForTesting
 Future<Object?> decodeCacheDocument(String raw) async {
   try {
-    if (raw.length < kCacheDecodeIsolateThreshold) return jsonDecode(raw);
-    return await compute(jsonDecode, raw);
+    return await _decodeCacheJson(raw);
   } catch (_) {
     return null;
   }
+}
+
+/// [decodeCacheDocument] without the catch: a [FormatException] means the
+/// document is not JSON, any other error that the decoding could not run.
+Future<Object?> _decodeCacheJson(String raw) async {
+  if (raw.length < kCacheDecodeIsolateThreshold) return jsonDecode(raw);
+  return compute(jsonDecode, raw);
 }

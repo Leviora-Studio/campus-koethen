@@ -1,6 +1,7 @@
 // Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
+import '../../../core/text/truncate.dart';
 import 'mail_text_history.dart';
 
 /// The longest preview line kept per message, in characters.
@@ -22,5 +23,5 @@ String mailPreviewText(String body) {
   if (text.length <= kMailPreviewLength) return text;
   final int space = text.lastIndexOf(' ', kMailPreviewLength);
   final int cut = space > kMailPreviewLength ~/ 2 ? space : kMailPreviewLength;
-  return '${text.substring(0, cut).trimRight()}…';
+  return '${truncateText(text, cut).trimRight()}…';
 }

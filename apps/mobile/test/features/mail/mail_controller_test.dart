@@ -1871,6 +1871,33 @@ void main() {
       expect(state.server, isEmpty, reason: 'stale hits never appear');
       expect(state.serverStatus, MailServerSearchStatus.idle);
     });
+    test('a late answer for the previous account is dropped', () async {
+      final store = InMemoryMailCredentialStore()..write(_creds);
+      final gateway = FakeMailGateway(
+        searchGate: Completer<void>(),
+        searchStarted: Completer<void>(),
+        searchResults: <MailMessageHeader>[_hdr('9')],
+      );
+      final container = _container(gateway: gateway, store: store);
+      await container.read(mailAccountControllerProvider.future);
+      final controller = container.read(mailSearchControllerProvider.notifier);
+      await controller.run('Rechnung');
+
+      final Future<void> search = controller.searchServer();
+      await gateway.searchStarted!.future;
+      // The account is removed or replaced while the server still searches.
+      container.read(mailSessionGenerationProvider.notifier).advance();
+      expect(container.read(mailSearchControllerProvider).query, isEmpty);
+      gateway.searchGate!.complete();
+      await search;
+
+      final MailSearchState state = container.read(
+        mailSearchControllerProvider,
+      );
+      expect(state.server, isEmpty, reason: 'hits of the other account');
+      expect(state.serverStatus, MailServerSearchStatus.idle);
+      expect(state.query, isEmpty);
+    });
   });
 
   group('mergeInboxHeaders', () {

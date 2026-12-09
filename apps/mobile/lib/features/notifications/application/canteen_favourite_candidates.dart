@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/locale/formatters.dart';
 import '../../../core/locale/locale_providers.dart';
 import '../../../core/network/loaded.dart';
+import '../../../core/text/truncate.dart';
 import '../../../l10n/l10n.dart';
 import '../../canteen/application/canteen_filter_controller.dart';
 import '../../canteen/application/canteen_providers.dart';
@@ -164,7 +165,7 @@ abstract final class CanteenFavouriteCandidates {
   static String _shorten(String value) {
     final String name = value.trim();
     if (name.length <= maxDishNameLength) return name;
-    final String cut = name.substring(0, maxDishNameLength);
+    final String cut = truncateText(name, maxDishNameLength);
     final int space = cut.lastIndexOf(' ');
     // A single word longer than the limit has no boundary to cut at; the hard
     // cut is then the honest answer, and the ellipsis says so either way.

@@ -127,6 +127,33 @@ void main() {
       ),
     );
   });
+  test('refuses an answer that declares a DTD', () async {
+    // EWS never sends one. Refused before parsing, as the calendar parser
+    // and the Nextcloud gateway do: a DTD is where entity expansion starts.
+    final FakeHtmlAdapter adapter = FakeHtmlAdapter(
+      (_) => FakeHtmlResponse(
+        _response.replaceFirst(
+          '<s:Envelope',
+          '<!DOCTYPE s:Envelope [<!ENTITY x "y">]><s:Envelope',
+        ),
+      ),
+    );
+    final ExchangeDirectoryGateway gateway = ExchangeDirectoryGateway(
+      const HsaMailProfile(),
+      dio: Dio()..httpClientAdapter = adapter,
+    );
+
+    await expectLater(
+      gateway.search(_credentials, 'Alice'),
+      throwsA(
+        isA<MailFailure>().having(
+          (MailFailure e) => e.kind,
+          'kind',
+          MailFailureKind.protocol,
+        ),
+      ),
+    );
+  });
 }
 
 const String _response = '''

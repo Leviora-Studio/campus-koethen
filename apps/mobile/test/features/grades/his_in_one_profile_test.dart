@@ -31,6 +31,26 @@ void main() {
       expect(route(Uri.parse(_redirect)), isTrue);
     });
 
+    test('a query that cannot be decoded is refused, never thrown', () {
+      // `Uri.parse` accepts `%FF`; decoding the query then throws. The host
+      // is checked first, so a foreign host stays a host rejection.
+      final bool Function(Uri) route = profile.examReportDownloadRoute();
+      expect(
+        route(Uri.parse('https://evil.example/qisserver/rds?state=%FF')),
+        isFalse,
+      );
+      expect(
+        route(
+          Uri.parse(
+            'https://sscportal.ssc.hs-anhalt.de/qisserver/rds?state=%FF',
+          ),
+        ),
+        isFalse,
+      );
+      // Still usable afterwards.
+      expect(route(Uri.parse(_entry)), isTrue);
+    });
+
     test('the bounce is optional', () {
       final bool Function(Uri) route = profile.examReportDownloadRoute();
       expect(route(Uri.parse(_entry)), isTrue);

@@ -2,6 +2,7 @@
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
 import 'dart:async';
+import 'dart:io' show TlsException;
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
@@ -239,10 +240,10 @@ class MoodleFileDownloaderImpl implements MoodleFileDownloader {
         error.type == DioExceptionType.badCertificate) {
       return const MoodleFailure(MoodleFailureKind.tlsOrHostRejected);
     }
+    // By type: an obfuscated release build renames the class.
     if (error is DioException &&
         error.type == DioExceptionType.unknown &&
-        error.error is Exception &&
-        error.error.runtimeType.toString().contains('Handshake')) {
+        error.error is TlsException) {
       return const MoodleFailure(MoodleFailureKind.tlsOrHostRejected);
     }
     if (error is DioException &&

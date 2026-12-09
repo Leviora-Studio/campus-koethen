@@ -10,6 +10,7 @@ import 'package:enough_mail/enough_mail.dart';
 import 'package:meta/meta.dart';
 
 import '../../../core/isolates/run_isolated.dart';
+import '../../../core/text/truncate.dart';
 import '../domain/hsa_mail_profile.dart';
 import '../domain/mail_credentials.dart' as domain;
 import '../domain/mail_failure.dart';
@@ -942,7 +943,7 @@ class EnoughMailGateway implements MailGateway {
   static String? _shortReason(String? message) {
     final String text = (message ?? '').replaceAll(RegExp(r'\s+'), ' ').trim();
     if (text.isEmpty) return null;
-    return text.length <= 80 ? text : '${text.substring(0, 80)}…';
+    return text.length <= 80 ? text : '${truncateText(text, 80)}…';
   }
 
   @override

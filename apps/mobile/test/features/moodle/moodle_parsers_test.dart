@@ -522,6 +522,19 @@ void main() {
     });
   });
 
+  test('a date no DateTime can hold is no date, not a crash', () {
+    final List<MoodleCourse> courses = parseCourses(
+      decode(
+        '{"courses":[{"id":7,"fullname":"Beispielkurs Informatik",'
+        '"shortname":"BKI","startdate":9000000000000000,'
+        '"enddate":1704067200}],"nextoffset":1}',
+      ),
+    );
+
+    expect(courses.single.startDate, isNull);
+    expect(courses.single.endDate, isNotNull);
+  });
+
   group('parseCourses', () {
     const String fixture = '''
 {"courses":[

@@ -40,4 +40,14 @@ void main() {
     expect(mailPreviewText(' \n \n'), isEmpty);
     expect(mailPreviewText('> nur Zitat'), 'nur Zitat');
   });
+
+  test('never ends on half an emoji', () {
+    // No space to cut at, and an emoji whose two code units straddle the
+    // limit: the preview would otherwise end on a lone surrogate.
+    final String preview = mailPreviewText(
+      '${'a' * (kMailPreviewLength - 1)}😀${'b' * 40}',
+    );
+
+    expect(preview, '${'a' * (kMailPreviewLength - 1)}…');
+  });
 }

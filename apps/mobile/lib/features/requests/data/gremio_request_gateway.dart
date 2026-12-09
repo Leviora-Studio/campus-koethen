@@ -12,6 +12,7 @@ import '../domain/gremio_origin.dart';
 import '../domain/request_drafts.dart';
 import '../domain/request_gateway.dart';
 import '../domain/request_validation.dart';
+import '../domain/retry_after.dart';
 import 'requests_api_config.dart';
 
 /// Submits applications and feedback straight from the device.
@@ -261,7 +262,9 @@ class GremioRequestGateway implements RequestGateway {
       413 => const SubmissionTooLarge(),
       415 => const SubmissionUnsupportedMedia(),
       429 => SubmissionRateLimited(
-        retryAfter: _retryAfter(response.headers.value('Retry-After')),
+        retryAfter: parseRetryAfterSeconds(
+          response.headers.value('Retry-After'),
+        ),
       ),
       // Anything else below 500 the contract does not describe. Unknown, not
       // failed: we cannot tell whether the case was filed.
@@ -337,11 +340,6 @@ class GremioRequestGateway implements RequestGateway {
       fieldErrors: fields,
       generalIssues: general,
     );
-  }
-
-  static Duration? _retryAfter(String? header) {
-    final int? seconds = int.tryParse(header?.trim() ?? '');
-    return seconds == null || seconds < 0 ? null : Duration(seconds: seconds);
   }
 
   /// Every transport failure and every 5xx is an **unknown** outcome.

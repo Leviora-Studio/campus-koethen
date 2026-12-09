@@ -328,6 +328,47 @@ void main() {
     expect(revocations, 1);
   });
 
+  test(
+    'revokes an issued app password when the server field is missing',
+    () async {
+      // The poll answer hands out the app password exactly once. An answer
+      // that lacks `server` is refused, and the password must not stay behind.
+      var revocations = 0;
+      final _Adapter adapter = _Adapter((RequestOptions request) {
+        if (request.uri.path == '/login/v2/poll') {
+          return _Response.json(<String, Object?>{
+            'loginName': 'student-login',
+            'appPassword': 'issued-secret',
+          });
+        }
+        if (request.uri.path == '/ocs/v2.php/core/apppassword') {
+          revocations++;
+          expect(request.method, 'DELETE');
+          return _Response.json(<String, Object?>{
+            'ocs': <String, Object?>{
+              'meta': <String, Object?>{'statuscode': 100},
+              'data': <String, Object?>{},
+            },
+          });
+        }
+        throw StateError('Unexpected ${request.method} ${request.path}');
+      });
+
+      await expectLater(
+        _gateway(adapter).completeLogin(
+          NextcloudLoginStart(
+            loginUri: Uri.parse('https://cloud.hs-anhalt.de/login/v2/flow/id'),
+            pollUri: Uri.parse('https://cloud.hs-anhalt.de/login/v2/poll'),
+            pollToken: 'poll-secret',
+          ),
+          canceled: Completer<void>().future,
+        ),
+        throwsA(const NextcloudFailure(NextcloudFailureKind.invalidResponse)),
+      );
+      expect(revocations, 1);
+    },
+  );
+
   group('cancelling while a poll is in flight', () {
     final NextcloudLoginStart start = NextcloudLoginStart(
       loginUri: Uri.parse('https://cloud.hs-anhalt.de/login/v2/flow/id'),
@@ -1269,6 +1310,36 @@ void main() {
       expect(methods, ['MKCOL', 'PROPFIND'], reason: '$owner $permissions');
     }
   });
+
+  test(
+    'contact upload refuses an ownership answer without any element',
+    () async {
+      // Well-formed for the parser, but there is no root element to read.
+      final gateway = _gateway(
+        _Adapter((request) {
+          if (request.method == 'MKCOL') return const _Response('', 405);
+          return const _Response(
+            '<?xml version="1.0"?>',
+            207,
+            <String, List<String>>{
+              'content-type': <String>['application/xml; charset=utf-8'],
+            },
+          );
+        }),
+      );
+
+      await expectLater(
+        gateway.uploadContactImage(
+          _credential,
+          'contact-card-00000000000000000000000000000000.png',
+          base64Decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a+YQAAAAASUVORK5CYII=',
+          ),
+        ),
+        throwsA(const NextcloudFailure(NextcloudFailureKind.uploadFailed)),
+      );
+    },
+  );
 
   test('contact cleanup treats an absent copy as success and never deletes a folder', () async {
     var calls = 0;

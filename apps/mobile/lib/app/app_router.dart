@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../core/network/uri_segments.dart';
 import '../features/about/presentation/about_screen.dart';
 import '../features/campusmap/presentation/campus_map_screen.dart';
 import '../features/campusmap/presentation/campus_overview_screen.dart';
@@ -301,8 +302,9 @@ GoRouter createAppRouter({
               GoRoute(
                 path: AppRoutes.campusMap,
                 builder: (BuildContext _, GoRouterState state) {
-                  final String? room =
-                      state.uri.queryParameters[AppRoutes.campusMapRoomParam];
+                  final String? room = decodedQueryParameters(
+                    state.uri,
+                  )?[AppRoutes.campusMapRoomParam];
                   return room == null || room.isEmpty
                       ? const CampusOverviewScreen()
                       : CampusMapScreen(
@@ -314,9 +316,9 @@ GoRouter createAppRouter({
                   GoRoute(
                     path: AppRoutes.campusMapFloorsPath,
                     builder: (BuildContext _, GoRouterState state) {
-                      final String? building = state
-                          .uri
-                          .queryParameters[AppRoutes.campusMapBuildingParam];
+                      final String? building = decodedQueryParameters(
+                        state.uri,
+                      )?[AppRoutes.campusMapBuildingParam];
                       return CampusMapScreen(
                         key: ValueKey<String?>(building),
                         initialBuildingKey: building,
@@ -360,7 +362,7 @@ GoRouter createAppRouter({
                     name: AppRoutes.requestFeedbackName,
                     builder: (BuildContext _, GoRouterState state) =>
                         FeedbackFormScreen(
-                          draftId: state.uri.queryParameters['draft'],
+                          draftId: decodedQueryParameters(state.uri)?['draft'],
                         ),
                   ),
                   GoRoute(

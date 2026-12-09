@@ -429,6 +429,21 @@ void main() {
       );
     });
 
+    test('an absurd Retry-After is capped at one hour', () async {
+      final SubmissionResult result = await answer(
+        const FakeGremioResponse(
+          <String, dynamic>{'error': 'zu viele'},
+          statusCode: 429,
+          headers: <String, String>{'Retry-After': '9223372036854775807'},
+        ),
+      );
+
+      expect(
+        (result as SubmissionRateLimited).retryAfter,
+        const Duration(hours: 1),
+      );
+    });
+
     test('a transport failure is an UNKNOWN outcome, not a failure', () async {
       // The distinction the idempotency key exists for: the case may have been
       // filed and only the answer lost.

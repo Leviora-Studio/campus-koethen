@@ -3,6 +3,7 @@
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show TlsException;
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
@@ -59,9 +60,11 @@ Future<String> readBoundedTextResponse(
     );
   } catch (error) {
     if (!cancelToken.isCancelled) cancelToken.cancel('stream-error');
-    final String typeName = error.runtimeType.toString();
-    final DioExceptionType kind =
-        typeName.contains('Handshake') || typeName.contains('Tls')
+    // By type, never by `runtimeType.toString()`: release builds are
+    // obfuscated, and the name no longer reads "Handshake" or "Tls" there.
+    // `HandshakeException` and `CertificateException` are both a
+    // `TlsException`.
+    final DioExceptionType kind = error is TlsException
         ? DioExceptionType.badCertificate
         : DioExceptionType.connectionError;
     throw DioException(

@@ -223,6 +223,9 @@ class CampusMediaFileService extends FileService {
     } catch (_) {}
   }
 
+  /// The longest a server may ask for an image to be kept without asking.
+  static const Duration _maxAge = Duration(days: 30);
+
   static DateTime _parseValidTill(String? cacheControl) {
     Duration age = const Duration(days: 7);
     if (cacheControl != null) {
@@ -233,7 +236,11 @@ class CampusMediaFileService extends FileService {
         } else if (directive.startsWith('max-age=')) {
           final int seconds = int.tryParse(directive.substring(8)) ?? 0;
           if (seconds > 0) {
-            age = Duration(seconds: seconds);
+            // Capped: a number no date can be moved by made `add` throw, and
+            // a picture must not stay unchecked for years either.
+            age = seconds >= _maxAge.inSeconds
+                ? _maxAge
+                : Duration(seconds: seconds);
           }
         }
       }

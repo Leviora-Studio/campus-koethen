@@ -162,9 +162,10 @@ class MailSearchController extends Notifier<MailSearchState> {
     );
     if (!localAvailable) return;
 
+    final int session = ref.read(mailSessionGenerationProvider);
     final MailCacheStore cache = ref.read(mailCacheStoreProvider);
     final List<MailMessageHeader> hits = await cache.searchHeaders(q);
-    if (token != _run || !_stillShowing(folder.path)) return;
+    if (token != _run || !_stillShowing(folder.path, session)) return;
     state = state.copyWith(isSearchingLocally: false, local: hits);
   }
 
@@ -186,6 +187,7 @@ class MailSearchController extends Notifier<MailSearchState> {
     if (current.query.isEmpty) return;
     if (current.serverStatus == MailServerSearchStatus.running) return;
     final int token = _run;
+    final int session = ref.read(mailSessionGenerationProvider);
 
     state = current.copyWith(
       serverStatus: MailServerSearchStatus.running,
@@ -203,7 +205,9 @@ class MailSearchController extends Notifier<MailSearchState> {
             query: current.query,
             limit: kInboxLimit,
           );
-      if (token != _run || !_stillShowing(current.mailboxPath)) return;
+      if (token != _run || !_stillShowing(current.mailboxPath, session)) {
+        return;
+      }
       final Set<String> known = state.local
           .map((MailMessageHeader h) => h.id)
           .toSet();
@@ -215,7 +219,9 @@ class MailSearchController extends Notifier<MailSearchState> {
         clearServerError: true,
       );
     } catch (error) {
-      if (token != _run || !_stillShowing(current.mailboxPath)) return;
+      if (token != _run || !_stillShowing(current.mailboxPath, session)) {
+        return;
+      }
       // The local hits stay exactly as they are — offline or a broken server
       // must not empty a list the device could answer on its own.
       state = state.copyWith(
@@ -226,9 +232,17 @@ class MailSearchController extends Notifier<MailSearchState> {
   }
 
   /// Whether an answer for [mailboxPath] may still be written: the provider
-  /// is alive and that folder is still the selected one.
-  bool _stillShowing(String mailboxPath) =>
-      ref.mounted && ref.read(selectedMailboxProvider).path == mailboxPath;
+  /// is alive, the account is the one that was asked ([session]), and that
+  /// folder is still the selected one.
+  ///
+  /// The account check is its own condition. [build] starts over when the
+  /// account changes, but [_run] belongs to this notifier and survives that,
+  /// so a search still in flight would write the previous account's hits
+  /// into the new account's empty state.
+  bool _stillShowing(String mailboxPath, int session) =>
+      ref.mounted &&
+      ref.read(mailSessionGenerationProvider) == session &&
+      ref.read(selectedMailboxProvider).path == mailboxPath;
 
   void clear() {
     _run++;

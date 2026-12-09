@@ -1,6 +1,7 @@
 // Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
+import '../../../core/network/uri_segments.dart';
 import 'grade_portal.dart';
 import 'grade_portal_profile.dart';
 
@@ -69,11 +70,15 @@ class HisInOneProfile implements GradePortalProfile {
   }
 
   bool _isDocDownloadRequest(Uri uri, String expectedHost) {
-    final List<String>? states = uri.queryParametersAll['state'];
-    return gradePortalAllows(uri, scheme: scheme, host: expectedHost) &&
-        uri.path == '/qisserver/rds' &&
-        !uri.hasFragment &&
-        states != null &&
+    // Host and path first: the query of a foreign address is none of this
+    // route's business, and decoding one that is not UTF-8 throws.
+    if (!gradePortalAllows(uri, scheme: scheme, host: expectedHost) ||
+        uri.path != '/qisserver/rds' ||
+        uri.hasFragment) {
+      return false;
+    }
+    final List<String>? states = decodedQueryParametersAll(uri)?['state'];
+    return states != null &&
         states.length == 1 &&
         states.single == 'docdownload';
   }

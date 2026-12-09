@@ -145,7 +145,17 @@ class ExchangeDirectoryGateway implements MailDirectoryGateway {
     return builder.buildDocument().toXmlString();
   }
 
+  /// Any inline DTD is refused outright, as the calendar parser and the
+  /// Nextcloud gateway do. EWS never emits one.
+  static final RegExp _doctypeDeclaration = RegExp(
+    r'<!DOCTYPE',
+    caseSensitive: false,
+  );
+
   static List<MailAddressEntry> _parse(String raw, {required int limit}) {
+    if (_doctypeDeclaration.hasMatch(raw)) {
+      throw const MailFailure(MailFailureKind.protocol);
+    }
     final XmlDocument document = XmlDocument.parse(raw);
     final Set<String> responseCodes = document.descendants
         .whereType<XmlElement>()

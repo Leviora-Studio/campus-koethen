@@ -315,6 +315,37 @@ void main() {
     });
   });
 
+  test('a prune drops what is not JSON, on both decode paths', () async {
+    await cache.write('kept', <String, dynamic>{'data': 1});
+    await box.put('small-broken', '{nope');
+    await box.put('large-broken', '{${'"x":1,' * 20000}');
+
+    await cache.prune();
+
+    expect(box.containsKey('kept'), isTrue);
+    expect(box.containsKey('small-broken'), isFalse);
+    expect(box.containsKey('large-broken'), isFalse);
+  });
+
+  test('a decoder that fails for its own reasons costs no entry', () async {
+    // The large path decodes in a background isolate. When that cannot be
+    // started, the failure says nothing about the entry: deleting it would
+    // throw away the last successful answer of every large document at once.
+    await cache.write('kept', <String, dynamic>{'data': 1});
+    final HiveContentCache withoutIsolate = HiveContentCache(
+      box,
+      decoder: (String _) async => throw StateError('no isolate'),
+    );
+
+    await withoutIsolate.prune();
+
+    expect(box.containsKey('kept'), isTrue);
+    expect((await cache.read('kept'))?.payload['data'], 1);
+    // Reading through the failing decoder is a miss, not a deletion either.
+    expect(await withoutIsolate.read('kept'), isNull);
+    expect(box.containsKey('kept'), isTrue);
+  });
+
   group('decodeCacheDocument', () {
     test('decodes below and above the threshold alike', () async {
       final String small = jsonEncode(<String, dynamic>{'a': 1});

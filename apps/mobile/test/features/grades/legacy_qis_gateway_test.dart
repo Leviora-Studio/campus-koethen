@@ -13,6 +13,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/fake_html_adapter.dart';
+import '../../support/obfuscated_tls_failure.dart';
 import '../../support/paced_body.dart';
 import 'grade_fixtures.dart';
 
@@ -243,6 +244,59 @@ void main() {
             'kind',
             GradeFailureKind.networkUnavailable,
           ),
+        ),
+      );
+    },
+  );
+
+  test(
+    'a rejected TLS handshake is told apart by its type, not its name',
+    () async {
+      final adapter = FakeHtmlAdapter(
+        (RequestOptions _) => throw const ObfuscatedFailure(),
+      );
+
+      await expectLater(
+        LegacyQisGradesGateway(
+          const LegacyQisProfile(),
+          adapter,
+        ).fetchGrades(_creds),
+        throwsA(
+          isA<GradeFailure>().having(
+            (GradeFailure e) => e.kind,
+            'kind',
+            GradeFailureKind.tlsOrHostRejected,
+          ),
+        ),
+      );
+    },
+  );
+
+  test(
+    'a relative redirect is resolved against the page it came from',
+    () async {
+      final adapter = FakeHtmlAdapter((RequestOptions o) {
+        final String url = o.uri.toString();
+        if (url.contains('auth.login')) {
+          // Relative to /qisserver/rds, not to the root of the host.
+          return const FakeHtmlResponse.redirect('rds?state=user&landed=1');
+        }
+        if (o.uri.path == '/qisserver/rds' && url.contains('landed=1')) {
+          return const FakeHtmlResponse(portalStartHtml);
+        }
+        return _happyPath(o);
+      });
+
+      final GradeReport report = await LegacyQisGradesGateway(
+        const LegacyQisProfile(),
+        adapter,
+      ).fetchGrades(_creds);
+
+      expect(report.entries, hasLength(8));
+      expect(
+        adapter.urls,
+        contains(
+          'https://service.ssc.hs-anhalt.de/qisserver/rds?state=user&landed=1',
         ),
       );
     },

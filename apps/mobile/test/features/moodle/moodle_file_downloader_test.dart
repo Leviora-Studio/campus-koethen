@@ -16,6 +16,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/fake_bytes_adapter.dart';
+import '../../support/obfuscated_tls_failure.dart';
 import '../../support/paced_body.dart';
 
 const String _moodleFile =
@@ -185,6 +186,20 @@ void main() {
     }
     expect(adapter.requests, isEmpty);
   });
+
+  test(
+    'a rejected TLS handshake is told apart by its type, not its name',
+    () async {
+      final _ScriptedAdapter adapter = _ScriptedAdapter(
+        (RequestOptions _) => throw const ObfuscatedFailure(),
+      );
+      await expectLater(
+        _downloader(adapter)
+            .download(token: 'tok', fileUrl: _moodleFile, fileName: 'a.pdf'),
+        throwsA(const MoodleFailure(MoodleFailureKind.tlsOrHostRejected)),
+      );
+    },
+  );
 
   test('classifies badCertificate as tlsOrHostRejected', () async {
     final _ScriptedAdapter adapter = _ScriptedAdapter((RequestOptions o) {

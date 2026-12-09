@@ -5,6 +5,7 @@ import 'dart:convert';
 
 import '../../../core/network/uri_segments.dart';
 import '../../../core/text/html_content.dart';
+import '../../../core/time/unix_time.dart';
 import '../domain/moodle_account.dart';
 import '../domain/moodle_announcement.dart';
 import '../domain/moodle_assignment.dart';
@@ -61,7 +62,7 @@ bool _asBool(Object? v) {
 DateTime? _dateFromUnix(Object? v) {
   final int? seconds = _asIntOrNull(v);
   if (seconds == null || seconds <= 0) return null;
-  return DateTime.fromMillisecondsSinceEpoch(seconds * 1000);
+  return dateTimeFromUnixSeconds(seconds);
 }
 
 String _plain(Object? v) => htmlToSafeText(_asStringOrNull(v));

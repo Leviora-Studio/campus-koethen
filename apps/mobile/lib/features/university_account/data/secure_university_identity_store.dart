@@ -59,13 +59,17 @@ class SecureUniversityIdentityStore implements UniversityIdentityStore {
       );
       if (old.every((String? value) => value == null)) return null;
       final String identifier = old[0]?.trim() ?? '';
-      return _validated(
-        UniversityIdentity(
-          email: old[3] ?? (identifier.contains('@') ? identifier : ''),
-          username: old[2] ?? (identifier.contains('@') ? '' : identifier),
-          password: old[1] ?? '',
-        ),
-      );
+      final UniversityIdentity legacy = UniversityIdentity(
+        email: old[3] ?? (identifier.contains('@') ? identifier : ''),
+        username: old[2] ?? (identifier.contains('@') ? '' : identifier),
+        password: old[1] ?? '',
+      ).normalized;
+      // A legacy record that lost a field (an interrupted write or delete of
+      // the old four-key layout) holds nothing to sign in with. Reporting the
+      // storage as unavailable would lock the account screen for good;
+      // "nothing saved" lets the student enter the identity again, and that
+      // write removes the leftovers.
+      return legacy.isValid ? legacy : null;
     } on Object {
       throw _unavailable;
     }

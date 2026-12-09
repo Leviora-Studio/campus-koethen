@@ -419,6 +419,11 @@ bool htmlRefusedBeforeParse(String html) =>
     // Only in a debug build: the parser asserts things malformed markup can
     // break (`<table><svg><html>` ends with `html` open in a table).
     return (tree: null, tooCostly: false);
+  } catch (_) {
+    // Whatever else markup from a server can make the parser do (a range or
+    // state error deep in the tree builder): shown as text, like the rest,
+    // instead of failing the screen that renders it.
+    return (tree: null, tooCostly: false);
   }
   if (domNestsDeeperThan(root, maxNodes: htmlNodeBudget(html))) {
     return (tree: null, tooCostly: false);

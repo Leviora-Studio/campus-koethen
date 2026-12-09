@@ -10,6 +10,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/fake_html_adapter.dart';
+import '../../support/obfuscated_tls_failure.dart';
 import '../../support/paced_body.dart';
 
 const String _baseUrl = 'https://sscportal.ssc.hs-anhalt.de';
@@ -146,4 +147,44 @@ void main() {
       );
     },
   );
+
+  test('a rejected TLS handshake is told apart by its type, not its name', () {
+    // Release builds are obfuscated: the type name no longer says "Handshake".
+    final HisInOneSessionFailure failure = HisInOneSession.mapDioException(
+      DioException(
+        requestOptions: RequestOptions(path: '$_baseUrl/qisserver/flow/start'),
+        error: const ObfuscatedFailure(),
+      ),
+    );
+
+    expect(failure.kind, HisInOneSessionFailureKind.hostRejected);
+  });
+
+  test('a TLS failure while a page arrives is a certificate failure', () async {
+    final HisInOneSession session = HisInOneSession(
+      baseUrl: _baseUrl,
+      allows: _allows,
+      adapter: PacedAdapter(
+        (_) => ResponseBody(
+          Stream<Uint8List>.error(const ObfuscatedFailure()),
+          200,
+          headers: <String, List<String>>{
+            Headers.contentTypeHeader: <String>['text/html; charset=utf-8'],
+          },
+        ),
+      ),
+    );
+    addTearDown(() => session.close('$_baseUrl/qisserver/logout'));
+
+    await expectLater(
+      session.fetchPage('$_baseUrl/qisserver/flow/start'),
+      throwsA(
+        isA<DioException>().having(
+          (DioException e) => e.type,
+          'type',
+          DioExceptionType.badCertificate,
+        ),
+      ),
+    );
+  });
 }

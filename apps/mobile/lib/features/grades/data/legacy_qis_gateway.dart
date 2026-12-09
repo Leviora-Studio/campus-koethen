@@ -1,6 +1,8 @@
 // Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
+import 'dart:io' show TlsException;
+
 import 'package:cookie_jar/cookie_jar.dart';
 import 'package:dio/dio.dart';
 import 'package:dio/io.dart';
@@ -148,11 +150,12 @@ class LegacyQisGradesGateway implements GradesGateway {
   }
 
   /// Validates a URL is HTTPS on the pinned host, resolving relative links
-  /// against the portal base. Refuses anything else.
-  Uri _validated(String raw) {
+  /// against [relativeTo] (the page a redirect came from), or against the
+  /// portal base. Refuses anything else.
+  Uri _validated(String raw, {Uri? relativeTo}) {
     Uri uri = Uri.parse(raw);
     if (!uri.hasScheme) {
-      uri = Uri.parse(_profile.baseUrl).resolveUri(uri);
+      uri = (relativeTo ?? Uri.parse(_profile.baseUrl)).resolveUri(uri);
     }
     if (!_profile.allows(uri)) {
       throw const GradeFailure(GradeFailureKind.tlsOrHostRejected);
@@ -204,7 +207,11 @@ class LegacyQisGradesGateway implements GradesGateway {
         if (location == null) {
           throw const GradeFailure(GradeFailureKind.portalStructureChanged);
         }
-        final Uri next = _validated(location);
+        // A relative `Location` is relative to the request it answers.
+        final Uri next = _validated(
+          location,
+          relativeTo: current.requestOptions.uri,
+        );
         hopToken = CancelToken();
         current = await dio.getUri<ResponseBody>(
           next,
@@ -239,10 +246,11 @@ class LegacyQisGradesGateway implements GradesGateway {
         return const GradeFailure(GradeFailureKind.portalUnavailable);
       case DioExceptionType.cancel:
       case DioExceptionType.unknown:
-        // A TLS handshake failure surfaces as unknown with a HandshakeException.
+        // A TLS handshake failure surfaces as unknown with a
+        // HandshakeException. Recognised by type: an obfuscated release
+        // build renames the class.
         final Object? inner = e.error;
-        if (inner is Exception &&
-            inner.runtimeType.toString().contains('Handshake')) {
+        if (inner is TlsException) {
           return const GradeFailure(GradeFailureKind.tlsOrHostRejected);
         }
         return const GradeFailure(GradeFailureKind.networkUnavailable);

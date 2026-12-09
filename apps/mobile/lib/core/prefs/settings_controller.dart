@@ -44,6 +44,10 @@ class TimetableModuleSubscription {
         moduleKey: moduleKey,
       );
     } on FormatException {
+      // An escape that is not UTF-8 (`%FF`).
+      return null;
+    } on ArgumentError {
+      // No escape at all (`%zz`).
       return null;
     }
   }
