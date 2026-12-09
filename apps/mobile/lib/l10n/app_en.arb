@@ -1548,7 +1548,7 @@
   "onboardingCalendarTitle": "Calendar",
   "onboardingCalendarBody": "Choose the appointments, deadlines and favourite meals that appear in your calendar.",
   "onboardingUniversityTitle": "University access",
-  "onboardingUniversityBody": "Enter your university email address, username and password. Each service uses the credentials it requires.",
+  "onboardingUniversityBody": "Signing in is optional. The canteen, news, timetable and campus map work without it. With your university account you can read and send your university email in the app, see your Moodle courses and deadlines and check your grades. To do so, enter your university email address, username and password. Each service uses the credentials it requires. The app connects directly to the university's services: your credentials and content never pass through a Campi Anhalt server and are not stored or processed in between. Your credentials stay in your device's secure storage. You can skip this step and sign in later in the settings.",
   "onboardingServicesTitle": "Connect university services",
   "onboardingServicesBody": "Choose which services you want to set up now.",
   "onboardingUniversityMissingDraft": "Enter your credentials in the previous step and confirm you want to save them on this device.",

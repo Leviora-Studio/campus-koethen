@@ -2459,7 +2459,7 @@
   "onboardingCalendarTitle": "Kalender",
   "onboardingCalendarBody": "Wähle, welche Termine, Fristen und Mensa-Favoriten in deinem Kalender erscheinen.",
   "onboardingUniversityTitle": "Hochschulzugang",
-  "onboardingUniversityBody": "Gib deine Hochschul-E-Mail-Adresse, deinen Benutzernamen und dein Passwort ein. Jeder Dienst verwendet die für ihn passenden Zugangsdaten.",
+  "onboardingUniversityBody": "Die Anmeldung ist freiwillig. Mensa, News, Stundenplan und Lageplan funktionieren auch ohne. Mit deinem Hochschulzugang kannst du deine Hochschul-E-Mails in der App lesen und schreiben, deine Moodle-Kurse und Abgabefristen sehen und deine Noten abrufen. Gib dazu deine Hochschul-E-Mail-Adresse, deinen Benutzernamen und dein Passwort ein. Jeder Dienst verwendet die für ihn passenden Zugangsdaten. Die App verbindet sich direkt mit den Diensten der Hochschule: Deine Zugangsdaten und Inhalte laufen nicht über einen Server von Campi Anhalt und werden nicht zwischengespeichert oder weiterverarbeitet. Die Zugangsdaten bleiben im geschützten Speicher deines Geräts. Du kannst diesen Schritt überspringen und die Anmeldung später in den Einstellungen nachholen.",
   "onboardingServicesTitle": "Hochschuldienste verbinden",
   "onboardingServicesBody": "Wähle die Dienste, die du jetzt einrichten möchtest.",
   "onboardingUniversityMissingDraft": "Gib im vorherigen Schritt deine Zugangsdaten ein und bestätige die Speicherung auf diesem Gerät.",
