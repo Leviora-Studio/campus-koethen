@@ -2,6 +2,8 @@
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import type { Core } from '@strapi/strapi';
 
@@ -57,4 +59,25 @@ test('reads request heads large enough for a feed filter of 300 channels', () =>
   // 431, and the whole feed fails as "upstream unavailable".
   const options = load({}).http?.serverOptions as { maxHeaderSize?: number } | undefined;
   assert.ok((options?.maxHeaderSize ?? 0) >= 96 * 1024);
+});
+
+// The edge keeps idle connections to Strapi open for reuse
+// (campus-shared-capacity.conf). Node's default closes them after 5 s: the
+// edge then sends a request down a connection Strapi is closing and answers
+// 502 — for an editor, a save that failed for no visible reason.
+test('Strapi keeps an idle connection longer than the edge does', () => {
+  const options = load({}).http?.serverOptions as { keepAliveTimeout?: number } | undefined;
+  const keepAliveMs = options?.keepAliveTimeout ?? 0;
+
+  const edge = readFileSync(
+    join(__dirname, '../../../infrastructure/vps/edge/campus-shared-capacity.conf'),
+    'utf8',
+  );
+  const edgeSeconds = [...edge.matchAll(/^\s*keepalive_timeout (\d+)s;$/gm)].map((match) =>
+    Number(match[1]),
+  );
+  assert.ok(edgeSeconds.length >= 2);
+  for (const seconds of edgeSeconds) {
+    assert.ok(seconds * 1000 < keepAliveMs, `${seconds}s at the edge, ${keepAliveMs} ms here`);
+  }
 });

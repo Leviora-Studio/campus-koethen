@@ -13,7 +13,21 @@ import { createServer } from 'node:http';
  */
 export const MAX_REQUEST_HEAD_BYTES = 32 * 1024;
 
-/** The Express adapter, with {@link MAX_REQUEST_HEAD_BYTES} as the server's head limit. */
+/**
+ * How long this server keeps an idle connection open.
+ *
+ * The edge keeps its connections to this process for reuse
+ * (`keepalive_timeout 60s` in campus-shared-capacity.conf). Node's default is
+ * 5 s: the edge then sends a request down a connection this process is closing
+ * at that very moment and answers 502. The side that is connected TO must be
+ * the more patient one.
+ */
+export const KEEP_ALIVE_TIMEOUT_MS = 65_000;
+
+/**
+ * The Express adapter, with {@link MAX_REQUEST_HEAD_BYTES} as the server's
+ * head limit and {@link KEEP_ALIVE_TIMEOUT_MS} for idle connections.
+ */
 export class RequestHeadLimitedExpressAdapter extends ExpressAdapter {
   override initHttpServer(options: NestApplicationOptions): void {
     if (options?.httpsOptions || options?.forceCloseConnections) {
@@ -21,6 +35,9 @@ export class RequestHeadLimitedExpressAdapter extends ExpressAdapter {
       super.initHttpServer(options);
       return;
     }
-    this.httpServer = createServer({ maxHeaderSize: MAX_REQUEST_HEAD_BYTES }, this.getInstance());
+    this.httpServer = createServer(
+      { maxHeaderSize: MAX_REQUEST_HEAD_BYTES, keepAliveTimeout: KEEP_ALIVE_TIMEOUT_MS },
+      this.getInstance(),
+    );
   }
 }

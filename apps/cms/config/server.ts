@@ -42,6 +42,10 @@ const config = ({ env }: Core.Config.Shared.ConfigParams): Core.Config.Server =>
         // The CMS port is reached only inside the deployment network and
         // through the edge, whose own request-line limit stays far below this.
         maxHeaderSize: 128 * 1024,
+        // The edge keeps idle connections to Strapi for reuse (60 s). Node's
+        // default closes them after 5 s, and the edge then answers 502 for a
+        // request it sent down a connection that was just being closed.
+        keepAliveTimeout: 65_000,
       },
     },
     webhooks: {

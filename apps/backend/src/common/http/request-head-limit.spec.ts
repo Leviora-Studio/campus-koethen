@@ -3,7 +3,13 @@ import { NestFactory } from '@nestjs/core';
 import { request } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { MAX_FILTER_LIST_BYTES } from '../validation/query';
-import { MAX_REQUEST_HEAD_BYTES, RequestHeadLimitedExpressAdapter } from './request-head-limit';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import {
+  KEEP_ALIVE_TIMEOUT_MS,
+  MAX_REQUEST_HEAD_BYTES,
+  RequestHeadLimitedExpressAdapter,
+} from './request-head-limit';
 
 @Controller('probe')
 class ProbeController {
@@ -54,5 +60,25 @@ describe('RequestHeadLimitedExpressAdapter', () => {
     await expect(get(port, `/probe?channels=${'a'.repeat(MAX_REQUEST_HEAD_BYTES)}`)).resolves.toBe(
       431,
     );
+  });
+
+  // The edge keeps idle connections to this server open for reuse. Node's
+  // default closes them after 5 s: the edge then sends a request down a
+  // connection this process is closing at that moment and answers 502.
+  it('keeps an idle connection longer than the edge does', () => {
+    const server = app.getHttpServer() as { keepAliveTimeout: number };
+    expect(server.keepAliveTimeout).toBe(KEEP_ALIVE_TIMEOUT_MS);
+
+    const edge = readFileSync(
+      join(__dirname, '../../../../../infrastructure/vps/edge/campus-shared-capacity.conf'),
+      'utf8',
+    );
+    const edgeSeconds = [...edge.matchAll(/^\s*keepalive_timeout (\d+)s;$/gm)].map((match) =>
+      Number(match[1]),
+    );
+    expect(edgeSeconds.length).toBeGreaterThanOrEqual(2);
+    for (const seconds of edgeSeconds) {
+      expect(seconds * 1000).toBeLessThan(KEEP_ALIVE_TIMEOUT_MS);
+    }
   });
 });
