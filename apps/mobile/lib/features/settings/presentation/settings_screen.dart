@@ -362,11 +362,18 @@ class _ResetTile extends ConsumerWidget {
             false;
         if (!confirmed || !context.mounted) return;
         final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
-        final bool complete = await ref
+        // The container, not `ref`: the reset awaits storage, and a tile
+        // that left the screen meanwhile may no longer use its `ref`. The
+        // reset and its message are still owed.
+        final ProviderContainer container = ProviderScope.containerOf(
+          context,
+          listen: false,
+        );
+        final bool complete = await container
             .read(settingsProvider.notifier)
             .resetLocalPreferences();
         unawaited(
-          ref
+          container
               .read(chatLooksProvider.future)
               .catchError((_) => const <String, ChatLookOverride>{}),
         );

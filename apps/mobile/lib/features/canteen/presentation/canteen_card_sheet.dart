@@ -77,6 +77,16 @@ class _CanteenCardSheetState extends State<_CanteenCardSheet> {
     }
   }
 
+  Future<void> _forget() async {
+    try {
+      await _reader.forget();
+      if (mounted) setState(() => _balance = null);
+    } catch (_) {
+      // Still stored: the amount stays on screen, so nothing claims
+      // otherwise.
+    }
+  }
+
   String _formatBalance(int cents, String locale) {
     final absolute = cents.abs();
     final amount =
@@ -133,15 +143,24 @@ class _CanteenCardSheetState extends State<_CanteenCardSheet> {
             const SizedBox(height: AppSpacing.lg),
             if (_scanning)
               OutlinedButton(
-                onPressed: () => _reader.cancel(),
+                // A scan the platform already ended refuses the cancel; the
+                // scan's own answer is what updates this sheet.
+                onPressed: () =>
+                    unawaited(_reader.cancel().catchError((Object _) {})),
                 child: Text(l10n.canteenCardCancel),
               )
-            else
+            else ...[
               FilledButton.icon(
                 onPressed: _scan,
                 icon: const Icon(AppIcons.contactless_outlined),
                 label: Text(l10n.canteenCardScan),
               ),
+              if (balance != null)
+                TextButton(
+                  onPressed: _forget,
+                  child: Text(l10n.canteenCardForget),
+                ),
+            ],
           ],
         ),
       ),

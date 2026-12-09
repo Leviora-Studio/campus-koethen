@@ -227,6 +227,32 @@ void main() {
       );
     });
 
+    test('links at most a fixed number of rooms in one text', () {
+      // A chat message is server input of up to 32 000 characters, and every
+      // link is a widget and a gesture recogniser of its own.
+      final String many = 'B.202 ' * 2000;
+      final String codes = 'K023-216 ' * 2000;
+
+      expect(
+        campus.mentionsInText(many),
+        hasLength(RoomResolver.maxTextMentions),
+      );
+      expect(
+        campus.mentionsInText(codes),
+        hasLength(RoomResolver.maxTextMentions),
+      );
+      expect(campus.mentionsInText(many).first.start, 0);
+    });
+
+    test('a qualified number inside a timetable code is not linked twice', () {
+      expect(spans('K023-216 B.202 K023-216 B.202'), <String>[
+        'K023-216=216',
+        'B.202=B.202',
+        'K023-216=216',
+        'B.202=B.202',
+      ]);
+    });
+
     test('a room named twice is linked twice, in order', () {
       expect(spans('B.202 oder B 202'), <String>['B.202=B.202', 'B 202=B.202']);
     });

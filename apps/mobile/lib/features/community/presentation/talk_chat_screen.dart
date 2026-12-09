@@ -239,16 +239,8 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen>
   }
 
   void _insertMention(TalkUserSuggestion user) {
-    final int cursor = _input.selection.baseOffset;
-    final String before = _input.text.substring(0, cursor);
-    final int at = before.lastIndexOf('@');
-    final String mention = '@"${user.id}" ';
-    final String next =
-        _input.text.substring(0, at) + mention + _input.text.substring(cursor);
-    _input.value = TextEditingValue(
-      text: next,
-      selection: TextSelection.collapsed(offset: at + mention.length),
-    );
+    final TextEditingValue? next = insertTalkMention(_input.value, user.id);
+    if (next != null) _input.value = next;
     setState(() => _suggestions = const <TalkUserSuggestion>[]);
   }
 
@@ -1343,4 +1335,22 @@ class _LocationNotRemoved implements Exception {
   const _LocationNotRemoved(this.name);
 
   final String name;
+}
+
+/// [value] with a mention of [userId] in place of the `@query` its cursor
+/// stands in, or `null` when there is no such query.
+///
+/// A suggestion can outlive what it was offered for: the text was sent or
+/// cleared, or the field lost its cursor, before the tap arrived.
+@visibleForTesting
+TextEditingValue? insertTalkMention(TextEditingValue value, String userId) {
+  final int cursor = value.selection.baseOffset;
+  if (cursor < 0 || cursor > value.text.length) return null;
+  final int at = value.text.substring(0, cursor).lastIndexOf('@');
+  if (at < 0) return null;
+  final String mention = '@"$userId" ';
+  return TextEditingValue(
+    text: value.text.substring(0, at) + mention + value.text.substring(cursor),
+    selection: TextSelection.collapsed(offset: at + mention.length),
+  );
 }

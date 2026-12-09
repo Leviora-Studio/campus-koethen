@@ -64,5 +64,33 @@ void main() {
         reason: 'a text scale change must not rebuild the image',
       );
     });
+
+    testWidgets('an unusable aspect ratio is treated as none', (
+      WidgetTester tester,
+    ) async {
+      // An image published with a width of 0 gave a ratio of 0: the frame
+      // asserted, and the decode height became infinite.
+      for (final double ratio in <double>[0, -1, double.infinity, double.nan]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: Center(
+                child: SizedBox(
+                  width: 300,
+                  child: RemoteImage(
+                    url: '/v1/media/uploads/artikel.png',
+                    aspectRatio: ratio,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        expect(tester.takeException(), isNull, reason: '$ratio');
+        expect(find.byType(AspectRatio), findsNothing, reason: '$ratio');
+        expect(_imageOf(tester).memCacheHeight, isNull, reason: '$ratio');
+      }
+    });
   });
 }

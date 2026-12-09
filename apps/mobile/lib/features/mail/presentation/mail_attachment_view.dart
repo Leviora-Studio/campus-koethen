@@ -9,6 +9,7 @@ import "package:campus_koethen/core/theme/app_icons.dart";
 
 import '../../../core/documents/app_document.dart';
 import '../../../core/documents/document_share_service.dart';
+import '../../../core/documents/share_document_action.dart';
 import '../../../core/documents/document_viewer_screen.dart';
 import '../../../core/images/bounded_image.dart';
 import '../../../core/theme/app_colors.dart';
@@ -133,8 +134,11 @@ class _MailAttachmentViewState extends State<MailAttachmentView> {
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
                 IconButton(
-                  onPressed: () =>
-                      _shareService.share(_asDocument(_attachment)),
+                  onPressed: () => shareDocument(
+                    context,
+                    _shareService,
+                    _asDocument(_attachment),
+                  ),
                   tooltip: l10n.mailAttachmentShare,
                   icon: const Icon(AppIcons.ios_share),
                 ),

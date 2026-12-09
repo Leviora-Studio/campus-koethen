@@ -46,6 +46,14 @@ class RemoteImage extends StatelessWidget {
     // changes.
     final double devicePixelRatio = MediaQuery.devicePixelRatioOf(context);
 
+    // Width and height come from the server. A width of 0 gives a ratio of
+    // 0, which `AspectRatio` asserts on and which makes the decode height
+    // below infinite; such a ratio is no ratio.
+    final double? given = aspectRatio;
+    final double? ratio = given != null && given.isFinite && given > 0
+        ? given
+        : null;
+
     Widget buildImage(BoxConstraints constraints) {
       // Decode at the size the image is actually painted at, not at its
       // native resolution — a card-sized image doesn't need a full-res
@@ -53,9 +61,8 @@ class RemoteImage extends StatelessWidget {
       final int? cacheWidth = constraints.maxWidth.isFinite
           ? (constraints.maxWidth * devicePixelRatio).round()
           : null;
-      final int? cacheHeight =
-          aspectRatio != null && constraints.maxWidth.isFinite
-          ? (constraints.maxWidth / aspectRatio! * devicePixelRatio).round()
+      final int? cacheHeight = ratio != null && constraints.maxWidth.isFinite
+          ? (constraints.maxWidth / ratio * devicePixelRatio).round()
           : null;
 
       final Widget picture = CachedNetworkImage(
@@ -91,9 +98,9 @@ class RemoteImage extends StatelessWidget {
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(AppRadius.card),
-      child: aspectRatio == null
+      child: ratio == null
           ? image
-          : AspectRatio(aspectRatio: aspectRatio!, child: image),
+          : AspectRatio(aspectRatio: ratio, child: image),
     );
   }
 }

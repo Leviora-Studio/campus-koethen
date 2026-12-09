@@ -49,6 +49,10 @@ class CanteenCardReader {
   }
 
   Future<void> cancel() => _channel.invokeMethod<void>('cancel');
+
+  /// Deletes the stored balance. It is the only thing this feature keeps,
+  /// and no other reset of the app covers it.
+  Future<void> forget() => appSecureStorage().delete(key: _storageKey);
 }
 
 /// The purse stores a signed little-endian value in thousandths of a euro.

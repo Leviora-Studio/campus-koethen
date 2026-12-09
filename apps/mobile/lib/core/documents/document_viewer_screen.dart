@@ -15,6 +15,7 @@ import '../text/unbroken_runs.dart';
 import '../theme/app_dimensions.dart';
 import 'app_document.dart';
 import 'document_share_service.dart';
+import 'share_document_action.dart';
 import '../widgets/screen_scaffold.dart';
 
 /// Opens [document] in a [DocumentViewerScreen] over the navigation bar,
@@ -76,7 +77,7 @@ class _DocumentViewerScreenState extends State<DocumentViewerScreen> {
         ...widget.actions,
         if (widget.allowSharing)
           IconButton(
-            onPressed: () => widget.shareService.share(doc),
+            onPressed: () => shareDocument(context, widget.shareService, doc),
             tooltip: l10n.documentShare,
             icon: const Icon(AppIcons.ios_share),
           ),
@@ -148,7 +149,8 @@ class _DocumentViewerScreenState extends State<DocumentViewerScreen> {
             if (widget.allowSharing) ...<Widget>[
               const SizedBox(height: AppSpacing.lg),
               FilledButton.icon(
-                onPressed: () => widget.shareService.share(doc),
+                onPressed: () =>
+                    shareDocument(context, widget.shareService, doc),
                 icon: const Icon(AppIcons.ios_share),
                 label: Text(l10n.documentShare),
               ),

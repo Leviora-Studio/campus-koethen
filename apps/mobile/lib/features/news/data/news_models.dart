@@ -171,7 +171,8 @@ class NewsImage {
   final int? width;
   final int? height;
 
-  double? get aspectRatio => (width != null && height != null && height! > 0)
+  double? get aspectRatio =>
+      (width != null && height != null && width! > 0 && height! > 0)
       ? width! / height!
       : null;
 

@@ -2,8 +2,10 @@
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:campus_koethen/core/documents/app_document.dart';
+import 'package:campus_koethen/core/documents/document_share_service.dart';
 import 'package:campus_koethen/core/documents/document_viewer_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -76,5 +78,33 @@ void main() {
       expect(shown, isNot(contains('�')));
       expect(text.startsWith(shown), isTrue);
     });
+  });
+
+  testWidgets('a share that fails says so instead of failing silently', (
+    WidgetTester tester,
+  ) async {
+    await pumpScreen(
+      tester,
+      DocumentViewerScreen(
+        document: AppDocument(
+          filename: 'demo.txt',
+          mediaType: 'text/plain',
+          bytes: utf8.encode('Demo'),
+        ),
+        shareService: DocumentShareService(
+          temporaryDirectory: () async =>
+              throw const FileSystemException('Demo: kein Speicherplatz'),
+        ),
+      ),
+    );
+
+    await tester.tap(find.byTooltip('Teilen oder speichern'));
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(
+      find.text('Das Dokument konnte nicht geteilt werden.'),
+      findsOneWidget,
+    );
   });
 }

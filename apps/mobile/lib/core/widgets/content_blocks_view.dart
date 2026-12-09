@@ -181,7 +181,10 @@ class _ContentBlocksViewState extends ConsumerState<ContentBlocksView> {
           url: block.url,
           alternativeText: block.alternativeText,
           aspectRatio:
-              (block.width != null && block.height != null && block.height! > 0)
+              (block.width != null &&
+                  block.height != null &&
+                  block.width! > 0 &&
+                  block.height! > 0)
               ? block.width! / block.height!
               : null,
         );
