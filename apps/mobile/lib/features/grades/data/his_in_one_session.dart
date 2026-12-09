@@ -1,10 +1,14 @@
 // Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
+import 'dart:async';
+
 import 'package:cookie_jar/cookie_jar.dart';
 import 'package:dio/dio.dart';
 import 'package:dio/io.dart';
 import 'package:dio_cookie_manager/dio_cookie_manager.dart';
+
+import '../../../core/network/bounded_response.dart';
 
 /// One fetched page: its final URL and HTML body.
 class HisInOnePage {
@@ -77,7 +81,7 @@ class HisInOneSession {
         connectTimeout: _timeout,
         receiveTimeout: _timeout,
         sendTimeout: _timeout,
-        responseType: ResponseType.plain,
+        responseType: ResponseType.stream,
         followRedirects: false, // redirects are validated by hand
         validateStatus: (_) => true, // status handled explicitly below
         headers: const <String, String>{'User-Agent': 'CampiAnhalt/grades'},
@@ -98,6 +102,7 @@ class HisInOneSession {
 
   static const Duration _timeout = Duration(seconds: 20);
   static const int _maxHops = 10;
+  static const int _maxHtmlBytes = 4 * 1024 * 1024;
 
   /// Logs in with a form-urlencoded `asdf`/`fdsa` POST, then validates the
   /// resulting page positively via [isAuthenticated] — never by checking for
@@ -117,11 +122,19 @@ class HisInOneSession {
     required String failureSignal,
     required Future<bool> Function(String html) isAuthenticated,
   }) async {
-    final Response<dynamic> loginResponse = await _dio.postUri(
-      _validated(loginUrl),
-      data: <String, String>{'asdf': username, 'fdsa': password},
-      options: Options(contentType: Headers.formUrlEncodedContentType),
-    );
+    final CancelToken loginCancel = CancelToken();
+    final Response<ResponseBody> loginResponse = await _dio
+        .postUri<ResponseBody>(
+          _validated(loginUrl),
+          data: <String, String>{'asdf': username, 'fdsa': password},
+          options: Options(
+            contentType: Headers.formUrlEncodedContentType,
+            responseType: ResponseType.stream,
+          ),
+          cancelToken: loginCancel,
+        );
+    // Login only inspects status + Location header; stop any unread body.
+    loginCancel.cancel('headers-read');
     final int loginStatus = loginResponse.statusCode ?? 0;
     if (loginStatus < 300 || loginStatus >= 400) {
       throw const HisInOneSessionFailure(
@@ -152,7 +165,13 @@ class HisInOneSession {
         HisInOneSessionFailureKind.structureChanged,
       );
     }
-    final HisInOnePage landing = await _follow(_dio.getUri(target));
+    final HisInOnePage landing = await _follow(
+      (CancelToken token) => _dio.getUri<ResponseBody>(
+        target,
+        options: Options(responseType: ResponseType.stream),
+        cancelToken: token,
+      ),
+    );
     if (!await isAuthenticated(landing.html)) {
       throw const HisInOneSessionFailure(
         HisInOneSessionFailureKind.loginRejected,
@@ -162,19 +181,33 @@ class HisInOneSession {
   }
 
   /// Fetches one page, following redirects, each hop re-validated.
-  Future<HisInOnePage> fetchPage(String url) =>
-      _follow(_dio.getUri(_validated(url)));
+  Future<HisInOnePage> fetchPage(String url) {
+    final Uri target = _validated(url);
+    return _follow(
+      (CancelToken token) => _dio.getUri<ResponseBody>(
+        target,
+        options: Options(responseType: ResponseType.stream),
+        cancelToken: token,
+      ),
+    );
+  }
 
   /// Posts a form (every field taken from an already-loaded page — nothing
   /// hard-coded) to its own action URL.
-  Future<HisInOnePage> postForm(String url, Map<String, String> formData) =>
-      _follow(
-        _dio.postUri(
-          _validated(url),
-          data: formData,
-          options: Options(contentType: Headers.formUrlEncodedContentType),
+  Future<HisInOnePage> postForm(String url, Map<String, String> formData) {
+    final Uri target = _validated(url);
+    return _follow(
+      (CancelToken token) => _dio.postUri<ResponseBody>(
+        target,
+        data: formData,
+        options: Options(
+          contentType: Headers.formUrlEncodedContentType,
+          responseType: ResponseType.stream,
         ),
-      );
+        cancelToken: token,
+      ),
+    );
+  }
 
   /// Posts a form like [postForm], but does NOT follow a redirect whose
   /// (already [allows]-validated) target matches [stopAt] — that target is
@@ -186,14 +219,21 @@ class HisInOneSession {
     String url,
     Map<String, String> formData, {
     required bool Function(Uri uri) stopAt,
-  }) => _followOutcome(
-    _dio.postUri(
-      _validated(url),
-      data: formData,
-      options: Options(contentType: Headers.formUrlEncodedContentType),
-    ),
-    stopAt: stopAt,
-  );
+  }) {
+    final Uri target = _validated(url);
+    return _followOutcome(
+      (CancelToken token) => _dio.postUri<ResponseBody>(
+        target,
+        data: formData,
+        options: Options(
+          contentType: Headers.formUrlEncodedContentType,
+          responseType: ResponseType.stream,
+        ),
+        cancelToken: token,
+      ),
+      stopAt: stopAt,
+    );
+  }
 
   /// Fetches one binary response through this session's in-memory cookie jar.
   ///
@@ -205,13 +245,21 @@ class HisInOneSession {
   Future<Response<ResponseBody>> fetchStream(
     String url, {
     required bool Function(Uri uri) allowsTarget,
+    CancelToken? cancelToken,
   }) async {
     final Uri target = _validatedWith(url, allowsTarget: allowsTarget);
+    final CancelToken hopToken = _linkedCancelToken(cancelToken);
     final Response<ResponseBody> current = await _dio.getUri<ResponseBody>(
       target,
       options: Options(responseType: ResponseType.stream),
+      cancelToken: hopToken,
     );
-    return _followStream(current, allowsTarget: allowsTarget);
+    return _followStream(
+      current,
+      hopToken,
+      allowsTarget: allowsTarget,
+      callerCancelToken: cancelToken,
+    );
   }
 
   /// Submits a form and streams the binary result through every redirect
@@ -228,8 +276,10 @@ class HisInOneSession {
     String url,
     Map<String, String> formData, {
     required bool Function(Uri uri) allowsTarget,
+    CancelToken? cancelToken,
   }) async {
     final Uri target = _validated(url);
+    final CancelToken hopToken = _linkedCancelToken(cancelToken);
     final Response<ResponseBody> current = await _dio.postUri<ResponseBody>(
       target,
       data: formData,
@@ -237,8 +287,30 @@ class HisInOneSession {
         contentType: Headers.formUrlEncodedContentType,
         responseType: ResponseType.stream,
       ),
+      cancelToken: hopToken,
     );
-    return _followStream(current, allowsTarget: allowsTarget);
+    return _followStream(
+      current,
+      hopToken,
+      allowsTarget: allowsTarget,
+      callerCancelToken: cancelToken,
+    );
+  }
+
+  static CancelToken _linkedCancelToken(CancelToken? caller) {
+    final CancelToken hop = CancelToken();
+    if (caller != null) {
+      if (caller.isCancelled) {
+        hop.cancel(caller.cancelError?.error);
+      } else {
+        unawaited(
+          caller.whenCancel.then((_) {
+            if (!hop.isCancelled) hop.cancel('caller-cancelled');
+          }),
+        );
+      }
+    }
+    return hop;
   }
 
   /// Follows every further redirect hop of an already-started streamed
@@ -247,14 +319,18 @@ class HisInOneSession {
   /// every following hop is itself a plain GET regardless of how the chain
   /// started.
   Future<Response<ResponseBody>> _followStream(
-    Response<ResponseBody> initial, {
+    Response<ResponseBody> initial,
+    CancelToken initialToken, {
     required bool Function(Uri uri) allowsTarget,
+    CancelToken? callerCancelToken,
   }) async {
     Response<ResponseBody> current = initial;
+    CancelToken hopToken = initialToken;
     for (int hop = 0; hop < _maxHops; hop++) {
       final int code = current.statusCode ?? 0;
       if (code < 300 || code >= 400) return current;
       final String? location = current.headers.value('location');
+      hopToken.cancel('redirect');
       if (location == null) {
         throw const HisInOneSessionFailure(
           HisInOneSessionFailureKind.structureChanged,
@@ -265,20 +341,31 @@ class HisInOneSession {
         allowsTarget: allowsTarget,
         relativeTo: current.requestOptions.uri,
       );
+      hopToken = _linkedCancelToken(callerCancelToken);
       current = await _dio.getUri<ResponseBody>(
         target,
         options: Options(responseType: ResponseType.stream),
+        cancelToken: hopToken,
       );
     }
+    hopToken.cancel('too-many-redirects');
     throw const HisInOneSessionFailure(HisInOneSessionFailureKind.unavailable);
   }
 
   /// Best effort: calls [logoutUrl], then wipes every session trace. Safe to
   /// call even when the session never fully logged in.
   Future<void> close(String logoutUrl) async {
+    final CancelToken logoutCancel = CancelToken();
     try {
-      await _dio.getUri(_validated(logoutUrl));
-    } catch (_) {}
+      await _dio.getUri<ResponseBody>(
+        _validated(logoutUrl),
+        options: Options(responseType: ResponseType.stream),
+        cancelToken: logoutCancel,
+      );
+    } catch (_) {
+    } finally {
+      if (!logoutCancel.isCancelled) logoutCancel.cancel('logout-done');
+    }
     try {
       await _jar.deleteAll();
     } catch (_) {}
@@ -309,28 +396,39 @@ class HisInOneSession {
 
   /// Follows redirects from an initial response to a 2xx HTML page,
   /// validating every hop's target.
-  Future<HisInOnePage> _follow(Future<Response<dynamic>> initial) async =>
-      (await _followOutcome(initial)).page!;
+  Future<HisInOnePage> _follow(
+    Future<Response<ResponseBody>> Function(CancelToken token) initial,
+  ) async => (await _followOutcome(initial)).page!;
 
   /// [_follow], optionally stopping before a validated redirect target that
   /// matches [stopAt].
   Future<HisInOneFormOutcome> _followOutcome(
-    Future<Response<dynamic>> initial, {
+    Future<Response<ResponseBody>> Function(CancelToken token) initial, {
     bool Function(Uri uri)? stopAt,
   }) async {
-    Response<dynamic> current = await initial;
+    CancelToken hopToken = CancelToken();
+    Response<ResponseBody> current = await initial(hopToken);
     for (int hop = 0; hop < _maxHops; hop++) {
       final int code = current.statusCode ?? 0;
       if (code >= 200 && code < 300) {
-        return HisInOneFormOutcome.page(
-          HisInOnePage(
-            current.requestOptions.uri.toString(),
-            current.data?.toString() ?? '',
-          ),
-        );
+        try {
+          final String body = await readBoundedTextResponse(
+            current,
+            hopToken,
+            maxBytes: _maxHtmlBytes,
+          );
+          return HisInOneFormOutcome.page(
+            HisInOnePage(current.requestOptions.uri.toString(), body),
+          );
+        } on ResponseTooLargeException {
+          throw const HisInOneSessionFailure(
+            HisInOneSessionFailureKind.unavailable,
+          );
+        }
       }
       if (code >= 300 && code < 400) {
         final String? location = current.headers.value('location');
+        hopToken.cancel('redirect');
         if (location == null) {
           throw const HisInOneSessionFailure(
             HisInOneSessionFailureKind.structureChanged,
@@ -343,13 +441,20 @@ class HisInOneSession {
         if (stopAt != null && stopAt(target)) {
           return HisInOneFormOutcome.redirect(target);
         }
-        current = await _dio.getUri(target);
+        hopToken = CancelToken();
+        current = await _dio.getUri<ResponseBody>(
+          target,
+          options: Options(responseType: ResponseType.stream),
+          cancelToken: hopToken,
+        );
         continue;
       }
+      hopToken.cancel('refused');
       throw const HisInOneSessionFailure(
         HisInOneSessionFailureKind.unavailable,
       );
     }
+    hopToken.cancel('too-many-redirects');
     throw const HisInOneSessionFailure(HisInOneSessionFailureKind.unavailable);
   }
 

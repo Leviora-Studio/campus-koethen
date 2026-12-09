@@ -1,12 +1,16 @@
 // Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
+import 'dart:io';
+import 'dart:typed_data';
+
 import 'package:campus_koethen/features/grades/data/his_in_one_session.dart';
 import 'package:campus_koethen/features/grades/domain/grade_portal_profile.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/fake_html_adapter.dart';
+import '../../support/paced_body.dart';
 
 const String _baseUrl = 'https://sscportal.ssc.hs-anhalt.de';
 
@@ -86,6 +90,59 @@ void main() {
       expect(
         response.headers.value('content-type'),
         contains('application/pdf'),
+      );
+    },
+  );
+
+  test('fetchPage rejects oversized HTML bodies and stops streaming', () async {
+    final PacedBody body = PacedBody(chunks: 128); // 8 MiB > 4 MiB cap
+    final HisInOneSession session = HisInOneSession(
+      baseUrl: _baseUrl,
+      allows: _allows,
+      adapter: PacedAdapter((_) => body.response(200, 'text/html')),
+    );
+    addTearDown(() => session.close('$_baseUrl/qisserver/logout'));
+
+    await expectLater(
+      session.fetchPage('$_baseUrl/qisserver/flow/start'),
+      throwsA(
+        isA<HisInOneSessionFailure>().having(
+          (HisInOneSessionFailure e) => e.kind,
+          'kind',
+          HisInOneSessionFailureKind.unavailable,
+        ),
+      ),
+    );
+    expect(await body.stoppedAfterRefusal(), isTrue);
+  });
+
+  test(
+    'wraps mid-stream SocketException into DioException connectionError',
+    () async {
+      final HisInOneSession session = HisInOneSession(
+        baseUrl: _baseUrl,
+        allows: _allows,
+        adapter: PacedAdapter(
+          (_) => ResponseBody(
+            Stream<Uint8List>.error(const SocketException('Connection reset')),
+            200,
+            headers: <String, List<String>>{
+              Headers.contentTypeHeader: <String>['text/html; charset=utf-8'],
+            },
+          ),
+        ),
+      );
+      addTearDown(() => session.close('$_baseUrl/qisserver/logout'));
+
+      await expectLater(
+        session.fetchPage('$_baseUrl/qisserver/flow/start'),
+        throwsA(
+          isA<DioException>().having(
+            (DioException e) => e.type,
+            'type',
+            DioExceptionType.connectionError,
+          ),
+        ),
       );
     },
   );

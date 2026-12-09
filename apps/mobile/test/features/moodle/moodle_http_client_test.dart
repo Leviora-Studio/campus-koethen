@@ -7,6 +7,8 @@
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:campus_koethen/features/moodle/data/moodle_http_client.dart';
 import 'package:campus_koethen/features/moodle/data/moodle_repository_impl.dart';
@@ -21,6 +23,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/fake_html_adapter.dart';
 import '../../support/fake_moodle.dart';
+import '../../support/paced_body.dart';
 
 MoodleHttpClient clientWith(FakeHtmlAdapter adapter) {
   final Dio dio = Dio();
@@ -492,4 +495,46 @@ void main() {
       expect(cache.assignments[1], <MoodleAssignment>[cachedAssignment]);
     },
   );
+
+  test('rejects oversized Moodle REST responses and stops streaming', () async {
+    final PacedBody body = PacedBody(chunks: 200); // ~12.5 MiB > 8 MiB cap
+    final Dio dio = Dio()
+      ..httpClientAdapter = PacedAdapter(
+        (_) => body.response(200, 'application/json'),
+      );
+    final MoodleHttpClient client = MoodleHttpClient(dio: dio);
+
+    await expectLater(
+      client.getSiteInfo('tok'),
+      throwsA(const MoodleFailure(MoodleFailureKind.invalidResponse)),
+    );
+    expect(await body.stoppedAfterRefusal(), isTrue);
+  });
+
+  test('maps raw mid-stream HttpException and SocketException to MoodleFailure without leaking URIs', () async {
+    for (final Object rawError in <Object>[
+      HttpException(
+        'Connection closed while receiving data',
+        uri: Uri.parse('https://moodle.hs-anhalt.de/secret-uri'),
+      ),
+      const SocketException('Broken pipe'),
+    ]) {
+      final Dio dio = Dio()
+        ..httpClientAdapter = PacedAdapter(
+          (_) => ResponseBody(
+            Stream<Uint8List>.error(rawError),
+            200,
+            headers: <String, List<String>>{
+              Headers.contentTypeHeader: <String>['application/json'],
+            },
+          ),
+        );
+      final MoodleHttpClient client = MoodleHttpClient(dio: dio);
+
+      await expectLater(
+        client.getSiteInfo('tok'),
+        throwsA(const MoodleFailure(MoodleFailureKind.networkUnavailable)),
+      );
+    }
+  });
 }

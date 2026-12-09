@@ -91,6 +91,16 @@ void main() {
         );
       },
     );
+
+    test('SceneDelegate shields the app-switcher snapshot when inactive', () {
+      final String scene = _source('ios/Runner/SceneDelegate.swift');
+      expect(scene, contains('sceneWillResignActive'));
+      expect(scene, contains('sceneDidEnterBackground'));
+      expect(scene, contains('sceneDidBecomeActive'));
+      expect(scene, contains('UIBlurEffect'));
+      expect(scene, isNot(contains('NSLog')));
+      expect(scene, isNot(contains('print(')));
+    });
   });
 
   group('Android', () {

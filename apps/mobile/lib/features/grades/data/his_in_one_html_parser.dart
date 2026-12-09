@@ -1,10 +1,11 @@
 // Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
-import 'package:flutter/foundation.dart' show compute;
 import 'package:html/dom.dart';
 import 'package:html/parser.dart' as html;
 
+import '../../../core/isolates/run_isolated.dart';
+import '../../../core/text/html_in_background.dart';
 import '../domain/decimal_parsing.dart';
 import '../domain/exam_report.dart';
 import '../domain/grade.dart';
@@ -109,6 +110,20 @@ class HisInOneFullPostRequest {
 abstract final class HisInOneHtmlParser {
   static const Set<String> _requiredHeaders = <String>{'bewertung', 'status'};
 
+  static Future<R> _parseBounded<A, R>(
+    String htmlSource,
+    R Function(A argument) work,
+    A argument, {
+    required R Function() onRejected,
+  }) async {
+    if (htmlSource.length > kMaxGradeHtmlChars) return onRejected();
+    try {
+      return await runIsolated(work, argument, timeLimit: htmlParseTimeLimit);
+    } on IsolatedWorkFailed {
+      return onRejected();
+    }
+  }
+
   /// True when the page still shows the login form (fields `asdf` / `fdsa`).
   /// Identical login form to the legacy portal, so the same detector applies.
   ///
@@ -138,7 +153,12 @@ abstract final class HisInOneHtmlParser {
   /// (localized) label. Returns `null` when the form or a button cannot be
   /// found, so the caller can report `portalStructureChanged`.
   static Future<HisInOneExpandRequest?> findExpandRequest(String htmlSource) =>
-      compute(_findExpandRequestSync, htmlSource);
+      _parseBounded(
+        htmlSource,
+        _findExpandRequestSync,
+        htmlSource,
+        onRejected: () => null,
+      );
 
   /// Classifies the exam-overview page so the gateway can tell an account
   /// WITHOUT exam results on this portal (`empty`) apart from a page it does
@@ -149,7 +169,13 @@ abstract final class HisInOneHtmlParser {
   /// [GradeFailureKind.portalStructureChanged], which aborted setup before the
   /// other portal was ever tried.
   static Future<HisInOneOverview> readOverview(String htmlSource) =>
-      compute(_readOverviewSync, htmlSource);
+      _parseBounded(
+        htmlSource,
+        _readOverviewSync,
+        htmlSource,
+        onRejected: () =>
+            const HisInOneOverview(HisInOneOverviewKind.unrecognised),
+      );
 
   static HisInOneOverview _readOverviewSync(String htmlSource) {
     final Document doc = html.parse(htmlSource);
@@ -246,7 +272,12 @@ abstract final class HisInOneHtmlParser {
   /// it is a legitimate absence, exactly like [HisInOneOverviewKind.empty]
   /// for the exam tree itself.
   static Future<List<ExamReportOffer>> findExamReports(String htmlSource) =>
-      compute(_findExamReportsSync, htmlSource);
+      _parseBounded(
+        htmlSource,
+        _findExamReportsSync,
+        htmlSource,
+        onRejected: () => const <ExamReportOffer>[],
+      );
 
   static List<ExamReportOffer> _findExamReportsSync(String htmlSource) {
     final Document doc = html.parse(htmlSource);
@@ -286,7 +317,10 @@ abstract final class HisInOneHtmlParser {
   static Future<HisInOneFullPostRequest?> buildExamReportPostRequest(
     String htmlSource,
     String buttonId,
-  ) => compute(_buildExamReportPostRequestSync, (htmlSource, buttonId));
+  ) => _parseBounded(htmlSource, _buildExamReportPostRequestSync, (
+    htmlSource,
+    buttonId,
+  ), onRejected: () => null);
 
   static HisInOneFullPostRequest? _buildExamReportPostRequestSync(
     (String, String) args,
@@ -324,8 +358,20 @@ abstract final class HisInOneHtmlParser {
   /// structurally from the `Ebene` path column, never from a CSS class, icon
   /// or number pattern. Each leaf carries its parent node's title as
   /// [GradeEntry.module].
-  static Future<GradeReport> parseGradeReport(String htmlSource) =>
-      compute(_parseGradeReportSync, htmlSource);
+  static Future<GradeReport> parseGradeReport(String htmlSource) async {
+    if (htmlSource.length > kMaxGradeHtmlChars) {
+      throw const GradeFailure(GradeFailureKind.portalStructureChanged);
+    }
+    try {
+      return await runIsolated(
+        _parseGradeReportSync,
+        htmlSource,
+        timeLimit: htmlParseTimeLimit,
+      );
+    } on IsolatedWorkFailed {
+      throw const GradeFailure(GradeFailureKind.portalStructureChanged);
+    }
+  }
 
   static GradeReport _parseGradeReportSync(String htmlSource) {
     final Document doc = html.parse(htmlSource);

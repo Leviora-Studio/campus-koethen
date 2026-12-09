@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'package:dio/dio.dart';
 
 import '../../../core/isolates/run_isolated.dart';
+import '../../../core/network/bounded_response.dart';
 
 import '../domain/moodle_account.dart';
 import '../domain/moodle_announcement.dart';
@@ -131,6 +132,8 @@ class MoodleHttpClient implements MoodleApiClient {
     ), _forumPostsOf);
   }
 
+  static const int _maxResponseBytes = 8 * 1024 * 1024;
+
   static Dio _defaultDio() {
     return Dio(
       BaseOptions(
@@ -141,7 +144,7 @@ class MoodleHttpClient implements MoodleApiClient {
         connectTimeout: kMoodleConnectTimeout,
         receiveTimeout: kMoodleReceiveTimeout,
         sendTimeout: kMoodleSendTimeout,
-        responseType: ResponseType.plain,
+        responseType: ResponseType.stream,
       ),
     );
   }
@@ -341,9 +344,10 @@ class MoodleHttpClient implements MoodleApiClient {
       throw const MoodleFailure(MoodleFailureKind.tlsOrHostRejected);
     }
 
-    late final Response<dynamic> response;
+    final CancelToken cancelToken = CancelToken();
+    late final Response<ResponseBody> response;
     try {
-      response = await _dio.postUri<dynamic>(
+      response = await _dio.postUri<ResponseBody>(
         uri,
         data: body,
         // The policy is pinned per-request so it holds even if the injected
@@ -352,10 +356,11 @@ class MoodleHttpClient implements MoodleApiClient {
         // ourselves instead of letting Dio throw first.
         options: Options(
           contentType: Headers.formUrlEncodedContentType,
-          responseType: ResponseType.plain,
+          responseType: ResponseType.stream,
           followRedirects: false,
           validateStatus: (_) => true,
         ),
+        cancelToken: cancelToken,
       );
     } on DioException catch (e) {
       throw _mapDioException(e);
@@ -365,20 +370,36 @@ class MoodleHttpClient implements MoodleApiClient {
 
     // A redirect could point at another host — never follow it with the token.
     if (status >= 300 && status < 400) {
+      cancelToken.cancel('redirect');
       throw const MoodleFailure(MoodleFailureKind.tlsOrHostRejected);
     }
     if (status == 401 || status == 403) {
+      cancelToken.cancel('refused');
       throw const MoodleFailure(MoodleFailureKind.permissionDenied);
     }
     if (status >= 500) {
+      cancelToken.cancel('refused');
       throw const MoodleFailure(MoodleFailureKind.serviceUnavailable);
     }
     if (status < 200 || status >= 300) {
+      cancelToken.cancel('refused');
       throw const MoodleFailure(MoodleFailureKind.invalidResponse);
     }
 
-    // Decoded in the background, with what it is read into ([_read]).
-    return response.data;
+    // Read up to [_maxResponseBytes] before handing off to background JSON decode.
+    try {
+      return await readBoundedTextResponse(
+        response,
+        cancelToken,
+        maxBytes: _maxResponseBytes,
+      );
+    } on ResponseTooLargeException {
+      throw const MoodleFailure(MoodleFailureKind.invalidResponse);
+    } on DioException catch (e) {
+      throw _mapDioException(e);
+    } catch (_) {
+      throw const MoodleFailure(MoodleFailureKind.networkUnavailable);
+    }
   }
 
   MoodleFailure _mapDioException(DioException e) {

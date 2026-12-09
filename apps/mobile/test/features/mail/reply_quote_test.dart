@@ -57,11 +57,11 @@ void main() {
         'block after it', () {
       final String html = _quote(
         html: <String>[
-          for (int i = 0; i < 600; i++) '<div><b data-n="$i"></div>',
+          for (int i = 0; i < 600; i++) '<div><b title="$i"></div>',
         ].join(),
       ).html('Danke');
 
-      expect(html, contains('<div><b data-n="599"></b></div>'));
+      expect(html, contains('<div><b title="599"></b></div>'));
       expect('<b '.allMatches(html), hasLength(600));
     });
 
@@ -147,6 +147,47 @@ void main() {
       expect(html, isNot(contains('script')));
       expect(html, isNot(contains('iframe')));
       expect(html, isNot(contains('<form')));
+    });
+
+    test('strips event handlers, unsafe schemes, active tags, styles, '
+        'comments and remote tracking images from quotes', () {
+      final String html = _quote(
+        html:
+            '<body>'
+            '<!--[if mso]><script>alert(1)</script><![endif]-->'
+            '<p onclick="alert(1)" style="background:url(https://evil.example/t)">'
+            'Hallo <a href="javascript:alert(1)" onmouseover="x()">BadLink</a> '
+            '<a href="https://example.org/ok">GoodLink</a>'
+            '</p>'
+            '<svg onload="alert(1)"><foreignObject>x</foreignObject></svg>'
+            '<math><mtext>m</mtext></math>'
+            '<template><p>t</p></template>'
+            '<video src="https://evil.example/v.mp4"></video>'
+            '<img src="https://tracker.example/pixel.gif" onerror="alert(1)">'
+            '<img src="data:image/svg+xml,<svg/>">'
+            '<img src="cid:logo@demo" onclick="evil()" alt="Logo">'
+            '</body>',
+        images: <String, Uint8List>{'logo@demo': _png},
+      ).html('Antwort');
+
+      expect(html, contains('Hallo'));
+      expect(html, contains('BadLink'));
+      expect(html, contains('href="https://example.org/ok"'));
+      expect(html, contains('src="cid:logo@demo"'));
+      expect(html, contains('alt="Logo"'));
+      expect(html, isNot(contains('onclick')));
+      expect(html, isNot(contains('onmouseover')));
+      expect(html, isNot(contains('onload')));
+      expect(html, isNot(contains('onerror')));
+      expect(html, isNot(contains('javascript:')));
+      expect(html, isNot(contains('tracker.example')));
+      expect(html, isNot(contains('evil.example')));
+      expect(html, isNot(contains('data:image')));
+      expect(html, isNot(contains('<svg')));
+      expect(html, isNot(contains('<math')));
+      expect(html, isNot(contains('<template')));
+      expect(html, isNot(contains('<video')));
+      expect(html, isNot(contains('<!--[if mso]')));
     });
   });
 

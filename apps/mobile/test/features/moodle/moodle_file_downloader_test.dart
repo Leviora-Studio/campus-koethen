@@ -117,6 +117,46 @@ void main() {
     expect(adapter.requests, isEmpty);
   });
 
+  test('refuses non-pluginfile paths, traversal, fragments and disallowed '
+      'query parameters before attaching the token', () async {
+    final FakeBytesAdapter adapter = FakeBytesAdapter(
+      (RequestOptions o) => FakeBytes.single(bytes(8)),
+    );
+    for (final String badUrl in <String>[
+      'https://moodle.hs-anhalt.de/login/index.php',
+      'https://moodle.hs-anhalt.de/webservice/rest/server.php',
+      'https://moodle.hs-anhalt.de/pluginfile.php/1/mod_resource/content/1/a.pdf',
+      'https://moodle.hs-anhalt.de/webservice/pluginfile.php/notanint/mod_resource/content/1/a.pdf',
+      'https://moodle.hs-anhalt.de/webservice/pluginfile.php/1/mod_resource/content/1/a.pdf#frag',
+      'https://moodle.hs-anhalt.de/webservice/pluginfile.php/1/mod_resource/content/1/a.pdf?token=leak',
+      'https://moodle.hs-anhalt.de/webservice/pluginfile.php/1/mod_resource/content/1/a.pdf?wsfunction=core_user_get_users',
+      'https://moodle.hs-anhalt.de/webservice/pluginfile.php/1/mod_resource%2F..%2Fsecret.pdf',
+      'https://moodle.hs-anhalt.de/webservice/pluginfile.php/1/mod_resource/../secret.pdf',
+    ]) {
+      await expectLater(
+        downloaderWith(adapter)
+            .download(token: 'tok', fileUrl: badUrl, fileName: 'a.pdf'),
+        throwsA(const MoodleFailure(MoodleFailureKind.tlsOrHostRejected)),
+        reason: badUrl,
+      );
+    }
+    expect(adapter.requests, isEmpty);
+  });
+
+  test('classifies badCertificate as tlsOrHostRejected', () async {
+    final _ScriptedAdapter adapter = _ScriptedAdapter((RequestOptions o) {
+      throw DioException(
+        requestOptions: o,
+        type: DioExceptionType.badCertificate,
+      );
+    });
+    await expectLater(
+      _downloader(adapter)
+          .download(token: 'tok', fileUrl: _moodleFile, fileName: 'a.pdf'),
+      throwsA(const MoodleFailure(MoodleFailureKind.tlsOrHostRejected)),
+    );
+  });
+
   test(
     'rejects a declared size over the in-memory cap before downloading',
     () async {

@@ -20,9 +20,17 @@ ApiConfigProblem? releaseApiConfigurationProblem(String? dartDefines) {
       final String decoded = utf8.decode(base64.decode(encoded));
       final int separator = decoded.indexOf('=');
       if (separator <= 0) return ApiConfigProblem.malformed;
-      if (decoded.substring(0, separator) != 'API_BASE_URL') continue;
+      final String key = decoded.substring(0, separator);
+      final String value = decoded.substring(separator + 1);
+      if (key == 'ALLOW_LOCAL_API') {
+        if (value.trim().toLowerCase() != 'false') {
+          return ApiConfigProblem.insecureScheme;
+        }
+        continue;
+      }
+      if (key != 'API_BASE_URL') continue;
       if (baseUrl != null) return ApiConfigProblem.malformed;
-      baseUrl = decoded.substring(separator + 1);
+      baseUrl = value;
     }
   } on FormatException {
     return ApiConfigProblem.malformed;

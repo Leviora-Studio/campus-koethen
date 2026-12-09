@@ -1,12 +1,16 @@
 // Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
-import 'package:flutter/foundation.dart' show compute;
 import 'package:html/dom.dart';
 import 'package:html/parser.dart' as html;
 
+import '../../../core/isolates/run_isolated.dart';
+import '../../../core/text/html_in_background.dart';
 import '../domain/grade.dart';
 import '../domain/grade_failure.dart';
+
+/// Upper character bound for grade-portal HTML before spawning a parser isolate.
+const int kMaxGradeHtmlChars = 4 * 1024 * 1024;
 
 /// Which grade-table column a header maps to.
 enum _Column {
@@ -44,9 +48,27 @@ abstract final class QisHtmlParser {
     _Column.status,
   };
 
+  static Future<R> _parseBounded<A, R>(
+    String htmlSource,
+    R Function(A argument) work,
+    A argument, {
+    required R Function() onRejected,
+  }) async {
+    if (htmlSource.length > kMaxGradeHtmlChars) return onRejected();
+    try {
+      return await runIsolated(work, argument, timeLimit: htmlParseTimeLimit);
+    } on IsolatedWorkFailed {
+      return onRejected();
+    }
+  }
+
   /// True when the page still shows the login form (fields `asdf` / `fdsa`).
-  static Future<bool> hasLoginForm(String htmlSource) =>
-      compute(_hasLoginFormSync, htmlSource);
+  static Future<bool> hasLoginForm(String htmlSource) => _parseBounded(
+    htmlSource,
+    _hasLoginFormSync,
+    htmlSource,
+    onRejected: () => false,
+  );
 
   static bool _hasLoginFormSync(String htmlSource) {
     final Document doc = html.parse(htmlSource);
@@ -59,8 +81,12 @@ abstract final class QisHtmlParser {
       await logoutHref(htmlSource) != null;
 
   /// The QIS logout link, if any.
-  static Future<String?> logoutHref(String htmlSource) =>
-      compute(_logoutHrefSync, htmlSource);
+  static Future<String?> logoutHref(String htmlSource) => _parseBounded(
+    htmlSource,
+    _logoutHrefSync,
+    htmlSource,
+    onRejected: () => null,
+  );
 
   static String? _logoutHrefSync(String htmlSource) {
     final Document doc = html.parse(htmlSource);
@@ -82,7 +108,10 @@ abstract final class QisHtmlParser {
   static Future<String?> findLinkHref(
     String htmlSource, {
     required List<String> labels,
-  }) => compute(_findLinkHrefSync, (htmlSource, labels));
+  }) => _parseBounded(htmlSource, _findLinkHrefSync, (
+    htmlSource,
+    labels,
+  ), onRejected: () => null);
 
   static String? _findLinkHrefSync((String, List<String>) args) {
     final String htmlSource = args.$1;
@@ -115,8 +144,20 @@ abstract final class QisHtmlParser {
 
   /// Parses the Notenspiegel table. Throws [GradeFailure] with
   /// [GradeFailureKind.portalStructureChanged] when no valid table is found.
-  static Future<GradeReport> parseGradeReport(String htmlSource) =>
-      compute(_parseGradeReportSync, htmlSource);
+  static Future<GradeReport> parseGradeReport(String htmlSource) async {
+    if (htmlSource.length > kMaxGradeHtmlChars) {
+      throw const GradeFailure(GradeFailureKind.portalStructureChanged);
+    }
+    try {
+      return await runIsolated(
+        _parseGradeReportSync,
+        htmlSource,
+        timeLimit: htmlParseTimeLimit,
+      );
+    } on IsolatedWorkFailed {
+      throw const GradeFailure(GradeFailureKind.portalStructureChanged);
+    }
+  }
 
   static GradeReport _parseGradeReportSync(String htmlSource) {
     final Document doc = html.parse(htmlSource);

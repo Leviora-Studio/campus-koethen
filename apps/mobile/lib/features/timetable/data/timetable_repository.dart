@@ -62,7 +62,7 @@ class TimetableRepository {
     required String locale,
     required String groupId,
   }) => _endpoint.load<TimetableGroup>(
-    path: '/timetable/groups/$groupId',
+    path: '/timetable/groups/${Uri.encodeComponent(groupId)}',
     cacheKey: CacheKeys.timetableGroup(locale, groupId),
     sameResourceCacheKeys: CacheKeys.inEveryLocale(
       (String other) => CacheKeys.timetableGroup(other, groupId),

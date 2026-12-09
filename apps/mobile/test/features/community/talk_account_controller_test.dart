@@ -6,10 +6,15 @@ import 'dart:typed_data';
 
 import 'package:campus_koethen/core/background/background_refresh.dart';
 import 'package:campus_koethen/core/documents/document_share_service.dart';
+import 'package:campus_koethen/core/prefs/key_value_store.dart';
+import 'package:campus_koethen/core/prefs/preference_keys.dart';
+import 'package:campus_koethen/core/prefs/settings_controller.dart';
+import 'package:campus_koethen/features/community/application/chat_appearance_controller.dart';
 import 'package:campus_koethen/features/community/application/community_controllers.dart';
 import 'package:campus_koethen/features/community/application/community_providers.dart';
 import 'package:campus_koethen/features/community/application/talk_account_controller.dart';
 import 'package:campus_koethen/features/community/application/talk_status_controller.dart';
+import 'package:campus_koethen/features/community/domain/chat_look.dart';
 import 'package:campus_koethen/features/community/domain/talk_user_status.dart';
 import 'package:campus_koethen/features/community/domain/talk_capabilities.dart';
 import 'package:campus_koethen/features/community/domain/talk_failure.dart';
@@ -397,4 +402,40 @@ void main() {
       );
     },
   );
+
+  test('logout clears a custom global chat wallpaper preference and deletes custom wallpaper files', () async {
+    final InMemoryKeyValueStore prefs = InMemoryKeyValueStore();
+    final FakeChatWallpaperFiles wallpaperFiles = FakeChatWallpaperFiles();
+    final String id = await wallpaperFiles.save(
+      Uint8List.fromList(<int>[1, 2, 3]),
+    );
+    await prefs.setString(
+      PreferenceKeys.chatsWallpaper,
+      CustomWallpaper(id).storageValue,
+    );
+    talkStore.value = demoTalkCredential;
+    final ProviderContainer c = ProviderContainer(
+      overrides: [
+        keyValueStoreProvider.overrideWithValue(prefs),
+        chatWallpaperFilesProvider.overrideWithValue(wallpaperFiles),
+        talkCredentialStoreProvider.overrideWithValue(talkStore),
+        talkLoginGatewayProvider.overrideWithValue(gateway),
+        talkLocalStoreProvider.overrideWithValue(local),
+        talkPhotoStoreProvider.overrideWithValue(photos),
+        nextcloudCredentialStoreProvider.overrideWithValue(filesStore),
+        nextcloudLoginLauncherProvider.overrideWithValue(launcher),
+        notificationGatewayProvider.overrideWithValue(notifications),
+        sharedDocumentCopiesCleanerProvider.overrideWithValue(() async {}),
+      ],
+    );
+    addTearDown(c.dispose);
+    await c.read(talkAccountControllerProvider.future);
+    expect(c.read(chatAppearanceProvider).look.wallpaper, CustomWallpaper(id));
+
+    await c.read(talkAccountControllerProvider.notifier).disconnect();
+
+    expect(prefs.getString(PreferenceKeys.chatsWallpaper), isNull);
+    expect(c.read(chatAppearanceProvider).look.wallpaper, const NoWallpaper());
+    expect(wallpaperFiles.saved, isEmpty);
+  });
 }

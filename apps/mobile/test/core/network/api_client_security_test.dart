@@ -1,7 +1,11 @@
 // Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
+import 'package:campus_koethen/core/cache/content_cache.dart';
 import 'package:campus_koethen/core/network/api_client.dart';
+import 'package:campus_koethen/features/canteen/data/canteen_repository.dart';
+import 'package:campus_koethen/features/contacts/data/contacts_repository.dart';
+import 'package:campus_koethen/features/timetable/data/timetable_repository.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -73,4 +77,54 @@ void main() {
       expect(adapter.requests, isEmpty);
     },
   );
+
+  test('pins requests to the configured origin and /v1 prefix, refusing other hosts and traversal', () async {
+    final FakeHttpAdapter adapter = FakeHttpAdapter(
+      (_) => FakeHttpResponse(envelope(<Object>[])),
+    );
+    final Dio dio = Dio(BaseOptions(baseUrl: 'https://api.example.org/v1'))
+      ..httpClientAdapter = adapter;
+    final ApiClient client = ApiClient(dio: dio, allowLoopback: false);
+
+    await expectLater(
+      client.dio.get<Object?>('https://other.example.org/v1/posts'),
+      throwsA(isA<DioException>()),
+    );
+    await expectLater(
+      client.dio.get<Object?>('https://api.example.org:8443/v1/posts'),
+      throwsA(isA<DioException>()),
+    );
+    await expectLater(
+      client.dio.get<Object?>('https://api.example.org/admin/secret'),
+      throwsA(isA<DioException>()),
+    );
+    await expectLater(
+      client.dio.get<Object?>('/../admin/secret'),
+      throwsA(isA<DioException>()),
+    );
+    expect(adapter.requests, isEmpty);
+  });
+
+  test('canteen, contacts and timetable repositories percent-encode dynamic path segments', () async {
+    final FakeHttpAdapter adapter = FakeHttpAdapter(
+      (_) => FakeHttpResponse(envelope(<String, Object?>{})),
+    );
+    final ApiClient client = fakeApiClient(adapter);
+    final ContentCache cache = MemoryContentCache();
+
+    await CanteenRepository(client: client, cache: cache)
+        .fetchMenu(locale: 'de', slug: '../evil?a=1')
+        .then<void>((_) {}, onError: (_) {});
+    await ContactsRepository(client: client, cache: cache)
+        .fetchArea(locale: 'de', slug: '../evil#frag')
+        .then<void>((_) {}, onError: (_) {});
+    await TimetableRepository(client: client, cache: cache)
+        .fetchGroup(locale: 'de', groupId: '../evil/extra')
+        .then<void>((_) {}, onError: (_) {});
+
+    expect(adapter.requests, hasLength(3));
+    expect(adapter.requests[0].path, '/canteens/..%2Fevil%3Fa%3D1/menu');
+    expect(adapter.requests[1].path, '/contact-areas/..%2Fevil%23frag');
+    expect(adapter.requests[2].path, '/timetable/groups/..%2Fevil%2Fextra');
+  });
 }

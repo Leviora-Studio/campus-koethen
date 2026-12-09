@@ -468,26 +468,22 @@ class EnoughMailGateway implements MailGateway {
     required String query,
     int limit = 50,
   }) async {
-    final String trimmed = query.trim();
-    if (trimmed.isEmpty) return const <model.MailMessageHeader>[];
+    final String safe = _sanitizeImapSearchTerm(query);
+    if (safe.isEmpty) return const <model.MailMessageHeader>[];
+    final int boundedLimit = limit.clamp(1, 500);
     return _guard(() async {
       return _withImap<List<model.MailMessageHeader>>(credentials, (
         ImapClient client,
       ) async {
         await _select(client, mailboxPath);
-        // IMAP quoted-string escaping; TEXT matches the whole message (headers,
-        // so the sender, AND the body, so the content).
-        final String safe = trimmed
-            .replaceAll('\\', r'\\')
-            .replaceAll('"', r'\"');
         final SearchImapResult result = await _searchText(client, safe);
         final MessageSequence? matches = result.matchingSequence;
         if (matches == null || matches.isEmpty) {
           return <model.MailMessageHeader>[];
         }
-        // Fetch only the newest [limit] matches to bound the work.
+        // Fetch only the newest [boundedLimit] matches to bound the work.
         final List<int> uids = matches.toList()..sort();
-        final List<int> newest = uids.reversed.take(limit).toList();
+        final List<int> newest = uids.reversed.take(boundedLimit).toList();
         final FetchImapResult fetched = await client.uidFetchMessages(
           MessageSequence.fromIds(newest, isUid: true),
           '(UID FLAGS ENVELOPE BODYSTRUCTURE)',
@@ -496,6 +492,26 @@ class EnoughMailGateway implements MailGateway {
         return fetched.messages.map(_toHeader).toList()..sort(_newestFirst);
       });
     });
+  }
+
+  static const int _maxSearchQueryRunes = 256;
+  static final RegExp _imapUnsafeControls = RegExp(
+    r'[\x00-\x1F\x7F-\x9F\u2028\u2029]+',
+  );
+
+  /// Strips CR/LF/NUL/control characters (preventing IMAP command-framing and
+  /// `enough_mail` continuation-literal injection), bounds length, and escapes
+  /// `\` and `"` for an IMAP quoted-string `TEXT` operand.
+  static String _sanitizeImapSearchTerm(String query) {
+    final String cleaned = query
+        .replaceAll(_imapUnsafeControls, ' ')
+        .replaceAll(RegExp(r' {2,}'), ' ')
+        .trim();
+    if (cleaned.isEmpty) return '';
+    final String bounded = cleaned.runes.length > _maxSearchQueryRunes
+        ? String.fromCharCodes(cleaned.runes.take(_maxSearchQueryRunes))
+        : cleaned;
+    return bounded.replaceAll('\\', r'\\').replaceAll('"', r'\"');
   }
 
   @override

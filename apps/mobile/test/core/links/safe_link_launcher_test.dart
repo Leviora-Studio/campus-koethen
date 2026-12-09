@@ -73,6 +73,25 @@ void main() {
         'mailto:',
         'mailto://info@hs-anhalt.de',
         'mailto:info@hs-anhalt.de#frag',
+        'mailto:info@hs-anhalt.de%0D%0ABcc:evil@example.org',
+        'mailto:info@hs-anhalt.de%2Cevil@example.org',
+        'mailto:info@hs-anhalt.de%E2%80%AE',
+        'mailto:info@hs-anhalt.de?subject=Hi%0D%0ABcc:evil@example.org',
+        'mailto:info@hs-anhalt.de?cc=not-an-email',
+        'mailto:info@hs-anhalt.de?cc=team@example.org%0ABcc:evil@example.org',
+        'mailto:info@hs-anhalt.de?body=Hi%00Null',
+        'mailto:info@hs-anhalt.de?body=Hi%E2%80%AEspoof',
+      ]) {
+        expect(SafeLinkLauncher.isAllowed(bad), isFalse, reason: bad);
+      }
+    });
+
+    test('rejects percent-encoded controls, BiDi overrides and backslashes in https', () {
+      for (final String bad in <String>[
+        'https://example.org/%0D%0AInjected',
+        'https://example.org/?q=%00null',
+        'https://example.org/%E2%80%AEgpj.exe',
+        'https://evil.example\\@hs-anhalt.de/',
       ]) {
         expect(SafeLinkLauncher.isAllowed(bad), isFalse, reason: bad);
       }

@@ -50,7 +50,7 @@ class ContactsRepository {
     required String slug,
   }) {
     return _endpoint.load<ContactArea>(
-      path: '/contact-areas/$slug',
+      path: '/contact-areas/${Uri.encodeComponent(slug)}',
       cacheKey: CacheKeys.contactArea(locale, slug),
       sameResourceCacheKeys: CacheKeys.inEveryLocale(
         (String other) => CacheKeys.contactArea(other, slug),

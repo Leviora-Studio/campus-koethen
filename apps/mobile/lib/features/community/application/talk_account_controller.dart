@@ -6,13 +6,18 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/documents/document_share_service.dart';
+import '../../../core/prefs/key_value_store.dart';
+import '../../../core/prefs/preference_keys.dart';
+import '../../../core/prefs/settings_controller.dart';
 import '../../nextcloud/application/nextcloud_account_controller.dart';
 import '../../nextcloud/domain/nextcloud_account.dart';
 import '../../nextcloud/domain/nextcloud_gateway.dart';
 import '../../notifications/application/notification_providers.dart';
 import '../../notifications/domain/notification_category.dart';
 import '../data/talk_notification_session.dart';
+import '../domain/chat_look.dart';
 import '../domain/talk_failure.dart';
+import 'chat_appearance_controller.dart';
 import 'community_controllers.dart';
 import 'community_providers.dart';
 import 'talk_status_controller.dart';
@@ -179,7 +184,24 @@ class TalkAccountController extends AsyncNotifier<NextcloudAccount?> {
     } catch (_) {
       failure ??= const TalkFailure(TalkFailureKind.secureStorageUnavailable);
     }
+    try {
+      final KeyValueStore prefs = ref.read(keyValueStoreProvider);
+      if (ChatWallpaper.fromStorage(
+        prefs.getString(PreferenceKeys.chatsWallpaper),
+      ) is CustomWallpaper) {
+        await prefs.remove(PreferenceKeys.chatsWallpaper);
+        ref.invalidate(chatAppearanceProvider);
+      }
+    } catch (_) {}
     _advanceSession();
+    // Unencrypted custom chat wallpapers leave files outside the encrypted Talk
+    // cache. Best effort so sign-out never hangs on unavailable platform I/O.
+    unawaited(
+      ref
+          .read(chatWallpaperFilesProvider)
+          .keepOnly(const <String>{})
+          .catchError((_) {}),
+    );
     await notificationCleanup;
     // A chat file shared from the app left a plaintext copy. Never fails.
     unawaited(ref.read(sharedDocumentCopiesCleanerProvider)());

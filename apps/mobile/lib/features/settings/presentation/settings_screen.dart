@@ -1,6 +1,8 @@
 // Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -35,6 +37,8 @@ import '../../timetable/application/timetable_providers.dart';
 import '../../timetable/data/timetable_models.dart';
 import '../../timetable/presentation/timetable_group_picker_sheet.dart';
 import '../../calendar/presentation/calendar_source_sheets.dart';
+import '../../community/application/chat_appearance_controller.dart';
+import '../../community/domain/chat_look.dart';
 
 /// Local settings. Everything here stays on the device — the app works
 /// entirely without a user account.
@@ -361,6 +365,11 @@ class _ResetTile extends ConsumerWidget {
         final bool complete = await ref
             .read(settingsProvider.notifier)
             .resetLocalPreferences();
+        unawaited(
+          ref
+              .read(chatLooksProvider.future)
+              .catchError((_) => const <String, ChatLookOverride>{}),
+        );
         // A half reset that reports "done" is how old values reappear after
         // the next start with nothing having warned about it.
         messenger.showSnackBar(

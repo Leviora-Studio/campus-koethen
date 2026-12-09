@@ -40,6 +40,15 @@ void main() {
       release_validator.releaseApiConfigurationProblem(secureLoopback),
       ApiConfigProblem.malformed,
     );
+
+    final String withLocalOptIn = <String>[
+      'API_BASE_URL=https://api.example.org',
+      'ALLOW_LOCAL_API=true',
+    ].map((String value) => base64.encode(utf8.encode(value))).join(',');
+    expect(
+      release_validator.releaseApiConfigurationProblem(withLocalOptIn),
+      isNotNull,
+    );
   });
 
   test('Android release and profile builds depend on the validator', () {

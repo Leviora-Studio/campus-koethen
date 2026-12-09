@@ -3,6 +3,7 @@
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/links/safe_link_launcher.dart';
 import '../../../core/text/unbroken_runs.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimensions.dart';
@@ -23,6 +24,7 @@ import '../../../l10n/l10n.dart';
 /// parse is never confirmed.
 Future<bool> confirmMailLink(BuildContext context, String url) async {
   // Parsed as `SafeLinkLauncher` parses it, so what is shown is what opens.
+  if (!SafeLinkLauncher.isAllowed(url)) return false;
   final Uri? uri = Uri.tryParse(url.trim());
   if (uri == null) return false;
   // The host of a web address; the address or number of mailto: and tel:.

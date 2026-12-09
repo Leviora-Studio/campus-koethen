@@ -37,16 +37,16 @@ abstract final class ApiConfig {
   /// distinguishes that from an APK which silently inherited the fallback.
   static const bool _hasExplicitBaseUrl = bool.hasEnvironment('API_BASE_URL');
 
+  static const bool _isReleaseBuild = bool.fromEnvironment('dart.vm.product');
+
   /// Explicit opt-in for a loopback endpoint during local work.
   ///
-  /// This is deliberately independent from the build mode. A debug APK is
-  /// still installable on a real phone, where `localhost` points at the phone
-  /// itself; being a debug build must not silently make an invalid endpoint
-  /// trustworthy.
-  static const bool allowLocalApi = bool.fromEnvironment(
-    'ALLOW_LOCAL_API',
-    defaultValue: false,
-  );
+  /// Never active in release (`dart.vm.product`) builds, and off by default in
+  /// debug/profile builds so a debug APK on a phone never silently trusts
+  /// `localhost`.
+  static const bool allowLocalApi =
+      !_isReleaseBuild &&
+      bool.fromEnvironment('ALLOW_LOCAL_API', defaultValue: false);
 
   /// Why this build's [baseUrl] is unusable, or `null` when it is fine.
   ///

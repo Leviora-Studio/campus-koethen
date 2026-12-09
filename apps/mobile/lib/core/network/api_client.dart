@@ -40,7 +40,10 @@ class ApiClient {
     final bool permitsLoopback =
         allowLoopback ??
         (dio == null ? ApiConfig.allowLocalApi : _isLoopbackBaseUrl(dio));
-    _dio.interceptors.add(_CleartextGuard(allowLoopback: permitsLoopback));
+    final Uri? pinnedBase = Uri.tryParse(_dio.options.baseUrl);
+    _dio.interceptors.add(
+      _CleartextGuard(allowLoopback: permitsLoopback, pinnedBase: pinnedBase),
+    );
   }
 
   static bool _isLoopbackBaseUrl(Dio dio) {
@@ -170,9 +173,19 @@ class ApiClient {
 /// votes sent through [ApiClient.dio], from sending plain HTTP to another
 /// machine. A development API on this device stays reachable.
 class _CleartextGuard extends Interceptor {
-  const _CleartextGuard({required this.allowLoopback});
+  _CleartextGuard({required this.allowLoopback, required this.pinnedBase})
+    : pinnedPathPrefix = _normalizeBasePath(pinnedBase?.path ?? '');
 
   final bool allowLoopback;
+  final Uri? pinnedBase;
+  final String pinnedPathPrefix;
+
+  static final RegExp _dotSegment = RegExp(r'(?:^|/)\.{1,2}(?:/|$)');
+
+  static String _normalizeBasePath(String path) {
+    if (path.isEmpty || path == '/') return '';
+    return path.replaceFirst(RegExp(r'/+$'), '');
+  }
 
   @override
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
@@ -197,19 +210,51 @@ class _CleartextGuard extends Interceptor {
       );
       return;
     }
-    if (uri.scheme == 'https' ||
+    final bool schemeAllowed =
+        uri.scheme == 'https' ||
         (uri.scheme == 'http' &&
             allowLoopback &&
-            ApiConfig.isLoopbackHost(uri.host))) {
-      handler.next(options);
+            ApiConfig.isLoopbackHost(uri.host));
+    if (!schemeAllowed) {
+      handler.reject(
+        DioException(
+          requestOptions: options,
+          type: DioExceptionType.connectionError,
+          message: 'Plain HTTP to another machine is refused.',
+        ),
+      );
       return;
     }
-    handler.reject(
-      DioException(
-        requestOptions: options,
-        type: DioExceptionType.connectionError,
-        message: 'Plain HTTP to another machine is refused.',
-      ),
-    );
+    final Uri? base = pinnedBase;
+    if (base != null && base.hasScheme && base.host.isNotEmpty) {
+      if (uri.scheme != base.scheme ||
+          uri.host != base.host ||
+          uri.port != base.port) {
+        handler.reject(
+          DioException(
+            requestOptions: options,
+            type: DioExceptionType.connectionError,
+            message:
+                'Off-origin requests are refused on the Campus API client.',
+          ),
+        );
+        return;
+      }
+      final String rawPath = options.path.split('?').first;
+      if (_dotSegment.hasMatch(rawPath) ||
+          (pinnedPathPrefix.isNotEmpty &&
+              uri.path != pinnedPathPrefix &&
+              !uri.path.startsWith('$pinnedPathPrefix/'))) {
+        handler.reject(
+          DioException(
+            requestOptions: options,
+            type: DioExceptionType.connectionError,
+            message: 'Paths outside the configured API prefix are refused.',
+          ),
+        );
+        return;
+      }
+    }
+    handler.next(options);
   }
 }

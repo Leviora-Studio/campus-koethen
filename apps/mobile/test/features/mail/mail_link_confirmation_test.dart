@@ -139,6 +139,22 @@ void main() {
       expect(launcher.opened, isEmpty);
     });
 
+    testWidgets(
+      'refuses disallowed schemes and unsafe mailto params without showing a dialog',
+      (tester) async {
+        final _FakeLauncher launcher = await _pumpHtml(
+          tester,
+          '<p><a href="mailto:info@hs-anhalt.de?bcc=leak@evil.example">Mail</a></p>',
+        );
+
+        await _tapStartOf(tester, 'Mail');
+        await tester.pumpAndSettle();
+
+        expect(find.byType(AlertDialog), findsNothing);
+        expect(launcher.opened, isEmpty);
+      },
+    );
+
     testWidgets('shows a look-alike letter from another script', (
       tester,
     ) async {

@@ -62,28 +62,38 @@ class ChatAppearanceController extends Notifier<ChatAppearance> {
   @override
   ChatAppearance build() {
     ref.watch(keyValueStoreProvider);
-    ref.watch(preferencesResetGenerationProvider);
-    return ChatAppearance(
-      listDensity: ChatDensity.fromStorage(
-        _store.getString(PreferenceKeys.chatsListDensity),
-      ),
-      messageDensity: ChatDensity.fromStorage(
-        _store.getString(PreferenceKeys.chatsMessageDensity),
-      ),
-      look: ChatLook(
-        wallpaper:
-            ChatWallpaper.fromStorage(
-              _store.getString(PreferenceKeys.chatsWallpaper),
-            ) ??
-            const NoWallpaper(),
-        colour:
-            ChatColour.fromStorage(
-              _store.getString(PreferenceKeys.chatsColour),
-            ) ??
-            const ChatColour.app(),
-      ),
-    );
+    ref.listen<int>(preferencesResetGenerationProvider, (_, _) {
+      state = _read();
+      Future<void>.microtask(() async {
+        try {
+          await ref.read(chatLooksProvider.future);
+          await ref.read(chatLooksProvider.notifier).cleanUp();
+        } catch (_) {}
+      });
+    });
+    return _read();
   }
+
+  ChatAppearance _read() => ChatAppearance(
+    listDensity: ChatDensity.fromStorage(
+      _store.getString(PreferenceKeys.chatsListDensity),
+    ),
+    messageDensity: ChatDensity.fromStorage(
+      _store.getString(PreferenceKeys.chatsMessageDensity),
+    ),
+    look: ChatLook(
+      wallpaper:
+          ChatWallpaper.fromStorage(
+            _store.getString(PreferenceKeys.chatsWallpaper),
+          ) ??
+          const NoWallpaper(),
+      colour:
+          ChatColour.fromStorage(
+            _store.getString(PreferenceKeys.chatsColour),
+          ) ??
+          const ChatColour.app(),
+    ),
+  );
 
   Future<void> setListDensity(ChatDensity density) async {
     state = state.copyWith(listDensity: density);
@@ -145,6 +155,7 @@ class ChatLooksController extends AsyncNotifier<Map<String, ChatLookOverride>> {
   @override
   Future<Map<String, ChatLookOverride>> build() async {
     ref.watch(talkSessionGenerationProvider);
+    ref.watch(preferencesResetGenerationProvider);
     final Map<String, ChatLookOverride>? looks = await ref
         .read(talkLocalStoreProvider)
         .readChatLooks();

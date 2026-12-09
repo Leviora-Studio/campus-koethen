@@ -43,6 +43,8 @@ class SafeLinkLauncher {
     }
   }
 
+  static const int _maxUrlLength = 4096;
+
   static const Set<String> _allowedMailtoParams = <String>{
     'subject',
     'body',
@@ -52,16 +54,47 @@ class SafeLinkLauncher {
   static final RegExp _unsafeChars = RegExp(
     r'[\x00-\x1F\x7F\u200E\u200F\u061C\u202A-\u202E\u2066-\u2069]',
   );
+  // Permits `\n` and `\t` in mailto body text while still blocking `\r`, NUL,
+  // other control characters, and Unicode BiDi overrides.
+  static final RegExp _unsafeBodyChars = RegExp(
+    r'[\x00-\x08\x0B-\x1F\x7F\u200E\u200F\u061C\u202A-\u202E\u2066-\u2069]',
+  );
   static final RegExp _safeTelPath = RegExp(r'^\+?[0-9(][0-9\s\-().]*$');
   static final RegExp _hasDigit = RegExp(r'[0-9]');
   static final RegExp _safeMailtoRecipient = RegExp(
-    r'^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$',
+    r'^[^\s@,;<>%\\/]+@[^\s@,;<>%\\/]+\.[^\s@,;<>%\\/]+$',
   );
+
+  static final RegExp _invalidPercentEscape = RegExp(r'%(?![0-9A-Fa-f]{2})');
+
+  static bool _hasEncodedUnsafe(
+    String raw,
+    Uri uri, {
+    bool allowBodyNewlines = false,
+  }) {
+    if (_invalidPercentEscape.hasMatch(raw)) return true;
+    final String decoded;
+    try {
+      // `uri.toString()` is ASCII with percent-encoded UTF-8, so valid Unicode
+      // hostnames (e.g. Cyrillic look-alikes) decode cleanly while encoded
+      // controls (`%0D`, `%0A`, `%00`) and BiDi overrides (`%E2%80%AE`) surface.
+      decoded = Uri.decodeComponent(uri.toString());
+    } on ArgumentError {
+      return true;
+    }
+    return allowBodyNewlines
+        ? _unsafeBodyChars.hasMatch(decoded)
+        : _unsafeChars.hasMatch(decoded);
+  }
 
   static Uri? _parse(String? rawUrl) {
     if (rawUrl == null) return null;
     final String trimmed = rawUrl.trim();
-    if (trimmed.isEmpty || _unsafeChars.hasMatch(trimmed)) return null;
+    if (trimmed.isEmpty ||
+        trimmed.length > _maxUrlLength ||
+        _unsafeChars.hasMatch(trimmed)) {
+      return null;
+    }
     final Uri? uri = Uri.tryParse(trimmed);
     if (uri == null) return null;
     final String scheme = uri.scheme.toLowerCase();
@@ -69,6 +102,11 @@ class SafeLinkLauncher {
     switch (scheme) {
       case 'https':
         if (uri.host.isEmpty || uri.userInfo.isNotEmpty) return null;
+        final String beforeQueryOrFragment = trimmed
+            .split(RegExp(r'[?#]'))
+            .first;
+        if (beforeQueryOrFragment.contains('\\')) return null;
+        if (_hasEncodedUnsafe(trimmed, uri)) return null;
         return uri;
       case 'tel':
         if (uri.hasAuthority || uri.hasQuery || uri.hasFragment) return null;
@@ -81,10 +119,43 @@ class SafeLinkLauncher {
         return uri;
       case 'mailto':
         if (uri.hasAuthority || uri.hasFragment) return null;
-        final String recipient = uri.path.trim();
-        if (!_safeMailtoRecipient.hasMatch(recipient)) return null;
-        for (final String key in uri.queryParametersAll.keys) {
-          if (!_allowedMailtoParams.contains(key.toLowerCase())) return null;
+        final String rawAfterScheme = trimmed.substring(7);
+        final int queryStart = rawAfterScheme.indexOf('?');
+        final String rawRecipient =
+            (queryStart >= 0
+                    ? rawAfterScheme.substring(0, queryStart)
+                    : rawAfterScheme)
+                .trim();
+        if (rawRecipient.contains('%') ||
+            !_safeMailtoRecipient.hasMatch(rawRecipient)) {
+          return null;
+        }
+        final Map<String, List<String>> params;
+        try {
+          params = uri.queryParametersAll;
+        } on FormatException {
+          return null;
+        } on ArgumentError {
+          return null;
+        }
+        for (final MapEntry<String, List<String>> entry in params.entries) {
+          final String key = entry.key.toLowerCase();
+          if (!_allowedMailtoParams.contains(key)) return null;
+          for (final String value in entry.value) {
+            if (key == 'body') {
+              if (_unsafeBodyChars.hasMatch(value)) return null;
+            } else if (_unsafeChars.hasMatch(value)) {
+              return null;
+            }
+            if (key == 'cc') {
+              final List<String> addresses = value.split(',');
+              if (addresses.isEmpty) return null;
+              for (final String address in addresses) {
+                final String candidate = address.trim();
+                if (!_safeMailtoRecipient.hasMatch(candidate)) return null;
+              }
+            }
+          }
         }
         return uri;
       default:

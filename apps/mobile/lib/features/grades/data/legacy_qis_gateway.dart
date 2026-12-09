@@ -6,6 +6,7 @@ import 'package:dio/dio.dart';
 import 'package:dio/io.dart';
 import 'package:dio_cookie_manager/dio_cookie_manager.dart';
 
+import '../../../core/network/bounded_response.dart';
 import '../domain/grade.dart';
 import '../domain/grade_credentials.dart';
 import '../domain/grade_failure.dart';
@@ -44,6 +45,7 @@ class LegacyQisGradesGateway implements GradesGateway {
 
   static const Duration _timeout = Duration(seconds: 20);
   static const int _maxHops = 10;
+  static const int _maxHtmlBytes = 4 * 1024 * 1024;
 
   @override
   Future<GradeReport> fetchGrades(GradeCredentials credentials) async {
@@ -53,7 +55,7 @@ class LegacyQisGradesGateway implements GradesGateway {
         connectTimeout: _timeout,
         receiveTimeout: _timeout,
         sendTimeout: _timeout,
-        responseType: ResponseType.plain,
+        responseType: ResponseType.stream,
         followRedirects: false, // redirects are validated by hand
         validateStatus: (_) => true, // status handled explicitly below
         headers: const <String, String>{'User-Agent': 'CampiAnhalt/grades'},
@@ -73,13 +75,17 @@ class LegacyQisGradesGateway implements GradesGateway {
       // 1) Login (form-urlencoded asdf/fdsa) → follow to the landing page.
       final _Page landing = await _follow(
         dio,
-        await dio.postUri(
+        (CancelToken token) => dio.postUri<ResponseBody>(
           _validated(_profile.loginUrl),
           data: <String, String>{
             'asdf': credentials.username,
             'fdsa': credentials.password,
           },
-          options: Options(contentType: Headers.formUrlEncodedContentType),
+          options: Options(
+            contentType: Headers.formUrlEncodedContentType,
+            responseType: ResponseType.stream,
+          ),
+          cancelToken: token,
         ),
       );
       if (await QisHtmlParser.hasLoginForm(landing.html)) {
@@ -159,35 +165,62 @@ class LegacyQisGradesGateway implements GradesGateway {
     if (rawUrl == null || rawUrl.isEmpty) {
       throw const GradeFailure(GradeFailureKind.portalStructureChanged);
     }
-    return _follow(dio, await dio.getUri(_validated(rawUrl)));
+    final Uri target = _validated(rawUrl);
+    return _follow(
+      dio,
+      (CancelToken token) => dio.getUri<ResponseBody>(
+        target,
+        options: Options(responseType: ResponseType.stream),
+        cancelToken: token,
+      ),
+    );
   }
 
   /// Follows redirects from an initial response to a 2xx HTML page, validating
   /// every hop's target.
-  Future<_Page> _follow(Dio dio, Response<dynamic> initial) async {
-    Response<dynamic> current = initial;
+  Future<_Page> _follow(
+    Dio dio,
+    Future<Response<ResponseBody>> Function(CancelToken token) initial,
+  ) async {
+    CancelToken hopToken = CancelToken();
+    Response<ResponseBody> current = await initial(hopToken);
     for (int hop = 0; hop < _maxHops; hop++) {
       final int code = current.statusCode ?? 0;
       if (code >= 200 && code < 300) {
-        return _Page(
-          current.requestOptions.uri.toString(),
-          current.data?.toString() ?? '',
-        );
+        try {
+          final String body = await readBoundedTextResponse(
+            current,
+            hopToken,
+            maxBytes: _maxHtmlBytes,
+          );
+          return _Page(current.requestOptions.uri.toString(), body);
+        } on ResponseTooLargeException {
+          throw const GradeFailure(GradeFailureKind.portalUnavailable);
+        }
       }
       if (code >= 300 && code < 400) {
         final String? location = current.headers.value('location');
+        hopToken.cancel('redirect');
         if (location == null) {
           throw const GradeFailure(GradeFailureKind.portalStructureChanged);
         }
-        current = await dio.getUri(_validated(location));
+        final Uri next = _validated(location);
+        hopToken = CancelToken();
+        current = await dio.getUri<ResponseBody>(
+          next,
+          options: Options(responseType: ResponseType.stream),
+          cancelToken: hopToken,
+        );
         continue;
       }
+      hopToken.cancel('refused');
       if (code >= 500) {
         throw const GradeFailure(GradeFailureKind.portalUnavailable);
       }
       // 4xx and anything else.
       throw const GradeFailure(GradeFailureKind.portalUnavailable);
     }
+    hopToken.cancel('too-many-redirects');
     throw const GradeFailure(GradeFailureKind.portalUnavailable);
   }
 

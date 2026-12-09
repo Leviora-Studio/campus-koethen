@@ -50,7 +50,7 @@ class CanteenRepository {
       start.day + cachedWindowDays - 1,
     );
     return _endpoint.load<CanteenMenu>(
-      path: '/canteens/$slug/menu',
+      path: '/canteens/${Uri.encodeComponent(slug)}/menu',
       cacheKey: CacheKeys.canteenMenu(locale, slug),
       sameResourceCacheKeys: CacheKeys.inEveryLocale(
         (String other) => CacheKeys.canteenMenu(other, slug),

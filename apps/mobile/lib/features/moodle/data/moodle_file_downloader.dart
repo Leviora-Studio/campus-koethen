@@ -50,9 +50,9 @@ class MoodleFileDownloaderImpl implements MoodleFileDownloader {
     MoodleDownloadProgress? onProgress,
     MoodleDownloadCancel? cancel,
   }) async {
-    final Uri? uri = Uri.tryParse(fileUrl);
-    if (uri == null || !profile.allows(uri)) {
-      // Wrong scheme or host: never attach the token, never send.
+    final Uri? uri = _validatedDownloadUri(fileUrl);
+    if (uri == null) {
+      // Wrong scheme, host, path or query: never attach the token, never send.
       throw const MoodleFailure(MoodleFailureKind.tlsOrHostRejected);
     }
     if (declaredSize != null && declaredSize > maxBytes) {
@@ -159,12 +159,80 @@ class MoodleFileDownloaderImpl implements MoodleFileDownloader {
     );
   }
 
+  static const int _maxDownloadUrlLength = 2048;
+  static final RegExp _unsafeRawUrlChars = RegExp(r'[\x00-\x1f\x7f\\]');
+  static final RegExp _encodedPathControl = RegExp(
+    r'%(?:2e|2f|5c|25)',
+    caseSensitive: false,
+  );
+  static final RegExp _dotSegment = RegExp(r'(?:^|/)\.{1,2}(?:/|$)');
+  static final RegExp _positiveInt = RegExp(r'^[1-9][0-9]*$');
+  static final RegExp _safePreviewParam = RegExp(r'^[A-Za-z0-9_-]{1,32}$');
+
+  /// Ensures [rawUrl] targets a Moodle webservice pluginfile download on the
+  /// pinned host before attaching the webservice token in the POST body.
+  Uri? _validatedDownloadUri(String rawUrl) {
+    final String value = rawUrl.trim();
+    if (value.isEmpty ||
+        value.length > _maxDownloadUrlLength ||
+        _unsafeRawUrlChars.hasMatch(value)) {
+      return null;
+    }
+    final Uri? uri = Uri.tryParse(value);
+    if (uri == null || !profile.allows(uri) || uri.hasFragment) return null;
+    final String rawPath = value.split('?').first;
+    if (_encodedPathControl.hasMatch(rawPath) ||
+        _dotSegment.hasMatch(uri.path)) {
+      return null;
+    }
+    if (!uri.path.startsWith('/webservice/pluginfile.php/')) return null;
+    final List<String> segments = uri.pathSegments;
+    if (segments.length < 6 ||
+        segments[0] != 'webservice' ||
+        segments[1] != 'pluginfile.php' ||
+        !_positiveInt.hasMatch(segments[2])) {
+      return null;
+    }
+    for (final String segment in segments.skip(2)) {
+      if (segment.isEmpty ||
+          segment == '.' ||
+          segment == '..' ||
+          segment.contains(RegExp(r'[/\\\x00-\x1f\x7f]'))) {
+        return null;
+      }
+    }
+    for (final MapEntry<String, List<String>> entry
+        in uri.queryParametersAll.entries) {
+      if (entry.value.length != 1) return null;
+      final String paramValue = entry.value.single;
+      switch (entry.key) {
+        case 'forcedownload':
+          if (paramValue != '0' && paramValue != '1') return null;
+        case 'preview':
+          if (!_safePreviewParam.hasMatch(paramValue)) return null;
+        default:
+          return null;
+      }
+    }
+    return uri;
+  }
+
   /// A deliberate cancel stays a cancel even if the transport reports it as
   /// some other error; only real transport problems become failures.
   Exception _classify(Object error, MoodleDownloadCancel? cancel) {
     if ((cancel?.isCancelled ?? false) ||
         (error is DioException && error.type == DioExceptionType.cancel)) {
       return const MoodleDownloadCancelled();
+    }
+    if (error is DioException &&
+        error.type == DioExceptionType.badCertificate) {
+      return const MoodleFailure(MoodleFailureKind.tlsOrHostRejected);
+    }
+    if (error is DioException &&
+        error.type == DioExceptionType.unknown &&
+        error.error is Exception &&
+        error.error.runtimeType.toString().contains('Handshake')) {
+      return const MoodleFailure(MoodleFailureKind.tlsOrHostRejected);
     }
     if (error is DioException &&
         (error.type == DioExceptionType.connectionTimeout ||

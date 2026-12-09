@@ -140,7 +140,9 @@ class MailSearchController extends Notifier<MailSearchState> {
 
   /// Searches the local cache for [rawQuery]. A blank query clears everything.
   Future<void> run(String rawQuery) async {
-    final String q = rawQuery.trim();
+    final String q = rawQuery
+        .replaceAll(RegExp(r'[\x00-\x1F\x7F-\x9F\u2028\u2029]+'), ' ')
+        .trim();
     final int token = ++_run;
     if (q.isEmpty) {
       state = const MailSearchState();
