@@ -197,6 +197,28 @@ describe('/v1/timetable (integration)', () => {
     });
   });
 
+  describe('GET /v1/timetable/groups/:groupId', () => {
+    it('answers an id that names no group with 404, whether it is unknown or no UUID at all', async () => {
+      // A path names a resource: one that cannot exist is not found, as for
+      // every slug route. Only a malformed QUERY parameter is a 400.
+      for (const id of ['00000000-0000-4000-8000-000000000000', '14622', 'not-a-uuid']) {
+        const res = await request(app.getHttpServer()).get(`/v1/timetable/groups/${id}`);
+        expect([id, res.status, res.body.error?.code]).toEqual([
+          id,
+          404,
+          'TIMETABLE_GROUP_NOT_FOUND',
+        ]);
+      }
+    });
+
+    it('answers in the language of the request', async () => {
+      const res = await request(app.getHttpServer())
+        .get('/v1/timetable/groups/00000000-0000-4000-8000-000000000000')
+        .set('Accept-Language', 'en');
+      expect(res.body.error.message).toBe('The requested group was not found.');
+    });
+  });
+
   describe('GET /v1/timetable/periods', () => {
     it('lists semester catalogues without upstream identifiers', async () => {
       const res = await request(app.getHttpServer()).get('/v1/timetable/periods').expect(200);

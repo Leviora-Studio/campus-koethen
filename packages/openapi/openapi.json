@@ -159,7 +159,7 @@
             "name": "channels",
             "required": false,
             "in": "query",
-            "description": "Comma-separated channel slugs. At most 100, each at most 100 characters.",
+            "description": "Comma-separated channel slugs. At most 300, each at most 100 characters.",
             "schema": {}
           },
           {
@@ -278,14 +278,14 @@
             "name": "tags",
             "required": false,
             "in": "query",
-            "description": "Comma-separated tag slugs. At most 100, each at most 100 characters.",
+            "description": "Comma-separated tag slugs. At most 300, each at most 100 characters.",
             "schema": {}
           },
           {
             "name": "channels",
             "required": false,
             "in": "query",
-            "description": "Comma-separated channel slugs. At most 100, each at most 100 characters.",
+            "description": "Comma-separated channel slugs. At most 300, each at most 100 characters.",
             "schema": {}
           }
         ],

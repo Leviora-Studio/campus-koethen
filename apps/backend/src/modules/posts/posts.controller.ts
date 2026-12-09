@@ -7,6 +7,8 @@ import { ApiResponse, buildMeta } from '../../common/dto/meta.dto';
 import { RequestLocale } from '../../common/locale/locale.decorator';
 import { LocaleResolution } from '../../common/locale/locale';
 import {
+  MAX_FILTER_VALUES,
+  MAX_FILTER_VALUE_LENGTH,
   isoDate,
   paginationSchema,
   parseChannels,
@@ -30,6 +32,9 @@ import {
   TagsResponseDto,
 } from './posts.types';
 import { z } from 'zod';
+
+/** Written from the limits themselves, so the published text cannot fall behind them. */
+const FILTER_LIST_LIMITS = `At most ${MAX_FILTER_VALUES}, each at most ${MAX_FILTER_VALUE_LENGTH} characters.`;
 
 @ApiTags('posts')
 @Controller({ path: 'posts', version: '1' })
@@ -121,7 +126,7 @@ export class PostsController {
   @ApiQuery({
     name: 'channels',
     required: false,
-    description: 'Comma-separated channel slugs. At most 100, each at most 100 characters.',
+    description: `Comma-separated channel slugs. ${FILTER_LIST_LIMITS}`,
   })
   @ApiQuery({ name: 'page', required: false, type: Number, description: 'Max 10000.' })
   @ApiQuery({ name: 'pageSize', required: false, type: Number, description: 'Max 50.' })
@@ -192,12 +197,12 @@ export class PostsController {
   @ApiQuery({
     name: 'channels',
     required: false,
-    description: 'Comma-separated channel slugs. At most 100, each at most 100 characters.',
+    description: `Comma-separated channel slugs. ${FILTER_LIST_LIMITS}`,
   })
   @ApiQuery({
     name: 'tags',
     required: false,
-    description: 'Comma-separated tag slugs. At most 100, each at most 100 characters.',
+    description: `Comma-separated tag slugs. ${FILTER_LIST_LIMITS}`,
   })
   @ApiQuery({ name: 'page', required: false, type: Number, description: 'Max 10000.' })
   @ApiQuery({ name: 'pageSize', required: false, type: Number, description: 'Max 50.' })

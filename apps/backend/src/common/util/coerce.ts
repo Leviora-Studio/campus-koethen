@@ -22,3 +22,31 @@ export function asNonEmptyString(value: unknown): string | null {
 export function asNumber(value: unknown, fallback: number): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
 }
+
+/** Far above any real upload; a larger edge is a mistake, not a picture. */
+const MAX_IMAGE_EDGE = 100_000;
+
+function asImageEdge(value: unknown): number | null {
+  return typeof value === 'number' &&
+    Number.isInteger(value) &&
+    value > 0 &&
+    value <= MAX_IMAGE_EDGE
+    ? value
+    : null;
+}
+
+/**
+ * The size of an image in whole pixels — both edges, or neither.
+ *
+ * A client reserves the image's place from these two numbers and divides one
+ * by the other. Zero, a negative, a fraction or a lone edge is not a size, so
+ * the answer is then "unknown" (`null`), which every client already handles.
+ */
+export function asImageSize(
+  width: unknown,
+  height: unknown,
+): { width: number | null; height: number | null } {
+  const w = asImageEdge(width);
+  const h = asImageEdge(height);
+  return w !== null && h !== null ? { width: w, height: h } : { width: null, height: null };
+}

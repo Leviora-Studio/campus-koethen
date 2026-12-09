@@ -77,8 +77,9 @@ export const envSchema = z.object({
   STRAPI_BASE_URL: z.url({ protocol: /^https?$/ }).default('http://127.0.0.1:1337'),
   /**
    * Server-side READ-ONLY token. Optional so the stack can boot before the
-   * token exists; /health/ready then reports strapi as degraded, which is the
-   * honest signal rather than a hidden failure.
+   * token exists; /health/ready then reports the strapi check as
+   * `not_configured` and stays ready, which is the honest signal rather than
+   * a hidden failure.
    */
   STRAPI_API_TOKEN: z.string().default(''),
   STRAPI_TIMEOUT_MS: z.coerce.number().int().min(500).max(60_000).default(10_000),

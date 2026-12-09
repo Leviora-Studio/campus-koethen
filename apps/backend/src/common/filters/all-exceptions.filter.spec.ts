@@ -12,6 +12,7 @@ interface Captured {
 function hostFor(
   query: Record<string, unknown> = {},
   presetHeaders: Record<string, string> = {},
+  requestHeaders: Record<string, string> = {},
 ): {
   host: ArgumentsHost;
   captured: () => Captured;
@@ -32,7 +33,7 @@ function hostFor(
       return this;
     },
   };
-  const request = { method: 'GET', path: '/v1/x', query };
+  const request = { method: 'GET', path: '/v1/x', query, headers: requestHeaders };
   const host = {
     switchToHttp: () => ({
       getResponse: () => response,
@@ -143,5 +144,116 @@ describe('AllExceptionsFilter', () => {
     expect(body.error.code).toBe('VALIDATION_FAILED');
     expect(headers['cache-control']).toBe('no-store');
     expect(JSON.stringify(body.error)).not.toContain('entity too large');
+  });
+
+  describe('the language of the message', () => {
+    // docs/api.md §3: `message` is in the resolved locale. Most services
+    // raise an ApiError without knowing the request, and it used to leave in
+    // German whatever the client had asked for.
+    it.each([
+      ['the locale parameter', { locale: 'en' }, {}],
+      ['Accept-Language', {}, { 'accept-language': 'en-GB,en;q=0.9,de;q=0.5' }],
+    ])('answers an ApiError raised without a locale by %s', (_label, query, headers) => {
+      const { host, captured } = hostFor(query, {}, headers);
+      new AllExceptionsFilter().catch(new ApiError('UPSTREAM_UNAVAILABLE'), host);
+
+      expect(captured().body.error).toMatchObject({
+        code: 'UPSTREAM_UNAVAILABLE',
+        message: 'Content is currently unavailable. Please try again later.',
+      });
+    });
+
+    it('stays German without a stated preference and keeps the details', () => {
+      const { host, captured } = hostFor();
+      new AllExceptionsFilter().catch(
+        new ApiError('VALIDATION_FAILED', 'de', ['pageSize: too large']),
+        host,
+      );
+
+      expect(captured().body.error).toMatchObject({
+        status: 400,
+        code: 'VALIDATION_FAILED',
+        message: 'Die Anfrage enthält ungültige Parameter.',
+        details: ['pageSize: too large'],
+      });
+    });
+
+    it('lets the parameter win over the header, as for every other answer', () => {
+      const { host, captured } = hostFor({ locale: 'de' }, {}, { 'accept-language': 'en' });
+      new AllExceptionsFilter().catch(new ApiError('ROOM_NOT_FOUND'), host);
+
+      expect(captured().body.error.message).toBe('Der angeforderte Raum wurde nicht gefunden.');
+    });
+
+    it('reads Accept-Language for a framework error and an unexpected one too', () => {
+      const first = hostFor({}, {}, { 'accept-language': 'en' });
+      new AllExceptionsFilter().catch(
+        new HttpException('Not Found', HttpStatus.NOT_FOUND),
+        first.host,
+      );
+      expect(first.captured().body.error.message).toBe('The requested resource was not found.');
+
+      const second = hostFor({}, {}, { 'accept-language': 'en' });
+      new AllExceptionsFilter().catch(new Error('boom'), second.host);
+      expect(second.captured().body.error.message).toBe('An unexpected error occurred.');
+    });
+
+    it('falls back to the header when the parameter names no supported locale', () => {
+      const { host, captured } = hostFor({ locale: 'fr' }, {}, { 'accept-language': 'en' });
+      new AllExceptionsFilter().catch(new ApiError('UNSUPPORTED_LOCALE'), host);
+
+      expect(captured().body.error).toMatchObject({
+        status: 400,
+        code: 'UNSUPPORTED_LOCALE',
+        message: 'The requested locale is not supported. Supported locales are "de" and "en".',
+      });
+    });
+  });
+
+  describe('a database that cannot answer', () => {
+    // The shapes are the ones Prisma 7 with the pg adapter raises; they are
+    // pinned against a real PostgreSQL in test/database-timeouts.integration.
+    const statementTimeout = Object.assign(new Error('Raw query failed. Code: `57014`.'), {
+      name: 'PrismaClientKnownRequestError',
+      code: 'P2010',
+      meta: { driverAdapterError: { cause: { originalCode: '57014' } } },
+    });
+    const poolExhausted = Object.assign(new Error('timeout exceeded when trying to connect'), {
+      clientVersion: '7.0.0',
+    });
+    const unreachable = Object.assign(new Error("Can't reach database server at db:5432"), {
+      name: 'PrismaClientKnownRequestError',
+      code: 'P1001',
+      meta: { driverAdapterError: { cause: { kind: 'DatabaseNotReachable' } } },
+    });
+
+    it.each([
+      ['a cancelled statement', statementTimeout, 504, 'UPSTREAM_TIMEOUT'],
+      ['a pool without a free connection', poolExhausted, 504, 'UPSTREAM_TIMEOUT'],
+      ['an unreachable server', unreachable, 503, 'UPSTREAM_UNAVAILABLE'],
+    ])('answers %s as a temporary failure, not as a bug', (_label, exception, status, code) => {
+      const { host, captured } = hostFor();
+      new AllExceptionsFilter().catch(exception, host);
+
+      const answer = captured();
+      expect(answer.status).toBe(status);
+      expect(answer.body.error).toMatchObject({ status, code });
+      expect(answer.headers['cache-control']).toBe('no-store');
+      expect(JSON.stringify(answer.body.error)).not.toContain('db:5432');
+      expect(JSON.stringify(answer.body.error)).not.toContain('57014');
+    });
+
+    it('still answers any other database error as INTERNAL_ERROR', () => {
+      const missingTable = Object.assign(new Error('Raw query failed. Code: `42P01`.'), {
+        name: 'PrismaClientKnownRequestError',
+        code: 'P2010',
+        meta: { driverAdapterError: { cause: { originalCode: '42P01' } } },
+      });
+      const { host, captured } = hostFor();
+      new AllExceptionsFilter().catch(missingTable, host);
+
+      expect(captured().status).toBe(500);
+      expect(captured().body.error.code).toBe('INTERNAL_ERROR');
+    });
   });
 });

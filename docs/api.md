@@ -93,8 +93,10 @@ Preisgruppen-Labels, Fehlermeldungen) sind zweisprachig.
 }
 ```
 
-`message` ist in der aufgelösten Locale. Es werden **nie** interne Details, Stacktraces,
-Upstream-URLs oder Tokens ausgegeben.
+`message` ist in der aufgelösten Locale der Anfrage (§2: `locale`, dann `Accept-Language`, dann
+`de`) — auch dann, wenn der Fehler tief in einem Dienst entsteht, der die Anfrage nicht kennt. Nennt
+`locale` selbst keine unterstützte Sprache (`UNSUPPORTED_LOCALE`), entscheidet `Accept-Language`.
+Es werden **nie** interne Details, Stacktraces, Upstream-URLs oder Tokens ausgegeben.
 
 | Code                                                                         | Status |
 | ---------------------------------------------------------------------------- | ------ |
@@ -112,6 +114,17 @@ Upstream-URLs oder Tokens ausgegeben.
 Die vollständige, maßgebliche Liste steht in
 [`apps/backend/src/common/errors/api-error.ts`](../apps/backend/src/common/errors/api-error.ts);
 jede Meldung liegt dort zweisprachig vor.
+
+Die Statuscodes folgen in allen Bereichen denselben Regeln:
+
+- **Zeitüberschreitung ⇒ `504 UPSTREAM_TIMEOUT`**, **nicht erreichbar oder unbrauchbare Antwort ⇒
+  `503 UPSTREAM_UNAVAILABLE`.** Das gilt für Strapi (einschließlich Kalender und Medien) ebenso wie
+  für die operative Datenbank: Ein vom Zeitlimit abgebrochenes Statement oder ein Pool ohne freie
+  Verbindung ist `504`, eine nicht erreichbare Datenbank `503`. `500 INTERNAL_ERROR` bleibt echten
+  Fehlern vorbehalten.
+- **Kennung im Pfad ⇒ `404`**, auch wenn sie syntaktisch ungültig ist (Slug, Campus-UUID): Ein Pfad
+  benennt eine Ressource, und eine unmögliche Kennung benennt keine. **Ungültiger Query-Parameter ⇒
+  `400 VALIDATION_FAILED`.**
 
 ## 4. Technische Endpunkte
 
@@ -731,9 +744,9 @@ die Dublettenprüfung ausgeblendeter Alt-Alias liefert seinen sichtbaren
 Vertreter aus demselben Semesterkatalog, nie eine gleichnamige Gruppe eines
 anderen Semesters; der Client kann die lokale Campus-UUID darauf migrieren. Die Antwort
 hat dieselbe öffentliche Gruppenform und dieselben Zeitraum-/Freshness-Metadaten
-wie der Katalog, aber keinen Pagination-Block. Unbekannte oder syntaktisch
-ungültige UUIDs liefern den unten beschriebenen Fehlervertrag. Externe IDs
-werden auch hier nie ausgegeben.
+wie der Katalog, aber keinen Pagination-Block. Unbekannte und syntaktisch
+ungültige UUIDs liefern beide `404 TIMETABLE_GROUP_NOT_FOUND` (Kennung im Pfad,
+siehe §3). Externe IDs werden auch hier nie ausgegeben.
 
 ### `GET /v1/timetable/periods`
 
@@ -920,10 +933,10 @@ Fehlerdetails der Quelle.
 
 ### Fehlercodes
 
-| Code                        | Status                                                |
-| --------------------------- | ----------------------------------------------------- |
-| `TIMETABLE_GROUP_NOT_FOUND` | 404                                                   |
-| `VALIDATION_FAILED`         | 400 (ungültiges Datum, `to < from`, Spanne > 42 Tage) |
+| Code                        | Status                                                                                |
+| --------------------------- | ------------------------------------------------------------------------------------- |
+| `TIMETABLE_GROUP_NOT_FOUND` | 404 (unbekannte Gruppe; im Pfad auch eine Kennung, die keine UUID ist)                |
+| `VALIDATION_FAILED`         | 400 (ungültiges Datum, `to < from`, Spanne > 42 Tage, Query-`groupId` ist keine UUID) |
 
 ## 9. Öffentliche Kalender
 
@@ -1248,6 +1261,7 @@ Ohne `If-None-Match` verhält sich der Endpunkt unverändert.
 | ---------------------- | ------ |
 | `MEDIA_NOT_FOUND`      | 404    |
 | `UPSTREAM_UNAVAILABLE` | 503    |
+| `UPSTREAM_TIMEOUT`     | 504    |
 
 ## 11a. Community-Gruppen
 

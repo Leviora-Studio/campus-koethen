@@ -12,7 +12,7 @@ import {
   TagDto,
   TagRefDto,
 } from './posts.types';
-import { asString } from '../../common/util/coerce';
+import { asImageSize, asString } from '../../common/util/coerce';
 import { safeHttpsUrl } from '../../common/validation/safe-url';
 import { publicMediaUrl } from '../media/media.path';
 import { mapLocationRef } from '../locations/location';
@@ -56,8 +56,7 @@ function mapImage(value: unknown): ImageDto | null {
   return {
     url,
     alternativeText: str(value['alternativeText']),
-    width: num(value['width']),
-    height: num(value['height']),
+    ...asImageSize(value['width'], value['height']),
   };
 }
 

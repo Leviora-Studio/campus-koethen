@@ -200,6 +200,24 @@ describe('/v1/media (integration)', () => {
       expect(res.headers['cache-control']).toBe('no-store');
     });
 
+    it('answers a CMS that does not answer in time with 504, like every other route', async () => {
+      fetchMock = jest.spyOn(globalThis, 'fetch').mockImplementation(
+        (_input, init?: RequestInit) =>
+          new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener('abort', () =>
+              reject(new DOMException('This operation was aborted', 'AbortError')),
+            );
+          }),
+      );
+
+      const res = await request(app.getHttpServer())
+        .get('/v1/media/uploads/foto_5a141d3978.png')
+        .expect(504);
+
+      expect(res.body.error.code).toBe('UPSTREAM_TIMEOUT');
+      expect(res.headers['cache-control']).toBe('no-store');
+    });
+
     it('keeps the security headers on an error answer and omits Content-Disposition', async () => {
       fetchMock = jest
         .spyOn(globalThis, 'fetch')

@@ -1,4 +1,5 @@
 import { publicMediaUrl } from '../../modules/media/media.path';
+import { asImageSize } from '../util/coerce';
 import { isSafeLinkUrl } from '../validation/safe-url';
 /**
  * Sanitiser for Strapi "blocks" rich text — see docs/api.md §5.
@@ -150,8 +151,7 @@ function sanitizeImage(block: Record<string, unknown>): ImageBlock | null {
     type: 'image',
     url,
     alternativeText: typeof image['alternativeText'] === 'string' ? image['alternativeText'] : null,
-    width: typeof image['width'] === 'number' ? image['width'] : null,
-    height: typeof image['height'] === 'number' ? image['height'] : null,
+    ...asImageSize(image['width'], image['height']),
   };
 }
 

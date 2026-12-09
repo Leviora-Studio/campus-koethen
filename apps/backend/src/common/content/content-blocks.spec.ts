@@ -168,6 +168,29 @@ describe('sanitizeBlocks', () => {
       });
     });
 
+    it('publishes no size it cannot stand behind', () => {
+      // A client reserves the image's place from these two numbers. Zero, a
+      // negative or a fraction is not a size; `null` says "unknown", which
+      // every client already handles.
+      for (const [width, height] of [
+        [0, 600],
+        [800, 0],
+        [-800, 600],
+        [800.5, 600],
+        [Number.MAX_SAFE_INTEGER, 600],
+        ['800', 600],
+      ]) {
+        const { blocks } = sanitizeBlocks([
+          { type: 'image', image: { url: '/uploads/pic_abc123.png', width, height } },
+        ]);
+        expect([width, height, blocks[0]]).toEqual([
+          width,
+          height,
+          expect.objectContaining({ width: null, height: null }),
+        ]);
+      }
+    });
+
     it('rewrites a remote provider URL onto this API too', () => {
       const { blocks } = sanitizeBlocks([
         { type: 'image', image: { url: 'https://cdn.example/uploads/pic.png' } },

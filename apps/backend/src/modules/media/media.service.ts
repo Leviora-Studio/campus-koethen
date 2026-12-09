@@ -24,7 +24,7 @@ export interface MediaNotModified {
 
 export type MediaResult = MediaFile | MediaNotModified;
 
-export type MediaFailure = 'not-found' | 'unsupported' | 'too-large' | 'unavailable';
+export type MediaFailure = 'not-found' | 'unsupported' | 'too-large' | 'unavailable' | 'timeout';
 
 export class MediaError extends Error {
   constructor(public readonly kind: MediaFailure) {
@@ -206,7 +206,9 @@ export class MediaService {
       if (error instanceof BodyTooLargeError) {
         throw new MediaError('too-large');
       }
-      throw new MediaError('unavailable');
+      // Only this service's own timer aborts the request: Strapi did not
+      // answer in time, which is a different answer from "cannot be reached".
+      throw new MediaError(controller.signal.aborted ? 'timeout' : 'unavailable');
     } finally {
       this.activeFetches -= 1;
       clearTimeout(timer);

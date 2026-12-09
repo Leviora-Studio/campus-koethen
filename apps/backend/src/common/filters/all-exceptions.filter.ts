@@ -1,9 +1,9 @@
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import type { Request, Response } from 'express';
+import { databaseFailureKind } from '../../prisma/database-failure';
 import { ApiError, ApiErrorCode, messageFor } from '../errors/api-error';
-import { DEFAULT_LOCALE, Locale, isSupportedLocale } from '../locale/locale';
-import { asString } from '../util/coerce';
+import { DEFAULT_LOCALE, Locale, parseAcceptLanguage, resolveLocale } from '../locale/locale';
 
 /**
  * Translates every escaping error into the documented public error shape.
@@ -16,11 +16,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const request = ctx.getRequest<Request>();
     const requestId = randomUUID();
 
-    // Best-effort locale so the error message matches the rest of the response.
-    // asString rather than String(): `?locale[]=x` arrives as an array and
-    // String() would turn it into text that could never match a locale.
-    const rawLocale = asString(request.query?.['locale']).toLowerCase();
-    const locale: Locale = isSupportedLocale(rawLocale) ? rawLocale : DEFAULT_LOCALE;
+    const locale = AllExceptionsFilter.localeOf(request);
 
     // An error answer is never worth keeping — not by a client, not by the
     // edge cache. This also overrides a long-lived Cache-Control a route set
@@ -30,8 +26,11 @@ export class AllExceptionsFilter implements ExceptionFilter {
 
     if (exception instanceof ApiError) {
       const body = exception.getResponse() as { error: Record<string, unknown> };
+      // The message is written HERE, in the language of the request
+      // (docs/api.md §3). Most services raise an ApiError without knowing the
+      // request; whatever language it was built with is replaced.
       response.status(exception.getStatus()).json({
-        error: { ...body.error, requestId },
+        error: { ...body.error, message: messageFor(exception.code, locale), requestId },
       });
       return;
     }
@@ -77,6 +76,20 @@ export class AllExceptionsFilter implements ExceptionFilter {
       return;
     }
 
+    // A database that cannot answer right now is a temporary state, not a
+    // bug: the same two answers every Strapi-backed route gives.
+    const databaseFailure = databaseFailureKind(exception);
+    if (databaseFailure !== null) {
+      const code: ApiErrorCode =
+        databaseFailure === 'timeout' ? 'UPSTREAM_TIMEOUT' : 'UPSTREAM_UNAVAILABLE';
+      const status =
+        databaseFailure === 'timeout' ? HttpStatus.GATEWAY_TIMEOUT : HttpStatus.SERVICE_UNAVAILABLE;
+      response.status(status).json({
+        error: { status, code, message: messageFor(code, locale), requestId },
+      });
+      return;
+    }
+
     response.status(HttpStatus.INTERNAL_SERVER_ERROR).json({
       error: {
         status: HttpStatus.INTERNAL_SERVER_ERROR,
@@ -85,6 +98,24 @@ export class AllExceptionsFilter implements ExceptionFilter {
         requestId,
       },
     });
+  }
+
+  /**
+   * The locale of the request, by the rule every successful answer follows
+   * (`resolveLocale`): the `locale` parameter, then `Accept-Language`, then
+   * German. An error must be answered whatever the request looked like, so an
+   * unsupported or malformed parameter — the very thing `UNSUPPORTED_LOCALE`
+   * reports — falls back to the header instead of failing again.
+   */
+  private static localeOf(request: Request): Locale {
+    const header = request.headers?.['accept-language'];
+    const acceptLanguage = typeof header === 'string' ? header : undefined;
+    try {
+      return resolveLocale({ queryLocale: request.query?.['locale'], acceptLanguage })
+        .resolvedLocale;
+    } catch {
+      return parseAcceptLanguage(acceptLanguage) ?? DEFAULT_LOCALE;
+    }
   }
 
   /**

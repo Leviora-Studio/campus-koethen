@@ -1,5 +1,5 @@
 import { EditorialCalendarService } from './editorial-calendar.service';
-import { StrapiClient } from '../strapi/strapi.client';
+import { StrapiClient, StrapiRequestError } from '../strapi/strapi.client';
 import { PublicCalendarService } from './public-calendar.service';
 import { PostsService } from '../posts/posts.service';
 import { Env } from '../../config/env.schema';
@@ -255,6 +255,19 @@ describe('editorial calendars', () => {
     // The slots are free again afterwards.
     await expect(service.events(['demo'], ...range(26), locale)).resolves.toMatchObject({
       truncated: false,
+    });
+  });
+
+  it('reports a Strapi timeout as a timeout, like every other module', async () => {
+    const { service, get } = fixture();
+    get.mockRejectedValueOnce(new StrapiRequestError('timeout', 'Strapi request timed out'));
+    await expect(service.listCalendars(locale)).rejects.toMatchObject({
+      code: 'UPSTREAM_TIMEOUT',
+    });
+
+    get.mockRejectedValueOnce(new StrapiRequestError('unavailable', 'Strapi request failed'));
+    await expect(service.listCalendars(locale)).rejects.toMatchObject({
+      code: 'UPSTREAM_UNAVAILABLE',
     });
   });
 });

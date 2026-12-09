@@ -7,6 +7,7 @@ import {
   DatabaseTimeouts,
   SYNC_DATABASE_TIMEOUTS,
 } from '../src/prisma/database-timeouts';
+import { databaseFailureKind } from '../src/prisma/database-failure';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { requireTestDatabaseUrl } from './helpers/database';
 
@@ -58,6 +59,72 @@ describe('PrismaService timeouts (integration)', () => {
     await expect(prisma.ping()).resolves.toBeUndefined();
   });
 
+  /**
+   * What the error filter answers 504 or 503 instead of 500. The classes are
+   * read off the errors a REAL database produces, so a driver or Prisma
+   * upgrade that reshapes them fails here rather than quietly turning every
+   * outage back into INTERNAL_ERROR.
+   */
+  describe('how a failure is classified', () => {
+    const failureOf = async (run: () => Promise<unknown>): Promise<unknown> => {
+      try {
+        await run();
+      } catch (error) {
+        return error;
+      }
+      throw new Error('expected the database call to fail');
+    };
+
+    it('reads a cancelled statement as a timeout, raw and through a model', async () => {
+      const prisma = service({ connectMs: 5_000, statementMs: 200 });
+
+      const raw = await failureOf(() => prisma.$queryRaw`SELECT 1 FROM pg_sleep(5)`);
+      expect(databaseFailureKind(raw)).toBe('timeout');
+
+      const inTransaction = await failureOf(() =>
+        prisma.$transaction(async (tx) => {
+          await tx.$queryRaw`SELECT 1 FROM pg_sleep(5)`;
+        }),
+      );
+      expect(databaseFailureKind(inTransaction)).toBe('timeout');
+    });
+
+    it('reads a pool without a free connection as a timeout', async () => {
+      const prisma = service({ connectMs: 300, statementMs: 10_000 });
+      // Ten is the driver's pool size; every connection is kept busy.
+      const busy = Array.from({ length: 10 }, () =>
+        prisma.$queryRaw`SELECT 1 FROM pg_sleep(2)`.catch(() => undefined),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 200));
+
+      const model = await failureOf(() => prisma.canteen.findMany());
+      expect(databaseFailureKind(model)).toBe('timeout');
+
+      await Promise.all(busy);
+    });
+
+    it('reads a refused connection as unavailable', async () => {
+      const prisma = service(
+        { connectMs: 300, statementMs: 10_000 },
+        // Port 1 is never a database: the connection is refused at once.
+        { DATABASE_URL: 'postgresql://demo@127.0.0.1:1/campus_app_test_refused' },
+      );
+
+      expect(databaseFailureKind(await failureOf(() => prisma.canteen.findMany()))).toBe(
+        'unavailable',
+      );
+    });
+
+    it('leaves a wrong statement alone', async () => {
+      const prisma = service(API_DATABASE_TIMEOUTS);
+
+      const error = await failureOf(
+        () => prisma.$queryRaw`SELECT * FROM campus_table_that_does_not_exist`,
+      );
+      expect(databaseFailureKind(error)).toBeNull();
+    });
+  });
+
   describe('a server that accepts the connection and never answers', () => {
     let silent: Server;
     const sockets: Socket[] = [];
@@ -84,6 +151,20 @@ describe('PrismaService timeouts (integration)', () => {
       const started = Date.now();
       await expect(prisma.ping()).rejects.toThrow();
       expect(Date.now() - started).toBeLessThan(3_000);
+    });
+
+    it('is read as a timeout', async () => {
+      const { port } = silent.address() as AddressInfo;
+      const prisma = service(
+        { connectMs: 300, statementMs: 10_000 },
+        { DATABASE_URL: `postgresql://demo@127.0.0.1:${port}/campus_app_test_silent` },
+      );
+
+      const error: unknown = await prisma.ping().then(
+        () => null,
+        (failure: unknown) => failure,
+      );
+      expect(databaseFailureKind(error)).toBe('timeout');
     });
   });
 });

@@ -149,6 +149,8 @@ export class MediaController {
       case 'too-large':
       case 'unavailable':
         return new ApiError('UPSTREAM_UNAVAILABLE');
+      case 'timeout':
+        return new ApiError('UPSTREAM_TIMEOUT');
     }
   }
 }

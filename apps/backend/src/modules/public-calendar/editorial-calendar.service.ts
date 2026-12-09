@@ -6,7 +6,7 @@ import { LocaleResolution } from '../../common/locale/locale';
 import { ENV } from '../../config/app-config.module';
 import { Env } from '../../config/env.schema';
 import { PostsService } from '../posts/posts.service';
-import { StrapiClient } from '../strapi/strapi.client';
+import { StrapiClient, StrapiRequestError } from '../strapi/strapi.client';
 import {
   calendarPeriod,
   mergeCalendarEntries,
@@ -107,8 +107,14 @@ export class EditorialCalendarService {
           status: 'published',
           pagination: { page, pageSize: Math.min(100, limit) },
         });
-      } catch {
-        throw new ApiError('UPSTREAM_UNAVAILABLE');
+      } catch (error) {
+        // A timeout is answered as one (504), like every other Strapi-backed
+        // route; the app tells "took too long" from "not available".
+        throw new ApiError(
+          error instanceof StrapiRequestError && error.kind === 'timeout'
+            ? 'UPSTREAM_TIMEOUT'
+            : 'UPSTREAM_UNAVAILABLE',
+        );
       }
       const parsed = z
         .object({

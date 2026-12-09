@@ -106,6 +106,33 @@ describe('MediaService', () => {
     expect(pulled).toBeLessThan(250);
   });
 
+  it('reports a CMS that does not answer in time as a timeout', async () => {
+    // The fetch settles only when the service's own timer aborts it.
+    stubFetch(
+      (init) =>
+        new Promise<Response>((_resolve, reject) => {
+          init.signal?.addEventListener('abort', () =>
+            reject(new DOMException('This operation was aborted', 'AbortError')),
+          );
+        }),
+    );
+    const impatient = { ...env, STRAPI_TIMEOUT_MS: 20 } as unknown as Env;
+
+    await expect(
+      new MediaService(impatient).fetch('/uploads/foto_5a141d3978.png'),
+    ).rejects.toMatchObject({ kind: 'timeout' });
+  });
+
+  it('keeps reporting a CMS that cannot be reached as unavailable', async () => {
+    stubFetch(async () => {
+      throw new TypeError('fetch failed');
+    });
+
+    await expect(new MediaService(env).fetch('/uploads/foto_5a141d3978.png')).rejects.toMatchObject(
+      { kind: 'unavailable' },
+    );
+  });
+
   it('reports a too-large image as too-large, not as unavailable', async () => {
     stubFetch(
       async () =>
