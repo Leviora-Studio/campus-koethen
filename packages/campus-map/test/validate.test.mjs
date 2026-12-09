@@ -150,6 +150,24 @@ test('rejects bounds that leave the viewBox', () => {
   assert.match(run(f).problems.join('\n'), /bounds/i);
 });
 
+// `'100' > 0` is true in JavaScript. The generated catalogue would then hand
+// the app a string where it reads a number, and the map would not open.
+test('rejects a viewBox whose size is not a number', () => {
+  for (const patch of [{ width: '100' }, { height: '100' }, { width: 0 }, { height: -1 }]) {
+    const f = fixture();
+    Object.assign(f.catalog.floors[0].viewBox, patch);
+    assert.match(run(f).problems.join('\n'), /invalid viewBox/, JSON.stringify(patch));
+  }
+});
+
+test('rejects room bounds whose size is not a number', () => {
+  for (const patch of [{ width: '10' }, { height: '10' }, { width: 0 }, { height: -1 }]) {
+    const f = fixture();
+    Object.assign(f.catalog.rooms[0].bounds, patch);
+    assert.match(run(f).problems.join('\n'), /invalid bounds/, JSON.stringify(patch));
+  }
+});
+
 test('rejects a room count that differs from the declared expectation', () => {
   const f = fixture();
   f.catalog.floors[0].expectedRoomCount = 3;

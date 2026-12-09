@@ -56,6 +56,11 @@ function isFiniteNumber(value) {
   return typeof value === 'number' && Number.isFinite(value);
 }
 
+/** A size. `'100' > 0` is true in JavaScript, so the type is checked first. */
+function isPositiveNumber(value) {
+  return isFiniteNumber(value) && value > 0;
+}
+
 function checkStructure(catalog, problems) {
   if (catalog?.schemaVersion !== SUPPORTED_SCHEMA_VERSION) {
     problems.push(
@@ -171,8 +176,8 @@ function checkKeys(catalog, problems) {
       !box ||
       !isFiniteNumber(box.minX) ||
       !isFiniteNumber(box.minY) ||
-      !(box.width > 0) ||
-      !(box.height > 0)
+      !isPositiveNumber(box.width) ||
+      !isPositiveNumber(box.height)
     ) {
       problems.push(`floor "${floor.floorKey}" has an invalid viewBox`);
     }
@@ -208,7 +213,13 @@ function checkKeys(catalog, problems) {
       problems.push(`room "${room.roomKey}" has invalid focus coordinates`);
     }
     const b = room.bounds;
-    if (!b || !isFiniteNumber(b.x) || !isFiniteNumber(b.y) || !(b.width > 0) || !(b.height > 0)) {
+    if (
+      !b ||
+      !isFiniteNumber(b.x) ||
+      !isFiniteNumber(b.y) ||
+      !isPositiveNumber(b.width) ||
+      !isPositiveNumber(b.height)
+    ) {
       problems.push(`room "${room.roomKey}" has invalid bounds`);
     }
     if (!Number.isInteger(room.sortOrder)) {

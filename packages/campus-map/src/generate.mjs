@@ -451,6 +451,12 @@ function addCampusOverviews(files, packageRoot, catalog) {
         },
       ],
     });
+    // The source was checked above; what leaves is checked again, exactly as
+    // for the floor plans, so a slip in the rewriting cannot ship unnoticed.
+    const unsafeGenerated = findUnsafe(parseSvgDocument(map));
+    if (unsafeGenerated.length > 0) {
+      throw new Error(`${campus}: unsafe generated overview: ${unsafeGenerated.join(', ')}`);
+    }
     const prefix = `${MOBILE_ASSET_DIR}/campus/${campus}`;
     files.set(`${prefix}.svg`, map);
     files.set(`${prefix}.json`, `${JSON.stringify(sections, null, 2)}\n`);
