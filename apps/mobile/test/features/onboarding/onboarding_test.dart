@@ -524,6 +524,8 @@ void main() {
         find.byKey(const ValueKey<String>('onboarding-university-password')),
         'secret-password',
       );
+      await tester.ensureVisible(find.byType(CheckboxListTile));
+      await tester.pumpAndSettle();
       await tester.tap(find.byType(CheckboxListTile));
       await tester.pumpAndSettle();
       expect(identityStore.value, isNull, reason: 'not validated yet');
@@ -621,6 +623,8 @@ void main() {
       find.byKey(const ValueKey<String>('onboarding-university-password')),
       'secret-password',
     );
+    await tester.ensureVisible(find.byType(CheckboxListTile));
+    await tester.pumpAndSettle();
     await tester.tap(find.byType(CheckboxListTile));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Weiter'));
@@ -681,6 +685,8 @@ void main() {
         find.byKey(const ValueKey<String>('onboarding-university-password')),
         'secret-password',
       );
+      await tester.ensureVisible(find.byType(CheckboxListTile));
+      await tester.pumpAndSettle();
       await tester.tap(find.byType(CheckboxListTile));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Weiter'));
