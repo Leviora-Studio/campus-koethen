@@ -199,7 +199,11 @@ jobs:
           cache: true
 
       - name: Resolve dependencies
-        run: flutter pub get
+        # Exactly what pubspec.lock pins. Without the flag, a lockfile that
+        # no longer matches pubspec.yaml is rewritten on the runner, and the
+        # gates and the dependency audit then cover other versions than the
+        # ones a release build from the repository gets.
+        run: flutter pub get --enforce-lockfile
 
       - name: Generate localisations
         run: flutter gen-l10n
@@ -208,6 +212,7 @@ jobs:
         run: >-
           dart run tool/validate_release_api.dart
           --api-base-url=https://api.example.invalid
+          --requests-base-url=https://antrag.example.invalid
 
       - name: Format check
         run: dart format --output=none --set-exit-if-changed .
@@ -263,7 +268,11 @@ jobs:
           cache: true
 
       - name: Resolve dependencies
-        run: flutter pub get
+        # Exactly what pubspec.lock pins. Without the flag, a lockfile that
+        # no longer matches pubspec.yaml is rewritten on the runner, and the
+        # gates and the dependency audit then cover other versions than the
+        # ones a release build from the repository gets.
+        run: flutter pub get --enforce-lockfile
 
       - name: Write the Gradle wrapper and local.properties
         # Neither is in the repository; Flutter writes both. Nothing is built.

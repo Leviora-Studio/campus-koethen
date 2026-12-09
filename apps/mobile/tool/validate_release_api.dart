@@ -6,14 +6,16 @@ import 'dart:io';
 
 import 'package:campus_koethen/core/network/api_config.dart';
 
-/// Validates the base URL embedded by Flutter's comma-separated, base64 Dart
-/// defines. Distributable builds never permit the local HTTP exception.
+/// Validates the origins embedded by Flutter's comma-separated, base64 Dart
+/// defines: `API_BASE_URL`, and `REQUESTS_BASE_URL` when the build names one.
+/// Distributable builds never permit the local HTTP exception.
 ApiConfigProblem? releaseApiConfigurationProblem(String? dartDefines) {
   if (dartDefines == null || dartDefines.isEmpty) {
     return ApiConfigProblem.notConfigured;
   }
 
   String? baseUrl;
+  String? requestsBaseUrl;
   try {
     for (final String encoded in dartDefines.split(',')) {
       if (encoded.isEmpty) continue;
@@ -28,6 +30,11 @@ ApiConfigProblem? releaseApiConfigurationProblem(String? dartDefines) {
         }
         continue;
       }
+      if (key == 'REQUESTS_BASE_URL') {
+        if (requestsBaseUrl != null) return ApiConfigProblem.malformed;
+        requestsBaseUrl = value;
+        continue;
+      }
       if (key != 'API_BASE_URL') continue;
       if (baseUrl != null) return ApiConfigProblem.malformed;
       baseUrl = value;
@@ -37,18 +44,39 @@ ApiConfigProblem? releaseApiConfigurationProblem(String? dartDefines) {
   }
 
   return ApiConfig.validateBaseUrl(
-    baseUrl ?? '',
-    isExplicitlyConfigured: baseUrl != null,
-    allowLoopback: false,
-  );
+        baseUrl ?? '',
+        isExplicitlyConfigured: baseUrl != null,
+        allowLoopback: false,
+      ) ??
+      requestsOriginProblem(requestsBaseUrl);
 }
 
-ApiConfigProblem? _directApiConfigurationProblem(String? baseUrl) =>
+/// Validates the origin feedback is sent to, when the build names one.
+///
+/// A build without `REQUESTS_BASE_URL` is valid: the app then says that
+/// feedback is not configured and sends nothing. A build that names one is
+/// held to the rule of the Campus API origin: one exact HTTPS origin, never
+/// a local address. Feedback can carry a name, and the status link the
+/// server answers with is a secret; neither may go to a development host.
+ApiConfigProblem? requestsOriginProblem(String? requestsBaseUrl) =>
+    requestsBaseUrl == null
+    ? null
+    : ApiConfig.validateBaseUrl(
+        requestsBaseUrl,
+        isExplicitlyConfigured: true,
+        allowLoopback: false,
+      );
+
+ApiConfigProblem? _directApiConfigurationProblem(
+  String? baseUrl,
+  String? requestsBaseUrl,
+) =>
     ApiConfig.validateBaseUrl(
       baseUrl ?? '',
       isExplicitlyConfigured: baseUrl != null,
       allowLoopback: false,
-    );
+    ) ??
+    requestsOriginProblem(requestsBaseUrl);
 
 void main(List<String> arguments) {
   final List<String> dartDefineArguments = arguments
@@ -57,11 +85,19 @@ void main(List<String> arguments) {
   final List<String> directArguments = arguments
       .where((String value) => value.startsWith('--api-base-url='))
       .toList(growable: false);
+  final List<String> requestsArguments = arguments
+      .where((String value) => value.startsWith('--requests-base-url='))
+      .toList(growable: false);
 
-  if (arguments.length != 1 ||
-      dartDefineArguments.length + directArguments.length != 1) {
+  if (dartDefineArguments.length + directArguments.length != 1 ||
+      requestsArguments.length > directArguments.length ||
+      arguments.length !=
+          dartDefineArguments.length +
+              directArguments.length +
+              requestsArguments.length) {
     stderr.writeln(
-      'Expected exactly one --dart-defines=… or --api-base-url=… argument.',
+      'Expected exactly one --dart-defines=… argument, or one '
+      '--api-base-url=… with an optional --requests-base-url=….',
     );
     exitCode = 64;
     return;
@@ -75,18 +111,22 @@ void main(List<String> arguments) {
   } else {
     problem = _directApiConfigurationProblem(
       directArguments.single.substring('--api-base-url='.length),
+      requestsArguments.isEmpty
+          ? null
+          : requestsArguments.single.substring('--requests-base-url='.length),
     );
   }
 
   if (problem != null) {
     stderr.writeln(
-      'Distributable builds require API_BASE_URL to be one exact HTTPS origin '
-      '(no credentials, path, query, fragment, or loopback address).',
+      'Distributable builds require API_BASE_URL, and REQUESTS_BASE_URL when '
+      'it is set, to be one exact HTTPS origin each (no credentials, path, '
+      'query, fragment, or local address).',
     );
     stderr.writeln('Configuration rejected: ${problem.name}.');
     exitCode = 78;
     return;
   }
 
-  stdout.writeln('Campus API release origin is valid.');
+  stdout.writeln('Release origins are valid.');
 }

@@ -72,8 +72,11 @@ dependencies:
   dio_cookie_manager: ^3.5.0
   cookie_jar: ^4.0.9
 
-  # Renders the bundled, generated campus map (MIT). Only ever used with local
-  # assets from packages/campus-map — never with SVG from a network source.
+  # Renders the bundled, generated campus map (MIT) from local assets of
+  # packages/campus-map. The one other use is an SVG embedded in Moodle
+  # content, and only after `isSafeMoodleSvg` reduced it to passive geometry
+  # (no scripts, styles, fonts, references or entity declarations). Never
+  # handed a URL: flutter_svg does not fetch anything in this app.
   flutter_svg: ^2.5.1
 
   # Persistent disk cache for remote editorial images (RemoteImage), so a

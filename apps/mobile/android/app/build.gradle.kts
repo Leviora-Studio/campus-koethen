@@ -106,6 +106,11 @@ android {
             if (releaseSigningConfigured) {
                 signingConfig = signingConfigs.getByName("release")
             }
+            // Flutter's default for a release, stated here: proguard-rules.pro
+            // strips the native logs only from a minified build, and a changed
+            // default must not quietly bring them back.
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",

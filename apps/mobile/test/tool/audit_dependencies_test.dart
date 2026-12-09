@@ -52,4 +52,86 @@ void main() {
       );
     });
   });
+
+  // OSV answers a long list of advisories in pages. Reading only the first
+  // one would let a package with many advisories pass on a harmless page.
+  group('the OSV query', () {
+    Map<String, Object?> query(String name) => <String, Object?>{
+      'package': <String, String>{'name': name, 'ecosystem': 'Pub'},
+      'version': '1.0.0',
+    };
+
+    test('follows next_page_token until a query is answered in full', () async {
+      final List<Object?> sent = <Object?>[];
+      final List<List<String>> hits = await osvAdvisoryIds(
+        <Map<String, Object?>>[query('demo_a'), query('demo_b')],
+        (String _, Object? body) async {
+          sent.add(body);
+          final List<Object?> queries =
+              (body! as Map<String, Object?>)['queries']! as List<Object?>;
+          if (sent.length == 1) {
+            expect(queries, hasLength(2));
+            return <String, Object?>{
+              'results': <Object?>[
+                <String, Object?>{
+                  'vulns': <Object?>[
+                    <String, Object?>{'id': 'DEMO-1'},
+                  ],
+                  'next_page_token': 'page-2',
+                },
+                <String, Object?>{},
+              ],
+            };
+          }
+          // Only the unfinished query is asked again, with its token.
+          expect(queries, hasLength(1));
+          final Map<String, Object?> again =
+              queries.single! as Map<String, Object?>;
+          expect((again['package']! as Map<String, String>)['name'], 'demo_a');
+          expect(again['page_token'], 'page-2');
+          return <String, Object?>{
+            'results': <Object?>[
+              <String, Object?>{
+                'vulns': <Object?>[
+                  <String, Object?>{'id': 'DEMO-2'},
+                ],
+              },
+            ],
+          };
+        },
+      );
+
+      expect(sent, hasLength(2));
+      expect(hits, <List<String>>[
+        <String>['DEMO-1', 'DEMO-2'],
+        <String>[],
+      ]);
+    });
+
+    test('paging that never ends fails the audit instead of passing', () async {
+      await expectLater(
+        osvAdvisoryIds(
+          <Map<String, Object?>>[query('demo_a')],
+          (String _, Object? _) async => <String, Object?>{
+            'results': <Object?>[
+              <String, Object?>{'next_page_token': 'again'},
+            ],
+          },
+        ),
+        throwsFormatException,
+      );
+    });
+
+    test('an answer for fewer queries than asked fails the audit', () async {
+      await expectLater(
+        osvAdvisoryIds(
+          <Map<String, Object?>>[query('demo_a'), query('demo_b')],
+          (String _, Object? _) async => <String, Object?>{
+            'results': <Object?>[<String, Object?>{}],
+          },
+        ),
+        throwsFormatException,
+      );
+    });
+  });
 }

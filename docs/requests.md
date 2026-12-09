@@ -20,6 +20,11 @@ flutter run --dart-define=REQUESTS_BASE_URL=https://gremio.example
 
 - Ohne den Wert ist der Bereich **nicht angebunden**: Entwürfe lassen sich schreiben, eingereicht wird
   nichts, und die Oberfläche sagt das. Eine Adresse wird nie geraten.
+- **Release- und Profile-Builds prüfen den Wert vor dem Bauen.** `tool/validate_release_api.dart`
+  (von Gradle und Xcode aufgerufen) weist einen gesetzten Wert ab, der keine exakte HTTPS-Origin ist
+  (Zugangsdaten, Pfad, Query, Fragment) oder auf eine lokale Adresse zeigt (`localhost`, Loopback in
+  jeder Schreibweise, `10.0.2.2`). Fehlt der Wert, bleibt der Build gültig und der Bereich wie oben
+  nicht angebunden.
 - **HTTPS ist Pflicht.** Ein `http://`-Wert gilt als nicht konfiguriert und wird nicht stillschweigend
   hochgestuft — über diese Verbindung laufen persönliche Angaben und ein geheimer Statuslink. Das gilt
   auch für die Auswahlliste der Feedback-Bereiche: Sie wird ohne gültige HTTPS-Adresse gar nicht

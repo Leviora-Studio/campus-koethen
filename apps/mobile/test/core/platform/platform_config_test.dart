@@ -113,6 +113,20 @@ void main() {
       expect(gradle, contains('proguard-rules.pro'));
       expect(proguard, contains('class android.util.Log'));
       expect(proguard, contains('-assumenosideeffects'));
+      // Every level, the two an error is written with included: a plugin's
+      // `Log.e` carries the same request details its `Log.d` does.
+      for (final String level in <String>['v', 'd', 'i', 'w', 'e', 'wtf']) {
+        expect(
+          proguard,
+          contains('public static int $level(...);'),
+          reason: level,
+        );
+      }
+      // The rule only takes effect in a minified build. Flutter minifies a
+      // release by default; stated here so that a changed default cannot
+      // quietly bring the logs back.
+      expect(gradle, contains('isMinifyEnabled = true'));
+      expect(gradle, contains('isShrinkResources = true'));
     });
 
     test('MainActivity.onPause cancels active voice recording', () {

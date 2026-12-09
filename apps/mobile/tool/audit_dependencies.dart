@@ -24,6 +24,10 @@
 ///   unreachable, unexpected response). Deliberately NOT `0`: an audit that
 ///   did not run must never read as an audit that found nothing.
 ///
+/// Not covered: the native iOS code of the plugins. Flutter resolves it per
+/// build, and the repository holds no lockfile for it (`ios/Podfile.lock`
+/// lists only Flutter itself), so there is nothing fixed to ask OSV about.
+///
 /// `--allow-network-failure` downgrades exit code 2 to a warning, for a run
 /// that must not be blocked by an outage of a third-party service. The default
 /// is to fail, because that is the honest reading.
@@ -223,39 +227,81 @@ class _Dependency {
 
 /// Batch queries for every dependency. Returns the advisory ids per
 /// dependency, in the order the dependencies were given.
-Future<List<List<String>>> _queryOsv(List<_Dependency> dependencies) async {
-  final List<List<String>> hits = <List<String>>[];
-  for (int start = 0; start < dependencies.length; start += _osvBatchLimit) {
-    final List<_Dependency> batch = dependencies.sublist(
-      start,
-      (start + _osvBatchLimit).clamp(0, dependencies.length),
-    );
-    final Map<String, Object?> body = <String, Object?>{
-      'queries': <Map<String, Object?>>[
-        for (final _Dependency dependency in batch)
-          <String, Object?>{
-            'package': <String, String>{
-              'name': dependency.name,
-              'ecosystem': dependency.ecosystem,
-            },
-            'version': dependency.version,
+Future<List<List<String>>> _queryOsv(List<_Dependency> dependencies) =>
+    osvAdvisoryIds(<Map<String, Object?>>[
+      for (final _Dependency dependency in dependencies)
+        <String, Object?>{
+          'package': <String, String>{
+            'name': dependency.name,
+            'ecosystem': dependency.ecosystem,
           },
-      ],
-    };
+          'version': dependency.version,
+        },
+    ], _postJson);
 
-    final Map<String, Object?> decoded = await _postJson(_osvBatchUrl, body);
-    final Object? results = decoded['results'];
-    if (results is! List || results.length != batch.length) {
-      throw const FormatException('OSV did not answer every query');
+/// How often one query may answer "there is more". Far above what any real
+/// package needs; an answer that keeps paging past it is not trusted.
+const int _osvMaxPages = 50;
+
+/// The advisory ids OSV knows for each of [queries], in their order.
+///
+/// OSV answers a long list in pages: a result that carries `next_page_token`
+/// is incomplete, and the query is asked again with that token until it is
+/// not. Reading only the first page would let a package with many advisories
+/// pass on a page of harmless ones.
+///
+/// Public for the regression test, with [post] as the transport.
+Future<List<List<String>>> osvAdvisoryIds(
+  List<Map<String, Object?>> queries,
+  Future<Map<String, Object?>> Function(String url, Object? body) post,
+) async {
+  final List<List<String>> hits = <List<String>>[
+    for (int i = 0; i < queries.length; i++) <String>[],
+  ];
+  // Which query still has to be asked, and from which page on.
+  List<(int, String?)> pending = <(int, String?)>[
+    for (int i = 0; i < queries.length; i++) (i, null),
+  ];
+  for (int page = 0; pending.isNotEmpty; page++) {
+    if (page >= _osvMaxPages) {
+      throw const FormatException('OSV kept answering with further pages');
     }
-    hits.addAll(<List<String>>[
-      for (final Object? result in results)
-        <String>[
-          if (result is Map && result['vulns'] is List)
-            for (final Object? vuln in result['vulns'] as List)
+    final List<(int, String?)> unfinished = <(int, String?)>[];
+    for (int start = 0; start < pending.length; start += _osvBatchLimit) {
+      final List<(int, String?)> batch = pending.sublist(
+        start,
+        (start + _osvBatchLimit).clamp(0, pending.length),
+      );
+      final Map<String, Object?> decoded = await post(
+        _osvBatchUrl,
+        <String, Object?>{
+          'queries': <Map<String, Object?>>[
+            for (final (int index, String? token) in batch)
+              <String, Object?>{...queries[index], 'page_token': ?token},
+          ],
+        },
+      );
+      final Object? results = decoded['results'];
+      if (results is! List || results.length != batch.length) {
+        throw const FormatException('OSV did not answer every query');
+      }
+      for (int i = 0; i < batch.length; i++) {
+        final Object? result = results[i];
+        if (result is! Map) continue;
+        final Object? vulns = result['vulns'];
+        if (vulns is List) {
+          hits[batch[i].$1].addAll(<String>[
+            for (final Object? vuln in vulns)
               if (vuln is Map && vuln['id'] is String) vuln['id'] as String,
-        ],
-    ]);
+          ]);
+        }
+        final Object? token = result['next_page_token'];
+        if (token is String && token.isNotEmpty) {
+          unfinished.add((batch[i].$1, token));
+        }
+      }
+    }
+    pending = unfinished;
   }
   return hits;
 }

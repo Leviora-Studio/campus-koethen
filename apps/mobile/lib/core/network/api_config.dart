@@ -90,7 +90,9 @@ abstract final class ApiConfig {
     }
 
     final bool isLoopback = isLoopbackHost(uri.host);
-    if (isLoopback && !allowLoopback) {
+    // A distributable build is held to the wider test: every spelling of a
+    // host that can only be the developer's own machine.
+    if (!allowLoopback && (isLoopback || isLocalOnlyHost(uri.host))) {
       return uri.scheme == 'http'
           ? ApiConfigProblem.insecureScheme
           : ApiConfigProblem.malformed;
@@ -109,8 +111,62 @@ abstract final class ApiConfig {
 
   /// Whether [host] names this device. Plain HTTP to it never leaves the
   /// device.
+  ///
+  /// Deliberately the three exact names local development uses and nothing
+  /// wider: this is what plain HTTP is *allowed* to. What a release build
+  /// must refuse is [isLocalOnlyHost].
   static bool isLoopbackHost(String host) =>
       host == 'localhost' || host == '127.0.0.1' || host == '::1';
+
+  /// Whether [host] can only ever name a machine on the developer's desk:
+  /// any spelling of loopback (`localhost.`, `127.0.0.2`,
+  /// `0:0:0:0:0:0:0:1`, `::ffff:127.0.0.1`), the unspecified address, and
+  /// `10.0.2.2`, under which the Android emulator reaches its host.
+  ///
+  /// Used only to *refuse* an address in a distributable build. A host made
+  /// of numbers that is not a plain dotted quad (`127.1`, `2130706433`,
+  /// `0x7f.0.0.1`) is refused as well: resolvers read those as addresses,
+  /// and no real server is configured that way.
+  static bool isLocalOnlyHost(String host) {
+    String name = host.toLowerCase();
+    if (name.endsWith('.')) name = name.substring(0, name.length - 1);
+    if (name == 'localhost' || name.endsWith('.localhost')) return true;
+
+    if (_numericHost.hasMatch(name)) {
+      final List<int>? v4 = _tryParse(() => Uri.parseIPv4Address(name));
+      return v4 == null || _isLocalIPv4(v4);
+    }
+    final List<int>? v6 = _tryParse(() => Uri.parseIPv6Address(name));
+    if (v6 == null) return false;
+    final bool leadingZeros = v6.take(10).every((int byte) => byte == 0);
+    if (!leadingZeros) return false;
+    // `::` and `::1`.
+    if (v6.sublist(10, 15).every((int byte) => byte == 0) && v6[15] <= 1) {
+      return true;
+    }
+    // `::ffff:a.b.c.d`, an IPv4 address in IPv6 clothing.
+    return v6[10] == 0xff && v6[11] == 0xff && _isLocalIPv4(v6.sublist(12));
+  }
+
+  static final RegExp _numericHost = RegExp(
+    r'^(?:0x[0-9a-f]+|[0-9]+)(?:\.(?:0x[0-9a-f]+|[0-9]+))*$',
+  );
+
+  static bool _isLocalIPv4(List<int> address) =>
+      address[0] == 127 ||
+      address[0] == 0 ||
+      (address[0] == 10 &&
+          address[1] == 0 &&
+          address[2] == 2 &&
+          address[3] == 2);
+
+  static List<int>? _tryParse(List<int> Function() parse) {
+    try {
+      return parse();
+    } on FormatException {
+      return null;
+    }
+  }
 
   /// Versioned base path of all content endpoints.
   static const String basePath = '/v1';
