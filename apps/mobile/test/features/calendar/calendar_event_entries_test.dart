@@ -235,6 +235,26 @@ void main() {
     );
   });
 
+  test(
+    'the event list of one month is complete when everything loaded',
+    () async {
+      // The month view loads without the source filter, so it never asks for
+      // the filter options — and counted their absence as stale data: "Nicht
+      // alle Events werden angezeigt" stood over every month.
+      final ProviderContainer c = container();
+      final DateTime may = DateTime(2026, 5);
+      c.listen(unfilteredEventMonthEntriesProvider(may), (_, _) {});
+
+      final loaded = await c.read(
+        unfilteredEventMonthEntriesProvider(may).future,
+      );
+
+      expect(loaded.value, isNotEmpty);
+      expect(loaded.meta.truncated, isFalse);
+      expect(loaded.meta.dataStale, isFalse);
+    },
+  );
+
   test('a standalone calendar keeps its own configured colour', () async {
     final ProviderContainer c = container();
 

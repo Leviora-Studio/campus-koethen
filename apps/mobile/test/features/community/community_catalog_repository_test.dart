@@ -25,10 +25,12 @@ void main() {
   late FakeHttpAdapter adapter;
   late MemoryContentCache cache;
   bool offline = false;
+  bool categoriesMissing = false;
   Object? guidelines;
 
   setUp(() {
     offline = false;
+    categoriesMissing = false;
     guidelines = <String, dynamic>{
       'title': 'Demo-Regeln',
       'body': <Object?>[_paragraph('Demo-Text')],
@@ -49,6 +51,8 @@ void main() {
             <String, dynamic>{'slug': 'bernburg', 'name': 'Bernburg'},
           ]),
         ),
+        '/community/categories' when categoriesMissing =>
+          const FakeHttpResponse(null, statusCode: 404),
         '/community/categories' => FakeHttpResponse(
           envelope(<Object?>[
             <String, dynamic>{
@@ -117,6 +121,26 @@ void main() {
     expect(vocabulary.categoryBySlug('freizeit')?.otherNames, <String>[
       'Leisure',
     ]);
+  });
+
+  test('a new group needs the locations, not the categories', () async {
+    // A Campus API without the community endpoints answers 404 to the
+    // categories; creating a group must still work, just without them.
+    categoriesMissing = true;
+    await expectLater(repository().vocabulary(), throwsA(anything));
+
+    final CommunityVocabulary vocabulary = await repository()
+        .creationVocabulary();
+    expect(vocabulary.locations.map((CommunityTagOption o) => o.slug), <String>[
+      'koethen',
+      'bernburg',
+    ]);
+    expect(vocabulary.categories, isEmpty);
+  });
+
+  test('a new group still fails without any locations', () async {
+    offline = true;
+    await expectLater(repository().creationVocabulary(), throwsA(anything));
   });
 
   test('flags keep only valid cloud.hs-anhalt.de join links', () async {

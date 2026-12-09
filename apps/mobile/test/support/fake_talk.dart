@@ -115,8 +115,20 @@ class InMemoryTalkLocalStore implements TalkLocalStore {
   Future<List<TalkMessage>?> readMessages(String token) async =>
       messages[token];
   @override
-  Future<void> writeMessages(String token, List<TalkMessage> value) async =>
-      messages[token] = value;
+  Future<void> writeMessages(
+    String token,
+    List<TalkMessage> value, {
+    bool? historyComplete,
+  }) async {
+    messages[token] = value;
+    if (historyComplete != null) complete[token] = historyComplete;
+  }
+
+  /// Chats whose kept messages reach back to their first one.
+  final Map<String, bool> complete = <String, bool>{};
+  @override
+  Future<bool> readHistoryComplete(String token) async =>
+      complete[token] ?? false;
   @override
   Future<int?> readCommonRead(String token) async => commonRead[token];
   @override
@@ -130,6 +142,7 @@ class InMemoryTalkLocalStore implements TalkLocalStore {
     tags = null;
     localSections = null;
     messages.clear();
+    complete.clear();
     commonRead.clear();
     looks = null;
     return true;
@@ -601,7 +614,8 @@ class FakeTalkApi implements TalkApi {
   /// Answers a long poll instead of letting it wait for its cancellation.
   Future<TalkChatPage> Function(int? since)? onPoll;
 
-  /// Holds every request for older messages until completed.
+  /// Holds every request for older messages a person scrolled up for (a
+  /// page of 100) until completed; the background's pages of 200 pass.
   Completer<void>? holdOlder;
 
   @override
@@ -628,11 +642,23 @@ class FakeTalkApi implements TalkApi {
         stop.then((_) => TalkChatPage.empty),
       ]);
     }
-    if (lastKnownMessageId != null) await holdOlder?.future;
-    return _do(
-      'messages:$token',
-      () => TalkChatPage(messages: chat, lastCommonRead: lastCommonRead),
-    );
+    if (lastKnownMessageId != null && limit == 100) await holdOlder?.future;
+    // As Talk answers: the newest [limit] messages older than
+    // [lastKnownMessageId], newest first.
+    return _do('messages:$token', () {
+      final List<TalkMessage> older =
+          chat
+              .where(
+                (TalkMessage m) =>
+                    lastKnownMessageId == null || m.id < lastKnownMessageId,
+              )
+              .toList()
+            ..sort((TalkMessage a, TalkMessage b) => b.id.compareTo(a.id));
+      return TalkChatPage(
+        messages: older.take(limit).toList(),
+        lastCommonRead: lastCommonRead,
+      );
+    });
   }
 
   @override

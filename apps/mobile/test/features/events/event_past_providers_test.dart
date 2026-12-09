@@ -302,10 +302,11 @@ void main() {
     final EventOverviewData data = await _settle(c);
 
     expect(_refs(data.events), <String>['post:werwolf']);
+    // Newest first: looking back starts with what just happened.
     expect(_refs(data.pastEvents), <String>[
-      'post:kochen',
-      'calendar:sitzung',
       'post:fruehstueck',
+      'calendar:sitzung',
+      'post:kochen',
     ]);
     expect(data.showPast, isTrue);
     expect(data.pastLoading, isFalse);

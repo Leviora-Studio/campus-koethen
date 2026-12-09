@@ -239,6 +239,8 @@ class TalkChatPage {
     this.updates = const <TalkMessage>[],
     this.lastGiven,
     this.lastCommonRead,
+    this.entryCount,
+    this.clearedBefore,
   });
 
   static const TalkChatPage empty = TalkChatPage(messages: <TalkMessage>[]);
@@ -254,6 +256,18 @@ class TalkChatPage {
   /// `X-Chat-Last-Common-Read`: the newest message everyone with a public
   /// read status has read (capability `chat-read-status`).
   final int? lastCommonRead;
+
+  /// How many entries Talk sent, where known.
+  final int? entryCount;
+
+  /// How many entries Talk sent, the system messages that only update
+  /// another message included. A history page with fewer than asked for
+  /// reaches back to the chat's first message.
+  int get received => entryCount ?? messages.length + updates.length;
+
+  /// Talk's "history cleared" message: everything older is gone in Talk
+  /// and must go on the device too.
+  final int? clearedBefore;
 }
 
 /// Someone who reacted to a message (`GET /reaction/{token}/{messageId}`).

@@ -24,6 +24,7 @@ import '../features/mail/presentation/mail_screen.dart';
 import '../features/mail/presentation/mail_search_screen.dart';
 import '../features/grades/presentation/grades_screen.dart';
 import '../features/community/presentation/chat_archive_screen.dart';
+import '../features/community/presentation/chat_message_hits.dart';
 import '../features/community/presentation/chat_new_sheet.dart';
 import '../features/community/presentation/community_group_form_screen.dart';
 import '../features/community/presentation/community_screen.dart';
@@ -422,6 +423,10 @@ GoRouter createAppRouter({
                         AppNoticeFrame(
                           child: TalkChatScreen(
                             token: state.pathParameters['token'] ?? '',
+                            openAtMessage: switch (state.extra) {
+                              final ChatOpenAt at => at.messageId,
+                              _ => null,
+                            },
                           ),
                         ),
                   ),

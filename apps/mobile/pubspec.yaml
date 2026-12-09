@@ -98,6 +98,9 @@ dependencies:
   image_picker: ^1.2.4
   # Local QR rendering and camera scan through ZXing-C++.
   flutter_zxing: ^4.1.0
+  # The chat's own camera screen, with the gallery a tap away. Already in the
+  # build through flutter_zxing's scanner; photos only, no audio.
+  camera: ^0.12.2
 
   # Material and Cupertino widgets, standalone since Flutter 3.47; the
   # libraries bundled with the SDK are deprecated from 3.50.

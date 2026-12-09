@@ -566,7 +566,9 @@ class _MessageTextState extends State<_MessageText> {
   @override
   Widget build(BuildContext context) {
     final TextScaler scaler = MediaQuery.textScalerOf(context);
-    final TextStyle? footerStyle = Theme.of(context).textTheme.labelSmall;
+    // Measured as the footer's Text renders it: on top of the ambient style.
+    final TextStyle footerStyle = DefaultTextStyle.of(context).style
+        .merge(Theme.of(context).textTheme.labelSmall);
     final TextPainter measure = TextPainter(
       text: TextSpan(
         text: widget.footer.label(context.l10n),
@@ -579,8 +581,18 @@ class _MessageTextState extends State<_MessageText> {
     final double icon = widget.footer.delivery == null
         ? 0
         : AppSpacing.xxs + scaler.scale(AppSizes.iconSmall - AppSpacing.xxs);
-    final double reserve = measure.width + icon + AppSpacing.sm;
-    final double lineHeight = measure.height;
+    // A WidgetSpan is scaled once more with the text size of the span it
+    // sits in. The room measured above is already scaled, so it is handed
+    // over unscaled — scaled twice, it was too narrow at a small text size
+    // and the time ran into the message ("Hallo12:19").
+    final double fontSize =
+        DefaultTextStyle.of(context).style.merge(widget.style).fontSize ??
+        kDefaultFontSize;
+    final double spanScale = scaler.scale(fontSize) / fontSize;
+    final double reserve =
+        (measure.width + icon + AppSpacing.sm) /
+        (spanScale > 0 ? spanScale : 1);
+    final double lineHeight = measure.height / (spanScale > 0 ? spanScale : 1);
     measure.dispose();
     return Stack(
       children: <Widget>[

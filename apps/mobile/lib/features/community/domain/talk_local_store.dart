@@ -25,8 +25,21 @@ abstract interface class TalkLocalStore {
   Future<LocalChatSections?> readLocalSections();
   Future<void> deleteLocalSections();
 
+  /// The chat's messages kept on the device, ascending by id.
   Future<List<TalkMessage>?> readMessages(String token);
-  Future<void> writeMessages(String token, List<TalkMessage> messages);
+
+  /// Keeps [messages] as the chat's history on the device. With
+  /// [historyComplete] it is also noted whether they reach back to the
+  /// chat's first message; without, what was noted before stays.
+  Future<void> writeMessages(
+    String token,
+    List<TalkMessage> messages, {
+    bool? historyComplete,
+  });
+
+  /// Whether the kept messages reach back to the chat's first message, so
+  /// there is nothing older to load from Talk.
+  Future<bool> readHistoryComplete(String token);
 
   /// How far everyone has read in the chat, as last seen — kept with the
   /// messages so their read ticks are there when the chat opens.

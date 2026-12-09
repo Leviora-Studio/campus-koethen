@@ -29,12 +29,15 @@ abstract final class AppIcons {
   static const IconData attach_file = TablerIcons.paperclip;
   static const IconData badge_outlined = TablerIcons.id_badge_2;
   static const IconData bolt_outlined = TablerIcons.bolt;
+  static const IconData bolt_filled = TablerIcons.bolt_filled;
+  static const IconData bolt_off = TablerIcons.bolt_off;
   static const IconData book_outlined = TablerIcons.book_2;
   static const IconData bookmark = TablerIcons.bookmark_filled;
   static const IconData bookmark_outlined = TablerIcons.bookmark;
   static const IconData broken_image_outlined = TablerIcons.photo_off;
   static const IconData calendar_month = TablerIcons.calendar_event;
   static const IconData calendar_month_outlined = TablerIcons.calendar_event;
+  static const IconData camera_rotate = TablerIcons.camera_rotate;
   static const IconData campaign_outlined = TablerIcons.speakerphone;
   static const IconData cancel_outlined = TablerIcons.circle_x;
   static const IconData cast_for_education = TablerIcons.school;

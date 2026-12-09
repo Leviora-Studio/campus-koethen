@@ -486,6 +486,49 @@ void main() {
   });
 
   group('endpoints', () {
+    test('the person search asks for the whole text and each word and merges '
+        'the hits', () async {
+      // Some address books match one word at a time: "Lisa Demofinn" alone
+      // found nobody stored as "Demofinn, Lisa".
+      final (TalkHttpClient client, _Adapter adapter) = _client((
+        RequestOptions r,
+      ) {
+        Map<String, Object?> hit(String id, String label) => <String, Object?>{
+          'id': id,
+          'label': label,
+          'source': 'users',
+        };
+        return _Reply(
+          _ocs(switch (r.uri.queryParameters['search']) {
+            'Demofinn' => <Object?>[
+              hit('demo-finn', 'Demofinn, Lisa'),
+              hit('demo-other', 'Demofinn, Ben'),
+            ],
+            'Lisa' => <Object?>[
+              hit('demo-lisa', 'Demo-Meier, Lisa'),
+              hit('demo-finn', 'Demofinn, Lisa'),
+            ],
+            _ => <Object?>[],
+          }),
+        );
+      });
+      final List<TalkUserSuggestion> found = await client.searchUsers(
+        _credential,
+        'Lisa Demofinn',
+      );
+      expect(
+        adapter.requests.map(
+          (RequestOptions r) => r.uri.queryParameters['search'],
+        ),
+        unorderedEquals(<String>['Lisa Demofinn', 'Demofinn', 'Lisa']),
+      );
+      expect(found.map((TalkUserSuggestion s) => s.id), <String>[
+        'demo-finn',
+        'demo-other',
+        'demo-lisa',
+      ]);
+    });
+
     test(
       'listed rooms send the search term; malformed rooms are dropped',
       () async {

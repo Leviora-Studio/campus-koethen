@@ -1446,6 +1446,7 @@ void main() {
 
       test('a chat the device already has is not loaded again', () async {
         local.messages['demo0001'] = <TalkMessage>[m(1)];
+        local.complete['demo0001'] = true;
         api.own = <TalkRoom>[active(DateTime.utc(2026, 12, 1))];
         final ProviderContainer c = container();
         await c.read(talkRoomsControllerProvider.future);
@@ -1462,6 +1463,28 @@ void main() {
         );
         sub.close();
       });
+
+      test(
+        'older history comes to the device until the chat is complete',
+        () async {
+          // Kept like a messenger keeps chats: not only the last page.
+          local.messages['demo0001'] = <TalkMessage>[
+            for (int id = 301; id <= 400; id++) m(id),
+          ];
+          api
+            ..own = <TalkRoom>[active(DateTime.utc(2026, 12, 1))]
+            ..chat = <TalkMessage>[for (int id = 1; id <= 400; id++) m(id)];
+          final ProviderContainer c = container();
+          await c.read(talkRoomsControllerProvider.future);
+          await pumpEventQueue();
+
+          expect(
+            local.messages['demo0001']!.map((TalkMessage x) => x.id),
+            <int>[for (int id = 1; id <= 400; id++) id],
+          );
+          expect(local.complete['demo0001'], isTrue);
+        },
+      );
 
       test('runs once at a time; the newest list waits its turn', () async {
         final _HeldMessagesApi held = _HeldMessagesApi();
@@ -1695,12 +1718,17 @@ class _OrderedWritesStore extends InMemoryTalkLocalStore {
   Future<void> _tail = Future<void>.value();
 
   @override
-  Future<void> writeMessages(String token, List<TalkMessage> value) {
+  Future<void> writeMessages(
+    String token,
+    List<TalkMessage> value, {
+    bool? historyComplete,
+  }) {
     final Completer<void>? hold = holdNextWrite;
     holdNextWrite = null;
     final Future<void> done = _tail.then((_) async {
       if (hold != null) await hold.future;
       messages[token] = value;
+      if (historyComplete != null) complete[token] = historyComplete;
     });
     _tail = done;
     return done;

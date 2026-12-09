@@ -27,6 +27,7 @@ import '../domain/talk_message.dart';
 import '../domain/talk_poll.dart';
 import '../domain/talk_room.dart';
 import '../domain/talk_tags.dart';
+import '../domain/talk_user_search.dart';
 import '../domain/talk_user_status.dart';
 import 'talk_parsers.dart';
 
@@ -878,6 +879,8 @@ class TalkHttpClient implements TalkApi {
     return TalkChatPage(
       messages: parsed.messages,
       updates: parsed.updates,
+      entryCount: parsed.received,
+      clearedBefore: parsed.clearedBefore,
       lastGiven: int.tryParse(r.headers.value('x-chat-last-given') ?? ''),
       lastCommonRead: int.tryParse(
         r.headers.value('x-chat-last-common-read') ?? '',
@@ -986,22 +989,35 @@ class TalkHttpClient implements TalkApi {
     NextcloudCredential credential,
     String search,
   ) async {
-    final String trimmed = search.trim();
-    if (trimmed.isEmpty) return const <TalkUserSuggestion>[];
-    final r = await _ocs(
-      credential,
-      'GET',
-      _uri('/ocs/v2.php/core/autocomplete/get', <String, Object?>{
-        'search': truncateText(trimmed, 100),
-        'itemType': 'call',
-        'itemId': 'new',
-        'shareTypes[]': <int>[0],
-        'limit': 10,
+    final List<String> terms = userSearchTerms(search);
+    if (terms.isEmpty) return const <TalkUserSuggestion>[];
+    // The whole text and each word: some address books match one word at a
+    // time, so "Lisa Meier" alone finds nobody stored as "Meier, Lisa".
+    final List<List<TalkUserSuggestion>> pages = await Future.wait(
+      terms.map((String term) async {
+        final r = await _ocs(
+          credential,
+          'GET',
+          _uri('/ocs/v2.php/core/autocomplete/get', <String, Object?>{
+            'search': truncateText(term, 100),
+            'itemType': 'call',
+            'itemId': 'new',
+            'shareTypes[]': <int>[0],
+            // Nextcloud sorts its hits alphabetically and cuts them off
+            // there; asking for more lets the ranking below find the names
+            // that match.
+            'limit': 30,
+          }),
+        );
+        return parseSuggestions(r.data);
       }),
     );
-    return parseSuggestions(r.data)
-        .where((TalkUserSuggestion s) => s.id != credential.userId)
-        .toList();
+    final Set<String> seen = <String>{credential.userId};
+    return rankUserSuggestions(terms.first, <TalkUserSuggestion>[
+      for (final List<TalkUserSuggestion> page in pages)
+        for (final TalkUserSuggestion s in page)
+          if (seen.add(s.id)) s,
+    ]);
   }
 
   static TalkPoll _pollOf(Object? data, NextcloudCredential credential) =>

@@ -89,6 +89,7 @@ class _ContactsListScreenState extends ConsumerState<ContactsListScreen> {
               child: TextField(
                 controller: _search,
                 autofocus: true,
+                autocorrect: false,
                 textInputAction: TextInputAction.search,
                 decoration: InputDecoration(
                   labelText: l10n.contactsSearchLabel,

@@ -680,10 +680,10 @@ void main() {
       // Marked in text, not by colour alone.
       expect(find.text('Vergangen'), findsNWidgets(2));
       expect(find.text('Ältere ausblenden'), findsOneWidget);
-      // Earlier starts come first.
+      // Newest first: what just ended comes before what ended long ago.
       expect(
         tester.getTopLeft(find.text('Frühstück')).dy,
-        greaterThan(tester.getTopLeft(find.text('Vergangenes Sommerfest')).dy),
+        lessThan(tester.getTopLeft(find.text('Vergangenes Sommerfest')).dy),
       );
 
       await tester.tap(find.text('Ältere ausblenden'));

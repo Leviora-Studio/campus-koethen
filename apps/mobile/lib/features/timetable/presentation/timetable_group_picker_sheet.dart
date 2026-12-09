@@ -161,6 +161,7 @@ class _TimetableGroupPickerListState
               ),
               child: TextField(
                 controller: _search,
+                autocorrect: false,
                 textInputAction: TextInputAction.search,
                 onChanged: _scheduleSearch,
                 decoration: InputDecoration(

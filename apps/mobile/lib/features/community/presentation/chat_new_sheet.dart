@@ -235,6 +235,7 @@ class _PersonSearchState extends ConsumerState<_PersonSearch> {
             controller: _search,
             enabled: !_busy,
             autofocus: true,
+            autocorrect: false,
             textInputAction: TextInputAction.search,
             decoration: InputDecoration(
               hintText: l10n.chatsPersonSearch,

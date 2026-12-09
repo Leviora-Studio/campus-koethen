@@ -417,6 +417,7 @@ class _NextcloudScreenState extends ConsumerState<NextcloudScreen> {
                 TextField(
                   controller: _searchController,
                   onChanged: (_) => setState(() {}),
+                  autocorrect: false,
                   textInputAction: TextInputAction.search,
                   decoration: InputDecoration(
                     prefixIcon: const Icon(AppIcons.search),

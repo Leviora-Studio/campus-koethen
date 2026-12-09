@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/documents/app_document.dart';
 import '../../../core/media/memory_audio_player.dart';
 import '../data/talk_http_client.dart';
+import '../domain/chat_history_sync.dart';
 import '../domain/chat_timeline.dart';
 import '../domain/talk_api.dart';
 import '../domain/talk_capabilities.dart';
@@ -21,6 +22,7 @@ import '../domain/talk_room.dart';
 import 'community_controllers.dart';
 import 'community_providers.dart';
 import 'talk_chat_memory.dart';
+import 'talk_message_search.dart';
 
 /// Photos larger than this are shown as a file, not inline.
 const int kMaxInlinePhotoBytes = 15 * 1024 * 1024;
@@ -236,11 +238,14 @@ class TalkChatController extends AsyncNotifier<TalkChatState> {
       unawaited(_refresh(stop));
       return TalkChatState(
         messages: remembered,
+        canLoadOlder: !(seen?.complete ?? false),
         lastCommonRead: seen?.lastCommonRead,
       );
     }
     return _open(stop);
   }
+
+  ChatPageFetch get _fetch => talkPageFetch(ref, token);
 
   /// First open in this session: the encrypted cache if it holds the chat
   /// (refreshed behind it), else Talk itself.
@@ -252,36 +257,51 @@ class TalkChatController extends AsyncNotifier<TalkChatState> {
     );
     if (cached.isNotEmpty) {
       final int? read = await store.readCommonRead(token);
-      _remember(cached, read);
+      final bool complete = await store.readHistoryComplete(token);
+      final TalkChatState opened = TalkChatState(
+        messages: cached,
+        canLoadOlder: !complete,
+        lastCommonRead: read,
+      );
+      _remember(opened);
       unawaited(_refresh(stop));
-      return TalkChatState(messages: cached, lastCommonRead: read);
+      return opened;
     }
-    final TalkChatPage page = await _talk.run(
-      (api, c) => api.messages(c, token),
+    final ChatHistory history = await syncChatHistory(
+      _fetch,
+      known: const <TalkMessage>[],
+      knownComplete: false,
     );
     final TalkChatState opened = _accept(
-      page,
+      history,
       const TalkChatState(messages: <TalkMessage>[]),
     );
-    await _store(opened.messages, opened.lastCommonRead);
+    await _store(opened);
     _follow(stop);
     return opened;
   }
 
-  /// Loads the newest page behind what is already shown. A failure keeps
+  /// Brings what is already shown up to date with Talk's newest messages,
+  /// joined to the kept history (see [syncChatHistory]). A failure keeps
   /// the messages on screen and marks them as cached — except a refused
   /// session, which is shown, because nothing can be refreshed until the
   /// person signs in again.
   Future<void> _refresh(Completer<void> stop) async {
+    final TalkChatState shown;
     try {
       // Called from build: the first state has to be there first.
-      await future;
+      shown = await future;
     } catch (_) {
       return;
     }
-    final TalkChatPage page;
+    final ChatHistory history;
     try {
-      page = await _talk.run((api, c) => api.messages(c, token));
+      history = await syncChatHistory(
+        _fetch,
+        known: shown.messages,
+        knownComplete: !shown.canLoadOlder,
+        knownCommonRead: shown.lastCommonRead,
+      );
     } catch (error) {
       if (!_active) return;
       final TalkFailure failure = talkFailureOf(error);
@@ -301,30 +321,27 @@ class TalkChatController extends AsyncNotifier<TalkChatState> {
     // write runs joins this page and is written after it, so the cache
     // ends as the chat is shown.
     final TalkChatState next = _accept(
-      page,
+      history,
       state.value ?? const TalkChatState(messages: <TalkMessage>[]),
     );
     state = AsyncData<TalkChatState>(next);
-    await _store(next.messages, next.lastCommonRead);
+    await _store(next);
     if (!_active) return;
     _follow(stop);
   }
 
-  /// The chat with the newest page taken as it; the caller stores it.
-  TalkChatState _accept(TalkChatPage page, TalkChatState shown) {
-    // The newest page replaces the cache: older cached messages could have
-    // been deleted meanwhile without an update reaching this device.
-    final List<TalkMessage> fetched = mergeChatMessages(
-      const <TalkMessage>[],
-      page,
+  /// The chat as [history] has it; the caller stores it.
+  TalkChatState _accept(ChatHistory history, TalkChatState shown) {
+    _lastKnown = newestMessageId(history.messages);
+    final List<TalkMessage> messages = withoutExpired(
+      history.messages,
+      DateTime.now(),
     );
-    _lastKnown = newestMessageId(fetched);
-    final List<TalkMessage> messages = withoutExpired(fetched, DateTime.now());
     // Talk leaves it out where nothing changed; the last seen still holds.
-    final int? read = page.lastCommonRead ?? shown.lastCommonRead;
+    final int? read = history.lastCommonRead ?? shown.lastCommonRead;
     return TalkChatState(
       messages: messages,
-      canLoadOlder: page.messages.length >= 100,
+      canLoadOlder: !history.complete,
       lastCommonRead: read,
       lastReadAtOpen: shown.lastReadAtOpen,
       unreadAtOpen: shown.unreadAtOpen,
@@ -337,19 +354,25 @@ class TalkChatController extends AsyncNotifier<TalkChatState> {
     unawaited(_poll(stop));
   }
 
-  void _remember(List<TalkMessage> messages, int? lastCommonRead) =>
+  void _remember(TalkChatState chat) =>
       ref.read(talkChatMemoryProvider)[token] = TalkChatMemo(
-        messages: messages,
-        lastCommonRead: lastCommonRead,
+        messages: chat.messages,
+        lastCommonRead: chat.lastCommonRead,
+        complete: !chat.canLoadOlder,
       );
 
   /// Keeps the chat in memory and in the encrypted cache.
-  Future<void> _store(List<TalkMessage> messages, int? lastCommonRead) async {
-    _remember(messages, lastCommonRead);
+  Future<void> _store(TalkChatState chat) async {
+    _remember(chat);
+    ref.read(talkSearchIndexProvider).invalidate(token);
     final TalkLocalStore store = ref.read(talkLocalStoreProvider);
-    await store.writeMessages(token, messages);
-    if (lastCommonRead != null) {
-      await store.writeCommonRead(token, lastCommonRead);
+    await store.writeMessages(
+      token,
+      chat.messages,
+      historyComplete: !chat.canLoadOlder,
+    );
+    if (chat.lastCommonRead case final int read) {
+      await store.writeCommonRead(token, read);
     }
   }
 
@@ -374,7 +397,7 @@ class TalkChatController extends AsyncNotifier<TalkChatState> {
       lastCommonRead: read,
     );
     state = AsyncData<TalkChatState>(next);
-    await _store(messages, next.lastCommonRead);
+    await _store(next);
   }
 
   /// Takes a page of the poll into the chat.
@@ -520,16 +543,25 @@ class TalkChatController extends AsyncNotifier<TalkChatState> {
         ? null
         : oldestMessageId(current.messages);
     if (current == null || oldest == null || !current.canLoadOlder) return;
-    final TalkChatPage page = await _talk.run(
-      (api, c) => api.messages(c, token, lastKnownMessageId: oldest),
+    final ChatHistory older = await loadOlderChatHistory(
+      _fetch,
+      known: <TalkMessage>[
+        for (final TalkMessage m in current.messages)
+          if (m.id == oldest) m,
+      ],
+      maxPages: 1,
+      pageSize: kChatFirstPageSize,
     );
     // The poll may have brought newer messages meanwhile. A reload that
     // replaced the chat with Talk's newest page leaves this page apart from
     // it: joined, the messages in between would be missing unnoticed.
     final TalkChatState? latest = state.value;
     if (latest == null || oldestMessageId(latest.messages) != oldest) return;
-    final List<TalkMessage> merged = mergeChatMessages(latest.messages, page);
-    await _publish(merged, canLoadOlder: page.messages.length >= 100);
+    final List<TalkMessage> merged = mergeChatMessages(
+      latest.messages,
+      TalkChatPage(messages: older.messages),
+    );
+    await _publish(merged, canLoadOlder: !older.complete);
   }
 
   /// [silent] sends without notifications, where Talk offers it.

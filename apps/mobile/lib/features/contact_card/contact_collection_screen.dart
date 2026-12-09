@@ -101,6 +101,7 @@ class _ContactCollectionScreenState
             child: TextField(
               controller: _search,
               maxLines: 1,
+              autocorrect: false,
               textInputAction: TextInputAction.search,
               onChanged: (value) => setState(() => _query = value),
               decoration: InputDecoration(

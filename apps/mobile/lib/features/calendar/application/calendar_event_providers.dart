@@ -204,7 +204,9 @@ Future<Loaded<List<CalendarEntry>>> _loadEventEntries(
       truncated:
           (posts?.isTruncated ?? false) || (events?.meta.truncated ?? false),
       dataStale:
-          options == null ||
+          // Only a filtered load needs the filter options; the unfiltered
+          // month list never asks for them.
+          (filterSources && options == null) ||
           posts == null ||
           events == null ||
           (catalogue?.meta.dataStale ?? false) ||

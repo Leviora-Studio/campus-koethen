@@ -165,6 +165,81 @@ void main() {
     expect(read.first.id, 5);
   });
 
+  TalkMessage numbered(int i, [String text = '']) => TalkMessage(
+    id: i,
+    actorId: 'a',
+    authorName: 'A',
+    timestamp: DateTime.utc(2026),
+    text: text.isEmpty ? '$i' : text,
+  );
+
+  test('keeps a long history, not only the last page', () async {
+    // Chats are kept like a messenger keeps them: thousands of messages per
+    // chat on the device, so they open offline and can be searched.
+    expect(EncryptedTalkCache.maxCachedMessages, greaterThanOrEqualTo(5000));
+    final EncryptedTalkCache store = cache();
+    await store.writeMessages('demo1234', <TalkMessage>[
+      for (int i = 1; i <= 1234; i++) numbered(i),
+    ], historyComplete: true);
+
+    final List<TalkMessage> read = (await cache().readMessages('demo1234'))!;
+    expect(read, hasLength(1234));
+    expect(read.first.id, 1);
+    expect(read.last.id, 1234);
+    expect(await cache().readHistoryComplete('demo1234'), isTrue);
+  });
+
+  test('a cut history is no longer complete', () async {
+    final EncryptedTalkCache store = cache();
+    await store.writeMessages('demo1234', <TalkMessage>[
+      for (int i = 1; i <= EncryptedTalkCache.maxCachedMessages + 1; i++)
+        numbered(i),
+    ], historyComplete: true);
+    expect(await store.readHistoryComplete('demo1234'), isFalse);
+  });
+
+  test(
+    'without a word on it, a write keeps what is known of the history',
+    () async {
+      final EncryptedTalkCache store = cache();
+      await store.writeMessages('demo1234', <TalkMessage>[
+        numbered(1),
+      ], historyComplete: true);
+      await store.writeMessages('demo1234', <TalkMessage>[
+        numbered(1),
+        numbered(2),
+      ]);
+      expect(await store.readHistoryComplete('demo1234'), isTrue);
+      expect(await cache().readHistoryComplete('other123'), isFalse);
+    },
+  );
+
+  test('a shorter history leaves no old blocks behind', () async {
+    final EncryptedTalkCache store = cache();
+    await store.writeMessages('demo1234', <TalkMessage>[
+      for (int i = 1; i <= 900; i++) numbered(i),
+    ]);
+    await store.writeMessages('demo1234', <TalkMessage>[
+      for (int i = 800; i <= 810; i++) numbered(i, 'neu $i'),
+    ]);
+    final List<TalkMessage> read = (await cache().readMessages('demo1234'))!;
+    expect(read.map((TalkMessage m) => m.id), <int>[
+      for (int i = 800; i <= 810; i++) i,
+    ]);
+    expect(read.first.text, 'neu 800');
+  });
+
+  test('reads a chat kept by the previous version', () async {
+    final EncryptedBox shared = box();
+    await shared.write(
+      'chat.v1.demo1234',
+      '[{"i":3,"ai":"a","an":"A","ts":1767225600000,"x":"alt","k":"comment"}]',
+    );
+    final List<TalkMessage>? read = await cache(shared)
+        .readMessages('demo1234');
+    expect(read?.single.text, 'alt');
+  });
+
   test('keeps how far everyone has read, per chat', () async {
     final EncryptedTalkCache store = cache();
     expect(await store.readCommonRead('demo1234'), isNull);

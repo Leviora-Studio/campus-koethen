@@ -17,6 +17,7 @@ TalkMessage _m(int id, [String text = 'Demo', bool edited = false]) =>
     );
 
 void main() {
+  _clearedHistory();
   test('merges pages ascending by id without duplicates', () {
     final List<TalkMessage> result = mergeChatMessages(<TalkMessage>[
       _m(3),
@@ -74,5 +75,16 @@ void main() {
       reacted(2, <String, int>{'🎉': 1, '❤️': 2}, <String>{'🎉'}),
     ]);
     expect(recent, <String>['🎉', '👍', '😂', '❤️']);
+  });
+}
+
+void _clearedHistory() {
+  test('a history cleared in Talk takes the older messages along', () {
+    final List<TalkMessage> result = mergeChatMessages(<TalkMessage>[
+      _m(1),
+      _m(2),
+      _m(3),
+    ], TalkChatPage(messages: <TalkMessage>[_m(4), _m(5)], clearedBefore: 4));
+    expect(result.map((TalkMessage m) => m.id), <int>[4, 5]);
   });
 }

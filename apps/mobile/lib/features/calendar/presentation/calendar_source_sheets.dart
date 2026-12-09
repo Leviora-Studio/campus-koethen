@@ -91,24 +91,58 @@ class _SourcesSheet extends ConsumerWidget {
     return _SourceSheet(
       title: l10n.calendarSourcesLabel,
       children: <Widget>[
+        Padding(
+          padding: EdgeInsets.fromLTRB(
+            context.metrics.screenPadding,
+            0,
+            context.metrics.screenPadding,
+            AppSpacing.xs,
+          ),
+          child: Text(
+            l10n.calendarSourcesTapHint,
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ),
         for (final CalendarSource source in kMergeableCalendarSources)
           ListTile(
             leading: Icon(glyphOf(source)),
             title: Text(calendarSourceLabel(l10n, source)),
             // The state is part of the row, not a tint on it.
             subtitle: Text(stateOf(source)),
-            trailing: Semantics(
-              label: calendarSourceLabel(l10n, source),
-              value: enabled.contains(source)
-                  ? l10n.calendarSourceVisible
-                  : l10n.calendarSourceHidden,
-              child: Switch(
-                key: ValueKey<String>('calendar-source-${source.storageValue}'),
-                value: enabled.contains(source),
-                onChanged: (_) => ref
-                    .read(calendarEnabledSourcesProvider.notifier)
-                    .toggle(source),
-              ),
+            // A switch alone made the row read as a plain toggle, and nobody
+            // found the settings behind a tap on it. The chevron says "more
+            // behind this"; the divider keeps the switch a separate target.
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Icon(
+                  AppIcons.chevron_right,
+                  key: ValueKey<String>(
+                    'calendar-source-settings-${source.storageValue}',
+                  ),
+                ),
+                const SizedBox(
+                  height: AppSpacing.xxl,
+                  child: VerticalDivider(width: AppSpacing.lg),
+                ),
+                Semantics(
+                  label: calendarSourceLabel(l10n, source),
+                  value: enabled.contains(source)
+                      ? l10n.calendarSourceVisible
+                      : l10n.calendarSourceHidden,
+                  child: Switch(
+                    key: ValueKey<String>(
+                      'calendar-source-${source.storageValue}',
+                    ),
+                    value: enabled.contains(source),
+                    onChanged: (_) => ref
+                        .read(calendarEnabledSourcesProvider.notifier)
+                        .toggle(source),
+                  ),
+                ),
+              ],
             ),
             onTap: () {
               // Replaces this sheet rather than stacking on it.

@@ -500,9 +500,11 @@ eventOverviewProvider = Provider<EventOverviewData>((Ref ref) {
       unionEventsByRef(primary: merged, secondary: pastOnly),
       null,
     );
-    pastSorted = sortedUnifiedEvents(
-      pastEventsInOverview(candidates, now: now),
-    );
+    // Newest first: looking back starts with what just happened, as in the
+    // saved list's past group.
+    pastSorted = sortedUnifiedEvents(pastEventsInOverview(candidates, now: now))
+        .reversed
+        .toList();
   }
 
   return EventOverviewData(

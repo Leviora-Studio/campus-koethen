@@ -144,15 +144,6 @@ List<Widget> _calendarHeader(
   );
   return <Widget>[
     switch (data.timetableState) {
-      CalendarTimetableState.hidden => banner(
-        l10n.calendarTimetableHidden,
-        tone: StatusTone.info,
-        icon: AppIcons.visibility_off_outlined,
-        action: OutlinedButton(
-          onPressed: () => showCalendarSourcesSheet(context, ref),
-          child: Text(l10n.calendarSourcesLabel),
-        ),
-      ),
       CalendarTimetableState.disabled => banner(
         l10n.timetableDisabledTitle,
         message: l10n.timetableDisabledMessage,
@@ -171,6 +162,10 @@ List<Widget> _calendarHeader(
       CalendarTimetableState.unavailable => banner(
         l10n.calendarTimetableUnavailable,
       ),
+      // Hiding the timetable is the reader's own choice, not a problem to
+      // report: the selected sources action in the masthead already shows
+      // that not everything is visible.
+      CalendarTimetableState.hidden ||
       CalendarTimetableState.loading ||
       CalendarTimetableState.ready => const SizedBox.shrink(),
     },

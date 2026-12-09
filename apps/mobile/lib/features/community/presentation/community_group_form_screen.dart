@@ -164,9 +164,12 @@ class _CommunityGroupFormScreenState
   @override
   Widget build(BuildContext context) {
     final AppLocalizations l10n = context.l10n;
-    final AsyncValue<CommunityVocabulary> vocabulary = ref.watch(
-      communityVocabularyProvider,
-    );
+    // A new group only needs the locations; editing needs every category
+    // so that none of the group's tags is dropped unrecognised.
+    final FutureProvider<CommunityVocabulary> source = _editing
+        ? communityVocabularyProvider
+        : communityCreationVocabularyProvider;
+    final AsyncValue<CommunityVocabulary> vocabulary = ref.watch(source);
     return ScreenScaffold(
       title: _editing ? l10n.communityEditTags : l10n.communityCreateTitle,
       body: vocabulary.when(
@@ -175,7 +178,7 @@ class _CommunityGroupFormScreenState
           icon: AppIcons.error_outline,
           message: communityFailureMessage(l10n, error),
           action: FilledButton.icon(
-            onPressed: () => ref.invalidate(communityVocabularyProvider),
+            onPressed: () => ref.invalidate(source),
             icon: const Icon(AppIcons.refresh),
             label: Text(l10n.actionRetry),
           ),

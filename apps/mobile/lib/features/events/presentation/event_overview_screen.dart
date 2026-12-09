@@ -317,10 +317,13 @@ class _MonthEventsBody extends ConsumerWidget {
               children: [
                 if (loaded.fromCache) const OfflineNotice(),
                 if (loaded.meta.truncated || loaded.meta.dataStale)
-                  StatusBanner(
-                    tone: StatusTone.info,
-                    title: l10n.eventTruncatedWarningTitle,
-                    message: l10n.eventTruncatedWarningMessage,
+                  Padding(
+                    padding: EdgeInsets.only(bottom: context.metrics.cardGap),
+                    child: StatusBanner(
+                      tone: StatusTone.info,
+                      title: l10n.eventTruncatedWarningTitle,
+                      message: l10n.eventTruncatedWarningMessage,
+                    ),
                   ),
                 if (events.isEmpty)
                   EmptyView(

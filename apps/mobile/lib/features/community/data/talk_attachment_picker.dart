@@ -92,12 +92,13 @@ abstract interface class TalkAttachmentPicker {
 
   /// A photo taken now with the camera; `null` when the user cancels.
   /// Throws when there is no camera or access to it was refused.
-  Future<TalkAttachment?> takePhoto();
+  /// A photo taken with the chat camera, ready for the composer.
+  Future<TalkAttachment> photoFrom(XFile shot);
 }
 
 /// The system pickers. The photo picker gives the app only the items chosen,
-/// no access to the rest of the library. The camera is the system camera
-/// screen; the app sees only the photo the user accepts there.
+/// no access to the rest of the library. Photos come from the chat's own
+/// camera screen (`ChatCameraScreen`), which offers the gallery as well.
 class SystemTalkAttachmentPicker implements TalkAttachmentPicker {
   const SystemTalkAttachmentPicker();
 
@@ -133,18 +134,11 @@ class SystemTalkAttachmentPicker implements TalkAttachmentPicker {
   }
 
   @override
-  Future<TalkAttachment?> takePhoto() async {
-    final XFile? photo = await ImagePicker().pickImage(
-      source: ImageSource.camera,
-      requestFullMetadata: false,
-    );
-    if (photo == null) return null;
-    return _attachment(
-      photo,
-      name: chatMediaName(photo.name, at: DateTime.now(), index: 0),
-      preview: true,
-    );
-  }
+  Future<TalkAttachment> photoFrom(XFile shot) => _attachment(
+    shot,
+    name: chatMediaName(shot.name, at: DateTime.now(), index: 0),
+    preview: true,
+  );
 
   static Future<TalkAttachment> _attachment(
     XFile file, {

@@ -130,7 +130,8 @@ Kennzeichnungen sind ein eigener Collection Type in Strapi (`community-group-fla
   Benachrichtigungen. Direkt vom Gerät, kein Proxy, keine serverseitige Speicherung.
 - **App → Gremiensystem:** Meldungen über den bestehenden Feedback-Weg
   ([`requests.md`](requests.md)).
-- **Nur auf dem Gerät:** Chat-Cache, bereits gemeldete Benachrichtigungen. Die eigenen Abschnitte
+- **Nur auf dem Gerät:** Chat-Cache (der ganze Verlauf jedes Chats, § 13), der Suchindex der
+  Chatliste (nur im Arbeitsspeicher), bereits gemeldete Benachrichtigungen. Die eigenen Abschnitte
   der Chatliste sind Schlagworte in Talk (§ 7.2) und liegen damit beim Konto auf der Instanz.
 
 ## 4. Strapi-Modell
@@ -347,10 +348,18 @@ WEITERE CHATS  5 ─────────────────────
   gilt daher auf allen Geräten. Frühere Versionen hatten dafür einen Filter „Archivierte Chats“;
   dessen gespeicherter Wert wird nur noch beim Zurücksetzen der Einstellungen entfernt.
 - **„+“:** „Chat mit Person starten“ (Personensuche im Adressbuch der Hochschul-Nextcloud ab zwei
-  Zeichen, die eigene Person wird nicht angeboten; Talk liefert einen vorhandenen Direktchat
+  Zeichen, die eigene Person wird nicht angeboten. Die App fragt nach dem ganzen Text und nach
+  jedem Wort einzeln, höchstens drei Anfragen, und führt die Treffer zusammen. So findet
+  „Lisa Meier“ auch „Meier, Lisa“. Oben stehen Namen, bei denen jedes Wort einen Namensteil
+  beginnt, also auch Vornamen. Wen Nextcloud nicht liefert, kann die App nicht zeigen. Suchfelder
+  korrigieren nicht automatisch; Talk liefert einen vorhandenen Direktchat
   zurück statt eines zweiten), „Gruppe finden und beitreten“ (§ 7.1), „Neue Gruppe erstellen“
   (§ 7.4, nur mit passender Capability). Einen Abschnitt bietet „+“ nicht an (siehe unten).
-- **Suche** über den Namen der Chats, **Reiter** „Alle“, „Personen“ (Einzelchats, auch frühere)
+- **Suche** über den Namen der Chats und, darunter unter „Nachrichten“, über den Text der auf dem
+  Gerät gespeicherten Nachrichten (alle Suchwörter, ab zwei Zeichen, neueste zuerst, höchstens 50).
+  Ein Treffer öffnet den Chat an dieser Nachricht. Gesucht wird nur lokal; kein Suchbegriff geht an
+  Talk. Der Index entsteht beim ersten Suchen aus dem verschlüsselten Cache und liegt nur im
+  Arbeitsspeicher. **Reiter** „Alle“, „Personen“ (Einzelchats, auch frühere)
   und „Gruppen“ (Gruppen und öffentliche Gruppen). Suche und Reiter werden nicht gespeichert.
 - **Abschnitte** sind die Schlagworte („conversation tags“) von Nextcloud Talk, nur mit der
   Capability `conversation-tags` (Talk 24 und neuer): umbenennen, verschieben, löschen, ein- und
@@ -399,7 +408,8 @@ WEITERE CHATS  5 ─────────────────────
 ### 7.3 Chat
 
 Antworten, Erwähnungen, Reaktionen, Bearbeiten und Löschen eigener Nachrichten, Dateien senden und
-öffnen, Lesemarker, Long Polling solange der Chat offen ist. Anrufe, Video und
+öffnen, Lesemarker, Long Polling solange der Chat offen ist. Wie bei Messengern schließt
+Ziehen an den Nachrichten oder ein Tipp zwischen sie die Tastatur. Anrufe, Video und
 Bildschirmfreigabe gibt es in der App nicht, auch keinen Knopf, der sie in der Talk-App oder im
 Browser öffnet.
 
@@ -486,6 +496,13 @@ Chat wie bei einer Kamera `IMG_JJJJMMTT_hhmmss` bzw. `VID_…` (bei mehreren mit
 der Fotopicker nur technische Namen liefert. Ein Kamerafoto wird wie jeder Anhang vorgemerkt und
 erst mit dem Sendepfeil gesendet.
 
+Kamera: Die App hat eine eigene Kameraansicht (Paket `camera`, das über den QR-Scanner ohnehin
+enthalten ist), weil sich die Systemkamera nicht erweitern lässt. Wie bei Messengern führt links
+unten ein Knopf direkt in den System-Fotopicker; rechts wechselt er zwischen vorderer und hinterer
+Kamera, oben schaltet er den Blitz (aus, automatisch, an). Nur Fotos, kein Ton. Ohne
+Kamerazugriff sagt die Ansicht das, verweist auf die Einstellungen und bietet trotzdem die
+Galerie an. Im Hintergrund gibt die App die Kamera frei.
+
 Aufnahmeort: Enthält ein Foto GPS-Daten, trägt sein Anhang einen Schalter „Ohne Standort senden“
 (Voreinstellung) ↔ „Mit Standort senden“. Ohne Standort entfernt die App die GPS-Daten auf dem Gerät
 vor dem Upload: iOS schreibt die Metadaten verlustfrei mit ImageIO neu und kodiert nur Formate neu,
@@ -540,7 +557,8 @@ Person oder Moderierende „Umfrage beenden“ mit Bestätigung. Entwürfe (Stat
 ### 7.4 Eigene Gruppe erstellen
 
 1. Formular: Name, Beschreibung, Standort(e) oder „Alle Standorte“, optional Kategorie(n). Die
-   Auswahl kommt aus Strapi.
+   Auswahl kommt aus Strapi. Zum Anlegen braucht die App nur die Standorte; liefert die Campus API
+   keine Kategorien, öffnet das Formular trotzdem, nur ohne Kategorieauswahl.
 2. Sichtbarkeit:
    - **Im Verzeichnis anzeigen:** offene Talk-Unterhaltung (`listable` für alle Konten) mit
      Tag-Block in der Beschreibung.
@@ -631,8 +649,9 @@ Chats“ hebt sie wieder auf).
   (AGENTS.md § 5).
 - **Eigenes Bild:** wird aus der Fotoauswahl übernommen und nur im App-Speicher des Geräts
   abgelegt. Es wird nicht hochgeladen, nicht mit Talk geteilt und nicht gesichert.
-- Der Hintergrund liegt unter Kopf und Eingabe; beide sind leicht durchscheinend. Bei hohem
-  Kontrast sind sie deckend.
+- Der Hintergrund liegt unter der Eingabe; sie ist leicht durchscheinend, bei hohem Kontrast
+  deckend. Der Kopf ist immer deckend, damit Nachrichten beim Scrollen nicht durch Name und
+  Knöpfe scheinen.
 
 Alle Darstellungswahlen sind kleine lokale Einstellungen; Chat-Inhalte berühren sie nicht.
 
@@ -788,6 +807,14 @@ Stand 05.12.2026. Code: `apps/cms/src/api/community-*`, `apps/backend/src/module
   setzen eine eigene Entscheidung voraus.
 - Kamera und Mikrofon fragt die App erst beim ersten Gebrauch an, nie beim Start. Das Mikrofon läuft
   nur, solange die Aufnahmeleiste sichtbar ist.
+- **Ganzer Verlauf auf dem Gerät.** Wie bei Messengern holt die App jeden Chat vollständig auf
+  das Gerät (höchstens 5000 Nachrichten pro Chat) und hält ihn im verschlüsselten Cache, in
+  Blöcken zu 250 Nachrichten. Beim Aktualisieren der Chatliste gleicht sie jeden Chat mit Talk ab:
+  erst die neueste Seite (100), dann ältere Seiten zu 200, bis sie den gespeicherten Stand trifft.
+  Fehlt noch ältere Geschichte, lädt sie pro Runde höchstens zehn weitere Seiten nach, die Chats
+  mit der jüngsten Aktivität zuerst. Eine leere oder fehlgeschlagene Antwort lässt den
+  gespeicherten Verlauf stehen. Leert jemand den Verlauf in Talk (`history_cleared`), verwirft die
+  App alles davor. Im Arbeitsspeicher bleiben nur die zwölf zuletzt aktiven Chats bereit.
 - **Abschnitte sind Talk-Schlagworte** statt einer eigenen lokalen Liste: So sind sie dieselben wie
   in Talk im Browser und gehen beim Gerätewechsel nicht verloren. Dafür liegen ihre Namen und
   Zuordnungen beim Konto auf der Instanz; die Datenschutzhinweise sagen das. Abmelden löscht nur

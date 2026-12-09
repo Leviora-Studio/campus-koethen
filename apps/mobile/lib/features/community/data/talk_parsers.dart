@@ -350,12 +350,28 @@ String? _previewOf(Map<String, Object?> message) {
 }
 
 /// Replaces `{placeholder}` with the `name` of its rich object parameter.
+///
+/// `{actor}` is the person a sentence of Talk's own is about, not someone
+/// mentioned, so it gets no `@`. Talk sets such a sentence in a chat message
+/// in Markdown italics — "*{actor} shared a file which is no longer
+/// available*" for a shared file deleted since — and the app shows plain
+/// text, so those asterisks are dropped. Asterisks a person typed stay.
 String renderRichText(String text, Map<String, Object?>? parameters) {
   if (parameters == null || parameters.isEmpty) return text;
-  return text.replaceAllMapped(RegExp(r'\{([A-Za-z0-9_\-]+)\}'), (Match m) {
-    final Map<String, Object?>? parameter = _mapOrNull(parameters[m.group(1)]);
+  final String template =
+      parameters.containsKey('actor') &&
+          text.length > 2 &&
+          text.startsWith('*{actor}') &&
+          text.endsWith('*') &&
+          !text.endsWith('**')
+      ? text.substring(1, text.length - 1)
+      : text;
+  return template.replaceAllMapped(RegExp(r'\{([A-Za-z0-9_\-]+)\}'), (Match m) {
+    final String key = m.group(1)!;
+    final Map<String, Object?>? parameter = _mapOrNull(parameters[key]);
     final String? name = _string(parameter?['name'], max: 1000);
     if (name == null) return m.group(0)!;
+    if (key == 'actor') return name;
     final String? type = _string(parameter?['type'], max: 50);
     return switch (type) {
       'user' || 'guest' || 'user-group' || 'group' || 'call' => '@$name',
@@ -376,10 +392,21 @@ const Set<String> _updatingSystemMessages = <String>{
 
 /// Messages of one chat answer: new ones and updates of earlier ones.
 class ParsedChat {
-  const ParsedChat({required this.messages, required this.updates});
+  const ParsedChat({
+    required this.messages,
+    required this.updates,
+    this.received = 0,
+    this.clearedBefore,
+  });
 
   final List<TalkMessage> messages;
   final List<TalkMessage> updates;
+
+  /// Entries in the answer, malformed ones included.
+  final int received;
+
+  /// The id of the newest "history cleared" message in the answer.
+  final int? clearedBefore;
 }
 
 /// `GET /reaction/{token}/{messageId}`: emoji to the people who reacted.
@@ -418,10 +445,15 @@ ParsedChat parseChat(Object? data, {required String selfUserId}) {
   if (data is! List) throw _invalid;
   final List<TalkMessage> messages = <TalkMessage>[];
   final List<TalkMessage> updates = <TalkMessage>[];
+  int? clearedBefore;
   for (final Object? raw in data.take(500)) {
     final Map<String, Object?>? map = _mapOrNull(raw);
     if (map == null) continue;
     final String system = _string(map['systemMessage'], max: 100) ?? '';
+    if (system == 'history_cleared') {
+      final int? id = _int(map['id']);
+      if (id != null && id > (clearedBefore ?? 0)) clearedBefore = id;
+    }
     if (_updatingSystemMessages.contains(system)) {
       final TalkMessage? parent = tryParseMessage(
         map['parent'],
@@ -433,7 +465,12 @@ ParsedChat parseChat(Object? data, {required String selfUserId}) {
     final TalkMessage? message = tryParseMessage(map, selfUserId: selfUserId);
     if (message != null) messages.add(message);
   }
-  return ParsedChat(messages: messages, updates: updates);
+  return ParsedChat(
+    messages: messages,
+    updates: updates,
+    received: data.length,
+    clearedBefore: clearedBefore,
+  );
 }
 
 TalkMessage? tryParseMessage(Object? raw, {required String selfUserId}) {

@@ -204,6 +204,7 @@ class _SearchFieldState extends State<_SearchField> {
     final AppLocalizations l10n = context.l10n;
     return TextField(
       controller: _controller,
+      autocorrect: false,
       textInputAction: TextInputAction.search,
       decoration: InputDecoration(
         labelText: l10n.communitySearch,

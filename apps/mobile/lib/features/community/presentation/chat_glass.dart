@@ -127,13 +127,21 @@ ColorFilter _strengthen(Brightness brightness) {
 
 /// A frosted bar over the wallpaper: the surface, slightly see-through and
 /// blurring what lies under it, with a hairline on the side facing the
-/// messages. With the stronger contrast on it is solid.
+/// messages. With the stronger contrast on, or when [solid], it is opaque.
 class ChatGlass extends StatelessWidget {
-  const ChatGlass({required this.edge, required this.child, super.key});
+  const ChatGlass({
+    required this.edge,
+    required this.child,
+    this.solid = false,
+    super.key,
+  });
 
   /// Where the hairline runs: below a header, above a composer.
   final VerticalDirection edge;
   final Widget child;
+
+  /// An opaque bar without blur.
+  final bool solid;
 
   @override
   Widget build(BuildContext context) {
@@ -144,7 +152,7 @@ class ChatGlass extends StatelessWidget {
     );
     final Widget bar = DecoratedBox(
       decoration: BoxDecoration(
-        color: colors.highContrast
+        color: colors.highContrast || solid
             ? colors.surface
             : colors.surface.withValues(alpha: AppColors.glassAlpha),
         border: edge == VerticalDirection.down
@@ -153,7 +161,7 @@ class ChatGlass extends StatelessWidget {
       ),
       child: child,
     );
-    if (colors.highContrast) return bar;
+    if (colors.highContrast || solid) return bar;
     return ClipRect(
       child: BackdropFilter(
         filter: ImageFilter.blur(sigmaX: _glassBlur, sigmaY: _glassBlur),
@@ -164,7 +172,7 @@ class ChatGlass extends StatelessWidget {
 }
 
 /// A chat screen: the wallpaper over the whole screen, the messages
-/// scrolling under a frosted header and composer.
+/// scrolling under a solid header and a frosted composer.
 ///
 /// The wallpaper sits outside the part the keyboard moves, so it stays put
 /// while the keyboard comes and goes. The header's and composer's heights
@@ -234,12 +242,15 @@ class _ChatGlassScaffoldState extends State<ChatGlassScaffold> {
                 right: 0,
                 child: _HeightReporter(
                   onHeight: _setTop,
+                  // Solid: photos scrolling under a see-through header smeared
+                  // their colours over the status bar and the chat's name.
                   child: ChatGlass(
                     edge: VerticalDirection.down,
+                    solid: true,
                     child: SafeArea(
                       bottom: false,
                       child: Padding(
-                        padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                        padding: const EdgeInsets.only(bottom: AppSpacing.xs),
                         child: widget.header,
                       ),
                     ),

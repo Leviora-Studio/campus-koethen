@@ -4,21 +4,30 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:meta/meta.dart';
 
+import '../domain/chat_history_sync.dart';
 import '../domain/chat_timeline.dart';
 import '../domain/talk_local_store.dart';
 import '../domain/talk_message.dart';
 import '../domain/talk_room.dart';
 import 'community_providers.dart';
+import 'talk_message_search.dart';
 
-/// What the device knows of one chat: its newest messages and how far
-/// everyone has read, so the read ticks come with the messages.
+/// What the device knows of one chat: its messages and how far everyone
+/// has read, so the read ticks come with the messages.
 @immutable
 class TalkChatMemo {
-  const TalkChatMemo({required this.messages, this.lastCommonRead});
+  const TalkChatMemo({
+    required this.messages,
+    this.lastCommonRead,
+    this.complete = false,
+  });
 
   /// Ascending by id.
   final List<TalkMessage> messages;
   final int? lastCommonRead;
+
+  /// The messages reach back to the chat's first one.
+  final bool complete;
 }
 
 /// The chats of this session, by token — in memory only, so a chat opens in
@@ -30,13 +39,33 @@ final Provider<Map<String, TalkChatMemo>> talkChatMemoryProvider =
       return <String, TalkChatMemo>{};
     });
 
-/// How many of the most recently active chats are kept ready.
-const int kTalkChatsKeptReady = 12;
+/// How many of the most recently active chats are also kept in memory.
+/// Every chat is kept up to date on the device; these open without even
+/// reading the cache.
+const int kTalkChatsKept = 12;
 
-/// Gets the most recently active chats ready before they are opened: what
-/// the encrypted cache holds goes into memory, and a chat with activity
-/// newer than its newest known message is loaded from Talk — without
-/// moving its read marker. One chat after the other, in the background.
+/// How many pages of older history one round loads, over all chats: the
+/// history comes to the device bit by bit, without a burst of requests.
+const int kTalkHistoryPagesPerRound = 10;
+
+/// Loads a chat's history pages from Talk without moving its read marker.
+ChatPageFetch talkPageFetch(Ref ref, String token) =>
+    ({int? before, int limit = kChatFirstPageSize}) => ref
+        .read(talkServiceProvider)
+        .run(
+          (api, credential) => api.messages(
+            credential,
+            token,
+            lastKnownMessageId: before,
+            limit: limit,
+          ),
+        );
+
+/// Keeps every chat on the device, as a messenger does: each round brings
+/// the chats with news up to date, then loads a few pages of older history,
+/// until each chat is complete or holds as many messages as are kept.
+/// Everything stays in the encrypted cache on the device; read markers are
+/// not moved. One chat after the other, in the background.
 ///
 /// Stops as soon as [ref]'s provider is gone: the chat list it serves was
 /// left, and the next one starts over.
@@ -45,58 +74,137 @@ Future<void> keepTalkChatsReady(Ref ref, List<TalkRoom> rooms) async {
   final int generation = ref.read(talkSessionGenerationProvider);
   bool current() =>
       ref.mounted && ref.read(talkSessionGenerationProvider) == generation;
-  final List<TalkRoom> recent =
-      rooms.where((TalkRoom r) => r.lastActivity != null).toList()..sort(
-        (TalkRoom a, TalkRoom b) => b.lastActivity!.compareTo(a.lastActivity!),
-      );
+  final List<TalkRoom> recent = rooms.toList()
+    ..sort((TalkRoom a, TalkRoom b) {
+      final DateTime? x = a.lastActivity;
+      final DateTime? y = b.lastActivity;
+      if (x == null || y == null) return x == null ? (y == null ? 0 : 1) : -1;
+      return y.compareTo(x);
+    });
   final TalkLocalStore store = ref.read(talkLocalStoreProvider);
-  for (final TalkRoom room in recent.take(kTalkChatsKeptReady)) {
+  final List<(String, TalkChatMemo)> older = <(String, TalkChatMemo)>[];
+  for (int i = 0; i < recent.length; i++) {
     if (!current()) return;
+    final TalkRoom room = recent[i];
+    final String token = room.token;
     final Map<String, TalkChatMemo> memory = ref.read(talkChatMemoryProvider);
-    TalkChatMemo? known = memory[room.token];
+    final bool inMemory = i < kTalkChatsKept || memory.containsKey(token);
+    TalkChatMemo? known = memory[token];
     if (known == null) {
       final List<TalkMessage> cached = withoutExpired(
-        await store.readMessages(room.token) ?? const <TalkMessage>[],
+        await store.readMessages(token) ?? const <TalkMessage>[],
         DateTime.now(),
       );
-      final int? read = await store.readCommonRead(room.token);
+      final bool complete = await store.readHistoryComplete(token);
+      final int? read = await store.readCommonRead(token);
       if (!current()) return;
-      if (cached.isNotEmpty) {
-        // A chat opened meanwhile has put something newer there.
-        known = memory.putIfAbsent(
-          room.token,
-          () => TalkChatMemo(messages: cached, lastCommonRead: read),
-        );
+      known = TalkChatMemo(
+        messages: cached,
+        lastCommonRead: read,
+        complete: complete,
+      );
+      // A chat opened meanwhile has put something newer there.
+      if (inMemory && cached.isNotEmpty) {
+        known = memory.putIfAbsent(token, () => known!);
       }
     }
-    if (known != null && !_hasNews(room, known.messages)) continue;
+    if (!_hasNews(room, known)) {
+      older.add((token, known));
+      continue;
+    }
     try {
-      final TalkChatPage page = await ref
-          .read(talkServiceProvider)
-          .run((api, credential) => api.messages(credential, room.token));
+      final ChatHistory history = await syncChatHistory(
+        talkPageFetch(ref, token),
+        known: known.messages,
+        knownComplete: known.complete,
+        knownCommonRead: known.lastCommonRead,
+      );
       if (!current()) return;
-      final TalkChatMemo? latest = memory[room.token];
-      final List<TalkMessage> messages = withoutExpired(
-        mergeChatMessages(latest?.messages ?? const <TalkMessage>[], page),
-        DateTime.now(),
-      );
-      final int? read = page.lastCommonRead ?? latest?.lastCommonRead;
-      memory[room.token] = TalkChatMemo(
-        messages: messages,
-        lastCommonRead: read,
-      );
-      await store.writeMessages(room.token, messages);
-      if (read != null) await store.writeCommonRead(room.token, read);
+      final TalkChatMemo kept = await _keep(ref, store, token, history, (
+        inMemory: inMemory,
+      ));
+      older.add((token, kept));
     } catch (_) {
       // Getting ready is an optimisation; opening the chat loads it anyway.
     }
   }
+  int pages = kTalkHistoryPagesPerRound;
+  for (final (String token, TalkChatMemo known) in older) {
+    if (pages <= 0 || !current()) return;
+    if (known.complete ||
+        known.messages.isEmpty ||
+        known.messages.length >= kTalkKeptMessagesPerChat) {
+      continue;
+    }
+    int used = 0;
+    final ChatPageFetch fetch = talkPageFetch(ref, token);
+    try {
+      final ChatHistory history = await loadOlderChatHistory(
+        ({int? before, int limit = kChatHistoryPageSize}) {
+          used++;
+          return fetch(before: before, limit: limit);
+        },
+        known: known.messages,
+        maxPages: pages,
+        knownCommonRead: known.lastCommonRead,
+      );
+      if (!current()) return;
+      await _keep(ref, store, token, history, (
+        inMemory: ref.read(talkChatMemoryProvider).containsKey(token),
+      ));
+    } catch (_) {
+      // Tried again in the next round.
+    }
+    pages -= used;
+  }
+}
+
+/// Stores [history] for the chat and, where it is kept there, in memory.
+/// What an open chat added meanwhile — newer messages — is joined in, so
+/// the background never takes a message away from it.
+Future<TalkChatMemo> _keep(
+  Ref ref,
+  TalkLocalStore store,
+  String token,
+  ChatHistory history,
+  ({bool inMemory}) where,
+) async {
+  final Map<String, TalkChatMemo> memory = ref.read(talkChatMemoryProvider);
+  final TalkChatMemo? latest = memory[token];
+  final int newest = newestMessageId(history.messages) ?? 0;
+  final List<TalkMessage> messages = withoutExpired(
+    mergeChatMessages(
+      history.messages,
+      TalkChatPage(
+        messages: <TalkMessage>[
+          for (final TalkMessage m in latest?.messages ?? const <TalkMessage>[])
+            if (m.id > newest) m,
+        ],
+      ),
+    ),
+    DateTime.now(),
+  );
+  final TalkChatMemo kept = TalkChatMemo(
+    messages: messages,
+    lastCommonRead: history.lastCommonRead ?? latest?.lastCommonRead,
+    complete: history.complete,
+  );
+  if (where.inMemory) memory[token] = kept;
+  await store.writeMessages(token, messages, historyComplete: kept.complete);
+  if (kept.lastCommonRead case final int read) {
+    await store.writeCommonRead(token, read);
+  }
+  ref.read(talkSearchIndexProvider).invalidate(token);
+  return kept;
 }
 
 /// Talk reports activity after the newest message the device has.
-bool _hasNews(TalkRoom room, List<TalkMessage> messages) {
+bool _hasNews(TalkRoom room, TalkChatMemo known) {
+  final List<TalkMessage> messages = known.messages;
+  // An empty chat Talk has answered for is asked again when it is opened.
+  if (messages.isEmpty) return !known.complete;
   final DateTime? activity = room.lastActivity;
-  if (activity == null || messages.isEmpty) return messages.isEmpty;
+  if (activity == null) return false;
   final DateTime newest = messages
       .map((TalkMessage m) => m.timestamp)
       .reduce((DateTime a, DateTime b) => a.isAfter(b) ? a : b);

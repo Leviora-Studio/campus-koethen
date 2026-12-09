@@ -46,6 +46,7 @@ import '../domain/talk_message.dart';
 import '../domain/talk_message_rules.dart';
 import '../domain/talk_poll.dart';
 import '../domain/talk_room.dart';
+import 'chat_camera_screen.dart';
 import 'chat_glass.dart';
 import 'chat_message_info_sheet.dart';
 import 'chat_reactions.dart';
@@ -67,9 +68,12 @@ const int _unreadJumpMinimum = 6;
 
 /// § 7.3: one chat. The app offers no calls or video (§ 8).
 class TalkChatScreen extends ConsumerStatefulWidget {
-  const TalkChatScreen({required this.token, super.key});
+  const TalkChatScreen({required this.token, this.openAtMessage, super.key});
 
   final String token;
+
+  /// A message to show once the chat is there, e.g. a search hit.
+  final int? openAtMessage;
 
   @override
   ConsumerState<TalkChatScreen> createState() => _TalkChatScreenState();
@@ -103,11 +107,21 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen>
   bool _away = false;
   int _newWhileAway = 0;
 
+  /// [TalkChatScreen.openAtMessage] has been jumped to.
+  bool _openedAt = false;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _scroll.addListener(_onScroll);
+    // A chat kept in memory is there in the first frame, before any change
+    // the listener could report.
+    if (widget.openAtMessage != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _openAtTarget();
+      });
+    }
   }
 
   @override
@@ -315,17 +329,26 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen>
     }
   }
 
+  /// The chat camera; its gallery button leads to the photo picker.
   Future<void> _takePhoto() async {
     final TalkAttachmentPicker picker = ref.read(talkAttachmentPickerProvider);
-    final TalkAttachment? photo;
+    final ChatCameraResult? result;
     try {
-      photo = await picker.takePhoto();
+      result = await ref.read(chatCameraOpenerProvider)(context);
     } catch (_) {
       if (mounted) _snack(context.l10n.communityCameraUnavailable);
       return;
     }
-    if (photo case final TalkAttachment taken) {
-      await _stage(() async => <TalkAttachment>[taken]);
+    if (!mounted) return;
+    switch (result) {
+      case null:
+        return;
+      case ChatCameraGallery():
+        await _stage(picker.pickMedia);
+      case ChatCameraShot(:final file):
+        await _stage(
+          () async => <TalkAttachment>[await picker.photoFrom(file)],
+        );
     }
   }
 
@@ -787,6 +810,20 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen>
     }
   }
 
+  /// Jumps to [TalkChatScreen.openAtMessage] once the chat has messages.
+  void _openAtTarget() {
+    final int? target = widget.openAtMessage;
+    if (target == null || _openedAt) return;
+    final List<TalkMessage> messages =
+        ref.read(talkChatControllerProvider(widget.token)).value?.messages ??
+        const <TalkMessage>[];
+    if (messages.isEmpty) return;
+    _openedAt = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_jumpTo(target));
+    });
+  }
+
   /// Counts what arrives from others while the user reads further up, and
   /// on first load opens at the unread messages when there are many.
   void _onChatChanged(
@@ -795,9 +832,15 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen>
   ) {
     final List<TalkMessage>? next = after.value?.messages;
     if (next == null) return;
+    if (widget.openAtMessage != null && !_openedAt) {
+      _openAtTarget();
+      return;
+    }
     final List<TalkMessage>? prev = before?.value?.messages;
     final int? lastRead = after.value?.lastReadAtOpen;
     if (lastRead != null && before?.value?.lastReadAtOpen == null) {
+      // Opened at a search hit: that is where the person wants to be.
+      if (widget.openAtMessage != null) return;
       if (after.value!.unreadAtOpen > _unreadJumpMinimum) {
         final int? first = next
             .where((TalkMessage m) => m.id > lastRead && !m.isOwn)
@@ -1004,6 +1047,7 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen>
       title: room?.displayName ?? l10n.communityTitle,
       compactTitle: true,
       rule: false,
+      topSpacing: AppSpacing.xs,
       titleLeading: room == null
           ? null
           : WithPresence(
@@ -1213,29 +1257,37 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen>
                 child: Center(child: _ChatPill(l10n.communityChatEmpty)),
               )
             else
-              ListView.builder(
-                controller: _scroll,
-                reverse: true,
-                padding: EdgeInsets.fromLTRB(
-                  AppSpacing.md,
-                  insets.top + AppSpacing.sm,
-                  AppSpacing.md,
-                  insets.bottom + AppSpacing.md,
+              // Like a messenger: dragging the messages or tapping between
+              // them puts the keyboard away. Taps on a bubble still reach it.
+              GestureDetector(
+                behavior: HitTestBehavior.translucent,
+                onTap: _focus.unfocus,
+                child: ListView.builder(
+                  controller: _scroll,
+                  reverse: true,
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  padding: EdgeInsets.fromLTRB(
+                    AppSpacing.md,
+                    insets.top + AppSpacing.sm,
+                    AppSpacing.md,
+                    insets.bottom + AppSpacing.md,
+                  ),
+                  itemCount: items.length + (state.canLoadOlder ? 1 : 0),
+                  findChildIndexCallback: (Key key) =>
+                      key is GlobalKey ? indexOf[key] : null,
+                  itemBuilder: (BuildContext context, int index) {
+                    if (index == items.length) {
+                      return Center(
+                        child: TextButton(
+                          onPressed: () => _guard(_chat.loadOlder),
+                          child: Text(l10n.communityLoadOlder),
+                        ),
+                      );
+                    }
+                    return itemAt(index);
+                  },
                 ),
-                itemCount: items.length + (state.canLoadOlder ? 1 : 0),
-                findChildIndexCallback: (Key key) =>
-                    key is GlobalKey ? indexOf[key] : null,
-                itemBuilder: (BuildContext context, int index) {
-                  if (index == items.length) {
-                    return Center(
-                      child: TextButton(
-                        onPressed: () => _guard(_chat.loadOlder),
-                        child: Text(l10n.communityLoadOlder),
-                      ),
-                    );
-                  }
-                  return itemAt(index);
-                },
               ),
             if (state.fromCache)
               Positioned(

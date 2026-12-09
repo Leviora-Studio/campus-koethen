@@ -490,6 +490,7 @@ class _SearchBar extends StatelessWidget {
                 controller: controller,
                 focusNode: focusNode,
                 onChanged: onQueryChanged,
+                autocorrect: false,
                 textInputAction: TextInputAction.search,
                 decoration: InputDecoration(
                   border: InputBorder.none,

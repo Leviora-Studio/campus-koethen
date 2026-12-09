@@ -8,16 +8,19 @@ import 'talk_message.dart';
 /// The result is ascending by id and free of duplicates. A message in the
 /// page replaces an older copy with the same id; [TalkChatPage.updates]
 /// (edits, deletions, reactions of earlier messages) only touch messages
-/// that are already known.
+/// that are already known. A history cleared in Talk
+/// ([TalkChatPage.clearedBefore]) takes every older message with it.
 List<TalkMessage> mergeChatMessages(
   List<TalkMessage> current,
   TalkChatPage page,
 ) {
+  final int cleared = page.clearedBefore ?? 0;
   final Map<int, TalkMessage> byId = <int, TalkMessage>{
-    for (final TalkMessage m in current) m.id: m,
+    for (final TalkMessage m in current)
+      if (m.id >= cleared) m.id: m,
   };
   for (final TalkMessage m in page.messages) {
-    byId[m.id] = m;
+    if (m.id >= cleared) byId[m.id] = m;
   }
   for (final TalkMessage m in page.updates) {
     if (byId.containsKey(m.id)) byId[m.id] = m;

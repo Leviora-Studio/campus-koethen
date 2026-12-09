@@ -111,6 +111,15 @@ final FutureProvider<CommunityVocabulary> communityVocabularyProvider =
       retry: (_, _) => null,
     );
 
+/// The vocabulary of the create form: locations required, categories
+/// optional (see [CommunityCatalogRepository.creationVocabulary]).
+final FutureProvider<CommunityVocabulary> communityCreationVocabularyProvider =
+    FutureProvider<CommunityVocabulary>(
+      (Ref ref) =>
+          ref.watch(communityCatalogRepositoryProvider).creationVocabulary(),
+      retry: (_, _) => null,
+    );
+
 /// The published guidelines for one locale, or null for the built-in text.
 final communityGuidelinesProvider = FutureProvider.autoDispose
     .family<CommunityGuidelines?, String>(
