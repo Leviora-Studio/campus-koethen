@@ -1,4 +1,5 @@
 import { NestFactory } from '@nestjs/core';
+import { NEST_BOOT_OPTIONS } from '../common/boot/boot-failure';
 import {
   UserTestDataSeedService,
   UserTestRemovalSummary,
@@ -17,7 +18,7 @@ export function parseUserTestSeedMode(args: readonly string[]): UserTestSeedMode
 
 async function main(): Promise<void> {
   const mode = parseUserTestSeedMode(process.argv.slice(2));
-  const app = await NestFactory.createApplicationContext(WorkerModule, { logger: false });
+  const app = await NestFactory.createApplicationContext(WorkerModule, NEST_BOOT_OPTIONS);
   try {
     const service = app.get(UserTestDataSeedService);
     const result: UserTestSeedSummary | UserTestRemovalSummary =

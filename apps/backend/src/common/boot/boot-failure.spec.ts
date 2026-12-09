@@ -1,7 +1,7 @@
 import { NestFactory } from '@nestjs/core';
 import { AppConfigModule } from '../../config/app-config.module';
 import { EnvValidationError } from '../../config/env.schema';
-import { describeBootFailure, NEST_BOOT_OPTIONS } from './boot-failure';
+import { describeBootFailure, describeCommandFailure, NEST_BOOT_OPTIONS } from './boot-failure';
 
 describe('describeBootFailure', () => {
   it('names the configuration keys that failed, never their values', () => {
@@ -33,6 +33,29 @@ describe('describeBootFailure', () => {
     expect(line.length).toBeLessThan(140);
     expect(describeBootFailure('Campus API', 'thrown text')).toBe(
       'Campus API failed to start: unknown error\n',
+    );
+  });
+});
+
+describe('describeCommandFailure', () => {
+  // A one-off command can fail long after it started — in the middle of an
+  // import, with a driver error that names the database.
+  it('says that the command failed and gives only the kind of error', () => {
+    const error = new Error('connect postgresql://campus:secret@db:5432 refused');
+    error.name = 'PrismaClientKnownRequestError';
+    const line = describeCommandFailure('Canteen sync', error);
+    expect(line).toBe('Canteen sync failed: PrismaClientKnownRequestError\n');
+    expect(line).not.toContain('secret');
+  });
+
+  it('still names the configuration keys that failed', () => {
+    const line = describeCommandFailure(
+      'Timetable sync',
+      new EnvValidationError('Invalid environment configuration:\n  - PORT: must be a number'),
+    );
+    expect(line).toBe(
+      'Timetable sync failed: EnvValidationError\n' +
+        'Invalid environment configuration:\n  - PORT: must be a number\n',
     );
   });
 });

@@ -4,6 +4,7 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { AppModule } from '../app.module';
+import { exitOnCommandFailure, NEST_BOOT_OPTIONS } from '../common/boot/boot-failure';
 import { buildOpenApiConfig } from '../openapi';
 
 /**
@@ -13,7 +14,7 @@ import { buildOpenApiConfig } from '../openapi';
  * published contract can never silently drift from the implementation.
  */
 async function main(): Promise<void> {
-  const app = await NestFactory.create(AppModule, { logger: false });
+  const app = await NestFactory.create(AppModule, NEST_BOOT_OPTIONS);
   app.enableVersioning({ type: VersioningType.URI, prefix: 'v' });
   await app.init();
 
@@ -29,4 +30,4 @@ async function main(): Promise<void> {
   process.exit(0);
 }
 
-void main();
+void main().catch(exitOnCommandFailure('OpenAPI generation'));

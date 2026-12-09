@@ -1,4 +1,5 @@
 import { NestFactory } from '@nestjs/core';
+import { exitOnCommandFailure, NEST_BOOT_OPTIONS } from '../common/boot/boot-failure';
 import { CanteenSyncService } from '../modules/canteen/canteen-sync.service';
 import { WorkerModule } from '../worker.module';
 
@@ -7,9 +8,7 @@ import { WorkerModule } from '../worker.module';
  * Running it repeatedly produces no duplicates.
  */
 async function main(): Promise<void> {
-  const app = await NestFactory.createApplicationContext(WorkerModule, {
-    logger: false,
-  });
+  const app = await NestFactory.createApplicationContext(WorkerModule, NEST_BOOT_OPTIONS);
 
   const count = await app.get(CanteenSyncService).seedCanteens();
   process.stdout.write(`Seeded ${count} canteen(s).\n`);
@@ -18,4 +17,4 @@ async function main(): Promise<void> {
   process.exit(0);
 }
 
-void main();
+void main().catch(exitOnCommandFailure('Canteen seed'));

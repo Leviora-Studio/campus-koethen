@@ -1,4 +1,5 @@
 import { NestFactory } from '@nestjs/core';
+import { exitOnCommandFailure, NEST_BOOT_OPTIONS } from '../common/boot/boot-failure';
 import { TimetableSyncService } from '../modules/timetable/timetable-sync.service';
 import { WorkerModule } from '../worker.module';
 
@@ -16,9 +17,7 @@ import { WorkerModule } from '../worker.module';
  * nothing, exactly like the scheduled job.
  */
 async function main(): Promise<void> {
-  const app = await NestFactory.createApplicationContext(WorkerModule, {
-    logger: false,
-  });
+  const app = await NestFactory.createApplicationContext(WorkerModule, NEST_BOOT_OPTIONS);
 
   const sync = app.get(TimetableSyncService);
   const outcomes: Array<{ kind: string; status: string; line: string }> = [];
@@ -68,4 +67,4 @@ async function main(): Promise<void> {
   process.exit(failed ? 1 : 0);
 }
 
-void main();
+void main().catch(exitOnCommandFailure('Timetable sync'));

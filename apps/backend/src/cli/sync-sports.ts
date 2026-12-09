@@ -1,6 +1,7 @@
 import { NestFactory } from '@nestjs/core';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { exitOnCommandFailure, NEST_BOOT_OPTIONS } from '../common/boot/boot-failure';
 import { AnnyCatalog, AnnyClient } from '../modules/sports/anny.client';
 import { resourcePageSchema, servicesResponseSchema } from '../modules/sports/anny.schema';
 import { SportsSyncService } from '../modules/sports/sports-sync.service';
@@ -37,7 +38,7 @@ function fixtureCatalog(): AnnyCatalog {
 }
 
 async function main(): Promise<void> {
-  const app = await NestFactory.createApplicationContext(WorkerModule, { logger: false });
+  const app = await NestFactory.createApplicationContext(WorkerModule, NEST_BOOT_OPTIONS);
 
   if (process.argv.includes('--fixture')) {
     // Replace only the network call; validation and persistence stay real.
@@ -57,4 +58,4 @@ async function main(): Promise<void> {
   process.exit(outcome.status === 'failed' || outcome.status === 'partial' ? 1 : 0);
 }
 
-void main();
+void main().catch(exitOnCommandFailure('Sports sync'));

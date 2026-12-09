@@ -1,6 +1,7 @@
 import { NestFactory } from '@nestjs/core';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { exitOnCommandFailure, NEST_BOOT_OPTIONS } from '../common/boot/boot-failure';
 import { CanteenSyncService } from '../modules/canteen/canteen-sync.service';
 import { MeineMensaClient } from '../modules/canteen/meine-mensa.client';
 import { foodPlanResponseSchema } from '../modules/canteen/meine-mensa.schema';
@@ -21,9 +22,7 @@ import { WorkerModule } from '../worker.module';
 async function main(): Promise<void> {
   const useFixture = process.argv.includes('--fixture');
 
-  const app = await NestFactory.createApplicationContext(WorkerModule, {
-    logger: false,
-  });
+  const app = await NestFactory.createApplicationContext(WorkerModule, NEST_BOOT_OPTIONS);
 
   if (useFixture) {
     const client = app.get(MeineMensaClient);
@@ -63,4 +62,4 @@ async function main(): Promise<void> {
   process.exit(outcomes.some((outcome) => outcome.status === 'failed') ? 1 : 0);
 }
 
-void main();
+void main().catch(exitOnCommandFailure('Canteen sync'));
