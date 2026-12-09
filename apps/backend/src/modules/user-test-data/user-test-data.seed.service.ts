@@ -222,6 +222,24 @@ export class UserTestDataSeedService {
       // otherwise the API would serve them as permanently stale. `source`
       // keeps the worker's catalogue and event jobs away from them: Strapi
       // does not publish these slugs, and their ids name no real feed.
+      // The upsert below goes by slug. A calendar of that name that the seed
+      // does not own would be taken over — and `remove()` would later delete
+      // it as its own. Refused instead; nothing was written yet that the
+      // transaction does not roll back.
+      const taken = await tx.publicCalendar.findMany({
+        where: {
+          slug: { in: dataset.calendars.map((calendar) => calendar.slug) },
+          source: { not: USER_TEST_SOURCE },
+        },
+        select: { slug: true },
+      });
+      if (Array.isArray(taken) && taken.length > 0) {
+        throw new Error(
+          `These calendar slugs already belong to editorial calendars: ${taken
+            .map((calendar) => calendar.slug)
+            .join(', ')}`,
+        );
+      }
       for (const calendar of dataset.calendars) {
         const calendarData = {
           source: USER_TEST_SOURCE,
@@ -360,16 +378,34 @@ export class UserTestDataSeedService {
       const timetableContexts = await tx.timetableContext.deleteMany({
         where: { source: USER_TEST_SOURCE },
       });
+      // The slug prefix is the seed's convention, not a rule the CMS enforces:
+      // an editor may name a calendar that way. Only what the seed marked as
+      // its own goes. Sync runs carry no owner, so those of a foreign calendar
+      // with the prefix are left out by name.
+      const owned = {
+        source: USER_TEST_SOURCE,
+        slug: { startsWith: USER_TEST_CALENDAR_PREFIX },
+      };
+      const foreign = await tx.publicCalendar.findMany({
+        where: {
+          slug: { startsWith: USER_TEST_CALENDAR_PREFIX },
+          source: { not: USER_TEST_SOURCE },
+        },
+        select: { slug: true },
+      });
       // Cascade removes the events with their calendar.
       const calendarEvents = await tx.publicCalendarEvent.deleteMany({
-        where: { calendar: { slug: { startsWith: USER_TEST_CALENDAR_PREFIX } } },
+        where: { calendar: owned },
       });
       await tx.publicCalendarSyncRun.deleteMany({
-        where: { calendarSlug: { startsWith: USER_TEST_CALENDAR_PREFIX } },
+        where: {
+          calendarSlug: {
+            startsWith: USER_TEST_CALENDAR_PREFIX,
+            notIn: foreign.map((calendar) => calendar.slug),
+          },
+        },
       });
-      const calendars = await tx.publicCalendar.deleteMany({
-        where: { slug: { startsWith: USER_TEST_CALENDAR_PREFIX } },
-      });
+      const calendars = await tx.publicCalendar.deleteMany({ where: owned });
       return {
         syncRuns: syncRuns.count,
         meals: meals.count,
