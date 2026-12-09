@@ -1,6 +1,7 @@
 import { createCalendarEntryGuard } from './editorial/calendar-entry-guard';
 import type { Core } from '@strapi/strapi';
 import { ensureLocales } from './bootstrap/locales';
+import { shouldRunDemoSeed } from './bootstrap/demo-seed-guard';
 import { ensureRoomAdminConfiguration } from './bootstrap/room-admin-configuration';
 import { ensureTags, seedDemoContent } from './bootstrap/seed';
 import { createRoomGuard } from './catalog/room-guard';
@@ -63,7 +64,7 @@ export default {
     await ensureLocales(strapi);
     await ensureTags(strapi);
 
-    if (process.env.SEED_DEMO_CONTENT === 'true') {
+    if (shouldRunDemoSeed(process.env)) {
       await seedDemoContent({ strapi });
     }
   },

@@ -32,3 +32,17 @@ test('Strapi AI is off, so no upload request carries more than one file', () => 
   // Strapi's own default for `admin.ai.enabled` is true.
   assert.equal(adminConfig({ env: fakeEnv({}) }).ai?.enabled, false);
 });
+
+test('admin refresh cookie enforces secure over HTTPS public deployments and sameSite lax', () => {
+  const httpsProd = adminConfig({
+    env: fakeEnv({ NODE_ENV: 'production', PUBLIC_URL: 'https://koethen-cms.sturahsa.de' }),
+  });
+  assert.equal(httpsProd.auth?.cookie?.secure, true);
+  assert.equal(httpsProd.auth?.cookie?.sameSite, 'lax');
+
+  const localHttp = adminConfig({
+    env: fakeEnv({ NODE_ENV: 'production' }),
+  });
+  assert.equal(localHttp.auth?.cookie?.secure, false);
+  assert.equal(localHttp.auth?.cookie?.sameSite, 'lax');
+});

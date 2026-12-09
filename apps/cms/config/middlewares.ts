@@ -43,25 +43,33 @@ const config = ({ env }: Core.Config.Shared.ConfigParams): Core.Config.Middlewar
     // test/query-array-limit.test.ts keeps the two in step.
     config: { arrayLimit: 300 },
   },
+  // Refuse non-upload and unauthenticated multipart streams BEFORE strapi::body
+  // writes any temporary files to /tmp.
+  'global::multipart-guard',
   {
     name: 'strapi::body',
-    // Formidable's default allows 200 MiB. In formidable 2 the limit counts
-    // the file data of the whole request, all files together, not each file:
-    // no request carries more than one upload may be. The admin (Strapi 5.65)
-    // sends one request per file; only the Strapi AI dialog bundles several,
-    // and Strapi AI is off (config/admin.ts). Formidable removes the partial
-    // file of a refused request itself.
+    // Formidable's default allows 200 MiB and 20 MiB of text fields. Restrict
+    // both file and field budgets tightly, and only accept file parts named
+    // `files` (Strapi's own upload field) so stray fields never touch /tmp.
     config: {
       formidable: {
         maxFileSize: validatedUploadSizeLimit(
           env.int('UPLOAD_SIZE_LIMIT_BYTES', UPLOAD_SIZE_LIMIT_BYTES),
         ),
+        maxFields: 50,
+        maxFieldsSize: 256 * 1024,
+        filter: ({ name }: { name?: string | null }) => name === 'files',
       },
     },
   },
   // Strapi cleans up only some parsed files, see the middleware.
   'global::multipart-cleanup',
-  'strapi::session',
+  {
+    name: 'strapi::session',
+    config: {
+      sameSite: 'lax',
+    },
+  },
   'strapi::favicon',
   'strapi::public',
 ];

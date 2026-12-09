@@ -15,6 +15,7 @@ const env = Object.assign((_key: string, fallback?: unknown) => fallback, {
 
 interface MockCtx {
   path: string;
+  status: number;
   requestHeaders: Record<string, string>;
   responseHeaders: Record<string, string>;
   get(name: string): string;
@@ -32,6 +33,7 @@ function mockCtx(path: string, requestHeaders: Record<string, string> = {}): Moc
   const resLower: Record<string, string> = {};
   return {
     path,
+    status: 200,
     requestHeaders: reqLower,
     responseHeaders: resLower,
     get(name: string) {
@@ -100,17 +102,70 @@ test('sandboxes /uploads/* and forces Content-Disposition: attachment for non-im
     "default-src 'none'; sandbox; frame-ancestors 'none'",
   );
   assert.equal(png.responseHeaders['content-disposition'], undefined);
+
+  // Extensionless uploads may have no Content-Type header at all; they must
+  // still be forced to download as attachment rather than rendered inline.
+  const noType = mockCtx('/uploads/plain_file');
+  await guard(noType, async () => {});
+  assert.equal(noType.responseHeaders['content-disposition'], 'attachment');
 });
 
-test('re-tightens CSP on /documentation paths so Strapi default relaxation never applies', async () => {
-  const ctx = mockCtx('/documentation/v1.0.0');
-  await guard(ctx, async () => {
-    ctx.set('Content-Security-Policy', "script-src 'self' 'unsafe-inline' cdn.jsdelivr.net");
-  });
-  assert.equal(
-    ctx.responseHeaders['content-security-policy'],
-    "default-src 'none'; frame-ancestors 'none'",
-  );
+test('blocks encoded or traversal-obfuscated /uploads paths before static serving can run', async () => {
+  for (const bypassPath of [
+    '/%75ploads/report.pdf',
+    '/uploads%2Freport.pdf',
+    '/./uploads/report.pdf',
+    '/x/../uploads/report.pdf',
+    '//uploads/report.pdf',
+  ]) {
+    let calledNext = false;
+    const ctx = mockCtx(bypassPath);
+    await guard(ctx, async () => {
+      calledNext = true;
+    });
+    assert.equal(calledNext, false, `${bypassPath} must not reach downstream static middleware`);
+    assert.equal(ctx.status, 404, bypassPath);
+    assert.equal(
+      ctx.responseHeaders['content-security-policy'],
+      "default-src 'none'; sandbox; frame-ancestors 'none'",
+      bypassPath,
+    );
+  }
+});
+
+test('blocks the Strapi upload-from-urls SSRF endpoint before routing', async () => {
+  for (const path of [
+    '/upload/actions/upload-from-urls',
+    '/upload/actions/upload-from-urls/',
+    '/%75pload/actions/upload-from-urls',
+  ]) {
+    let calledNext = false;
+    const ctx = mockCtx(path);
+    await guard(ctx, async () => {
+      calledNext = true;
+    });
+    assert.equal(calledNext, false, path);
+    assert.equal(ctx.status, 404, path);
+  }
+});
+
+test('re-tightens CSP on every /documentation prefix path so Strapi default relaxation never applies', async () => {
+  for (const path of [
+    '/documentation',
+    '/documentation/v1.0.0',
+    '/documentation-x',
+    '/documentation.html',
+  ]) {
+    const ctx = mockCtx(path);
+    await guard(ctx, async () => {
+      ctx.set('Content-Security-Policy', "script-src 'self' 'unsafe-inline' cdn.jsdelivr.net");
+    });
+    assert.equal(
+      ctx.responseHeaders['content-security-policy'],
+      "default-src 'none'; frame-ancestors 'none'",
+      path,
+    );
+  }
 });
 
 test('is registered before strapi::security and strapi::cors so its post-processing runs after them', () => {
