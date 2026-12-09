@@ -92,12 +92,13 @@ void main() {
       },
     );
 
-    test('SceneDelegate shields the app-switcher snapshot when inactive', () {
+    test('SceneDelegate leaves the app-switcher snapshot as it is', () {
+      // Decided in docs/grades.md, "Screenshots und App-Switcher-Vorschau":
+      // the preview iOS shows of the app is not covered.
       final String scene = _source('ios/Runner/SceneDelegate.swift');
-      expect(scene, contains('sceneWillResignActive'));
-      expect(scene, contains('sceneDidEnterBackground'));
-      expect(scene, contains('sceneDidBecomeActive'));
-      expect(scene, contains('UIBlurEffect'));
+      expect(scene, isNot(contains('UIBlurEffect')));
+      expect(scene, isNot(contains('UIVisualEffectView')));
+      expect(scene, isNot(contains('addSubview')));
       expect(scene, isNot(contains('NSLog')));
       expect(scene, isNot(contains('print(')));
     });

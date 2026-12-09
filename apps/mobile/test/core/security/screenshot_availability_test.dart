@@ -82,6 +82,10 @@ void main() {
         'capturedDidChangeNotification',
         'isCaptured',
         'userDidTakeScreenshotNotification',
+        // A cover over the app-switcher preview is a view laid over the
+        // window while the scene is inactive, in practice a blur.
+        'UIVisualEffectView',
+        'UIBlurEffect',
       ]) {
         if (source.contains(marker)) offenders.add('${file.path}: $marker');
       }
