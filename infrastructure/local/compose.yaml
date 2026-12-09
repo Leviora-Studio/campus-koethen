@@ -159,6 +159,12 @@ services:
       PUBLIC_CALENDAR_API_MAX_EVENTS: ${PUBLIC_CALENDAR_API_MAX_EVENTS:-}
       PUBLIC_CALENDAR_API_MAX_CALENDARS: ${PUBLIC_CALENDAR_API_MAX_CALENDARS:-}
       PUBLIC_CALENDAR_STALE_AFTER_MINUTES: ${PUBLIC_CALENDAR_STALE_AFTER_MINUTES:-}
+      # Read by the API as well as the worker: the horizon it advertises, when
+      # it calls a data set stale, and the time zone of the Google view link.
+      WEBUNTIS_LOOKAHEAD_DAYS: ${WEBUNTIS_LOOKAHEAD_DAYS:-28}
+      CANTEEN_STALE_AFTER_MINUTES: ${CANTEEN_STALE_AFTER_MINUTES:-}
+      SPORTS_STALE_AFTER_MINUTES: ${SPORTS_STALE_AFTER_MINUTES:-}
+      PUBLIC_CALENDAR_FALLBACK_TIME_ZONE: ${PUBLIC_CALENDAR_FALLBACK_TIME_ZONE:-}
     ports:
       - '127.0.0.1:${API_PORT:-3000}:3000'
     healthcheck:
@@ -194,8 +200,8 @@ services:
     command: ['node', 'dist/worker.js']
     # The worker shares the API image but serves no HTTP, so the image's
     # liveness probe would always fail. Disable it rather than report a
-    # permanently unhealthy container; the worker's own state is visible in its
-    # structured logs and in the sync_runs table.
+    # permanently unhealthy container; the worker's own state is visible in the
+    # sync_runs table (it writes no logs, AGENTS.md §3).
     healthcheck:
       disable: true
     depends_on:
@@ -223,6 +229,7 @@ services:
       PUBLIC_CALENDAR_REVOCATION_GRACE_HOURS: ${PUBLIC_CALENDAR_REVOCATION_GRACE_HOURS:-}
       PUBLIC_CALENDAR_MAX_OCCURRENCES_PER_EVENT: ${PUBLIC_CALENDAR_MAX_OCCURRENCES_PER_EVENT:-}
       PUBLIC_CALENDAR_MAX_OCCURRENCES: ${PUBLIC_CALENDAR_MAX_OCCURRENCES:-}
+      PUBLIC_CALENDAR_FALLBACK_TIME_ZONE: ${PUBLIC_CALENDAR_FALLBACK_TIME_ZONE:-}
       CANTEEN_SYNC_CRON: ${CANTEEN_SYNC_CRON:-0 */2 * * *}
       POST_ENGAGEMENT_CLEANUP_ENABLED: ${POST_ENGAGEMENT_CLEANUP_ENABLED:-true}
       POST_ENGAGEMENT_CLEANUP_CRON: ${POST_ENGAGEMENT_CLEANUP_CRON:-40 3 * * *}

@@ -66,4 +66,66 @@ describe('deployment profiles', () => {
       }
     }
   });
+
+  /**
+   * The compose files that list each variable per service (the VPS profile
+   * shares one block). A setting the API reads but only the worker receives
+   * leaves the two disagreeing: the worker imports 210 days of timetable and
+   * the API goes on advertising 28.
+   */
+  describe.each([
+    'infrastructure/local/compose.yaml',
+    'infrastructure/myaioffice-dev/compose.yaml',
+  ])('%s', (profile) => {
+    const text = readFileSync(join(repositoryRoot, profile), 'utf8');
+    const serviceBlock = (name: string): string => {
+      const match = new RegExp(`^  ${name}:\\n((?:(?:    .*)?\\n)*)`, 'm').exec(text);
+      if (!match) throw new Error(`${profile} has no service ${name}`);
+      return match[1]!;
+    };
+
+    it.each([
+      ['api', 'WEBUNTIS_LOOKAHEAD_DAYS'],
+      ['api', 'CANTEEN_STALE_AFTER_MINUTES'],
+      ['api', 'SPORTS_STALE_AFTER_MINUTES'],
+      ['api', 'PUBLIC_CALENDAR_FALLBACK_TIME_ZONE'],
+      ['worker', 'PUBLIC_CALENDAR_FALLBACK_TIME_ZONE'],
+    ])('hands the %s the %s it reads', (service, key) => {
+      expect(serviceBlock(service)).toMatch(new RegExp(`^ {6}${key}: \\$\\{${key}:-`, 'm'));
+    });
+
+    it('gives the API and the worker the same default for a setting both receive', () => {
+      const defaultsOf = (service: string): Map<string, string> =>
+        new Map(
+          [...serviceBlock(service).matchAll(/^ {6}([A-Z_]+): '?\$\{\1:-([^}]*)\}'?$/gm)].map(
+            (match) => [match[1]!, match[2]!],
+          ),
+        );
+      const api = defaultsOf('api');
+      const worker = defaultsOf('worker');
+      expect(api.size).toBeGreaterThan(5);
+      for (const [key, value] of api) {
+        if (worker.has(key)) expect({ key, value }).toEqual({ key, value: worker.get(key) });
+      }
+    });
+  });
+
+  /**
+   * Strapi trusts the forwarding headers of its one proxy hop
+   * (`apps/cms/config/server.ts`), and nginx hands on every header a client
+   * sent unless told otherwise. Koa prefers `X-Forwarded-Host` over `Host`,
+   * so a client could name the host Strapi believes it is served under.
+   */
+  it.each([
+    'infrastructure/vps/edge/koethen-cms.sturahsa.de.conf',
+    'infrastructure/vps/edge/campus-test-cms.erikspace.eu.conf',
+  ])('%s names the forwarded host itself on every proxied location', (profile) => {
+    const text = readFileSync(join(repositoryRoot, profile), 'utf8');
+    const proxied = [...text.matchAll(/^\s*proxy_pass http:/gm)].length;
+    const pinned = [...text.matchAll(/^\s*proxy_set_header X-Forwarded-Host \$server_name;$/gm)]
+      .length;
+
+    expect(proxied).toBeGreaterThan(0);
+    expect(pinned).toBe(proxied);
+  });
 });
