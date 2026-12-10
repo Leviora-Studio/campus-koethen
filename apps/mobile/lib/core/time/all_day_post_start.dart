@@ -23,3 +23,23 @@ DateTime allDayPostStart(DateTime start) {
   final tz.TZDateTime campus = tz.TZDateTime.from(utc, campusLocation());
   return DateTime.utc(campus.year, campus.month, campus.day);
 }
+
+/// The exclusive UTC-midnight date marker of an all-day event post's end.
+///
+/// Mirrors the backend's `civilBoundary(value, true)`: a UTC-midnight marker
+/// stays unchanged, a Berlin midnight (already exclusive) maps to that Berlin
+/// date at UTC midnight, and any time inside a Berlin day (e.g. 23:59) maps to
+/// the following UTC midnight so multi-day posts match their calendar twins.
+DateTime allDayPostEnd(DateTime end) {
+  final DateTime utc = end.toUtc();
+  if (utc == DateTime.utc(utc.year, utc.month, utc.day)) return utc;
+  final tz.TZDateTime campus = tz.TZDateTime.from(utc, campusLocation());
+  final DateTime civil = DateTime.utc(campus.year, campus.month, campus.day);
+  final bool isCampusMidnight =
+      campus.hour == 0 &&
+      campus.minute == 0 &&
+      campus.second == 0 &&
+      campus.millisecond == 0 &&
+      campus.microsecond == 0;
+  return isCampusMidnight ? civil : civil.add(const Duration(days: 1));
+}

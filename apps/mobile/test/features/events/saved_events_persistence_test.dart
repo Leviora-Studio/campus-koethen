@@ -977,6 +977,58 @@ void main() {
       );
     });
   });
+
+  group('groupSavedEvents', () {
+    test('keeps an all-day event in upcoming until local midnight after its last day', () {
+      final SavedEventSnapshot singleDay = SavedEventSnapshot(
+        eventRef: 'post:allday-single',
+        kind: UnifiedEventKind.postEvent,
+        title: 'Ganztages-Event',
+        start: DateTime.utc(2026, 8, 10),
+        allDay: true,
+        savedAt: DateTime.utc(2026, 8, 1),
+      );
+      final SavedEventSnapshot multiDay = SavedEventSnapshot(
+        eventRef: 'post:allday-multi',
+        kind: UnifiedEventKind.postEvent,
+        title: 'Mehrtages-Event',
+        start: DateTime.utc(2026, 8, 10),
+        end: DateTime.utc(2026, 8, 12),
+        allDay: true,
+        savedAt: DateTime.utc(2026, 8, 1),
+      );
+
+      final SavedEventsGroups onFirstEvening = groupSavedEvents(
+        <SavedEventSnapshot>[singleDay, multiDay],
+        now: DateTime(2026, 8, 10, 20),
+      );
+      expect(
+        onFirstEvening.upcoming.map((SavedEventSnapshot s) => s.eventRef),
+        containsAll(<String>['post:allday-single', 'post:allday-multi']),
+      );
+      expect(onFirstEvening.past, isEmpty);
+
+      final SavedEventsGroups onSecondDay = groupSavedEvents(
+        <SavedEventSnapshot>[singleDay, multiDay],
+        now: DateTime(2026, 8, 11, 12),
+      );
+      expect(
+        onSecondDay.upcoming.map((SavedEventSnapshot s) => s.eventRef),
+        <String>['post:allday-multi'],
+      );
+      expect(
+        onSecondDay.past.map((SavedEventSnapshot s) => s.eventRef),
+        <String>['post:allday-single'],
+      );
+
+      final SavedEventsGroups onThirdMidnight = groupSavedEvents(
+        <SavedEventSnapshot>[singleDay, multiDay],
+        now: DateTime(2026, 8, 12, 0, 0),
+      );
+      expect(onThirdMidnight.upcoming, isEmpty);
+      expect(onThirdMidnight.past, hasLength(2));
+    });
+  });
 }
 
 class _FailingSavedEventsStore implements SavedEventsStore {

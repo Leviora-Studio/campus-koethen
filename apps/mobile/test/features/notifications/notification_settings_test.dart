@@ -1,6 +1,8 @@
 // Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
+import 'dart:async';
+
 import 'package:campus_koethen/core/prefs/key_value_store.dart';
 import 'package:campus_koethen/core/prefs/preference_keys.dart';
 import 'package:campus_koethen/core/prefs/settings_controller.dart';
@@ -68,6 +70,7 @@ void main() {
       PreferenceKeys.notificationEventReminderOverrides: <String>[
         'valid=17',
         '=60',
+        'bad=id=60',
         'publicCalendar:ok=60',
       ],
     });
@@ -78,6 +81,37 @@ void main() {
       'publicCalendar:ok': 60,
     });
   });
+
+  test(
+    'rapid setEventReminderOverride writes serialize in call order (F9)',
+    () async {
+      final Completer<void> firstGate = Completer<void>();
+      final _SlowFirstStringListStore store = _SlowFirstStringListStore(
+        firstGate,
+      );
+      final ProviderContainer container = containerWith(store);
+      final NotificationSettingsController controller = container.read(
+        notificationSettingsProvider.notifier,
+      );
+
+      final Future<void> first = controller.setEventReminderOverride(
+        'calendar:ev-1',
+        -1,
+      );
+      final Future<void> second = controller.setEventReminderOverride(
+        'calendar:ev-1',
+        60,
+      );
+      await Future<void>.delayed(Duration.zero);
+      firstGate.complete();
+      await Future.wait<void>(<Future<void>>[first, second]);
+
+      expect(
+        store.getStringList(PreferenceKeys.notificationEventReminderOverrides),
+        <String>['calendar:ev-1=60'],
+      );
+    },
+  );
 
   test('event rules stay bounded and evict the oldest override', () async {
     final KeyValueStore store = InMemoryKeyValueStore();
@@ -259,4 +293,18 @@ void main() {
       isTrue,
     );
   });
+}
+
+class _SlowFirstStringListStore extends InMemoryKeyValueStore {
+  _SlowFirstStringListStore(this._firstGate);
+
+  final Completer<void> _firstGate;
+  int _writes = 0;
+
+  @override
+  Future<void> setStringList(String key, List<String> value) async {
+    final int current = ++_writes;
+    if (current == 1) await _firstGate.future;
+    await super.setStringList(key, value);
+  }
 }

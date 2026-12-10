@@ -6,6 +6,8 @@ import 'package:campus_koethen/features/notifications/application/moodle_deadlin
 import 'package:campus_koethen/features/notifications/domain/notification_category.dart';
 import 'package:campus_koethen/features/notifications/domain/notification_request.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:timezone/data/latest.dart' as tzdata;
+import 'package:timezone/timezone.dart' as tz;
 
 class _Copy implements MoodleDeadlineReminderCopy {
   const _Copy();
@@ -111,5 +113,25 @@ void main() {
       ], requests.last.target),
       isNull,
     );
+  });
+
+  test('keeps a deadline whose quiet-hours reminder shifts into the future before dueAt', () {
+    tzdata.initializeTimeZones();
+    final tz.Location berlin = tz.getLocation('Europe/Berlin');
+    // 00:30 local time; deadline at 10:00 with 12h lead wants 22:00 previous
+    // evening, which the delivery window shifts to 07:00 today (future & < due).
+    final tz.TZDateTime now = tz.TZDateTime(berlin, 2026, 10, 6, 0, 30);
+    final tz.TZDateTime due = tz.TZDateTime(berlin, 2026, 10, 6, 10);
+
+    final List<NotificationRequest> requests = moodleDeadlineRequests(
+      deadlines: <MoodleDeadline>[
+        MoodleDeadline(id: 99, title: 'Morning hand-in', dueAt: due),
+      ],
+      now: now,
+      lead: const Duration(hours: 12),
+      copy: const _Copy(),
+    );
+
+    expect(requests, hasLength(1));
   });
 }

@@ -20,15 +20,17 @@ const String _uuidV3OrV4 =
 
 /// Picker copies in the cache directory (Android `getCacheDir`): image_picker
 /// copies a pick into a folder named by a random UUID, file_selector into one
-/// named by a UUID derived from the picked URI, and share_plus did the former
-/// for documents shared by earlier releases.
-final RegExp _uuidFolder = RegExp('^$_uuidV3OrV4\$');
+/// named by a UUID derived from the picked URI, share_plus did the former
+/// for documents shared by earlier releases, and the camera plugin may write
+/// into a `camera` folder.
+final RegExp _uuidFolder = RegExp('^(?:$_uuidV3OrV4|camera)\$');
 
-/// A camera photo or video: `File.createTempFile(uuid, suffix)`, a photo
-/// image_picker scaled down, or a temporary GPS-stripping copy from
-/// `PhotoLocationBridge.kt` (`photo-<num>[.<ext>]`).
+/// A camera photo or video: `File.createTempFile(uuid, suffix)`, Android
+/// camera plugin captures (`CAP<num>.<ext>`), a photo image_picker scaled
+/// down, or a temporary GPS-stripping copy from `PhotoLocationBridge.kt`
+/// (`photo-<num>[.<ext>]`).
 final RegExp _cacheFile = RegExp(
-  '^(?:$_uuidV4-?[0-9]+\\.[A-Za-z0-9]+|scaled_.+|photo--?[0-9]+(?:\\.[A-Za-z0-9]+)?)\$',
+  '^(?:$_uuidV4-?[0-9]+\\.[A-Za-z0-9]+|CAP-?[0-9]+\\.[A-Za-z0-9]+|scaled_.+|photo--?[0-9]+(?:\\.[A-Za-z0-9]+)?)\$',
 );
 
 /// iOS image_picker: `NSTemporaryDirectory()/image_picker_<GUID>.<ext>`.
@@ -36,8 +38,9 @@ final RegExp _iosPickerFile = RegExp(
   r'^image_picker_[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}',
 );
 
-/// iOS file_selector imports a document into `tmp/<bundle id>-Inbox`.
-final RegExp _iosInboxFolder = RegExp(r'^.+-Inbox$');
+/// iOS file_selector imports a document into `tmp/<bundle id>-Inbox`, and
+/// `camera_avfoundation` writes captured chat photos under `tmp/camera/`.
+final RegExp _iosInboxFolder = RegExp(r'^(?:.+-Inbox|camera)$');
 
 /// A voice message being recorded: `File.createTempFile("voice-", ".m4a")`
 /// in the Android cache (`VoiceRecorderBridge.kt`); older Android releases

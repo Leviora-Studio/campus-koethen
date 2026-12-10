@@ -308,6 +308,41 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byTooltip('Save event'), findsOneWidget);
   });
+
+  testWidgets('treats exclusive all-day end as inclusive display end', (
+    WidgetTester tester,
+  ) async {
+    await _pumpCard(
+      tester,
+      UnifiedEvent(
+        eventRef: 'calendar:all-day-single',
+        kind: UnifiedEventKind.calendarEvent,
+        title: 'Tag der offenen Tür',
+        start: DateTime.utc(2026, 7, 1),
+        end: DateTime.utc(2026, 7, 2),
+        allDay: true,
+        sourceLabel: 'Campus',
+      ),
+    );
+    expect(find.textContaining('1. Juli 2026'), findsOneWidget);
+    expect(find.textContaining('2. Juli 2026'), findsNothing);
+
+    await _pumpCard(
+      tester,
+      UnifiedEvent(
+        eventRef: 'calendar:all-day-multi',
+        kind: UnifiedEventKind.calendarEvent,
+        title: 'Projektwoche',
+        start: DateTime.utc(2026, 7, 1),
+        end: DateTime.utc(2026, 7, 3),
+        allDay: true,
+        sourceLabel: 'Campus',
+      ),
+    );
+    expect(find.textContaining('1. Juli 2026'), findsOneWidget);
+    expect(find.textContaining('2. Juli 2026'), findsOneWidget);
+    expect(find.textContaining('3. Juli 2026'), findsNothing);
+  });
 }
 
 class _WriteFailingSavedEventsStore extends MemorySavedEventsStore {

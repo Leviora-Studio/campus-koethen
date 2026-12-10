@@ -37,36 +37,37 @@ void main() {
     ..createSync(recursive: true)
     ..writeAsBytesSync(<int>[1, 2, 3]);
 
-  test(
-    'removes what the Android pickers and share_plus left in the cache',
-    () async {
-      final List<FileSystemEntity> leftovers = <FileSystemEntity>[
-        // image_picker copies a pick into a folder named by a random UUID;
-        // share_plus did the same for a shared document.
-        file(cache, '$_uuid/Kontoauszug.pdf').parent,
-        // file_selector names it by a UUID derived from the picked URI
-        // (`UUID.nameUUIDFromBytes`, version 3).
-        file(cache, '25b2ca5b-b65a-3b99-9c1e-4f0d2a7e6b13/Anhang.pdf').parent,
-        // A camera photo or video: File.createTempFile(uuid, suffix).
-        file(cache, '${_uuid}8431295.jpg'),
-        file(cache, '$_uuid-17.mp4'),
-        // A photo scaled down by image_picker.
-        file(cache, 'scaled_IMG_2041.jpg'),
-        // A temporary copy written by Android PhotoLocationBridge.kt.
-        file(cache, 'photo-843129501.jpg'),
-        file(cache, 'photo--17.png'),
-        file(cache, 'photo-99123'),
-        file(cache, 'campi_share/Notenspiegel.pdf').parent,
-        file(cache, 'share_plus/Bericht.pdf').parent,
-      ];
+  test('removes what the Android pickers and share_plus left in the cache', () async {
+    final List<FileSystemEntity> leftovers = <FileSystemEntity>[
+      // image_picker copies a pick into a folder named by a random UUID;
+      // share_plus did the same for a shared document.
+      file(cache, '$_uuid/Kontoauszug.pdf').parent,
+      // file_selector names it by a UUID derived from the picked URI
+      // (`UUID.nameUUIDFromBytes`, version 3).
+      file(cache, '25b2ca5b-b65a-3b99-9c1e-4f0d2a7e6b13/Anhang.pdf').parent,
+      // A camera photo or video: File.createTempFile(uuid, suffix).
+      file(cache, '${_uuid}8431295.jpg'),
+      file(cache, '$_uuid-17.mp4'),
+      // A photo scaled down by image_picker.
+      file(cache, 'scaled_IMG_2041.jpg'),
+      // A temporary copy written by Android PhotoLocationBridge.kt.
+      file(cache, 'photo-843129501.jpg'),
+      file(cache, 'photo--17.png'),
+      file(cache, 'photo-99123'),
+      // A chat camera photo written by camera_android / camera_android_camerax.
+      file(cache, 'CAP843129501234.jpg'),
+      file(cache, 'CAP-17.jpg'),
+      file(cache, 'camera/pictures/CAP1.jpg').parent,
+      file(cache, 'campi_share/Notenspiegel.pdf').parent,
+      file(cache, 'share_plus/Bericht.pdf').parent,
+    ];
 
-      await sweep();
+    await sweep();
 
-      for (final FileSystemEntity leftover in leftovers) {
-        expect(leftover.existsSync(), isFalse, reason: leftover.path);
-      }
-    },
-  );
+    for (final FileSystemEntity leftover in leftovers) {
+      expect(leftover.existsSync(), isFalse, reason: leftover.path);
+    }
+  });
 
   test('removes what the iOS pickers left in tmp', () async {
     final List<FileSystemEntity> leftovers = <FileSystemEntity>[
@@ -77,6 +78,8 @@ void main() {
       ),
       // file_selector imports a document into tmp/<bundle id>-Inbox.
       file(systemTemp, 'campus-koethen-Inbox/Antrag.pdf').parent,
+      // camera_avfoundation stores captured chat photos under tmp/camera/.
+      file(systemTemp, 'camera/pictures/CAP12345.jpg').parent,
     ];
 
     await sweep();
@@ -143,6 +146,8 @@ void main() {
       file(cache, 'pdfrx/cache.bin').parent,
       file(cache, '$_uuid.json'),
       file(cache, 'scaled.txt'),
+      file(cache, 'CAPTAIN.jpg'),
+      file(cache, 'camera_settings.json'),
       // A time-based (version 1) UUID, which none of these copies gets.
       file(cache, '3f2b8c1e-9d4a-1b7e-8c21-5a6f0e9d1b23/keep.bin').parent,
       file(systemTemp, 'image_picker.lock'),

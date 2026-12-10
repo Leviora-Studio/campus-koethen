@@ -57,4 +57,20 @@ void main() {
     expect(post!.start, timed);
     expect(calendar!.start, timed);
   });
+
+  test('an all-day post bookmark normalizes a Berlin end to exclusive UTC midnight', () {
+    final SavedEventSnapshot? snapshot = SavedEventSnapshot.fromJson(
+      <String, Object?>{
+        ..._stored(
+          kind: 'post-event',
+          start: DateTime(2026, 7, 21),
+          allDay: true,
+        ),
+        'end': DateTime(2026, 7, 22, 23, 59).toUtc().toIso8601String(),
+      },
+    );
+
+    expect(snapshot!.start, DateTime.utc(2026, 7, 21));
+    expect(snapshot.end, DateTime.utc(2026, 7, 23));
+  });
 }

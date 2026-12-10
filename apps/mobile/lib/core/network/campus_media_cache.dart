@@ -232,15 +232,20 @@ class CampusMediaFileService extends FileService {
       for (final String part in cacheControl.split(',')) {
         final String directive = part.trim().toLowerCase();
         if (directive == 'no-cache' || directive == 'no-store') {
-          age = Duration.zero;
-        } else if (directive.startsWith('max-age=')) {
-          final int seconds = int.tryParse(directive.substring(8)) ?? 0;
-          if (seconds > 0) {
-            // Capped: a number no date can be moved by made `add` throw, and
-            // a picture must not stay unchecked for years either.
-            age = seconds >= _maxAge.inSeconds
-                ? _maxAge
-                : Duration(seconds: seconds);
+          return DateTime.now();
+        }
+        if (directive.startsWith('max-age=')) {
+          final int? seconds = int.tryParse(directive.substring(8).trim());
+          if (seconds != null) {
+            if (seconds <= 0) {
+              age = Duration.zero;
+            } else {
+              // Capped: a number no date can be moved by made `add` throw, and
+              // a picture must not stay unchecked for years either.
+              age = seconds >= _maxAge.inSeconds
+                  ? _maxAge
+                  : Duration(seconds: seconds);
+            }
           }
         }
       }

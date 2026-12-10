@@ -1,6 +1,7 @@
 // Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
+import 'event_visibility.dart';
 import 'saved_event_snapshot.dart';
 
 /// Maximum number of entries the saved-events list keeps.
@@ -67,6 +68,9 @@ SavedEventsGroups groupSavedEvents(
   required DateTime now,
 }) {
   bool isPast(SavedEventSnapshot snapshot) {
+    if (snapshot.allDay) {
+      return !now.isBefore(hiddenAtBoundary(snapshot.toUnifiedEvent()));
+    }
     final DateTime reference = snapshot.end ?? snapshot.start;
     return reference.isBefore(now);
   }

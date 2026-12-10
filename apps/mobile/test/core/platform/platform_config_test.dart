@@ -63,7 +63,20 @@ void main() {
         recorderEnd,
       );
       expect(recorderSection, contains('willDeactivateNotification'));
+      expect(recorderSection, contains('didEnterBackgroundNotification'));
+      expect(recorderSection, contains('pendingStart'));
     });
+
+    test(
+      'CanteenCardReader dispatches CoreNFC callbacks onto the main queue',
+      () {
+        final String delegate = _source('ios/Runner/AppDelegate.swift');
+        final int readerStart = delegate.indexOf('class CanteenCardReader');
+        expect(readerStart, greaterThan(-1));
+        final String readerSection = delegate.substring(readerStart);
+        expect(readerSection, contains('DispatchQueue.main.async'));
+      },
+    );
 
     test('PhotoLocation inspects and excludes XMP GPS metadata', () {
       final String delegate = _source('ios/Runner/AppDelegate.swift');
@@ -71,6 +84,7 @@ void main() {
       final int photoEnd = delegate.indexOf('class MoodleAudioBridge');
       final String photoSection = delegate.substring(photoStart, photoEnd);
       expect(photoSection, contains('CGImageSourceCopyMetadataAtIndex'));
+      expect(photoSection, contains('kCGImagePropertyPixelWidth'));
       expect(
         RegExp(r'kCGImageMetadataShouldExcludeGPS').allMatches(photoSection),
         hasLength(greaterThanOrEqualTo(2)),
@@ -102,6 +116,21 @@ void main() {
       expect(scene, isNot(contains('NSLog')));
       expect(scene, isNot(contains('print(')));
     });
+
+    test(
+      'BackgroundNotificationRegistrar does not attach background plugins to '
+      'foreground application or scene delegates',
+      () {
+        final String bg = _source('ios/Runner/BackgroundRefreshWork.swift');
+        final int start = bg.indexOf(
+          'final class BackgroundNotificationRegistrar',
+        );
+        expect(start, greaterThan(-1));
+        final String section = bg.substring(start);
+        expect(section, isNot(contains('base.addApplicationDelegate')));
+        expect(section, isNot(contains('base.addSceneDelegate')));
+      },
+    );
   });
 
   group('Android', () {
@@ -146,7 +175,31 @@ void main() {
       expect(bridge, contains('hasXmpGps'));
       expect(bridge, contains('BitmapFactory.decodeFile'));
       expect(bridge, contains('GPSLatitude'));
+      expect(bridge, contains('source.length() > MAX_SCAN_BYTES'));
+      expect(bridge, contains('inJustDecodeBounds'));
+      expect(bridge, contains('MAX_DECODE_PIXELS'));
     });
+
+    test('MoodleAudioBridge uses a bounded executor and guards disposal', () {
+      final String bridge = _source(
+        'android/app/src/main/kotlin/dev/erikengler/campuskoethen/MoodleAudioBridge.kt',
+      );
+      expect(bridge, contains('Executors.newSingleThreadExecutor'));
+      expect(bridge, contains('disposed'));
+      expect(bridge, isNot(contains('Thread {')));
+    });
+
+    test(
+      'VoiceRecorderBridge resolves pending permission requests on dispose',
+      () {
+        final String bridge = _source(
+          'android/app/src/main/kotlin/dev/erikengler/campuskoethen/VoiceRecorderBridge.kt',
+        );
+        final int disposeStart = bridge.indexOf('fun dispose()');
+        expect(disposeStart, greaterThan(-1));
+        expect(bridge.substring(disposeStart), contains('pendingStart'));
+      },
+    );
 
     test('MailNotificationJobService gates notification delivery and stops on disable', () {
       final String job = _source(

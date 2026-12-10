@@ -507,10 +507,34 @@ final calendarListDataProvider = Provider.family<CalendarData, DateTime>(
   isAutoDispose: true,
 );
 
-final _calendarListDataProvider = Provider.family<CalendarData, DateTime>((
+/// Rolling calendar window for the OS home-screen widget.
+///
+/// Deliberately excludes personal Exchange appointments (`AGENTS.md §2.1`):
+/// Exchange data must stay ephemeral and must not be watched or fetched by the
+/// always-mounted widget host.
+final calendarHomeWidgetDataProvider = Provider.family<CalendarData, DateTime>(
+  (Ref ref, DateTime today) =>
+      ref.watch(_calendarHomeWidgetDataProvider(calendarDayKey(today))),
+  isAutoDispose: true,
+);
+
+final _calendarListDataProvider = Provider.family<CalendarData, DateTime>(
+  (Ref ref, DateTime today) =>
+      _buildCalendarListData(ref, today, includeExchange: true),
+  isAutoDispose: true,
+);
+
+final _calendarHomeWidgetDataProvider = Provider.family<CalendarData, DateTime>(
+  (Ref ref, DateTime today) =>
+      _buildCalendarListData(ref, today, includeExchange: false),
+  isAutoDispose: true,
+);
+
+CalendarData _buildCalendarListData(
   Ref ref,
-  DateTime today,
-) {
+  DateTime today, {
+  required bool includeExchange,
+}) {
   final String? groupId = ref.watch(selectedTimetableGroupIdProvider);
   final bool publicEnabled = ref
       .watch(calendarEnabledSourcesProvider)
@@ -545,12 +569,11 @@ final _calendarListDataProvider = Provider.family<CalendarData, DateTime>((
         ? ref.watch(calendarEventListEntriesProvider(today))
         : _noPublicEntries,
     windowFrom: today,
-    exchangeQuery: ExchangeCalendarQuery(
-      from: listWindow.from,
-      to: listWindow.to,
-    ),
+    exchangeQuery: includeExchange
+        ? ExchangeCalendarQuery(from: listWindow.from, to: listWindow.to)
+        : null,
   );
-}, isAutoDispose: true);
+}
 
 CalendarData _buildCalendarData(
   Ref ref, {
@@ -559,7 +582,7 @@ CalendarData _buildCalendarData(
   List<CalendarDateWindow>? timetableRanges,
   bool timetableMetadataLoading = false,
   DateTime? windowFrom,
-  required ExchangeCalendarQuery exchangeQuery,
+  ExchangeCalendarQuery? exchangeQuery,
 }) {
   final Set<CalendarSource> enabled = ref.watch(calendarEnabledSourcesProvider);
   final TimetableLessonInfoFilter lessonInfoFilter = ref.watch(
@@ -809,17 +832,20 @@ CalendarData _buildCalendarData(
   // --- Source 6 (optional, opt-in): personal Exchange appointments. The
   // provider reads credentials just in time from secure storage and retains
   // neither credentials nor events after this window is disposed.
-  final bool exchangeEnabled = ref.watch(
-    settingsProvider.select(
-      (AppSettings settings) => settings.mailExchangeCalendarEnabled,
-    ),
-  );
+  final bool exchangeEnabled =
+      exchangeQuery != null &&
+      ref.watch(
+        settingsProvider.select(
+          (AppSettings settings) => settings.mailExchangeCalendarEnabled,
+        ),
+      );
   final bool exchangeConnected =
-      ref.watch(mailAccountControllerProvider).value?.isSignedIn ?? false;
+      exchangeQuery != null &&
+      (ref.watch(mailAccountControllerProvider).value?.isSignedIn ?? false);
   final List<CalendarEntry> exchangeEntries = <CalendarEntry>[];
   bool exchangeLoading = false;
   bool exchangeError = false;
-  if (exchangeEnabled && exchangeConnected) {
+  if (exchangeQuery != null && exchangeEnabled && exchangeConnected) {
     final AsyncValue<List<ExchangeCalendarEvent>> exchange = ref.watch(
       exchangeCalendarEventsProvider(exchangeQuery),
     );

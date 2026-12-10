@@ -119,8 +119,15 @@ class EncryptedBox {
   /// The open attempt in flight, shared by every caller arriving meanwhile.
   Future<EncryptedBoxOpenResult>? _opening;
 
+  /// Explicit [openChecked] queued to lift a seal or wait behind a pending wipe.
+  Future<EncryptedBoxOpenResult>? _unsealingOpen;
+
   /// Tail of the open/wipe queue: lifecycle steps never overlap.
   Future<void> _lifecycle = Future<void>.value();
+
+  /// Number of wipes queued or running. While > 0, fast-path opens must not
+  /// hand out the currently open box before the wipe closes and deletes it.
+  int _pendingWipes = 0;
 
   /// Set by [wipeAndSeal]: implicit opens behind [read], [write] and the
   /// other accessors are refused until [openChecked] is called again.
@@ -133,29 +140,42 @@ class EncryptedBox {
 
   /// Opens the box, creating and verifying its key on first use.
   ///
-  /// An explicit open: it also lifts the seal a [wipeAndSeal] put in place.
+  /// An explicit open: it also lifts the seal a [wipeAndSeal] put in place,
+  /// waiting behind any queued wipe so it never returns a doomed box.
   Future<EncryptedBoxOpenResult> openChecked() {
-    _sealed = false;
-    return _openShared();
+    if (!_sealed && _pendingWipes == 0) {
+      return _openShared();
+    }
+    final Future<EncryptedBoxOpenResult>? current = _unsealingOpen;
+    if (current != null) return current;
+    late final Future<EncryptedBoxOpenResult> pending;
+    pending = _openUnsealing().whenComplete(() {
+      if (identical(_unsealingOpen, pending)) _unsealingOpen = null;
+    });
+    _unsealingOpen = pending;
+    return pending;
   }
+
+  Future<EncryptedBoxOpenResult> _openUnsealing() => _exclusive(() async {
+    _sealed = false;
+    return _openFresh();
+  });
 
   Future<EncryptedBoxOpenResult> _openShared() {
     final Box<String>? box = _box;
-    if (box != null && box.isOpen) {
+    if (_pendingWipes == 0 && !_sealed && box != null && box.isOpen) {
       return Future<EncryptedBoxOpenResult>.value(
         const EncryptedBoxOpenResult.opened(),
       );
     }
-    return _opening ??= _openOnce();
-  }
-
-  Future<EncryptedBoxOpenResult> _openOnce() async {
-    try {
-      return await _exclusive(_openFresh);
-    } finally {
-      // Cleared either way, so a failed attempt can be retried later.
-      _opening = null;
-    }
+    final Future<EncryptedBoxOpenResult>? current = _opening;
+    if (current != null) return current;
+    late final Future<EncryptedBoxOpenResult> pending;
+    pending = _exclusive(_openFresh).whenComplete(() {
+      if (identical(_opening, pending)) _opening = null;
+    });
+    _opening = pending;
+    return pending;
   }
 
   /// Runs [action] after every open or wipe queued before it.
@@ -330,8 +350,8 @@ class EncryptedBox {
   Future<Box<String>?> _open() async {
     if (_sealed) return null;
     final EncryptedBoxOpenResult result = await _openShared();
-    // Sealed while this open was running: the box is about to be wiped.
-    if (_sealed || !result.isOpen) return null;
+    // Sealed or wiped while this open was running: the box is about to be wiped.
+    if (_sealed || _pendingWipes > 0 || !result.isOpen) return null;
     return _box;
   }
 
@@ -458,7 +478,7 @@ class EncryptedBox {
   /// Waits for an open that is already running. Afterwards the next read or
   /// write opens a fresh, empty box on demand — the behaviour every cache
   /// relies on. See [wipeAndSeal] for a store that must stay closed.
-  Future<EncryptedBoxWipeResult> wipeChecked() => _exclusive(_wipeUnguarded);
+  Future<EncryptedBoxWipeResult> wipeChecked() => _enqueueWipe(seal: false);
 
   /// [wipeChecked], and keeps the box closed afterwards.
   ///
@@ -468,10 +488,36 @@ class EncryptedBox {
   /// Opt-in, because the other stores rely on reopening on demand.
   Future<EncryptedBoxWipeResult> wipeAndSeal() {
     _sealed = true;
-    return wipeChecked();
+    return _enqueueWipe(seal: true);
+  }
+
+  Future<EncryptedBoxWipeResult> _enqueueWipe({required bool seal}) {
+    _pendingWipes++;
+    // Any open arriving after this wipe must queue behind it rather than
+    // reusing a pre-wipe open attempt that is still in flight.
+    _opening = null;
+    _unsealingOpen = null;
+    return _exclusive(() async {
+      if (seal) _sealed = true;
+      try {
+        return await _wipeUnguarded();
+      } finally {
+        _pendingWipes--;
+      }
+    });
   }
 
   Future<EncryptedBoxWipeResult> _wipeUnguarded() async {
+    // Detach and close the active box before awaiting key deletion so no
+    // concurrent caller can touch the doomed handle mid-wipe.
+    final Box<String>? openBox = _box;
+    _box = null;
+    _keyMac = null;
+    if (openBox != null && openBox.isOpen) {
+      try {
+        await openBox.close();
+      } catch (_) {}
+    }
     try {
       await _initializeHive();
     } catch (_) {}

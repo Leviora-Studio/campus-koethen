@@ -83,6 +83,18 @@ class _CalendarHomeWidgetHostState extends ConsumerState<CalendarHomeWidgetHost>
       moodleSessionGenerationProvider,
       (int? _, int _) => _dropMoodleEntries(),
     );
+    // Turning off widget details while offline or while a source is loading
+    // must redact any persisted titles/locations on the home screen at once.
+    ref.listenManual<CalendarHomeWidgetSettings>(
+      calendarHomeWidgetSettingsProvider,
+      (CalendarHomeWidgetSettings? previous, CalendarHomeWidgetSettings next) {
+        if ((previous?.showDetails ?? false) &&
+            next.enabled &&
+            !next.showDetails) {
+          _redactDetails();
+        }
+      },
+    );
     final CalendarHomeWidgetGateway gateway = ref.read(
       calendarHomeWidgetGatewayProvider,
     );
@@ -185,6 +197,44 @@ class _CalendarHomeWidgetHostState extends ConsumerState<CalendarHomeWidgetHost>
     unawaited(_write(payload));
   }
 
+  void _redactDetails() {
+    final CalendarHomeWidgetPayload? last = _lastPayload;
+    if (last == null) {
+      // Cold start offline: the previous session may have persisted titles and
+      // locations on disk. An empty payload with showDetails=false clears them
+      // until the next full sync.
+      final CalendarHomeWidgetPayload empty = CalendarHomeWidgetPayload(
+        generatedAtMillis: DateTime.now().millisecondsSinceEpoch,
+        locale: _locale == 'en' ? 'en' : 'de',
+        showDetails: false,
+        events: const <CalendarHomeWidgetEvent>[],
+      );
+      _lastPayload = empty;
+      _lastSignature = _signatureOf(empty);
+      unawaited(_write(empty));
+      return;
+    }
+    if (!last.enabled || !last.showDetails) return;
+    final CalendarHomeWidgetPayload redacted = CalendarHomeWidgetPayload(
+      generatedAtMillis: DateTime.now().millisecondsSinceEpoch,
+      locale: last.locale,
+      showDetails: false,
+      events: last.events
+          .map(
+            (CalendarHomeWidgetEvent event) => CalendarHomeWidgetEvent(
+              id: event.id,
+              startMillis: event.startMillis,
+              endMillis: event.endMillis,
+              allDay: event.allDay,
+            ),
+          )
+          .toList(growable: false),
+    );
+    _lastPayload = redacted;
+    _lastSignature = _signatureOf(redacted);
+    unawaited(_write(redacted));
+  }
+
   static String _signatureOf(CalendarHomeWidgetPayload payload) =>
       jsonEncode(<String, Object?>{
         'locale': payload.locale,
@@ -211,7 +261,9 @@ class _CalendarHomeWidgetHostState extends ConsumerState<CalendarHomeWidgetHost>
       return widget.child;
     }
 
-    final CalendarData data = ref.watch(calendarListDataProvider(now));
+    final CalendarData data = ref.watch(
+      calendarHomeWidgetDataProvider(calendarDayKey(now)),
+    );
     if (calendarHomeWidgetMaySync(data)) {
       final CalendarHomeWidgetPayload payload = buildCalendarHomeWidgetPayload(
         entries: data.entries,

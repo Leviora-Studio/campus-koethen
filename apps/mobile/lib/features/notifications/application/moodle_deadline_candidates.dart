@@ -2,6 +2,7 @@
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:timezone/timezone.dart' as tz;
 
 import '../../../l10n/generated/app_localizations.dart';
 import '../../../core/locale/locale_providers.dart';
@@ -9,10 +10,12 @@ import '../../moodle/application/moodle_account_controller.dart';
 import '../../moodle/application/moodle_controller.dart';
 import '../../moodle/application/moodle_providers.dart';
 import '../../moodle/domain/moodle_deadline.dart';
+import '../domain/delivery_window.dart';
 import '../domain/notification_category.dart';
 import '../domain/notification_preferences.dart';
 import '../domain/notification_request.dart';
 import 'event_reminder_candidates.dart' show kNotificationTapSourceTimeout;
+import 'notification_providers.dart';
 import 'notification_settings_controller.dart';
 
 abstract interface class MoodleDeadlineReminderCopy {
@@ -34,13 +37,24 @@ List<NotificationRequest> moodleDeadlineRequests({
   required DateTime now,
   required Duration lead,
   required MoodleDeadlineReminderCopy copy,
+  tz.Location? location,
 }) {
   if (lead <= Duration.zero) return const <NotificationRequest>[];
+  final tz.Location? zone =
+      location ?? (now is tz.TZDateTime ? now.location : null);
   final List<NotificationRequest> requests = <NotificationRequest>[];
   for (final MoodleDeadline deadline in deadlines) {
     if (!deadline.dueAt.isAfter(now)) continue;
     final DateTime reminderAt = deadline.dueAt.subtract(lead);
-    if (!reminderAt.isAfter(now)) continue;
+    if (zone != null) {
+      final tz.TZDateTime delivered = DeliveryWindow.shiftIntoWindowBefore(
+        tz.TZDateTime.from(reminderAt, zone),
+        deadline.dueAt,
+      );
+      if (!delivered.isAfter(now)) continue;
+    } else if (!reminderAt.isAfter(now)) {
+      continue;
+    }
     requests.add(
       NotificationRequest(
         category: NotificationCategory.moodleDeadline,
@@ -116,6 +130,7 @@ final Provider<List<NotificationRequest>> moodleDeadlineCandidatesProvider =
         deadlines: deadlines,
         now: ref.watch(moodleClockProvider).now(),
         lead: Duration(minutes: preferences.moodleDeadlineLeadMinutes),
+        location: ref.watch(notificationLocationProvider).value,
         copy: LocalisedMoodleDeadlineReminderCopy(
           lookupAppLocalizations(ref.watch(activeLocaleProvider)),
         ),

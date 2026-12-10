@@ -17,6 +17,10 @@ import '../domain/notification_preferences.dart';
 /// installation, and there is nowhere else it could have been kept.
 class NotificationSettingsController extends Notifier<NotificationPreferences> {
   KeyValueStore get _store => ref.read(keyValueStoreProvider);
+  Future<void> _overrideWriteChain = Future<void>.value();
+
+  static bool isValidEventReminderOverrideId(String eventId) =>
+      eventId.isNotEmpty && eventId.length <= 220 && !eventId.contains('=');
 
   @override
   NotificationPreferences build() {
@@ -61,7 +65,7 @@ class NotificationSettingsController extends Notifier<NotificationPreferences> {
       if (separator <= 0 || separator == line.length - 1) continue;
       final String id = line.substring(0, separator);
       final int? minutes = int.tryParse(line.substring(separator + 1));
-      if (id.length > 220 ||
+      if (!isValidEventReminderOverrideId(id) ||
           minutes == null ||
           (minutes != -1 && !allowedEventReminderMinutes.contains(minutes))) {
         continue;
@@ -82,8 +86,12 @@ class NotificationSettingsController extends Notifier<NotificationPreferences> {
     );
   }
 
-  Future<void> setEventReminderOverride(String eventId, int? minutes) async {
-    if (eventId.isEmpty || eventId.length > 220 || eventId.contains('=')) {
+  Future<void> setEventReminderOverride(
+    String eventId,
+    int? minutes, {
+    Iterable<String> removeKeys = const <String>[],
+  }) {
+    if (!isValidEventReminderOverrideId(eventId)) {
       throw ArgumentError.value(eventId, 'eventId');
     }
     if (minutes != null &&
@@ -94,6 +102,9 @@ class NotificationSettingsController extends Notifier<NotificationPreferences> {
     final Map<String, int> next = <String, int>{
       ...state.eventReminderOverrides,
     };
+    for (final String legacyKey in removeKeys) {
+      if (legacyKey != eventId) next.remove(legacyKey);
+    }
     if (minutes == null) {
       next.remove(eventId);
     } else {
@@ -114,10 +125,14 @@ class NotificationSettingsController extends Notifier<NotificationPreferences> {
     final List<String> encoded = next.entries
         .map((entry) => '${entry.key}=${entry.value}')
         .toList(growable: false);
-    await _store.setStringList(
-      PreferenceKeys.notificationEventReminderOverrides,
-      encoded,
+    final Future<void> persisted = _overrideWriteChain.then(
+      (_) => _store.setStringList(
+        PreferenceKeys.notificationEventReminderOverrides,
+        encoded,
+      ),
     );
+    _overrideWriteChain = persisted.then<void>((_) {}, onError: (Object _) {});
+    return persisted;
   }
 
   static int _readDailySummaryMinutes(KeyValueStore store) {

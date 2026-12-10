@@ -207,7 +207,14 @@ class _WhenAndSource extends StatelessWidget {
     final DateTime? end = event.end;
     final DateTime? endDay = end == null
         ? null
-        : calendarDayOf(end, allDay: event.allDay);
+        : event.allDay
+        ? (end.isAfter(event.start)
+              ? calendarDayOf(
+                  end.subtract(const Duration(microseconds: 1)),
+                  allDay: true,
+                )
+              : startDay)
+        : calendarDayOf(end, allDay: false);
 
     final String when;
     if (event.allDay) {

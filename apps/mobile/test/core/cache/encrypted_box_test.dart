@@ -1,6 +1,7 @@
 // Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -186,6 +187,96 @@ void main() {
       expect(await store.read('k'), isNull);
       expect(await store.writeChecked('k', 'again'), isTrue);
     });
+
+    test('read and openChecked wait for an in-flight wipe instead of using the '
+        'already-open box fast path', () async {
+      final Completer<void> deleteGate = Completer<void>();
+      final _GatedDeleteStorage storage = _GatedDeleteStorage(deleteGate);
+      final EncryptedBox store = box(storage: storage);
+      expect(await store.writeChecked('k', 'secret-before-wipe'), isTrue);
+
+      // Start wiping while the box is already open, pausing inside delete().
+      final Future<EncryptedBoxWipeResult> wiping = store.wipeChecked();
+      await storage.deleteStarted.future;
+
+      // A concurrent read must NOT read the doomed open box via fast path.
+      final Future<String?> concurrentRead = store.read('k');
+      deleteGate.complete();
+
+      final EncryptedBoxWipeResult wiped = await wiping;
+      expect(wiped.isComplete, isTrue);
+      expect(await concurrentRead, isNull);
+    });
+
+    test(
+      'openChecked queued during wipeAndSeal waits for wipe before unsealing',
+      () async {
+        final Completer<void> deleteGate = Completer<void>();
+        final _GatedDeleteStorage storage = _GatedDeleteStorage(deleteGate);
+        final EncryptedBox store = box(storage: storage);
+        expect(await store.writeChecked('k', 'secret-before-wipe'), isTrue);
+
+        final Future<EncryptedBoxWipeResult> wiping = store.wipeAndSeal();
+        await storage.deleteStarted.future;
+
+        // Concurrent openChecked must wait until the wipe completes, never
+        // returning the doomed pre-wipe box immediately.
+        final Future<EncryptedBoxOpenResult> reopening = store.openChecked();
+        var reopenedEarly = false;
+        unawaited(reopening.then((_) => reopenedEarly = true));
+        await Future<void>.delayed(Duration.zero);
+        expect(reopenedEarly, isFalse);
+
+        deleteGate.complete();
+        expect((await wiping).isComplete, isTrue);
+        expect((await reopening).isOpen, isTrue);
+        expect(await store.read('k'), isNull);
+      },
+    );
+
+    test('openChecked arriving after a queued wipeAndSeal does not reuse an '
+        'in-flight pre-wipe unsealing open', () async {
+      final Completer<void> readGate = Completer<void>();
+      final _GatedReadStorage storage = _GatedReadStorage(readGate);
+      final EncryptedBox store = box(storage: storage);
+      expect((await store.wipeAndSeal()).isComplete, isTrue);
+
+      // O1 starts unsealing from sealed state and pauses inside storage.read().
+      storage.gateNextRead = true;
+      final Future<EncryptedBoxOpenResult> o1 = store.openChecked();
+      await storage.readStarted.future;
+
+      // While O1 is in flight, W2 queues wipeAndSeal(), then O3 requests openChecked().
+      var w2Done = false;
+      final Future<EncryptedBoxWipeResult> w2 = store.wipeAndSeal().then((r) {
+        w2Done = true;
+        return r;
+      });
+      var o3Done = false;
+      var w2DoneWhenO3Resolved = false;
+      final Future<EncryptedBoxOpenResult> o3 = store.openChecked().then((r) {
+        o3Done = true;
+        w2DoneWhenO3Resolved = w2Done;
+        return r;
+      });
+
+      readGate.complete();
+      await o1;
+      final EncryptedBoxWipeResult wipeResult = await w2;
+      final EncryptedBoxOpenResult o3Result = await o3;
+
+      expect(wipeResult.isComplete, isTrue);
+      expect(o3Done, isTrue);
+      expect(
+        w2DoneWhenO3Resolved,
+        isTrue,
+        reason: 'O3 must resolve only after W2 completes, not from O1',
+      );
+      expect(o3Result.isOpen, isTrue);
+      // After O3 resolves, the box must remain unsealed and usable.
+      expect(await store.writeChecked('after', 'relogin'), isTrue);
+      expect(await store.read('after'), 'relogin');
+    });
   });
 
   group('opaque Hive keys', () {
@@ -302,6 +393,54 @@ class _CountingStorage extends FlutterSecureStorage {
   }) async {
     await Future<void>.delayed(Duration.zero);
     values.remove(key);
+  }
+}
+
+class _GatedDeleteStorage extends _CountingStorage {
+  _GatedDeleteStorage(this.deleteGate);
+
+  final Completer<void> deleteGate;
+  final Completer<void> deleteStarted = Completer<void>();
+
+  @override
+  Future<void> delete({
+    required String key,
+    AppleOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    AppleOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async {
+    if (!deleteStarted.isCompleted) deleteStarted.complete();
+    await deleteGate.future;
+    values.remove(key);
+  }
+}
+
+class _GatedReadStorage extends _CountingStorage {
+  _GatedReadStorage(this.readGate);
+
+  final Completer<void> readGate;
+  final Completer<void> readStarted = Completer<void>();
+  bool gateNextRead = false;
+
+  @override
+  Future<String?> read({
+    required String key,
+    AppleOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    AppleOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async {
+    if (gateNextRead) {
+      gateNextRead = false;
+      if (!readStarted.isCompleted) readStarted.complete();
+      await readGate.future;
+    }
+    return super.read(key: key);
   }
 }
 

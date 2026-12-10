@@ -145,7 +145,11 @@ class EncryptedTimetableChangeStore {
           '${change.oldRooms.join(',')}|${change.newRooms.join(',')}';
       if (seen.add(key)) result.add(change);
     }
-    return result.reversed.take(_maxPending).toList(growable: false);
+    return result
+        .take(_maxPending)
+        .toList(growable: false)
+        .reversed
+        .toList(growable: false);
   }
 
   /// Retains the newest unread hints globally, not fifty per stored week.

@@ -8,6 +8,7 @@ import 'package:campus_koethen/core/prefs/key_value_store.dart';
 import 'package:campus_koethen/core/prefs/mail_list_density.dart';
 import 'package:campus_koethen/core/prefs/preference_keys.dart';
 import 'package:campus_koethen/core/prefs/settings_controller.dart';
+import 'package:campus_koethen/core/site/campus_site.dart';
 import 'package:campus_koethen/core/theme/appearance_preferences.dart';
 import 'package:campus_koethen/features/calendar/home_widget/calendar_home_widget_settings.dart';
 import 'package:material_ui/material_ui.dart' show ThemeMode;
@@ -259,6 +260,7 @@ void main() {
       await controller.setAccentScheme(AccentScheme.violet);
       await controller.setReducedMotion(true);
       await controller.setPreferredCanteen('mensa-koethen');
+      await controller.setCampusSite(CampusSite.dessau);
       await controller.setDefaultBuilding('ratke-gebaeude');
       await controller.setOnboardingCompleted(true);
 
@@ -270,6 +272,8 @@ void main() {
       expect(after.accentScheme, AccentScheme.pink);
       expect(after.reducedMotion, isFalse);
       expect(after.preferredCanteenSlug, isNull);
+      expect(after.campusSite, isNull);
+      expect(store.getString(PreferenceKeys.campusSite), isNull);
       expect(after.defaultBuildingKey, isNull);
       expect(after.mailExchangeCalendarEnabled, isFalse);
       expect(

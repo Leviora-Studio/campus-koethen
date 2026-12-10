@@ -12,6 +12,8 @@ import 'package:campus_koethen/features/notifications/domain/notification_reques
 import 'package:campus_koethen/features/notifications/domain/planned_notification.dart';
 import 'package:campus_koethen/l10n/l10n.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:timezone/data/latest_all.dart' as tz_data;
@@ -804,4 +806,148 @@ void main() {
       expect(de.title, 'Montag, 26. Oktober: Vorlesungsbeginn');
     });
   });
+
+  group(
+    'canonical per-event reminder overrides across live and saved forms',
+    () {
+      test('an override saved via savedEvent applies to its live publicCalendar and postEvent counterparts and vice versa', () {
+        final tz.TZDateTime now = at(berlin, 2026, 7, 1, 12);
+        final tz.TZDateTime start = at(berlin, 2026, 7, 22, 16);
+
+        final CalendarEntry liveCalendar = CalendarEntry(
+          id: 'publicCalendar:hsa:ev-42',
+          source: CalendarSource.publicCalendar,
+          title: 'Campus Sommerfest',
+          start: start,
+          calendarSlug: 'hsa',
+        );
+        final CalendarEntry savedCalendar = CalendarEntry(
+          id: 'savedEvent:calendar:ev-42',
+          source: CalendarSource.savedEvents,
+          title: 'Campus Sommerfest',
+          start: start,
+          calendarSlug: 'hsa',
+        );
+        final CalendarEntry livePost = CalendarEntry(
+          id: 'postEvent:sommerfest-2026',
+          source: CalendarSource.postEvent,
+          title: 'Campus Sommerfest',
+          start: start,
+        );
+        final CalendarEntry savedPost = CalendarEntry(
+          id: 'savedEvent:post:sommerfest-2026',
+          source: CalendarSource.savedEvents,
+          title: 'Campus Sommerfest',
+          start: start,
+        );
+
+        // 1. Canonical key mutes both live and saved representations.
+        expect(
+          eventReminderRequests(
+            entries: <CalendarEntry>[liveCalendar, savedCalendar],
+            now: now,
+            copy: const _TestCopy(),
+            overrides: const <String, int>{'calendar:ev-42': -1},
+          ),
+          isEmpty,
+        );
+        expect(
+          eventReminderRequests(
+            entries: <CalendarEntry>[livePost, savedPost],
+            now: now,
+            copy: const _TestCopy(),
+            overrides: const <String, int>{'post:sommerfest-2026': -1},
+          ),
+          isEmpty,
+        );
+
+        // 2. Legacy override stored under savedEvent:* still mutes the live entry.
+        expect(
+          eventReminderRequests(
+            entries: <CalendarEntry>[liveCalendar],
+            now: now,
+            copy: const _TestCopy(),
+            overrides: const <String, int>{'savedEvent:calendar:ev-42': -1},
+          ),
+          isEmpty,
+        );
+        expect(
+          eventReminderRequests(
+            entries: <CalendarEntry>[livePost],
+            now: now,
+            copy: const _TestCopy(),
+            overrides: const <String, int>{
+              'savedEvent:post:sommerfest-2026': -1,
+            },
+          ),
+          isEmpty,
+        );
+
+        // 3. F12: Legacy publicCalendar:<slug>:<id> override still applies when
+        // the saved entry has calendarSlug == null.
+        final CalendarEntry savedWithoutSlug = CalendarEntry(
+          id: 'savedEvent:calendar:ev-42',
+          source: CalendarSource.savedEvents,
+          title: 'Campus Sommerfest',
+          start: start,
+        );
+        expect(
+          eventReminderRequests(
+            entries: <CalendarEntry>[savedWithoutSlug],
+            now: now,
+            copy: const _TestCopy(),
+            overrides: const <String, int>{'publicCalendar:hsa:ev-42': -1},
+          ),
+          isEmpty,
+        );
+      });
+
+      test('calendarEntryForNotificationProvider resolves across saved and live ids (F11)', () {
+        final tz.TZDateTime start = at(berlin, 2026, 7, 22, 16);
+        final CalendarEntry liveCalendar = CalendarEntry(
+          id: 'publicCalendar:hsa:ev-42',
+          source: CalendarSource.publicCalendar,
+          title: 'Campus Sommerfest',
+          start: start,
+          calendarSlug: 'hsa',
+        );
+        final CalendarEntry savedPost = CalendarEntry(
+          id: 'savedEvent:post:sommerfest-2026',
+          source: CalendarSource.savedEvents,
+          title: 'Campus Sommerfest',
+          start: start,
+        );
+        final ProviderContainer container = ProviderContainer(
+          overrides: <Override>[
+            notificationEventEntriesProvider.overrideWithValue(<CalendarEntry>[
+              liveCalendar,
+              savedPost,
+            ]),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        expect(
+          container
+              .read(
+                calendarEntryForNotificationProvider(
+                  'savedEvent:calendar:ev-42',
+                ),
+              )
+              ?.id,
+          liveCalendar.id,
+        );
+        expect(
+          container
+              .read(
+                calendarEntryForNotificationProvider(
+                  'postEvent:sommerfest-2026',
+                ),
+              )
+              ?.id,
+          savedPost.id,
+        );
+      });
+    },
+  );
 }

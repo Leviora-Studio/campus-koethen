@@ -200,7 +200,14 @@ class _EventWhen extends StatelessWidget {
     final DateTime startDay = calendarDayOf(start, allDay: article.eventAllDay);
     final DateTime? endDay = end == null
         ? null
-        : calendarDayOf(end, allDay: article.eventAllDay);
+        : article.eventAllDay
+        ? (end.isAfter(start)
+              ? calendarDayOf(
+                  end.subtract(const Duration(microseconds: 1)),
+                  allDay: true,
+                )
+              : startDay)
+        : calendarDayOf(end, allDay: false);
     final String date = AppDateFormats.weekdayDate(startDay, locale);
 
     final String when;

@@ -9,6 +9,7 @@ import '../../../core/theme/app_dimensions.dart';
 import '../../../core/theme/app_metrics.dart';
 import '../../../l10n/l10n.dart';
 import '../../calendar/domain/calendar_entry.dart';
+import '../application/event_reminder_candidates.dart';
 import '../application/notification_settings_controller.dart';
 
 const int _useDefault = -2;
@@ -22,19 +23,37 @@ class EventReminderRuleTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final preferences = ref.watch(notificationSettingsProvider);
+    final String canonicalKey = eventReminderOverrideKey(entry);
+    final bool canPersist =
+        NotificationSettingsController.isValidEventReminderOverrideId(
+          canonicalKey,
+        );
     final int selected =
-        preferences.eventReminderOverrides[entry.id] ?? _useDefault;
+        eventReminderOverrideFor(preferences.eventReminderOverrides, entry) ??
+        _useDefault;
     return _ReminderDropdown(
       title: context.l10n.notificationEventRuleTitle,
       value: selected,
       includeDefault: true,
       defaultMinutes: preferences.eventReminderMinutes,
-      onChanged: (value) => ref
-          .read(notificationSettingsProvider.notifier)
-          .setEventReminderOverride(
-            entry.id,
-            value == _useDefault ? null : value,
-          ),
+      onChanged: !canPersist
+          ? null
+          : (value) {
+              final Map<String, int> currentOverrides = ref
+                  .read(notificationSettingsProvider)
+                  .eventReminderOverrides;
+              final List<String> legacyKeys = eventReminderMatchingLegacyKeys(
+                currentOverrides.keys,
+                entry,
+              ).toList(growable: false);
+              ref
+                  .read(notificationSettingsProvider.notifier)
+                  .setEventReminderOverride(
+                    canonicalKey,
+                    value == _useDefault ? null : value,
+                    removeKeys: legacyKeys,
+                  );
+            },
     );
   }
 }
@@ -72,7 +91,7 @@ class _ReminderDropdown extends StatelessWidget {
   final int value;
   final bool includeDefault;
   final int defaultMinutes;
-  final ValueChanged<int> onChanged;
+  final ValueChanged<int>? onChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -97,6 +116,7 @@ class _ReminderDropdown extends StatelessWidget {
                 Text(title, style: Theme.of(context).textTheme.titleMedium),
                 const SizedBox(height: AppSpacing.xs),
                 DropdownButtonFormField<int>(
+                  key: ValueKey<int>(value),
                   initialValue: value,
                   isExpanded: true,
                   decoration: InputDecoration(
@@ -125,9 +145,11 @@ class _ReminderDropdown extends StatelessWidget {
                         child: Text(reminderLeadLabel(l10n, minutes)),
                       ),
                   ],
-                  onChanged: (value) {
-                    if (value != null) onChanged(value);
-                  },
+                  onChanged: onChanged == null
+                      ? null
+                      : (value) {
+                          if (value != null) onChanged!(value);
+                        },
                 ),
               ],
             ),

@@ -526,6 +526,7 @@ class SettingsController extends Notifier<AppSettings> {
       PreferenceKeys.reducedMotion,
       PreferenceKeys.navigationTabs,
       PreferenceKeys.preferredCanteen,
+      PreferenceKeys.campusSite,
       PreferenceKeys.preferredTimetableGroup,
       PreferenceKeys.additionalTimetableGroups,
       PreferenceKeys.additionalTimetableModules,

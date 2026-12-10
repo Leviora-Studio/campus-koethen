@@ -1,13 +1,17 @@
 // Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
+import 'dart:async';
+
 import 'package:campus_koethen/core/prefs/key_value_store.dart';
 import 'package:campus_koethen/core/prefs/preference_keys.dart';
+import 'package:campus_koethen/features/calendar/domain/calendar_entry.dart';
 import 'package:campus_koethen/features/notifications/application/notification_providers.dart';
 import 'package:campus_koethen/features/notifications/application/notification_settings_controller.dart';
 import 'package:campus_koethen/features/notifications/domain/notification_category.dart';
 import 'package:campus_koethen/features/notifications/domain/notification_permission.dart';
 import 'package:campus_koethen/features/notifications/domain/notification_preferences.dart';
+import 'package:campus_koethen/features/notifications/presentation/event_reminder_rule_tile.dart';
 import 'package:campus_koethen/features/notifications/presentation/notification_settings_screen.dart';
 import 'package:campus_koethen/core/locale/locale_mode.dart';
 import 'package:campus_koethen/l10n/l10n.dart';
@@ -238,4 +242,167 @@ void main() {
     expect(find.text(de.notificationsMoodleLeadTitle), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'EventReminderRuleTile shares overrides between saved and live forms and resets legacy keys',
+    (WidgetTester tester) async {
+      final KeyValueStore store = InMemoryKeyValueStore(<String, Object>{
+        PreferenceKeys.notificationEventReminderOverrides: <String>[
+          'publicCalendar:hsa:ev-42=-1',
+        ],
+      });
+      final CalendarEntry savedEntry = CalendarEntry(
+        id: 'savedEvent:calendar:ev-42',
+        source: CalendarSource.savedEvents,
+        title: 'Demo Event',
+        start: DateTime.utc(2026, 7, 22, 16),
+        calendarSlug: 'hsa',
+      );
+      final CalendarEntry liveEntry = CalendarEntry(
+        id: 'publicCalendar:hsa:ev-42',
+        source: CalendarSource.publicCalendar,
+        title: 'Demo Event',
+        start: DateTime.utc(2026, 7, 22, 16),
+        calendarSlug: 'hsa',
+      );
+
+      // 1. Editing the saved entry writes under the canonical key `calendar:ev-42`.
+      final ProviderContainer container = await pumpScreen(
+        tester,
+        Scaffold(body: EventReminderRuleTile(entry: savedEntry)),
+        keyValueStore: store,
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byType(DropdownButtonFormField<int>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(de.notificationEventRuleOff).last);
+      await tester.pumpAndSettle();
+
+      expect(
+        container
+            .read(notificationSettingsProvider)
+            .eventReminderOverrides['calendar:ev-42'],
+        -1,
+      );
+
+      // 2. Opening the tile on the live entry sees Off and resetting to Default
+      // removes both the canonical and legacy keys.
+      await pumpScreen(
+        tester,
+        Scaffold(body: EventReminderRuleTile(entry: liveEntry)),
+        keyValueStore: store,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(de.notificationEventRuleOff), findsOneWidget);
+
+      await tester.tap(find.byType(DropdownButtonFormField<int>));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find
+            .text(
+              de.notificationEventRuleDefault(reminderLeadLabel(de, 24 * 60)),
+            )
+            .last,
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        store.getStringList(PreferenceKeys.notificationEventReminderOverrides),
+        isEmpty,
+      );
+    },
+  );
+
+  testWidgets(
+    'EventReminderRuleTile cleans legacy keys atomically even if unmounted mid-write or calendarSlug is null, and disables invalid keys (F9/F10/F12)',
+    (WidgetTester tester) async {
+      // 1. Legacy publicCalendar:<slug>:<id> key with savedEntry (calendarSlug == null)
+      // and widget unmounted before async store write completes.
+      final Completer<void> writeGate = Completer<void>();
+      final _GatedStringListStore store = _GatedStringListStore(
+        writeGate,
+        <String, Object>{
+          PreferenceKeys.notificationEventReminderOverrides: <String>[
+            'publicCalendar:hsa:ev-42=-1',
+          ],
+        },
+      );
+      final CalendarEntry savedWithoutSlug = CalendarEntry(
+        id: 'savedEvent:calendar:ev-42',
+        source: CalendarSource.savedEvents,
+        title: 'Demo Event',
+        start: DateTime.utc(2026, 7, 22, 16),
+      );
+
+      final ProviderContainer container = await pumpScreen(
+        tester,
+        Scaffold(body: EventReminderRuleTile(entry: savedWithoutSlug)),
+        keyValueStore: store,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(de.notificationEventRuleOff), findsOneWidget);
+
+      await tester.tap(find.byType(DropdownButtonFormField<int>));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find
+            .text(
+              de.notificationEventRuleDefault(reminderLeadLabel(de, 24 * 60)),
+            )
+            .last,
+      );
+      await tester.pump();
+
+      // Dismiss the widget immediately while the async write is still pending.
+      await tester.pumpWidget(const SizedBox.shrink());
+      writeGate.complete();
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(store.stringListWrites, 1);
+      expect(
+        store.getStringList(PreferenceKeys.notificationEventReminderOverrides),
+        isEmpty,
+      );
+      expect(
+        container.read(notificationSettingsProvider).eventReminderOverrides,
+        isEmpty,
+      );
+
+      // 2. Non-persistable key (contains `=` or >220 chars) disables the dropdown cleanly.
+      final CalendarEntry invalidKeyEntry = CalendarEntry(
+        id: 'publicCalendar:hsa:bad=key',
+        source: CalendarSource.publicCalendar,
+        title: 'Bad Key Event',
+        start: DateTime.utc(2026, 7, 22, 16),
+        calendarSlug: 'hsa',
+      );
+      await pumpScreen(
+        tester,
+        Scaffold(body: EventReminderRuleTile(entry: invalidKeyEntry)),
+        keyValueStore: InMemoryKeyValueStore(),
+      );
+      await tester.pumpAndSettle();
+
+      final DropdownButtonFormField<int> field = tester.widget(
+        find.byType(DropdownButtonFormField<int>),
+      );
+      expect(field.onChanged, isNull);
+    },
+  );
+}
+
+class _GatedStringListStore extends InMemoryKeyValueStore {
+  _GatedStringListStore(this._writeGate, [super.initial]);
+
+  final Completer<void> _writeGate;
+  int stringListWrites = 0;
+
+  @override
+  Future<void> setStringList(String key, List<String> value) async {
+    stringListWrites++;
+    await _writeGate.future;
+    await super.setStringList(key, value);
+  }
 }

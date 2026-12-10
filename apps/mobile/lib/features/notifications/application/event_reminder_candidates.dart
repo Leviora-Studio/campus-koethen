@@ -114,6 +114,81 @@ const Set<CalendarSource> kEventReminderSources = <CalendarSource>{
   CalendarSource.savedEvents,
 };
 
+/// Canonicalises any live or saved event reminder identifier
+/// (`publicCalendar:<slug>:<id>`, `postEvent:<slug>`,
+/// `savedEvent:calendar:<id>`, `savedEvent:post:<slug>`) to its shared
+/// `calendar:<id>` or `post:<slug>` key.
+String canonicalEventReminderId(String rawId, {String? calendarSlug}) {
+  const String savedPrefix = 'savedEvent:';
+  if (rawId.startsWith(savedPrefix)) {
+    final String ref = rawId.substring(savedPrefix.length);
+    if (ref.isNotEmpty) return ref;
+  }
+  const String postPrefix = 'postEvent:';
+  if (rawId.startsWith(postPrefix)) {
+    final String slug = rawId.substring(postPrefix.length);
+    if (slug.isNotEmpty) return 'post:$slug';
+  }
+  if (calendarSlug != null && calendarSlug.isNotEmpty) {
+    final String prefix = 'publicCalendar:$calendarSlug:';
+    if (rawId.startsWith(prefix)) {
+      final String eventId = rawId.substring(prefix.length);
+      if (eventId.isNotEmpty) return 'calendar:$eventId';
+    }
+  }
+  const String publicPrefix = 'publicCalendar:';
+  if (rawId.startsWith(publicPrefix)) {
+    final String rest = rawId.substring(publicPrefix.length);
+    final int sep = rest.indexOf(':');
+    if (sep > 0 && sep + 1 < rest.length) {
+      return 'calendar:${rest.substring(sep + 1)}';
+    }
+  }
+  return rawId;
+}
+
+/// Canonical per-event key shared between live (`publicCalendar:<slug>:<id>`,
+/// `postEvent:<slug>`) and saved (`savedEvent:calendar:<id>`,
+/// `savedEvent:post:<slug>`) representations of the same event.
+String eventReminderOverrideKey(CalendarEntry entry) =>
+    kEventReminderSources.contains(entry.source)
+    ? canonicalEventReminderId(entry.id, calendarSlug: entry.calendarSlug)
+    : entry.id;
+
+/// Returns every stored override key in [storedKeys] that refers to the same
+/// event as [entry] under a legacy source-specific format (including
+/// `publicCalendar:<slug>:<id>` even when [entry.calendarSlug] is `null`).
+Iterable<String> eventReminderMatchingLegacyKeys(
+  Iterable<String> storedKeys,
+  CalendarEntry entry,
+) {
+  final String canonical = eventReminderOverrideKey(entry);
+  return <String>{
+    for (final String key in storedKeys)
+      if (key != canonical &&
+          (key == entry.id || canonicalEventReminderId(key) == canonical))
+        key,
+  };
+}
+
+/// Reads the effective per-event override for [entry], preferring the canonical
+/// key and falling back to legacy live/saved keys.
+int? eventReminderOverrideFor(Map<String, int> overrides, CalendarEntry entry) {
+  final String canonical = eventReminderOverrideKey(entry);
+  final int? canonicalValue = overrides[canonical];
+  if (canonicalValue != null) return canonicalValue;
+  final int? directValue = overrides[entry.id];
+  if (directValue != null) return directValue;
+  for (final String legacyKey in eventReminderMatchingLegacyKeys(
+    overrides.keys,
+    entry,
+  )) {
+    final int? value = overrides[legacyKey];
+    if (value != null) return value;
+  }
+  return null;
+}
+
 /// Turns the in-scope calendar entries into one reminder request each.
 ///
 /// A pure function: no provider, no clock of its own, no platform. What it
@@ -150,7 +225,7 @@ List<NotificationRequest> eventReminderRequests({
     final tz.TZDateTime start = tz.TZDateTime.from(entry.start, location);
     if (!start.isAfter(now)) continue;
 
-    final int? overrideMinutes = overrides[entry.id];
+    final int? overrideMinutes = eventReminderOverrideFor(overrides, entry);
     if (overrideMinutes == -1) continue;
     final Duration lead = overrideMinutes == null
         ? defaultLead
@@ -267,10 +342,15 @@ final Provider<List<CalendarEntry>> notificationEventEntriesProvider =
 /// reminder was scheduled.
 final calendarEntryForNotificationProvider =
     Provider.family<CalendarEntry?, String>((Ref ref, String id) {
-      for (final CalendarEntry entry in ref.watch(
+      final List<CalendarEntry> entries = ref.watch(
         notificationEventEntriesProvider,
-      )) {
+      );
+      for (final CalendarEntry entry in entries) {
         if (entry.id == id) return entry;
+      }
+      final String canonical = canonicalEventReminderId(id);
+      for (final CalendarEntry entry in entries) {
+        if (eventReminderOverrideKey(entry) == canonical) return entry;
       }
       return null;
     });

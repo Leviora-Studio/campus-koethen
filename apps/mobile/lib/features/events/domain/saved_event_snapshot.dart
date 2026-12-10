@@ -133,16 +133,19 @@ class SavedEventSnapshot {
       return null;
     }
     final bool allDay = asBool(map['allDay']) ?? false;
+    final DateTime? end = asDateTime(map['end']);
     return SavedEventSnapshot(
       eventRef: eventRef,
       kind: kind,
       title: title,
-      // Bookmarks written before VF-N01 hold an all-day post start as the
-      // instant of local midnight; read them like a fresh API answer.
+      // Bookmarks written before VF-N01 hold an all-day post start/end as
+      // Berlin local timestamps; read them like a fresh API answer.
       start: allDay && kind == UnifiedEventKind.postEvent
           ? allDayPostStart(start)
           : start,
-      end: asDateTime(map['end']),
+      end: allDay && kind == UnifiedEventKind.postEvent && end != null
+          ? allDayPostEnd(end)
+          : end,
       allDay: allDay,
       channelSlug: asString(map['channelSlug']),
       calendarSlug: asString(map['calendarSlug']),

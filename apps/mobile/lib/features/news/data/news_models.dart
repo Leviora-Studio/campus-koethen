@@ -278,6 +278,7 @@ class NewsArticle {
     final String? sourceUrl = asString(map['sourceUrl']);
     final bool eventAllDay = asBool(map['eventAllDay']) ?? false;
     final DateTime? eventStart = asDateTime(map['eventStart']);
+    final DateTime? eventEnd = asDateTime(map['eventEnd']);
     return NewsArticle(
       slug: slug,
       title: title,
@@ -292,12 +293,12 @@ class NewsArticle {
       sourceName: asString(map['sourceName']),
       sourceUrl: SafeLinkLauncher.isAllowed(sourceUrl) ? sourceUrl : null,
       content: ContentBlock.parse(map['content']),
-      // `eventEnd` is deliberately left alone: its UTC date already is the
-      // last day for both an end at 23:59 and one at the following midnight.
       eventStart: eventAllDay && eventStart != null
           ? allDayPostStart(eventStart)
           : eventStart,
-      eventEnd: asDateTime(map['eventEnd']),
+      eventEnd: eventAllDay && eventEnd != null
+          ? allDayPostEnd(eventEnd)
+          : eventEnd,
       eventAllDay: eventAllDay,
       poll: PostPoll.fromJson(map['poll']),
     );

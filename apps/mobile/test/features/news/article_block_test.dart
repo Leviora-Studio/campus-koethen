@@ -232,6 +232,37 @@ void main() {
     expect(find.textContaining('All day'), findsOneWidget);
   });
 
+  testWidgets('treats exclusive all-day eventEnd as inclusive display end', (
+    WidgetTester tester,
+  ) async {
+    await _pumpCard(
+      tester,
+      _article(
+        eventStart: DateTime.utc(2026, 10, 8),
+        eventEnd: DateTime.utc(2026, 10, 9),
+        eventAllDay: true,
+      ),
+      locale: AppLocales.english,
+    );
+
+    expect(find.textContaining('October 8, 2026'), findsOneWidget);
+    expect(find.textContaining('October 9, 2026'), findsNothing);
+
+    await _pumpCard(
+      tester,
+      _article(
+        eventStart: DateTime.utc(2026, 10, 8),
+        eventEnd: DateTime.utc(2026, 10, 10),
+        eventAllDay: true,
+      ),
+      locale: AppLocales.english,
+    );
+
+    expect(find.textContaining('October 8, 2026'), findsOneWidget);
+    expect(find.textContaining('October 9, 2026'), findsOneWidget);
+    expect(find.textContaining('October 10, 2026'), findsNothing);
+  });
+
   testWidgets('omits the event line for ordinary news', (
     WidgetTester tester,
   ) async {

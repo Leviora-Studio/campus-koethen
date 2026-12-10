@@ -137,6 +137,38 @@ void main() {
       );
     });
 
+    test(
+      'honors max-age=0 and never lets max-age override no-cache/no-store',
+      () async {
+        for (final String header in <String>[
+          'max-age=0',
+          'no-cache, max-age=3600',
+          'no-store, max-age=3600',
+        ]) {
+          final _FakeMediaAdapter adapter = _FakeMediaAdapter(
+            (_) => _MediaReply(
+              statusCode: 200,
+              bytes: _onePixelPng,
+              headers: <String, List<String>>{
+                'content-type': <String>['image/png'],
+                'cache-control': <String>[header],
+              },
+            ),
+          );
+
+          final FileServiceResponse response = await service(adapter)
+              .get(validUrl);
+          final DateTime after = DateTime.now();
+
+          expect(
+            response.validTill.isAfter(after.add(const Duration(seconds: 1))),
+            isFalse,
+            reason: 'Cache-Control "$header" must expire immediately',
+          );
+        }
+      },
+    );
+
     test('forwards 304 Not Modified without requiring a body', () async {
       final _FakeMediaAdapter adapter = _FakeMediaAdapter(
         (_) => const _MediaReply(
