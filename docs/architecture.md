@@ -518,6 +518,12 @@ die Campus-API (außer zu diesem Gerät während der Entwicklung), die Exchange-
 Nextcloud, Talk, die Prüfungsportale, das Antragsportal und Mail. Die Tests dazu stehen in
 `apps/mobile/test/core/network/cleartext_refusal_test.dart` und den dort genannten Dateien.
 
+Die Android-Netzwerkkonfiguration der Release- und Profile-Builds
+(`apps/mobile/android/app/src/main/res/xml/network_security_config.xml`) liegt versioniert im
+Repository und erlaubt nur HTTPS gegen die Zertifizierungsstellen des Systems, ohne Ausnahme für
+einzelne Hosts. Nur die Debug-Variante erlaubt HTTP zu diesem Rechner (`localhost`, `127.0.0.1`,
+`10.0.2.2`). `apps/mobile/test/tool/android_network_security_config_test.dart` sichert beides ab.
+
 Der Mailcache nutzt `campus_mail_cache_secure_v2`; sein gerätegebundener Schlüssel
 `mail.cache.key.v2` liegt im Keychain/Keystore. Beim Upgrade wird der unverschlüsselte
 Testcache `campus_mail_cache_v1` ungeöffnet und idempotent entfernt, nicht inhaltlich migriert.

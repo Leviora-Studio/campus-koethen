@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Release and profile builds: HTTPS only, against the system's certificate
+  authorities, with no per-domain exception and no user-installed CAs.
+
+  Debug builds overlay src/debug/res/xml/network_security_config.xml, which
+  permits plain HTTP to this machine only. A development exception never goes
+  into this file; test/tool/android_network_security_config_test.dart keeps it
+  that way.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>
