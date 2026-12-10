@@ -2,7 +2,7 @@
 
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
 
-Monorepo für die **Campi Anhalt** App — News, Kalender, Mensapläne, Kontakte sowie direkt
+Monorepo für die **Campi Anhalt** App — News, Kalender, Mensapläne, Hochschulsport, Kontakte sowie direkt
 angebundene persönliche Dienste (Studenten-E-Mail, Notenspiegel, Moodle, Nextcloud, Community-Gruppen über Nextcloud Talk) für Studierende an den Standorten Köthen, Bernburg und Dessau.
 
 ---
@@ -30,6 +30,7 @@ Dieses Projekt verwendet **keine** Logos, Wappen, Markenassets oder Designsystem
 | Gruppenstundenplan (WebUntis, serverseitig schaltbar)                                                                                            | Persönlicher WebUntis-Login                                |
 | Öffentliche Google-Kalender (öffentlicher ICS-Feed)                                                                                              | Nicht freigegebene reale Gebäudepläne                      |
 | Mensapläne und lokaler NFC-Guthabencheck (Android/iOS)                                                                                           | Analytics, Tracking, Crash-Reporting                       |
+| Hochschulsport: Kurse aller Standorte mit nötiger Karte, Karten und Aktionen; Buchung per Link auf anny                                          | Buchen, Login bei anny, Termine und freie Plätze           |
 | Kontakte und Kontaktbereiche                                                                                                                     | Redis, SMTP                                                |
 | Studenten-E-Mail (IMAP/SMTP und optional lesender Exchange-Kalender, direkt vom Gerät)                                                           | Automatisches Deployment                                   |
 | Notenspiegel HISinOne und HIS-QIS, zusätzlich auf HISinOne: Bescheinigungen, Personen-/Kontaktdaten und Studiengangsübersicht (direkt vom Gerät) | Globale Volltextsuche                                      |
@@ -67,8 +68,10 @@ Flutter ──/v1──► Campus API (NestJS) ──► campus_app_* (PostgreSQ
                         │
                         ├──► meine-mensa.de (alle 2 Stunden)
                         ├──► WebUntis, öffentliche Ansicht (WEBUNTIS_ENABLED)
-                        └──► calendar.google.com, öffentlicher ICS-Feed
-                             (PUBLIC_CALENDAR_ENABLED)
+                        ├──► calendar.google.com, öffentlicher ICS-Feed
+                        │    (PUBLIC_CALENDAR_ENABLED)
+                        └──► b.anny.co, öffentliche Hochschulsport-Liste
+                             (alle 6 Stunden, SPORTS_ENABLED)
 ```
 
 **Pfad 2 — persönliche oder besonders sensible Dienste: direkt vom Gerät, bewusst am Backend vorbei**
