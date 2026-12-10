@@ -270,4 +270,133 @@ describe('editorial calendars', () => {
       code: 'UPSTREAM_UNAVAILABLE',
     });
   });
+
+  it('filters out all-day event posts that end before the requested campus days', async () => {
+    const { service, get, posts } = fixture();
+    get.mockImplementation(async (path: string) => ({
+      data: path.includes('calendar-entries') ? [] : [calendar],
+      meta: { pagination: { pageCount: 1 } },
+    }));
+    posts.getEvents.mockResolvedValue({
+      data: [
+        {
+          slug: 'previous-day-allday',
+          title: 'Previous day',
+          eventStart: '2026-11-15T00:00:00.000Z',
+          eventEnd: '2026-11-16T00:00:00.000Z',
+          eventAllDay: true,
+          primaryChannel: { slug: 'demo-channel' },
+          channels: [{ slug: 'demo-channel' }],
+          content: [],
+          heroImage: null,
+        },
+        {
+          slug: 'requested-day-allday',
+          title: 'Requested day',
+          eventStart: '2026-11-16T00:00:00.000Z',
+          eventEnd: '2026-11-17T00:00:00.000Z',
+          eventAllDay: true,
+          primaryChannel: { slug: 'demo-channel' },
+          channels: [{ slug: 'demo-channel' }],
+          content: [],
+          heroImage: null,
+        },
+      ],
+      pagination: { totalPages: 1 },
+      translationFallback: false,
+    } as never);
+
+    const result = await service.events(
+      ['demo'],
+      campusDayStart('2026-11-16'),
+      campusDayEnd('2026-11-17'),
+      locale,
+      true,
+    );
+
+    expect(result.events.map((event) => event.title)).toEqual(['Requested day']);
+  });
+
+  it('does not mark events as translationFallback because of an unrelated untranslated calendar', async () => {
+    const { service, get } = fixture();
+    const en = { requestedLocale: 'en' as const, resolvedLocale: 'en' as const };
+    const secondCalendar = { ...calendar, slug: 'untranslated', channel: null };
+    get.mockImplementation((async (path: string, query?: Record<string, unknown>) => {
+      if (path.includes('calendar-entries')) {
+        return {
+          data: [
+            query?.['locale'] === 'en'
+              ? { ...appointment, title: 'Demo appointment EN' }
+              : appointment,
+          ],
+          meta: { pagination: { pageCount: 1 } },
+        };
+      }
+      if (query?.['locale'] === 'en') {
+        return {
+          data: [{ slug: 'demo', name: 'Demo calendar EN' }],
+          meta: { pagination: { pageCount: 1 } },
+        };
+      }
+      return {
+        data: [calendar, secondCalendar],
+        meta: { pagination: { pageCount: 1 } },
+      };
+    }) as never);
+
+    const selectedTranslated = await service.events(
+      ['demo'],
+      new Date('2026-11-16'),
+      new Date('2026-11-17'),
+      en,
+    );
+    expect(selectedTranslated.translationFallback).toBe(false);
+
+    const selectedUntranslated = await service.events(
+      ['untranslated'],
+      new Date('2026-11-16'),
+      new Date('2026-11-17'),
+      en,
+    );
+    expect(selectedUntranslated.translationFallback).toBe(true);
+  });
+
+  it('loads English calendar-entry translations by slug without requiring a localized calendar relation', async () => {
+    const { service, get } = fixture();
+    const en = { requestedLocale: 'en' as const, resolvedLocale: 'en' as const };
+    get.mockImplementation((async (path: string, query?: Record<string, unknown>) => {
+      if (path.includes('calendar-entries')) {
+        if (query?.['locale'] === 'en') {
+          const filters = (query?.['filters'] ?? {}) as Record<string, unknown>;
+          // Strapi 5 drops en entries when filtering by a de-only calendar relation.
+          if ('calendar' in filters) {
+            return { data: [], meta: { pagination: { pageCount: 1 } } };
+          }
+          return {
+            data: [{ slug: appointment.slug, title: 'Demo appointment EN', links: [] }],
+            meta: { pagination: { pageCount: 1 } },
+          };
+        }
+        return { data: [appointment], meta: { pagination: { pageCount: 1 } } };
+      }
+      if (query?.['locale'] === 'en') {
+        return {
+          data: [{ slug: 'demo', name: 'Demo calendar EN' }],
+          meta: { pagination: { pageCount: 1 } },
+        };
+      }
+      return { data: [calendar], meta: { pagination: { pageCount: 1 } } };
+    }) as never);
+
+    const result = await service.events(
+      ['demo'],
+      new Date('2026-11-16'),
+      new Date('2026-11-17'),
+      en,
+    );
+
+    expect(result.events).toHaveLength(1);
+    expect(result.events[0]!.title).toBe('Demo appointment EN');
+    expect(result.translationFallback).toBe(false);
+  });
 });

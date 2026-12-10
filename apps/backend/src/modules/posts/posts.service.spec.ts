@@ -679,6 +679,27 @@ describe('PostsService', () => {
           { code: 'POST_NOT_FOUND' },
         );
       });
+
+      it('returns the English translation even when the en row lacks the localized channels relation', async () => {
+        const get = jest.fn(async (_path: string, query?: Record<string, unknown>) => {
+          const filters = (query?.['filters'] ?? {}) as Record<string, unknown>;
+          if (query?.['locale'] === 'en') {
+            // In Strapi 5, the en localization may not have the channels relation
+            // duplicated, so filtering en by channels returns [].
+            if ('channels' in filters) return { data: [] };
+            return {
+              data: [post('bilingual', { title: 'English Detail Title', channels: [] })],
+            };
+          }
+          return {
+            data: [post('bilingual', { title: 'Deutscher Titel', channels: [activeChannel] })],
+          };
+        });
+        const result = await new PostsService({ get } as never).getPostBySlug(en, 'bilingual');
+
+        expect(result.data.title).toBe('English Detail Title');
+        expect(result.translationFallback).toBe(false);
+      });
     });
 
     describe('GET /v1/posts/events', () => {

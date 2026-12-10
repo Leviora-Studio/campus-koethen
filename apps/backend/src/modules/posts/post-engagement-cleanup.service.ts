@@ -74,8 +74,8 @@ export class PostEngagementCleanupService {
 
   private async engagedSlugs(): Promise<Set<string>> {
     const [reactions, votes] = await Promise.all([
-      this.prisma.postReaction.findMany({ distinct: ['postSlug'], select: { postSlug: true } }),
-      this.prisma.postPollVote.findMany({ distinct: ['postSlug'], select: { postSlug: true } }),
+      this.prisma.postReaction.groupBy({ by: ['postSlug'], orderBy: { postSlug: 'asc' } }),
+      this.prisma.postPollVote.groupBy({ by: ['postSlug'], orderBy: { postSlug: 'asc' } }),
     ]);
     return new Set([...reactions, ...votes].map((row) => row.postSlug));
   }

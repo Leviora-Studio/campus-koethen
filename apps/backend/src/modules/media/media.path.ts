@@ -191,3 +191,46 @@ export function canonicalAttachmentType(value: string | null | undefined): strin
 export function isAllowedAttachmentType(value: string | null): boolean {
   return canonicalAttachmentType(value) !== null;
 }
+
+const ALLOWED_MEDIA_EXTENSIONS = new Set([
+  '.png',
+  '.jpg',
+  '.jpeg',
+  '.jpe',
+  '.webp',
+  '.gif',
+  '.avif',
+]);
+
+const ALLOWED_ATTACHMENT_EXTENSIONS = new Set([
+  ...ALLOWED_MEDIA_EXTENSIONS,
+  '.pdf',
+  '.txt',
+  '.ics',
+  '.csv',
+  '.zip',
+  '.doc',
+  '.xls',
+  '.ppt',
+  '.docx',
+  '.xlsx',
+  '.pptx',
+  '.odt',
+  '.ods',
+  '.odp',
+]);
+
+/**
+ * Fallback media-type guard for upstream `304 Not Modified` responses that omit
+ * `Content-Type` (RFC 9110 §15.4.5): prevents a cached attachment ETag (e.g. a
+ * PDF) or disallowed upload (e.g. an SVG) from revalidating via the inline
+ * image endpoint.
+ */
+export function hasAllowedMediaExtension(path: string, attachment: boolean): boolean {
+  const dot = path.lastIndexOf('.');
+  if (dot < 0) {
+    return false;
+  }
+  const ext = path.slice(dot).toLowerCase();
+  return attachment ? ALLOWED_ATTACHMENT_EXTENSIONS.has(ext) : ALLOWED_MEDIA_EXTENSIONS.has(ext);
+}

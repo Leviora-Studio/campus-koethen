@@ -3,7 +3,12 @@ import { BodyTooLargeError, readBoundedBytes, releaseBody } from '../../common/h
 import { ENV } from '../../config/app-config.module';
 import { Env } from '../../config/env.schema';
 import { parseIfNoneMatch } from './media.conditional';
-import { canonicalAttachmentType, canonicalMediaType, normaliseMediaPath } from './media.path';
+import {
+  canonicalAttachmentType,
+  canonicalMediaType,
+  hasAllowedMediaExtension,
+  normaliseMediaPath,
+} from './media.path';
 
 export interface MediaFile {
   kind: 'file';
@@ -98,20 +103,16 @@ export class MediaService {
     const validator = parseIfNoneMatch(options.ifNoneMatch);
     const attachment = options.attachment === true;
 
-    if (validator === null) {
-      const key = `${attachment ? 'file' : 'img'}:${safe}`;
-      const existing = this.inFlight.get(key);
-      if (existing) {
-        return existing;
-      }
-      const pending = this.fetchBounded(safe, null, attachment).finally(() => {
-        this.inFlight.delete(key);
-      });
-      this.inFlight.set(key, pending);
-      return pending;
+    const key = `${attachment ? 'file' : 'img'}:${safe}:${validator?.header ?? ''}`;
+    const existing = this.inFlight.get(key);
+    if (existing) {
+      return existing;
     }
-
-    return this.fetchBounded(safe, validator, attachment);
+    const pending = this.fetchBounded(safe, validator, attachment).finally(() => {
+      this.inFlight.delete(key);
+    });
+    this.inFlight.set(key, pending);
+    return pending;
   }
 
   private async fetchBounded(
@@ -154,6 +155,9 @@ export class MediaService {
             await releaseBody(response);
             throw new MediaError('unsupported');
           }
+        } else if (!hasAllowedMediaExtension(safe, attachment)) {
+          await releaseBody(response);
+          throw new MediaError('unsupported');
         }
         await releaseBody(response);
         // RFC 9110 §15.4.5 says a 304 SHOULD carry the validator. When it does

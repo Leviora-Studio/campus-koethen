@@ -245,7 +245,7 @@ export class TimetableService {
     const [lastSyncAt, periods] = await Promise.all([
       this.lastSuccessful('groups'),
       this.prisma.timetableContext.findMany({
-        where: { groups: { some: {} } },
+        where: { groups: { some: { group: { catalogVisible: true } } } },
         orderBy: { validFrom: 'desc' },
         take: 8,
         select: {
@@ -254,6 +254,7 @@ export class TimetableService {
           validFrom: true,
           validTo: true,
           groups: {
+            where: { group: { catalogVisible: true } },
             orderBy: { group: { shortName: 'asc' } },
             select: {
               group: {

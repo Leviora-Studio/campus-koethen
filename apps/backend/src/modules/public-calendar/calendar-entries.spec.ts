@@ -1,4 +1,9 @@
-import { calendarPeriod, mergeCalendarEntries, parseEditorialEntry } from './calendar-entries';
+import {
+  calendarPeriod,
+  mergeCalendarEntries,
+  overlapsCampusRange,
+  parseEditorialEntry,
+} from './calendar-entries';
 
 describe('editorial calendar entries', () => {
   const raw = {
@@ -113,5 +118,29 @@ describe('editorial calendar entries', () => {
     expect(entry.imageUrl).toBe('/v1/media/uploads/demo.png');
     expect(entry.attachments![0]!.url).toBe('/v1/media/files/demo.pdf');
     expect(entry).not.toHaveProperty('documentId');
+  });
+
+  it('includes a zero-duration timed event starting exactly at the range start', () => {
+    const from = new Date('2026-05-31T22:00:00.000Z'); // 2026-06-01 00:00 Berlin CEST
+    const to = new Date('2026-06-30T21:59:59.999Z');
+    expect(
+      overlapsCampusRange(
+        { start: from.toISOString(), end: from.toISOString(), allDay: false },
+        from,
+        to,
+      ),
+    ).toBe(true);
+    // A positive-duration event ending exactly at `from` remains excluded.
+    expect(
+      overlapsCampusRange(
+        {
+          start: new Date(from.getTime() - 3_600_000).toISOString(),
+          end: from.toISOString(),
+          allDay: false,
+        },
+        from,
+        to,
+      ),
+    ).toBe(false);
   });
 });

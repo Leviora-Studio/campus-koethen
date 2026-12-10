@@ -639,7 +639,8 @@ export class PostsService {
 
     // Same visibility rules as the feed: a slug alone must not reach a post
     // under embargo, a withdrawn one, or one whose channels are all switched
-    // off. Validity and channels are not localised, so both reads share them.
+    // off. Visibility is enforced on the canonical `de` read; the translated
+    // overlay is fetched by slug only because Strapi 5 relations are locale-scoped.
     const filters = {
       slug: { $eq: slug },
       channels: ACTIVE_CHANNEL_FILTER,
@@ -656,7 +657,7 @@ export class PostsService {
       }),
       needsTranslation
         ? this.fetch('/api/posts', {
-            filters,
+            filters: { slug: { $eq: slug } },
             populate,
             pagination: { pageSize: 1 },
             locale: locale.resolvedLocale,

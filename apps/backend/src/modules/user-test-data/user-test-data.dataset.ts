@@ -318,9 +318,9 @@ function buildCalendars(weekStart: Date, roomNumber: string): UserTestCalendar[]
           ? 'Ganztägig, keine regulären Lehrveranstaltungen.'
           : 'Letzter Tag der Rückmeldung.',
       location: null,
-      startsAt: toUtc(`${isoDate(addDays(weekStart, day))}T00:00:00`),
-      // All-day ends are EXCLUSIVE.
-      endsAt: toUtc(`${isoDate(addDays(weekStart, day + 1))}T00:00:00`),
+      startsAt: new Date(`${isoDate(addDays(weekStart, day))}T00:00:00.000Z`),
+      // All-day ends are EXCLUSIVE, stored at UTC midnight of the civil date.
+      endsAt: new Date(`${isoDate(addDays(weekStart, day + 1))}T00:00:00.000Z`),
       allDay: true,
       status: 'confirmed',
     });

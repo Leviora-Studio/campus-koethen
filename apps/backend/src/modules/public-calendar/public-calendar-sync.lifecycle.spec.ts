@@ -395,7 +395,10 @@ class FakeGoogle {
 }
 
 describe('PublicCalendarSyncService lifecycle', () => {
-  const env = validateEnv(process.env);
+  const env = validateEnv({
+    DATABASE_URL: 'postgresql://campus_app:test@localhost:5432/campus_app_test',
+    ...process.env,
+  });
   let store: InMemoryStore;
   let strapi: FakeStrapi;
   let google: FakeGoogle;

@@ -364,8 +364,13 @@ describe('TimetableService semester catalogues', () => {
     });
     expect(timetableContext.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { groups: { some: {} } },
+        where: { groups: { some: { group: { catalogVisible: true } } } },
         take: 8,
+        select: expect.objectContaining({
+          groups: expect.objectContaining({
+            where: { group: { catalogVisible: true } },
+          }),
+        }),
       }),
     );
   });

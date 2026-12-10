@@ -336,5 +336,52 @@ describe('MediaService', () => {
         etag: 'W/"pdf"',
       });
     });
+
+    it('coalesces concurrent conditional fetches that carry the same validator', async () => {
+      let calls = 0;
+      fetchMock = jest.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+        calls += 1;
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        return new Response(new Uint8Array([1, 2, 3]), {
+          status: 200,
+          headers: { 'content-type': 'image/png', etag: 'W/"current"' },
+        });
+      });
+
+      const service = new MediaService(env);
+      const results = await Promise.all([
+        service.fetch('/uploads/foto_5a141d3978.png', { ifNoneMatch: 'W/"stale"' }),
+        service.fetch('/uploads/foto_5a141d3978.png', { ifNoneMatch: 'W/"stale"' }),
+        service.fetch('/uploads/foto_5a141d3978.png', { ifNoneMatch: 'W/"stale"' }),
+      ]);
+
+      expect(calls).toBe(1);
+      expect(results).toHaveLength(3);
+      for (const r of results) {
+        expect(r).toMatchObject({ kind: 'file', contentType: 'image/png', etag: 'W/"current"' });
+      }
+    });
+
+    it('refuses a bare 304 without Content-Type when the file extension is not allowed for the route', async () => {
+      fetchMock = jest
+        .spyOn(globalThis, 'fetch')
+        .mockImplementation(
+          async () => new Response(null, { status: 304, headers: { etag: 'W/"pdf"' } }),
+        );
+
+      const service = new MediaService(env);
+      // PDF is allowed as attachment, never on the inline raster image route.
+      await expect(
+        service.fetch('/uploads/report_123.pdf', { ifNoneMatch: 'W/"pdf"' }),
+      ).rejects.toMatchObject({ kind: 'unsupported' });
+      // SVG is disallowed on both routes.
+      await expect(
+        service.fetch('/uploads/diagram_123.svg', { ifNoneMatch: 'W/"pdf"', attachment: true }),
+      ).rejects.toMatchObject({ kind: 'unsupported' });
+      // Attachment route still honours a bare 304 for an allowlisted PDF.
+      await expect(
+        service.fetch('/uploads/report_123.pdf', { ifNoneMatch: 'W/"pdf"', attachment: true }),
+      ).resolves.toEqual({ kind: 'not-modified', etag: 'W/"pdf"' });
+    });
   });
 });

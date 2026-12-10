@@ -1203,3 +1203,199 @@ describe('parseIcs — resource limits', () => {
     ).toThrow(IcsParseError);
   });
 });
+
+describe('parseIcs — malformed properties, inverted intervals, and RDATE-only series', () => {
+  it.each([
+    ['non-time DTEND', ['DTEND;VALUE=TEXT:not-a-date']],
+    ['non-duration DURATION', ['DURATION;VALUE=TEXT:not-a-duration']],
+    ['non-time EXDATE', ['RRULE:FREQ=DAILY;COUNT=2', 'EXDATE;VALUE=TEXT:bad']],
+    ['non-time RECURRENCE-ID', ['RECURRENCE-ID;VALUE=TEXT:bad']],
+  ])('classifies %s as IcsParseError(invalidCalendar)', (_label, extra) => {
+    let thrown: unknown;
+    try {
+      parseIcs(
+        ics([
+          ...VCAL_OPEN,
+          'BEGIN:VEVENT',
+          'UID:evt-malformed',
+          'DTSTAMP:20260301T120000Z',
+          'DTSTART:20260610T080000Z',
+          ...extra,
+          'SUMMARY:Fehlerhafter Termin',
+          'END:VEVENT',
+          ...VCAL_CLOSE,
+        ]),
+        baseOptions(),
+      );
+    } catch (error) {
+      thrown = error;
+    }
+
+    expect(thrown).toBeInstanceOf(IcsParseError);
+    expect((thrown as IcsParseError).kind).toBe('invalidCalendar');
+  });
+
+  it('skips an event whose DTEND precedes DTSTART while keeping zero-duration and valid events', () => {
+    const events = parseIcs(
+      ics([
+        ...VCAL_OPEN,
+        'BEGIN:VEVENT',
+        'UID:evt-inverted',
+        'DTSTAMP:20260301T120000Z',
+        'DTSTART:20260610T100000Z',
+        'DTEND:20260610T080000Z',
+        'SUMMARY:Rückwärts',
+        'END:VEVENT',
+        'BEGIN:VEVENT',
+        'UID:evt-instant',
+        'DTSTAMP:20260301T120000Z',
+        'DTSTART:20260610T120000Z',
+        'DTEND:20260610T120000Z',
+        'SUMMARY:Punkttermin',
+        'END:VEVENT',
+        ...VCAL_CLOSE,
+      ]),
+      baseOptions(),
+    );
+
+    expect(events.map((event) => event.uid)).toEqual(['evt-instant']);
+  });
+
+  it('includes DTSTART for an RDATE-only recurring event unless excluded by EXDATE', () => {
+    const events = parseIcs(
+      ics([
+        ...VCAL_OPEN,
+        'BEGIN:VEVENT',
+        'UID:evt-rdate-only',
+        'DTSTAMP:20260301T120000Z',
+        'DTSTART:20260601T080000Z',
+        'DTEND:20260601T090000Z',
+        'RDATE:20260608T080000Z,20260615T080000Z',
+        'SUMMARY:RDATE-Serie',
+        'END:VEVENT',
+        ...VCAL_CLOSE,
+      ]),
+      baseOptions({
+        windowStart: new Date('2026-06-01T00:00:00.000Z'),
+        windowEnd: new Date('2026-06-30T00:00:00.000Z'),
+      }),
+    );
+
+    expect(events.map((event) => event.start.toISOString())).toEqual([
+      '2026-06-01T08:00:00.000Z',
+      '2026-06-08T08:00:00.000Z',
+      '2026-06-15T08:00:00.000Z',
+    ]);
+
+    const excluded = parseIcs(
+      ics([
+        ...VCAL_OPEN,
+        'BEGIN:VEVENT',
+        'UID:evt-rdate-excluded',
+        'DTSTAMP:20260301T120000Z',
+        'DTSTART:20260601T080000Z',
+        'DTEND:20260601T090000Z',
+        'RDATE:20260608T080000Z',
+        'EXDATE:20260601T080000Z',
+        'SUMMARY:RDATE ohne DTSTART',
+        'END:VEVENT',
+        ...VCAL_CLOSE,
+      ]),
+      baseOptions({
+        windowStart: new Date('2026-06-01T00:00:00.000Z'),
+        windowEnd: new Date('2026-06-30T00:00:00.000Z'),
+      }),
+    );
+
+    expect(excluded.map((event) => event.start.toISOString())).toEqual([
+      '2026-06-08T08:00:00.000Z',
+    ]);
+  });
+
+  it('keeps valid mixed floating/UTC intervals and drops genuinely inverted ones', () => {
+    const valid = parseIcs(
+      ics([
+        ...VCAL_OPEN,
+        'BEGIN:VEVENT',
+        'UID:evt-mixed-valid',
+        'DTSTAMP:20260301T120000Z',
+        // 10:00 floating Europe/Berlin (CEST) = 08:00Z, ends 09:00Z (1h duration).
+        'DTSTART:20260720T100000',
+        'DTEND:20260720T090000Z',
+        'SUMMARY:Gemischt gültig',
+        'END:VEVENT',
+        ...VCAL_CLOSE,
+      ]),
+      baseOptions({
+        windowStart: new Date('2026-07-01T00:00:00.000Z'),
+        windowEnd: new Date('2026-07-31T00:00:00.000Z'),
+      }),
+    );
+    expect(valid).toHaveLength(1);
+    expect(valid[0]!.start.toISOString()).toBe('2026-07-20T08:00:00.000Z');
+    expect(valid[0]!.end.toISOString()).toBe('2026-07-20T09:00:00.000Z');
+
+    const inverted = parseIcs(
+      ics([
+        ...VCAL_OPEN,
+        'BEGIN:VEVENT',
+        'UID:evt-mixed-inverted',
+        'DTSTAMP:20260301T120000Z',
+        // Starts 10:00Z, ends 11:00 Berlin CEST = 09:00Z (inverted by 1 hour).
+        'DTSTART:20260720T100000Z',
+        'DTEND:20260720T110000',
+        'SUMMARY:Gemischt invertiert',
+        'END:VEVENT',
+        ...VCAL_CLOSE,
+      ]),
+      baseOptions({
+        windowStart: new Date('2026-07-01T00:00:00.000Z'),
+        windowEnd: new Date('2026-07-31T00:00:00.000Z'),
+      }),
+    );
+    expect(inverted).toHaveLength(0);
+  });
+
+  it('drops out-of-range or negative SEQUENCE values that exceed PostgreSQL INT4', () => {
+    const events = parseIcs(
+      ics([
+        ...VCAL_OPEN,
+        'BEGIN:VEVENT',
+        'UID:evt-seq-overflow',
+        'DTSTAMP:20260301T120000Z',
+        'DTSTART:20260720T080000Z',
+        'DTEND:20260720T090000Z',
+        'SEQUENCE:202612091200',
+        'SUMMARY:Timestamp-Sequenz',
+        'END:VEVENT',
+        'BEGIN:VEVENT',
+        'UID:evt-seq-negative',
+        'DTSTAMP:20260301T120000Z',
+        'DTSTART:20260720T100000Z',
+        'DTEND:20260720T110000Z',
+        'SEQUENCE:-5',
+        'SUMMARY:Negative Sequenz',
+        'END:VEVENT',
+        'BEGIN:VEVENT',
+        'UID:evt-seq-valid',
+        'DTSTAMP:20260301T120000Z',
+        'DTSTART:20260720T120000Z',
+        'DTEND:20260720T130000Z',
+        'SEQUENCE:4',
+        'SUMMARY:Gültige Sequenz',
+        'END:VEVENT',
+        ...VCAL_CLOSE,
+      ]),
+      baseOptions({
+        windowStart: new Date('2026-07-01T00:00:00.000Z'),
+        windowEnd: new Date('2026-07-31T00:00:00.000Z'),
+      }),
+    );
+
+    expect(events.map((e) => [e.uid, e.sequence])).toEqual([
+      ['evt-seq-overflow', null],
+      ['evt-seq-negative', null],
+      ['evt-seq-valid', 4],
+    ]);
+  });
+});

@@ -128,4 +128,10 @@ describe('deployment profiles', () => {
     expect(proxied).toBeGreaterThan(0);
     expect(pinned).toBe(proxied);
   });
+
+  it('vps compose respects an explicitly empty DOCS_ENABLED= instead of overriding it to true', () => {
+    const text = readFileSync(join(repositoryRoot, 'infrastructure/vps/compose.yaml'), 'utf8');
+    expect(text).toMatch(/^\s*DOCS_ENABLED:\s*'\$\{DOCS_ENABLED-true\}'$/m);
+    expect(text).not.toMatch(/^\s*DOCS_ENABLED:\s*'\$\{DOCS_ENABLED:-true\}'$/m);
+  });
 });

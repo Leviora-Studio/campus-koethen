@@ -185,7 +185,7 @@ export class EditorialCalendarService {
       string,
       { id: string; servable: boolean; description: boolean; location: boolean }
     >();
-    let translationFallback = false;
+    const fallbackSlugs = new Set<string>();
     const data: PublicCalendarDto[] = [];
     for (const entry of raw.entries) {
       const parsed = calendarSchema.safeParse(entry);
@@ -206,7 +206,7 @@ export class EditorialCalendarService {
           location: c.includeEventLocation,
         });
       const name = names.get(c.slug);
-      if (locale.resolvedLocale === 'en' && !name) translationFallback = true;
+      if (locale.resolvedLocale === 'en' && !name) fallbackSlugs.add(c.slug);
       data.push({
         id: computeEventKey(c.slug, 'calendar'),
         slug: c.slug,
@@ -222,7 +222,7 @@ export class EditorialCalendarService {
         location: mapLocationRef(c.location),
       });
     }
-    return { data, translationFallback, googleSources };
+    return { data, translationFallback: fallbackSlugs.size > 0, fallbackSlugs, googleSources };
   }
 
   async buildGoogleViewUrl(slugs: string[], locale: LocaleResolution) {
@@ -255,7 +255,7 @@ export class EditorialCalendarService {
       to,
       Object.fromEntries([...catalogue.googleSources].map(([slug, source]) => [slug, source.id])),
     );
-    let translationFallback = catalogue.translationFallback;
+    let translationFallback = selected.some((c) => catalogue.fallbackSlugs.has(c.slug));
     const entries: PublicCalendarEventDto[] = google.events
       .filter(
         (e) =>
@@ -296,17 +296,40 @@ export class EditorialCalendarService {
         { ...query, locale: 'de' },
         this.env.PUBLIC_CALENDAR_API_MAX_EVENTS + 1,
       );
-      const translated =
-        locale.resolvedLocale === 'en'
-          ? await this.read(
-              '/api/calendar-entries',
-              { ...query, locale: 'en' },
-              this.env.PUBLIC_CALENDAR_API_MAX_EVENTS + 1,
-            )
-          : { entries: [], truncated: false };
-      editorialTruncated = canonical.truncated || translated.truncated;
+      const translatedEntries: unknown[] = [];
+      let translatedTruncated = false;
+      if (locale.resolvedLocale === 'en') {
+        const canonicalSlugs = [
+          ...new Set(
+            canonical.entries
+              .map((raw) => z.object({ slug: z.string() }).safeParse(raw))
+              .filter((v): v is { success: true; data: { slug: string } } => v.success)
+              .map((v) => v.data.slug),
+          ),
+        ];
+        // Strapi 5 relations are locale-scoped, so filtering en entries by the
+        // calendar relation drops translations whenever the calendar itself has
+        // no en localization or the relation was not mirrored onto en.
+        const slugChunkSize = 100;
+        for (let i = 0; i < canonicalSlugs.length; i += slugChunkSize) {
+          const chunk = canonicalSlugs.slice(i, i + slugChunkSize);
+          const part = await this.read(
+            '/api/calendar-entries',
+            {
+              locale: 'en',
+              filters: { slug: { $in: chunk } },
+              fields: ['slug', 'title', 'description', 'location'],
+              populate: { links: true },
+            },
+            chunk.length + 1,
+          );
+          translatedEntries.push(...part.entries);
+          if (part.truncated) translatedTruncated = true;
+        }
+      }
+      editorialTruncated = canonical.truncated || translatedTruncated;
       const bySlug = new Map<string, Record<string, unknown>>();
-      for (const raw of translated.entries) {
+      for (const raw of translatedEntries) {
         const v = z.object({ slug: z.string() }).passthrough().safeParse(raw);
         if (v.success) bySlug.set(v.data.slug, v.data);
       }
@@ -369,7 +392,7 @@ export class EditorialCalendarService {
                 Date.parse(post.eventEnd) < Date.parse(post.eventStart)))
           )
             continue;
-          entries.push({
+          const entry: PublicCalendarEventDto = {
             id: computeEventKey(c.slug, `post:${post.slug}`),
             calendarId: c.id,
             calendarSlug: c.slug,
@@ -384,7 +407,9 @@ export class EditorialCalendarService {
             imageUrl: post.heroImage?.url ?? null,
             links: [],
             attachments: [],
-          });
+          };
+          if (!overlapsCampusRange(entry, from, to)) continue;
+          entries.push(entry);
           postEntriesAdded += 1;
         }
         if (page >= result.pagination.totalPages) break;

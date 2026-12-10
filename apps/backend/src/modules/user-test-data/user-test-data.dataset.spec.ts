@@ -92,9 +92,14 @@ describe('buildUserTestDataset', () => {
     expect(events.some((event) => event.status === 'cancelled')).toBe(true);
     expect(events.some((event) => event.location === null)).toBe(true);
 
-    // An all-day end is exclusive — the day after, at midnight.
-    const allDay = events.find((event) => event.allDay)!;
-    expect(allDay.endsAt.getTime() - allDay.startsAt.getTime()).toBe(24 * 60 * 60 * 1000);
+    // An all-day end is exclusive — the day after, at UTC midnight (matching schema.prisma).
+    const allDayEvents = events.filter((event) => event.allDay);
+    expect(allDayEvents.length).toBeGreaterThan(0);
+    for (const allDay of allDayEvents) {
+      expect(allDay.startsAt.toISOString()).toMatch(/T00:00:00\.000Z$/);
+      expect(allDay.endsAt.toISOString()).toMatch(/T00:00:00\.000Z$/);
+      expect(allDay.endsAt.getTime() - allDay.startsAt.getTime()).toBe(24 * 60 * 60 * 1000);
+    }
 
     // Every occurrence key is unique per calendar, or the upsert would collide.
     for (const calendar of calendars) {

@@ -154,7 +154,12 @@ export function overlapsCampusRange(
   to: Date,
 ): boolean {
   if (!entry.allDay) {
-    return Date.parse(entry.start) <= to.getTime() && Date.parse(entry.end) > from.getTime();
+    const startMs = Date.parse(entry.start);
+    const endMs = Date.parse(entry.end);
+    return (
+      startMs <= to.getTime() &&
+      (endMs > from.getTime() || (startMs === endMs && startMs >= from.getTime()))
+    );
   }
   const days = allDayMarkers(from, to);
   return (
