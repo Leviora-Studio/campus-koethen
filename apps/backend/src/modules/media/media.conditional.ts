@@ -63,3 +63,26 @@ export function parseIfNoneMatch(value: unknown): ClientValidator | null {
   }
   return { header: tags.join(', '), sole: tags.length === 1 ? (tags[0] as string) : null };
 }
+
+function weakOpaqueTag(tag: string): string | null {
+  const trimmed = tag.trim();
+  if (!ENTITY_TAG.test(trimmed)) {
+    return null;
+  }
+  return trimmed.startsWith('W/') ? trimmed.slice(2) : trimmed;
+}
+
+/**
+ * Weak ETag comparison per RFC 9110 §8.8.3.2 for `If-None-Match` evaluation
+ * against a coalesced upstream response.
+ */
+export function matchesIfNoneMatch(validator: ClientValidator, etag: string | null): boolean {
+  if (etag === null) {
+    return false;
+  }
+  const target = weakOpaqueTag(etag);
+  if (target === null) {
+    return false;
+  }
+  return validator.header.split(',').some((candidate) => weakOpaqueTag(candidate) === target);
+}

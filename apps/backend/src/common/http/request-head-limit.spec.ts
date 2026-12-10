@@ -81,4 +81,15 @@ describe('RequestHeadLimitedExpressAdapter', () => {
       expect(seconds * 1000).toBeLessThan(KEEP_ALIVE_TIMEOUT_MS);
     }
   });
+
+  it('sets headersTimeout above keepAliveTimeout and bounds requestTimeout against slowloris', () => {
+    const server = app.getHttpServer() as {
+      keepAliveTimeout: number;
+      headersTimeout: number;
+      requestTimeout: number;
+    };
+    expect(server.headersTimeout).toBeGreaterThan(server.keepAliveTimeout);
+    expect(server.requestTimeout).toBeGreaterThanOrEqual(server.headersTimeout);
+    expect(server.requestTimeout).toBeLessThanOrEqual(120_000);
+  });
 });

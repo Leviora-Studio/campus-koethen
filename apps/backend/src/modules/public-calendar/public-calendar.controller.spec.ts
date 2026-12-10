@@ -273,4 +273,14 @@ describe('PublicCalendarController date range', () => {
     await expect(controller.single(locale, 'a'.repeat(101), {})).rejects.toBeInstanceOf(ApiError);
     expect(getAggregatedEvents).not.toHaveBeenCalled();
   });
+
+  it('does not echo raw invalid calendar slugs in validation error details', async () => {
+    const { controller } = harness();
+    await expect(
+      controller.aggregated(locale, { calendar: 'BAD<script>alert(1)</script>' }),
+    ).rejects.toMatchObject({
+      code: 'VALIDATION_FAILED',
+      details: ['calendar: invalid slug'],
+    });
+  });
 });

@@ -2,7 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { BodyTooLargeError, readBoundedBytes, releaseBody } from '../../common/http/bounded-body';
 import { ENV } from '../../config/app-config.module';
 import { Env } from '../../config/env.schema';
-import { parseIfNoneMatch } from './media.conditional';
+import { matchesIfNoneMatch, parseIfNoneMatch } from './media.conditional';
 import {
   canonicalAttachmentType,
   canonicalMediaType,
@@ -70,7 +70,10 @@ export class MediaService {
    */
   static readonly maxConcurrentFetches = 16;
 
-  private readonly inFlight = new Map<string, Promise<MediaResult>>();
+  private readonly inFlight = new Map<
+    string,
+    { validatorHeader: string | null; promise: Promise<MediaResult> }
+  >();
   private activeFetches = 0;
 
   constructor(@Inject(ENV) private readonly env: Env) {
@@ -81,9 +84,10 @@ export class MediaService {
    * Fetches one image, revalidating instead of re-downloading when the client
    * already has a copy.
    *
-   * Unconditional requests for the same canonical path share a single in-flight
-   * upstream download so concurrent bursts do not buffer duplicate 12 MiB
-   * copies on the heap.
+   * Concurrent requests for the same canonical path share a single in-flight
+   * upstream download — even when callers send distinct `If-None-Match` tags —
+   * so bursts cannot bypass coalescing to buffer duplicate 12 MiB copies or
+   * exhaust the concurrency ceiling.
    */
   async fetch(
     path: string,
@@ -103,16 +107,61 @@ export class MediaService {
     const validator = parseIfNoneMatch(options.ifNoneMatch);
     const attachment = options.attachment === true;
 
-    const key = `${attachment ? 'file' : 'img'}:${safe}:${validator?.header ?? ''}`;
-    const existing = this.inFlight.get(key);
+    const assetKey = `${attachment ? 'file' : 'img'}:${safe}`;
+    const validatorHeader = validator?.header ?? null;
+    const existing = this.inFlight.get(assetKey);
     if (existing) {
-      return existing;
+      const result = await existing.promise;
+      if (existing.validatorHeader === validatorHeader) {
+        return result;
+      }
+      if (result.kind === 'file') {
+        if (validator !== null && matchesIfNoneMatch(validator, result.etag)) {
+          return { kind: 'not-modified', etag: result.etag ?? validator.sole };
+        }
+        return result;
+      }
+      if (validator !== null && matchesIfNoneMatch(validator, result.etag)) {
+        return { kind: 'not-modified', etag: result.etag ?? validator.sole };
+      }
+      return this.joinOrStartUnconditional(assetKey, safe, attachment, validator);
     }
     const pending = this.fetchBounded(safe, validator, attachment).finally(() => {
-      this.inFlight.delete(key);
+      if (this.inFlight.get(assetKey)?.promise === pending) {
+        this.inFlight.delete(assetKey);
+      }
     });
-    this.inFlight.set(key, pending);
+    this.inFlight.set(assetKey, { validatorHeader, promise: pending });
     return pending;
+  }
+
+  private async joinOrStartUnconditional(
+    assetKey: string,
+    safe: string,
+    attachment: boolean,
+    validator: ReturnType<typeof parseIfNoneMatch>,
+  ): Promise<MediaResult> {
+    const existing = this.inFlight.get(assetKey);
+    let pending: Promise<MediaResult>;
+    if (existing && existing.validatorHeader === null) {
+      pending = existing.promise;
+    } else {
+      pending = this.fetchBounded(safe, null, attachment).finally(() => {
+        if (this.inFlight.get(assetKey)?.promise === pending) {
+          this.inFlight.delete(assetKey);
+        }
+      });
+      this.inFlight.set(assetKey, { validatorHeader: null, promise: pending });
+    }
+    const result = await pending;
+    if (
+      result.kind === 'file' &&
+      validator !== null &&
+      matchesIfNoneMatch(validator, result.etag)
+    ) {
+      return { kind: 'not-modified', etag: result.etag ?? validator.sole };
+    }
+    return result;
   }
 
   private async fetchBounded(

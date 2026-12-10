@@ -7,7 +7,7 @@
 export const UNSAFE_URL_CHARS = /[\x00-\x1f\x7f-\x9f\u2028-\u202e\u2066-\u2069]/;
 
 const MAX_URL_LENGTH = 2048;
-const SAFE_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const SAFE_EMAIL = /^[a-zA-Z0-9.!#$&'*+/=?^_`{|}~-]+@[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+$/;
 const SAFE_TEL = /^\+?[0-9][0-9\-(). ]*$/;
 const ALLOWED_MAILTO_PARAMS = new Set(['subject', 'body', 'cc']);
 
@@ -60,7 +60,13 @@ export function safeHttpsUrl(value: unknown): string | null {
  * parameters (such as `attach` or `bcc`), control characters and BiDi overrides.
  */
 export function isSafeLinkUrl(value: unknown): value is string {
-  if (typeof value !== 'string' || value.length === 0 || UNSAFE_URL_CHARS.test(value)) {
+  if (
+    typeof value !== 'string' ||
+    value.length === 0 ||
+    value.length > MAX_URL_LENGTH ||
+    value.trim() !== value ||
+    UNSAFE_URL_CHARS.test(value)
+  ) {
     return false;
   }
   if (/^https:/i.test(value)) {

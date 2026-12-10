@@ -27,6 +27,9 @@ export function isSupportedLocale(value: string): value is Locale {
   return (SUPPORTED_LOCALES as readonly string[]).includes(value);
 }
 
+const MAX_ACCEPT_LANGUAGE_LENGTH = 512;
+const MAX_ACCEPT_LANGUAGE_ENTRIES = 32;
+
 /**
  * Picks the best supported locale from an `Accept-Language` header value.
  * Returns `null` when the header expresses no supported preference, so the
@@ -37,8 +40,13 @@ export function parseAcceptLanguage(header: string | undefined | null): Locale |
     return null;
   }
 
-  const candidates = header
-    .split(',')
+  const bounded =
+    header.length > MAX_ACCEPT_LANGUAGE_LENGTH
+      ? header.slice(0, MAX_ACCEPT_LANGUAGE_LENGTH)
+      : header;
+
+  const candidates = bounded
+    .split(',', MAX_ACCEPT_LANGUAGE_ENTRIES)
     .map((part) => {
       const [tagPart, ...params] = part.trim().split(';');
       const tag = (tagPart ?? '').trim().toLowerCase();

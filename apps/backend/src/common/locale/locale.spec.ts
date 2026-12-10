@@ -94,5 +94,10 @@ describe('locale contract', () => {
       expect(parseAcceptLanguage(';;;')).toBeNull();
       expect(parseAcceptLanguage('en;q=notanumber')).toBe('en');
     });
+
+    it('caps oversized Accept-Language headers instead of parsing thousands of entries', () => {
+      const oversized = `${'fr;q=0.1,'.repeat(2_000)}en;q=1.0`;
+      expect(parseAcceptLanguage(oversized)).toBeNull();
+    });
   });
 });

@@ -25,6 +25,18 @@ export const MAX_REQUEST_HEAD_BYTES = 32 * 1024;
 export const KEEP_ALIVE_TIMEOUT_MS = 65_000;
 
 /**
+ * Node requires `headersTimeout > keepAliveTimeout` to avoid a keep-alive race
+ * where idle sockets time out during header parsing.
+ */
+export const HEADERS_TIMEOUT_MS = 66_000;
+
+/**
+ * Bounds total request lifetime (down from Node's 5-minute default) against
+ * slow-header/slow-body exhaustion while staying above the edge's 60s media read timeout.
+ */
+export const REQUEST_TIMEOUT_MS = 66_000;
+
+/**
  * The Express adapter, with {@link MAX_REQUEST_HEAD_BYTES} as the server's
  * head limit and {@link KEEP_ALIVE_TIMEOUT_MS} for idle connections.
  */
@@ -36,7 +48,12 @@ export class RequestHeadLimitedExpressAdapter extends ExpressAdapter {
       return;
     }
     this.httpServer = createServer(
-      { maxHeaderSize: MAX_REQUEST_HEAD_BYTES, keepAliveTimeout: KEEP_ALIVE_TIMEOUT_MS },
+      {
+        maxHeaderSize: MAX_REQUEST_HEAD_BYTES,
+        keepAliveTimeout: KEEP_ALIVE_TIMEOUT_MS,
+        headersTimeout: HEADERS_TIMEOUT_MS,
+        requestTimeout: REQUEST_TIMEOUT_MS,
+      },
       this.getInstance(),
     );
   }

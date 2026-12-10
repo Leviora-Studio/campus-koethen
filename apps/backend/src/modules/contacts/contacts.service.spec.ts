@@ -947,4 +947,25 @@ describe('ContactsService', () => {
       expect(result.translationFallback).toBe(false);
     });
   });
+
+  describe('negative caching', () => {
+    it('caches missing contact area slugs briefly so repeated 404 probes do not amplify Strapi calls', async () => {
+      let calls = 0;
+      const client = makeClient(() => {
+        calls += 1;
+        return { data: [] };
+      });
+      const service = new ContactsService(client);
+
+      await expect(service.getArea(en, 'nonexistent-area')).rejects.toMatchObject({
+        code: 'CONTACT_AREA_NOT_FOUND',
+      });
+      await expect(service.getArea(en, 'nonexistent-area')).rejects.toMatchObject({
+        code: 'CONTACT_AREA_NOT_FOUND',
+      });
+
+      // Only the first request queries Strapi (de + en); the second is served from the negative cache.
+      expect(calls).toBe(2);
+    });
+  });
 });

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { safeHttpsUrl } from '../../common/validation/safe-url';
-import { isAllowedAttachmentType, isAllowedMediaType, publicMediaUrl } from '../media/media.path';
+import { canonicalAttachmentType, isAllowedMediaType, publicMediaUrl } from '../media/media.path';
 import { allDayMarkers, campusDayStart, campusToday } from '../../common/time/campus-date';
 import { computeEventKey } from './public-calendar.service';
 import { PublicCalendarEventDto } from './public-calendar.types';
@@ -75,12 +75,13 @@ export function parseEditorialEntry(
     links: v.links ?? [],
     attachments: (v.attachments ?? []).flatMap((file) => {
       const url = publicMediaUrl(file.url);
-      return url && isAllowedAttachmentType(file.mime ?? null)
+      const mimeType = canonicalAttachmentType(file.mime ?? null);
+      return url && mimeType
         ? [
             {
               url: url.replace('/media/uploads/', '/media/files/'),
               name: file.name ?? '',
-              mimeType: file.mime ?? 'application/octet-stream',
+              mimeType,
             },
           ]
         : [];

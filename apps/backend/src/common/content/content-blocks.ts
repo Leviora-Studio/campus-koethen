@@ -20,6 +20,7 @@ import { isSafeLinkUrl } from '../validation/safe-url';
 const MIN_HEADING_LEVEL = 1;
 const MAX_HEADING_LEVEL = 6;
 const DEFAULT_HEADING_LEVEL = 2;
+const MAX_INLINE_DEPTH = 8;
 
 export interface TextNode {
   type: 'text';
@@ -99,8 +100,8 @@ function sanitizeTextNode(node: Record<string, unknown>): TextNode | null {
  * Inline children. An unsafe link degrades to its plain text rather than
  * vanishing, so the reader never silently loses wording.
  */
-function sanitizeInline(children: unknown): InlineNode[] {
-  if (!Array.isArray(children)) {
+function sanitizeInline(children: unknown, depth = 0): InlineNode[] {
+  if (!Array.isArray(children) || depth > MAX_INLINE_DEPTH) {
     return [];
   }
 
@@ -111,7 +112,7 @@ function sanitizeInline(children: unknown): InlineNode[] {
     }
 
     if (child['type'] === 'link') {
-      const linkText = sanitizeInline(child['children']).filter(
+      const linkText = sanitizeInline(child['children'], depth + 1).filter(
         (node): node is TextNode => node.type === 'text',
       );
       if (isSafeLinkUrl(child['url'])) {

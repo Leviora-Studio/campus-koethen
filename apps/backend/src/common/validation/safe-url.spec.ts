@@ -54,5 +54,13 @@ describe('isSafeLinkUrl', () => {
     expect(isSafeLinkUrl('mailto:info@example.org?attach=/etc/passwd')).toBe(false);
     expect(isSafeLinkUrl('mailto:info@example.org?bcc=spy@evil.example')).toBe(false);
     expect(isSafeLinkUrl('mailto:info@example.org\r\nBcc:x@y.de')).toBe(false);
+    expect(isSafeLinkUrl(' mailto:info@example.org ')).toBe(false);
+    expect(isSafeLinkUrl(' tel:+493496670 ')).toBe(false);
+    expect(isSafeLinkUrl(`mailto:info@example.org?body=${'a'.repeat(3000)}`)).toBe(false);
+    expect(isSafeLinkUrl(`tel:+${'4'.repeat(3000)}`)).toBe(false);
+    expect(isSafeLinkUrl('mailto:info@example.org,victim@evil.example')).toBe(false);
+    expect(isSafeLinkUrl('mailto:info@example.org;victim@evil.example')).toBe(false);
+    expect(isSafeLinkUrl('mailto:info%2Cvictim@evil.example')).toBe(false);
+    expect(isSafeLinkUrl('mailto:<info@example.org>')).toBe(false);
   });
 });

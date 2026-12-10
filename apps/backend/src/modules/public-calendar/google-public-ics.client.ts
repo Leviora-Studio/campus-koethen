@@ -145,7 +145,10 @@ export class GooglePublicIcsClient {
       });
 
       const status = response.status;
-      if (status === 304) return { kind: 'notModified' };
+      if (status === 304) {
+        await releaseBody(response);
+        return { kind: 'notModified' };
+      }
       // `redirect: 'manual'` surfaces 3xx as an opaque-redirect (status 0) or a
       // 3xx status; either way we refuse it.
       if (status === 0 || (status >= 300 && status < 400)) {

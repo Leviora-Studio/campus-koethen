@@ -383,5 +383,36 @@ describe('MediaService', () => {
         service.fetch('/uploads/report_123.pdf', { ifNoneMatch: 'W/"pdf"', attachment: true }),
       ).resolves.toEqual({ kind: 'not-modified', etag: 'W/"pdf"' });
     });
+
+    it('coalesces concurrent fetches for the same asset even with distinct If-None-Match validators', async () => {
+      let calls = 0;
+      fetchMock = jest.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+        calls += 1;
+        await new Promise((resolve) => setTimeout(resolve, 25));
+        return new Response(new Uint8Array([9, 8, 7]), {
+          status: 200,
+          headers: { 'content-type': 'image/png', etag: 'W/"current"' },
+        });
+      });
+
+      const service = new MediaService(env);
+      // 20 concurrent requests (> maxConcurrentFetches=16) with distinct tags
+      // must share one upstream download rather than exhausting slots or heap.
+      const tags = Array.from({ length: 19 }, (_, i) => `"bogus-${i}"`).concat(['"current"']);
+      const results = await Promise.all(
+        tags.map((ifNoneMatch) => service.fetch('/uploads/banner_5a141d3978.png', { ifNoneMatch })),
+      );
+
+      expect(calls).toBe(1);
+      for (const result of results.slice(0, 19)) {
+        expect(result).toMatchObject({
+          kind: 'file',
+          contentType: 'image/png',
+          etag: 'W/"current"',
+        });
+      }
+      // Weak comparison per RFC 9110 §8.8.3.2 matches `"current"` against `W/"current"`.
+      expect(results[19]).toEqual({ kind: 'not-modified', etag: 'W/"current"' });
+    });
   });
 });

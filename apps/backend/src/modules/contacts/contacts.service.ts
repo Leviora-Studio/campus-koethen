@@ -300,6 +300,10 @@ export class ContactsService {
     droppedBlockTypes: string[];
   }>(AREAS_CACHE_TTL_MS);
 
+  // Short bounded negative cache for missing slugs so repeated 404 probes do
+  // not amplify live Strapi reads.
+  private readonly missingAreaCache = new TtlCache<true>(15_000, 128);
+
   constructor(private readonly strapi: StrapiClient) {}
 
   private async fetch(query: Record<string, unknown>): Promise<Raw[]> {
@@ -485,8 +489,18 @@ export class ContactsService {
     if (!isSlug(slug, MAX_AREA_SLUG_LENGTH)) {
       throw new ApiError('CONTACT_AREA_NOT_FOUND', locale.resolvedLocale);
     }
+    if (this.missingAreaCache.has(slug)) {
+      throw new ApiError('CONTACT_AREA_NOT_FOUND', locale.resolvedLocale);
+    }
     const key = `${locale.resolvedLocale}:${slug}`;
-    return this.areaDetailCache.getOrSet(key, () => this.fetchArea(locale, slug));
+    try {
+      return await this.areaDetailCache.getOrSet(key, () => this.fetchArea(locale, slug));
+    } catch (error) {
+      if (error instanceof ApiError && error.code === 'CONTACT_AREA_NOT_FOUND') {
+        this.missingAreaCache.set(slug, true);
+      }
+      throw error;
+    }
   }
 
   private async fetchArea(

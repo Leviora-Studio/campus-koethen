@@ -87,9 +87,7 @@ export class PublicCalendarController {
       }
       const s = v.trim();
       if (!isCalendarSlug(s)) {
-        throw new ApiError('VALIDATION_FAILED', locale, [
-          `calendar: invalid slug "${s.slice(0, 40)}"`,
-        ]);
+        throw new ApiError('VALIDATION_FAILED', locale, ['calendar: invalid slug']);
       }
       slugs.push(s);
     }

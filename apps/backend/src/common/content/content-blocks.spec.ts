@@ -141,6 +141,14 @@ describe('sanitizeBlocks', () => {
         { type: 'text', text: 'y' },
       ]);
     });
+
+    it('bounds nested link recursion instead of overflowing the call stack', () => {
+      let node: Record<string, unknown> = { type: 'text', text: 'deep' };
+      for (let i = 0; i < 15_000; i += 1) {
+        node = { type: 'link', url: 'https://example.org', children: [node] };
+      }
+      expect(() => sanitizeBlocks([{ type: 'paragraph', children: [node] }])).not.toThrow();
+    });
   });
 
   describe('images', () => {

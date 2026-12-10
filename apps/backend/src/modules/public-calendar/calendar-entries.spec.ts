@@ -110,13 +110,16 @@ describe('editorial calendar entries', () => {
         ...raw,
         documentId: 'internal',
         image: { url: '/uploads/demo.png' },
-        attachments: [{ url: '/uploads/demo.pdf', name: 'Demo PDF', mime: 'application/pdf' }],
+        attachments: [
+          { url: '/uploads/demo.pdf', name: 'Demo PDF', mime: 'APPLICATION/PDF; charset=utf-8' },
+        ],
       },
       'demo',
       'cal',
     )!;
     expect(entry.imageUrl).toBe('/v1/media/uploads/demo.png');
     expect(entry.attachments![0]!.url).toBe('/v1/media/files/demo.pdf');
+    expect(entry.attachments![0]!.mimeType).toBe('application/pdf');
     expect(entry).not.toHaveProperty('documentId');
   });
 

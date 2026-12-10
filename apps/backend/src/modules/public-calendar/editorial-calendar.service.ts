@@ -429,11 +429,18 @@ export class EditorialCalendarService {
   }
 }
 
-function plainText(value: unknown): string {
-  if (Array.isArray(value)) return value.map(plainText).filter(Boolean).join(' ');
+const MAX_PLAIN_TEXT_DEPTH = 16;
+
+function plainText(value: unknown, depth = 0): string {
+  if (depth > MAX_PLAIN_TEXT_DEPTH) return '';
+  if (Array.isArray(value))
+    return value
+      .map((item) => plainText(item, depth + 1))
+      .filter(Boolean)
+      .join(' ');
   if (value && typeof value === 'object') {
     const node = value as Record<string, unknown>;
-    return typeof node.text === 'string' ? node.text : plainText(node.children);
+    return typeof node.text === 'string' ? node.text : plainText(node.children, depth + 1);
   }
   return '';
 }
