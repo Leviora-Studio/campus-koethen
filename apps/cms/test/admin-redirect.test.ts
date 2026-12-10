@@ -23,6 +23,8 @@ test('admin login refuses external, backslash, encoded and malformed redirect ta
     '/%5cexample.invalid',
     '/\n/example.invalid',
     '%',
+    '/%252Fexample.invalid',
+    '/%255Cexample.invalid',
   ]) {
     assert.equal(
       safeAdminLoginSearch(`?redirectTo=${encodeURIComponent(target)}&demo=1`),
@@ -30,6 +32,17 @@ test('admin login refuses external, backslash, encoded and malformed redirect ta
       target,
     );
   }
+
+  // Multiple redirectTo query parameters must never let a second unsafe target slip past.
+  assert.equal(
+    safeAdminLoginSearch(
+      '?redirectTo=%2Fcontent-manager&redirectTo=https%3A%2F%2Fexample.invalid&demo=1',
+    ),
+    '?demo=1',
+  );
+  // Multi-encoded double-slash/backslash payloads must be stripped too.
+  assert.equal(safeAdminLoginSearch('?redirectTo=%2F%25252Fexample.invalid&demo=1'), '?demo=1');
+  assert.equal(safeAdminLoginSearch('?redirectTo=%2F%25255Cexample.invalid&demo=1'), '?demo=1');
 });
 
 test('the admin bootstrap removes unsafe redirects before mounting the login screen', () => {

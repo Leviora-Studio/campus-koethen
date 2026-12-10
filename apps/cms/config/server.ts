@@ -46,6 +46,11 @@ const config = ({ env }: Core.Config.Shared.ConfigParams): Core.Config.Server =>
         // default closes them after 5 s, and the edge then answers 502 for a
         // request it sent down a connection that was just being closed.
         keepAliveTimeout: 65_000,
+        // Node requires headersTimeout > keepAliveTimeout to avoid keep-alive races.
+        headersTimeout: 66_000,
+        // Bound full request lifetime to match nginx's 120 s upload read timeout
+        // instead of Node's 5-minute default.
+        requestTimeout: 120_000,
       },
     },
     webhooks: {

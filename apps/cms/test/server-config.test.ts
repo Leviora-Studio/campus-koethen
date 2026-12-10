@@ -81,3 +81,11 @@ test('Strapi keeps an idle connection longer than the edge does', () => {
     assert.ok(seconds * 1000 < keepAliveMs, `${seconds}s at the edge, ${keepAliveMs} ms here`);
   }
 });
+
+test('Strapi sets headersTimeout above keepAliveTimeout and bounds requestTimeout', () => {
+  const options = load({}).http?.serverOptions as
+    { keepAliveTimeout?: number; headersTimeout?: number; requestTimeout?: number } | undefined;
+  assert.ok((options?.headersTimeout ?? 0) > (options?.keepAliveTimeout ?? 0));
+  assert.ok((options?.requestTimeout ?? 0) >= (options?.headersTimeout ?? 0));
+  assert.ok((options?.requestTimeout ?? Infinity) <= 120_000);
+});

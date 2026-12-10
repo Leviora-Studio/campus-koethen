@@ -209,12 +209,48 @@ test('is registered immediately before strapi::body with bounded formidable fiel
 
   const body = list.find((item) => typeof item === 'object' && item.name === 'strapi::body');
   assert.ok(body && typeof body === 'object');
-  const formidable = (
-    body.config as {
-      formidable?: { maxFields?: number; maxFieldsSize?: number; filter?: unknown };
-    }
-  ).formidable;
-  assert.ok((formidable?.maxFields ?? Infinity) <= 100);
-  assert.ok((formidable?.maxFieldsSize ?? Infinity) <= 512 * 1024);
-  assert.equal(typeof formidable?.filter, 'function');
+  const cfg = body.config as {
+    jsonLimit?: string | number;
+    formLimit?: string | number;
+    textLimit?: string | number;
+    formidable?: {
+      maxFields?: number;
+      maxFieldsSize?: number;
+      allowEmptyFiles?: boolean;
+      filter?: unknown;
+      onFileBegin?: (
+        this: { openedFiles: unknown[]; _error: (err: Error) => void },
+        name: string,
+        file: { open: () => void; destroy: () => void },
+      ) => void;
+    };
+  };
+  assert.equal(cfg.jsonLimit, '512kb');
+  assert.equal(cfg.formLimit, '56kb');
+  assert.equal(cfg.textLimit, '56kb');
+  assert.ok((cfg.formidable?.maxFields ?? Infinity) <= 100);
+  assert.ok((cfg.formidable?.maxFieldsSize ?? Infinity) <= 512 * 1024);
+  assert.equal(cfg.formidable?.allowEmptyFiles, false);
+  assert.equal(typeof cfg.formidable?.filter, 'function');
+  assert.equal(typeof cfg.formidable?.onFileBegin, 'function');
+
+  // Calling onFileBegin beyond the per-request file cap aborts with 413 without opening the file.
+  let seenError: unknown = null;
+  let openedExcess = false;
+  const fakeForm = {
+    openedFiles: Array.from({ length: 10 }, () => ({})),
+    _error(err: Error) {
+      seenError = err;
+    },
+  };
+  const excessFile = {
+    open() {
+      openedExcess = true;
+    },
+    destroy() {},
+  };
+  cfg.formidable!.onFileBegin!.call(fakeForm, 'files', excessFile);
+  excessFile.open();
+  assert.equal(openedExcess, false);
+  assert.ok(seenError instanceof Error);
 });

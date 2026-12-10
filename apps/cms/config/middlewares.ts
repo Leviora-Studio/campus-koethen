@@ -1,6 +1,33 @@
 import type { Core } from '@strapi/strapi';
+import { errors } from '@strapi/utils';
 import { corsOrigins } from '../src/security/cors-origins';
 import { UPLOAD_SIZE_LIMIT_BYTES, validatedUploadSizeLimit } from './plugins';
+
+/** Hard ceiling on file parts per multipart upload request (prevents /tmp inode/FD exhaustion). */
+const MAX_UPLOAD_FILES = 10;
+
+interface FormidableFormLike {
+  openedFiles?: unknown[];
+  _error?: (err: Error) => void;
+}
+
+interface FormidableFileLike {
+  open: () => void;
+  destroy: () => void;
+}
+
+function enforceMaxUploadFiles(
+  this: FormidableFormLike,
+  _name: string,
+  file: FormidableFileLike,
+): void {
+  if ((this.openedFiles?.length ?? 0) >= MAX_UPLOAD_FILES) {
+    // Prevent formidable from opening an extra stream right after emitting `fileBegin`.
+    file.open = () => {};
+    file.destroy = () => {};
+    this._error?.(new errors.PayloadTooLargeError(`Too many files (max ${MAX_UPLOAD_FILES})`));
+  }
+}
 
 /**
  * `strapi::cors` is configured explicitly rather than listed by name.
@@ -20,7 +47,25 @@ import { UPLOAD_SIZE_LIMIT_BYTES, validatedUploadSizeLimit } from './plugins';
 const config = ({ env }: Core.Config.Shared.ConfigParams): Core.Config.Middlewares => [
   'strapi::errors',
   'global::security-response',
-  'strapi::security',
+  {
+    name: 'strapi::security',
+    // String directives override Strapi's defaults cleanly; arrays would be
+    // index-merged by Lodash `defaultsDeep` and silently re-add `https:` and
+    // `https://market-assets.strapi.io`.
+    config: {
+      contentSecurityPolicy: {
+        useDefaults: true,
+        directives: {
+          'connect-src': "'self'",
+          'img-src': "'self' data: blob:",
+          'media-src': "'self' data: blob:",
+          'font-src': ["'self'", 'data:'],
+          'style-src': ["'self'", "'unsafe-inline'"],
+          upgradeInsecureRequests: null,
+        },
+      },
+    },
+  },
   {
     name: 'strapi::cors',
     config: {
@@ -48,17 +93,22 @@ const config = ({ env }: Core.Config.Shared.ConfigParams): Core.Config.Middlewar
   'global::multipart-guard',
   {
     name: 'strapi::body',
-    // Formidable's default allows 200 MiB and 20 MiB of text fields. Restrict
-    // both file and field budgets tightly, and only accept file parts named
-    // `files` (Strapi's own upload field) so stray fields never touch /tmp.
+    // Formidable's default allows 200 MiB, 20 MiB of text fields, empty files,
+    // and unlimited file parts. Restrict all body, field, and file budgets
+    // tightly and only accept file parts named `files` (Strapi's upload field).
     config: {
+      jsonLimit: '512kb',
+      formLimit: '56kb',
+      textLimit: '56kb',
       formidable: {
         maxFileSize: validatedUploadSizeLimit(
           env.int('UPLOAD_SIZE_LIMIT_BYTES', UPLOAD_SIZE_LIMIT_BYTES),
         ),
         maxFields: 50,
         maxFieldsSize: 256 * 1024,
+        allowEmptyFiles: false,
         filter: ({ name }: { name?: string | null }) => name === 'files',
+        onFileBegin: enforceMaxUploadFiles,
       },
     },
   },

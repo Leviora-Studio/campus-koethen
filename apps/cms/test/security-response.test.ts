@@ -146,7 +146,37 @@ test('blocks the Strapi upload-from-urls SSRF endpoint before routing', async ()
     });
     assert.equal(calledNext, false, path);
     assert.equal(ctx.status, 404, path);
+    assert.equal(ctx.responseHeaders['x-content-type-options'], 'nosniff', path);
+    assert.equal(ctx.responseHeaders['referrer-policy'], 'no-referrer', path);
+    assert.equal(
+      ctx.responseHeaders['content-security-policy'],
+      "default-src 'none'; frame-ancestors 'none'",
+      path,
+    );
   }
+});
+
+test('marks /api/* responses as no-store and tightens strapi::security CSP directives', async () => {
+  const apiCtx = mockCtx('/api/posts');
+  await guard(apiCtx, async () => {});
+  assert.equal(apiCtx.responseHeaders['cache-control'], 'no-store');
+
+  const security = middlewares({ env }).find(
+    (item) => typeof item === 'object' && item.name === 'strapi::security',
+  );
+  assert.ok(
+    security && typeof security === 'object',
+    'strapi::security must be explicitly configured',
+  );
+  const directives = (
+    security.config as {
+      contentSecurityPolicy?: { directives?: Record<string, string | string[] | null> };
+    }
+  ).contentSecurityPolicy?.directives;
+  assert.equal(directives?.['connect-src'], "'self'");
+  assert.equal(directives?.['img-src'], "'self' data: blob:");
+  assert.deepEqual(directives?.['font-src'], ["'self'", 'data:']);
+  assert.deepEqual(directives?.['style-src'], ["'self'", "'unsafe-inline'"]);
 });
 
 test('re-tightens CSP on every /documentation prefix path so Strapi default relaxation never applies', async () => {

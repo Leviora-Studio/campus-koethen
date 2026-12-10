@@ -96,6 +96,20 @@ const securityResponse = () => async (ctx: SecurityContext, next: () => Promise<
     const targetsDocumentation =
       rawLower.startsWith('/documentation') ||
       (normalized !== null && normalized.startsWith('/documentation'));
+    const targetsApi =
+      rawLower === '/api' ||
+      rawLower.startsWith('/api/') ||
+      (normalized !== null && (normalized === '/api' || normalized.startsWith('/api/')));
+
+    if (isObfuscatedUploadPath || isBlockedSsrfRoute) {
+      // Early returns bypass `strapi::security`, so emit the baseline defense-in-depth headers here.
+      ctx.set('X-Content-Type-Options', 'nosniff');
+      ctx.set('X-Frame-Options', 'SAMEORIGIN');
+      ctx.set('Referrer-Policy', 'no-referrer');
+      if (!targetsUploads) {
+        ctx.set('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'");
+      }
+    }
 
     if (targetsUploads) {
       ctx.set('Content-Security-Policy', "default-src 'none'; sandbox; frame-ancestors 'none'");
@@ -110,6 +124,10 @@ const securityResponse = () => async (ctx: SecurityContext, next: () => Promise<
       }
     } else if (targetsDocumentation) {
       ctx.set('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'");
+    }
+
+    if (targetsApi) {
+      ctx.set('Cache-Control', 'no-store');
     }
   }
 };
