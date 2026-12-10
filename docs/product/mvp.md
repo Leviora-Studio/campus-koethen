@@ -42,7 +42,7 @@ Seiten der App.
 
 ## 2. Zielgruppe und Nutzen
 
-Studierende am Campus Köthen erhalten in einer App:
+Studierende an den Standorten Köthen, Bernburg und Dessau erhalten mit Campi Anhalt in einer App:
 
 1. **News** aus mehreren, frei wählbaren redaktionellen Kanälen.
 2. **Kalender**, der Stundenplan, öffentliche Campus-Kalender und Moodle-Deadlines in einer

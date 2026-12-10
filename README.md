@@ -3,7 +3,7 @@
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
 
 Monorepo für die **Campi Anhalt** App — News, Kalender, Mensapläne, Kontakte sowie direkt
-angebundene persönliche Dienste (Studenten-E-Mail, Notenspiegel, Moodle, Nextcloud, Community-Gruppen über Nextcloud Talk) für den Campus Köthen.
+angebundene persönliche Dienste (Studenten-E-Mail, Notenspiegel, Moodle, Nextcloud, Community-Gruppen über Nextcloud Talk) für Studierende an den Standorten Köthen, Bernburg und Dessau.
 
 ---
 
@@ -21,11 +21,7 @@ Dieses Projekt verwendet **keine** Logos, Wappen, Markenassets oder Designsystem
 
 ---
 
-## Status
-
-**MVP in Entwicklung.** Es gibt noch kein öffentliches Deployment.
-
-## Umfang des MVP
+## Funktionsumfang
 
 | Enthalten                                                                                                                                        | Nicht enthalten                                            |
 | ------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------- |
@@ -37,8 +33,8 @@ Dieses Projekt verwendet **keine** Logos, Wappen, Markenassets oder Designsystem
 | Kontakte und Kontaktbereiche                                                                                                                     | Redis, SMTP                                                |
 | Studenten-E-Mail (IMAP/SMTP und optional lesender Exchange-Kalender, direkt vom Gerät)                                                           | Automatisches Deployment                                   |
 | Notenspiegel HISinOne und HIS-QIS, zusätzlich auf HISinOne: Bescheinigungen, Personen-/Kontaktdaten und Studiengangsübersicht (direkt vom Gerät) | Globale Volltextsuche                                      |
-| Moodle: Kurse, Materialien, Aufgaben, Ankündigungen                                                                                              | Schreibzugriffe auf Moodle                                 |
-| Nextcloud-Dateiexplorer: Browser-Login, Ordner, Download, Upload, Löschen und nur lesbare öffentliche Freigabelinks                              | Umbenennen, Verschieben oder Hintergrund-Sync in Nextcloud |
+| Moodle: Kurse, Materialien, Aufgaben, Ankündigungen                                                                                              | Schreibzugriffe auf Moodle außer Forenantworten            |
+| Nextcloud-Dateiexplorer: Browser-Login, Ordner, Download, Upload und Löschen                                                                     | Umbenennen, Verschieben oder Hintergrund-Sync in Nextcloud |
 | Community-Gruppen über Nextcloud Talk: Verzeichnis, Beitritt, Chat, eigene Gruppen, Abschnitte als Talk-Schlagworte, optionale lokale Hinweise   | Anrufe/Video in der App, Push über APNs/FCM                |
 | Optionaler zentraler Hochschulzugang, nur lokal                                                                                                  | Gemeinsame SSO-Sitzung oder App-Konto                      |
 | Lokale Aufgabenliste (rein auf dem Gerät)                                                                                                        | Serverseitige Synchronisierung der Aufgaben                |
