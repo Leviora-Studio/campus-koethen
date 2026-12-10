@@ -389,6 +389,31 @@ export function validateEnv(raw: NodeJS.ProcessEnv): Env {
         'CORS_ALLOWED_ORIGINS must list at least one origin when NODE_ENV=production.',
       );
     }
+    const loopbackHosts = new Set(['localhost', '127.0.0.1', '[::1]']);
+    for (const entry of env.CORS_ALLOWED_ORIGINS) {
+      let parsed: URL;
+      try {
+        parsed = new URL(entry);
+      } catch {
+        throw new EnvValidationError(
+          'CORS_ALLOWED_ORIGINS must contain only valid URL origins when NODE_ENV=production.',
+        );
+      }
+      const isLoopback = loopbackHosts.has(parsed.hostname.toLowerCase());
+      const validProtocol =
+        parsed.protocol === 'https:' || (parsed.protocol === 'http:' && isLoopback);
+      if (
+        !validProtocol ||
+        parsed.origin !== entry ||
+        parsed.origin === 'null' ||
+        parsed.username.length > 0 ||
+        parsed.password.length > 0
+      ) {
+        throw new EnvValidationError(
+          'CORS_ALLOWED_ORIGINS must contain exact https origins (or loopback http origins) without paths or credentials when NODE_ENV=production.',
+        );
+      }
+    }
   }
 
   return env;

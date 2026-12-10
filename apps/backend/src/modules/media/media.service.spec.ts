@@ -384,10 +384,14 @@ describe('MediaService', () => {
       ).resolves.toEqual({ kind: 'not-modified', etag: 'W/"pdf"' });
     });
 
-    it('coalesces concurrent fetches for the same asset even with distinct If-None-Match validators', async () => {
+    it('coalesces concurrent fetches for the same asset even with distinct If-None-Match validators and sends Accept-Encoding: identity', async () => {
       let calls = 0;
-      fetchMock = jest.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+      const seenAcceptEncodings: Array<string | undefined> = [];
+      fetchMock = jest.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
         calls += 1;
+        seenAcceptEncodings.push(
+          ((init?.headers ?? {}) as Record<string, string>)['Accept-Encoding'],
+        );
         await new Promise((resolve) => setTimeout(resolve, 25));
         return new Response(new Uint8Array([9, 8, 7]), {
           status: 200,
@@ -404,6 +408,7 @@ describe('MediaService', () => {
       );
 
       expect(calls).toBe(1);
+      expect(seenAcceptEncodings).toEqual(['identity']);
       for (const result of results.slice(0, 19)) {
         expect(result).toMatchObject({
           kind: 'file',

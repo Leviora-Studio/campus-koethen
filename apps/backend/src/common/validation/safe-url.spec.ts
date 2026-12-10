@@ -61,6 +61,8 @@ describe('isSafeLinkUrl', () => {
     expect(isSafeLinkUrl('mailto:info@example.org,victim@evil.example')).toBe(false);
     expect(isSafeLinkUrl('mailto:info@example.org;victim@evil.example')).toBe(false);
     expect(isSafeLinkUrl('mailto:info%2Cvictim@evil.example')).toBe(false);
+    expect(isSafeLinkUrl('mailto:info@example.org%3fattach=/etc/passwd')).toBe(false);
+    expect(isSafeLinkUrl('mailto:info@example.org%26bcc=spy@evil.example')).toBe(false);
     expect(isSafeLinkUrl('mailto:<info@example.org>')).toBe(false);
   });
 });

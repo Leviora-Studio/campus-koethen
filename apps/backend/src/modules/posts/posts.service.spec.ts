@@ -771,6 +771,28 @@ describe('PostsService', () => {
         // The detail route refuses `orphaned`; the feed must not link to it.
         expect(result.data.map((p) => p.slug)).toEqual(['current']);
       });
+
+      it('short-circuits large fake channel filter lists against the active catalog without querying /api/posts', async () => {
+        const { client, calls } = makeClient(({ path }) => {
+          if (path === '/api/channels') return { data: [channel('campus-news')] };
+          if (path === '/api/tags') return { data: [tag('news')] };
+          return { data: [] };
+        });
+        const service = new PostsService(client);
+        const fakeChannels = Array.from({ length: 50 }, (_, i) => `fake-channel-${i}`);
+
+        const result = await service.getPosts(de, {
+          channels: fakeChannels,
+          channelsParamPresent: true,
+          tags: [],
+          tagsParamPresent: false,
+          page: 1,
+          pageSize: 20,
+        });
+
+        expect(result.data).toEqual([]);
+        expect(calls.some((call) => call.path === '/api/posts')).toBe(false);
+      });
     });
   });
 });

@@ -417,4 +417,26 @@ describe('StrapiClient', () => {
     expect(bodies.length).toBeGreaterThan(0);
     expect(bodies.every((body) => body.cancelled())).toBe(true);
   });
+
+  it('bounds simultaneous in-flight Strapi requests so bursts cannot exhaust sockets', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    fetchMock = jest.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+      await gate;
+      return new Response(JSON.stringify({ data: [] }), { status: 200 });
+    });
+
+    const client = new StrapiClient({ ...env, STRAPI_RETRY_ATTEMPTS: 0 });
+    const inflight = Array.from({ length: StrapiClient.maxConcurrentRequests }, () =>
+      client.get('/api/posts'),
+    );
+    await Promise.resolve();
+
+    await expect(client.get('/api/posts')).rejects.toMatchObject({ kind: 'unavailable' });
+
+    release();
+    await Promise.all(inflight);
+  });
 });

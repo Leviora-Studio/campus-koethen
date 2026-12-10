@@ -14,6 +14,22 @@ describe('TimetableService feature availability', () => {
 
     expect(service.featureEnabled).toBe(true);
   });
+
+  it('refuses getGroup when the timetable feature is disabled', async () => {
+    const findFirst = jest.fn();
+    const service = new TimetableService(
+      { timetableGroup: { findFirst } } as unknown as PrismaService,
+      { WEBUNTIS_ENABLED: false, USER_TEST_DATA_ENABLED: false } as Env,
+    );
+
+    await expect(
+      service.getGroup(
+        { requestedLocale: 'de', resolvedLocale: 'de' },
+        '43a7302c-19ce-4fd7-a06e-003599fd75d0',
+      ),
+    ).rejects.toMatchObject({ code: 'TIMETABLE_GROUP_NOT_FOUND' });
+    expect(findFirst).not.toHaveBeenCalled();
+  });
 });
 
 describe('TimetableService group catalogue', () => {

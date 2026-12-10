@@ -968,4 +968,53 @@ describe('ContactsService', () => {
       expect(calls).toBe(2);
     });
   });
+
+  describe('security hardening', () => {
+    it('drops MMI/USSD/DTMF phone strings and unsafe email delimiters', async () => {
+      const client = makeClient(() => ({
+        data: [
+          area('ssc', {
+            phone: '*#06#',
+            generalEmail: 'info@example.org?attach=/etc/passwd',
+            persons: [
+              {
+                name: 'Beratung',
+                isActive: true,
+                phone: '+493496,1234#',
+                email: '<bad@example.org>',
+              },
+              {
+                name: 'Gültig',
+                isActive: true,
+                phone: '+49 (3496) 67-1000',
+                email: 'beratung@hs-anhalt.de',
+              },
+            ],
+          }),
+        ],
+      }));
+
+      const result = await new ContactsService(client).getArea(de, 'ssc');
+      expect(result.data.phone).toBeNull();
+      expect(result.data.generalEmail).toBeNull();
+      expect(result.data.persons[0]?.phone).toBeNull();
+      expect(result.data.persons[0]?.email).toBeNull();
+      expect(result.data.persons[1]?.phone).toBe('+49 (3496) 67-1000');
+      expect(result.data.persons[1]?.email).toBe('beratung@hs-anhalt.de');
+    });
+
+    it('negatively caches missing contact area slugs to prevent Strapi probe amplification', async () => {
+      const client = makeClient(() => ({ data: [] }));
+      const service = new ContactsService(client);
+
+      await expect(service.getArea(de, 'nonexistent-area')).rejects.toMatchObject({
+        code: 'CONTACT_AREA_NOT_FOUND',
+      });
+      await expect(service.getArea(de, 'nonexistent-area')).rejects.toMatchObject({
+        code: 'CONTACT_AREA_NOT_FOUND',
+      });
+
+      expect((client.get as jest.Mock).mock.calls).toHaveLength(1);
+    });
+  });
 });

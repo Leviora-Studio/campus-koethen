@@ -1,5 +1,10 @@
+import { constants as zlibConstants } from 'node:zlib';
 import type { Request, Response } from 'express';
-import { COMPRESSION_THRESHOLD_BYTES, shouldCompress } from './response-compression';
+import {
+  BROTLI_COMPRESSION_OPTIONS,
+  COMPRESSION_THRESHOLD_BYTES,
+  shouldCompress,
+} from './response-compression';
 
 /**
  * Which responses this API is willing to compress.
@@ -62,6 +67,16 @@ describe('shouldCompress', () => {
   it('keeps the threshold at one kilobyte', () => {
     // Named so the integration test and the documentation cannot drift from it.
     expect(COMPRESSION_THRESHOLD_BYTES).toBe(1024);
+  });
+
+  it('bounds dynamic Brotli quality below Node default 11 to prevent CPU DoS', () => {
+    const quality = BROTLI_COMPRESSION_OPTIONS.params?.[zlibConstants.BROTLI_PARAM_QUALITY];
+    expect(typeof quality).toBe('number');
+    expect(quality).toBeGreaterThanOrEqual(1);
+    expect(quality).toBeLessThanOrEqual(5);
+    expect(BROTLI_COMPRESSION_OPTIONS.params?.[zlibConstants.BROTLI_PARAM_MODE]).toBe(
+      zlibConstants.BROTLI_MODE_TEXT,
+    );
   });
 
   it('refuses media attachment paths and private/no-store responses', () => {

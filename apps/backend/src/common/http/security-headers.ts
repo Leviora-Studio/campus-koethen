@@ -45,6 +45,12 @@ function isDocsPath(path: string): boolean {
   return lower === '/docs' || lower.startsWith('/docs/');
 }
 
+/** Localised API routes whose response may vary with `Accept-Language`. */
+function isLocalisedApiPath(path: string): boolean {
+  const lower = path.toLowerCase();
+  return lower.startsWith('/v1/') && !lower.startsWith('/v1/media/');
+}
+
 export interface SecurityHeaderOptions {
   /**
    * Whether to advertise HSTS.
@@ -84,6 +90,9 @@ export function createSecurityHeaders(options: SecurityHeaderOptions): RequestHa
         ? DOCS_CONTENT_SECURITY_POLICY
         : API_CONTENT_SECURITY_POLICY,
     );
+    if (isLocalisedApiPath(request.path)) {
+      response.setHeader('Vary', 'Accept-Language');
+    }
     if (options.production) {
       response.setHeader('Strict-Transport-Security', HSTS_VALUE);
     }

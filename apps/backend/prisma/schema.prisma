@@ -408,6 +408,7 @@ model PublicCalendar {
 
   @@index([isActive, sortOrder])
   @@index([operationalStatus])
+  @@index([source])
   @@map("public_calendars")
 }
 
@@ -496,6 +497,7 @@ model PostReaction {
   emoji        String @db.VarChar(64)
 
   @@id([postSlug, installation])
+  @@index([postSlug, emoji])
   @@map("post_reactions")
 }
 
@@ -507,6 +509,7 @@ model PostPollVote {
   optionKey    String @db.VarChar(60)
 
   @@id([postSlug, pollKey, installation])
+  @@index([postSlug, pollKey, optionKey])
   @@map("post_poll_votes")
 }
 

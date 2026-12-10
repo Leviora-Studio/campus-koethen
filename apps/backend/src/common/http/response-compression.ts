@@ -1,3 +1,4 @@
+import { constants as zlibConstants, type BrotliOptions } from 'node:zlib';
 import compression from 'compression';
 import type { Request, RequestHandler, Response } from 'express';
 
@@ -80,6 +81,21 @@ export function shouldCompress(request: Request, response: Response): boolean {
 }
 
 /**
+ * Dynamic Brotli compression options.
+ *
+ * Node's default Brotli quality is 11 (designed for static build-time assets),
+ * which costs hundreds of milliseconds to seconds of CPU per large JSON
+ * response and can saturate the libuv threadpool under `Accept-Encoding: br`.
+ * Quality 4 in text mode is ~200x faster while preserving high JSON ratios.
+ */
+export const BROTLI_COMPRESSION_OPTIONS: BrotliOptions = {
+  params: {
+    [zlibConstants.BROTLI_PARAM_QUALITY]: 4,
+    [zlibConstants.BROTLI_PARAM_MODE]: zlibConstants.BROTLI_MODE_TEXT,
+  },
+};
+
+/**
  * The middleware, registered ahead of every route in `main.ts`.
  *
  * Negotiation is left to the library: Brotli when the client offers it, gzip
@@ -90,5 +106,6 @@ export function createResponseCompression(): RequestHandler {
   return compression({
     threshold: COMPRESSION_THRESHOLD_BYTES,
     filter: shouldCompress,
+    brotli: BROTLI_COMPRESSION_OPTIONS,
   });
 }

@@ -47,17 +47,23 @@ function eventKeysFor(calendarSlug: string): Map<string, string> {
  * from stored data can never decide how much memory this process holds.
  */
 function evictOldestEventKey(): void {
-  const oldestSlug = eventKeyCache.keys().next();
-  if (oldestSlug.done) return;
-  const perCalendar = eventKeyCache.get(oldestSlug.value);
-  if (perCalendar === undefined) return;
-  const oldestOccurrence = perCalendar.keys().next();
-  if (!oldestOccurrence.done) {
-    perCalendar.delete(oldestOccurrence.value);
-    eventKeyCacheEntries -= 1;
-  }
-  if (perCalendar.size === 0) {
-    eventKeyCache.delete(oldestSlug.value);
+  while (eventKeyCache.size > 0) {
+    const oldestSlug = eventKeyCache.keys().next();
+    if (oldestSlug.done) return;
+    const perCalendar = eventKeyCache.get(oldestSlug.value);
+    if (perCalendar === undefined || perCalendar.size === 0) {
+      eventKeyCache.delete(oldestSlug.value);
+      continue;
+    }
+    const oldestOccurrence = perCalendar.keys().next();
+    if (!oldestOccurrence.done) {
+      perCalendar.delete(oldestOccurrence.value);
+      eventKeyCacheEntries -= 1;
+    }
+    if (perCalendar.size === 0) {
+      eventKeyCache.delete(oldestSlug.value);
+    }
+    return;
   }
 }
 
@@ -367,7 +373,6 @@ export class PublicCalendarService {
     const kept = truncated ? eventRows.slice(0, limit) : eventRows;
     // One index per selected calendar, resolved once rather than per event.
     const keysByCalendarId = new Map(rows.map((r) => [r.id, eventKeysFor(r.slug)] as const));
-    const unknownCalendarKeys = eventKeysFor('');
     // A row whose calendar is not in the list cannot happen (the event query
     // filters on these ids); should it ever, it publishes no optional text.
     const withheld = { includeEventDescription: false, includeEventLocation: false };
@@ -378,7 +383,7 @@ export class PublicCalendarService {
           e,
           calendar?.slug ?? '',
           calendar ?? withheld,
-          keysByCalendarId.get(e.calendarId) ?? unknownCalendarKeys,
+          keysByCalendarId.get(e.calendarId) ?? eventKeysFor(''),
         );
       }),
       truncated,

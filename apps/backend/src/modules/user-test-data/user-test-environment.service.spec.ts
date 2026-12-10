@@ -67,4 +67,19 @@ describe('UserTestEnvironmentService', () => {
     const { service } = makeService({ enabled: false });
     await expect(service.isActive()).resolves.toBe(false);
   });
+
+  it('caches the database check and uses bounded single-row sequential probes', async () => {
+    const { service, prisma } = makeService({ enabled: false, meals: 1 });
+
+    await expect(service.isActive()).resolves.toBe(true);
+    await expect(service.isActive()).resolves.toBe(true);
+
+    expect(prisma.meal.count).toHaveBeenCalledTimes(1);
+    expect(prisma.meal.count).toHaveBeenCalledWith({
+      where: { source: 'user-test' },
+      take: 1,
+    });
+    // Short-circuits on the first hit without opening 4 additional pool queries.
+    expect(prisma.timetableEntry.count).not.toHaveBeenCalled();
+  });
 });

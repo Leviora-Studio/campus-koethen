@@ -102,4 +102,13 @@ describe('createSecurityHeaders', () => {
       HSTS_VALUE,
     );
   });
+
+  it('sets Vary: Accept-Language on localised API routes and omits it on media/health/docs', () => {
+    expect(run('/v1/posts').headers['Vary']).toBe('Accept-Language');
+    expect(run('/v1/contact-areas').headers['Vary']).toBe('Accept-Language');
+    expect(run('/v1/media/uploads/photo_123.png').headers['Vary']).toBeUndefined();
+    expect(run('/v1/media/files/doc_123.pdf').headers['Vary']).toBeUndefined();
+    expect(run('/health/live').headers['Vary']).toBeUndefined();
+    expect(run('/docs', { production: false, docsEnabled: true }).headers['Vary']).toBeUndefined();
+  });
 });

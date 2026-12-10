@@ -171,5 +171,11 @@ describe('post engagement with isolated PostgreSQL', () => {
 
     const read = (await app.read(post)).data[post]!;
     expect(read.reactions).toHaveLength(24);
+
+    // Standard preset reactions remain usable even when 24 obscure emojis fill
+    // the custom-emoji slots (prevents trivial 24-request denial-of-engagement).
+    const presetToken = randomBytes(32).toString('hex');
+    await app.react(post, { emoji: '👍' }, presetToken);
+    expect((await app.read(post, presetToken)).data[post]?.myReaction).toBe('👍');
   });
 });

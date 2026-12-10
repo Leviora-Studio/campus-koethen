@@ -21,6 +21,12 @@ import { ChannelDto, PostDetailDto, PostListItemDto, TagDto } from './posts.type
 import { asString } from '../../common/util/coerce';
 
 const CANONICAL_LOCALE = 'de';
+const CANONICAL_RESOLUTION: LocaleResolution = {
+  requestedLocale: CANONICAL_LOCALE,
+  resolvedLocale: CANONICAL_LOCALE,
+};
+/** Above this filter size, intersect against the cached active catalogue before querying Strapi. */
+const CATALOG_INTERSECT_THRESHOLD = 20;
 
 /** The post slug's `maxLength` in the CMS schema. */
 const MAX_POST_SLUG_LENGTH = 100;
@@ -191,6 +197,39 @@ export class PostsService {
     return channels.length > 0
       ? { slug: { $in: channels }, ...ACTIVE_CHANNEL_FILTER }
       : ACTIVE_CHANNEL_FILTER;
+  }
+
+  /**
+   * Intersects large channel filter lists against the cached active catalogue.
+   * Drops nonexistent slugs before building a Strapi URL (stopping 431 URL
+   * explosion and fake-slug cache busting), and collapses a full-catalogue
+   * selection to `null` (all active channels).
+   */
+  private async intersectActiveChannels(channels: string[]): Promise<string[] | null> {
+    if (channels.length === 0) return null;
+    const cached = this.channelsCache.peek(CANONICAL_LOCALE);
+    if (!cached && channels.length <= CATALOG_INTERSECT_THRESHOLD) {
+      return channels;
+    }
+    const active = cached ?? (await this.getChannels(CANONICAL_RESOLUTION));
+    const activeSet = new Set(active.data.map((entry) => entry.slug));
+    const matched = channels.filter((slug) => activeSet.has(slug));
+    if (matched.length > 0 && matched.length === activeSet.size) {
+      return null;
+    }
+    return matched;
+  }
+
+  private async intersectActiveTags(tags: string[]): Promise<string[] | null> {
+    if (tags.length === 0) return null;
+    const cached = this.tagsCache.peek(CANONICAL_LOCALE);
+    if (!cached && tags.length <= CATALOG_INTERSECT_THRESHOLD) {
+      return tags;
+    }
+    const active = cached ?? (await this.getTags(CANONICAL_RESOLUTION));
+    const activeSet = new Set(active.data.map((entry) => entry.slug));
+    const matched = tags.filter((slug) => activeSet.has(slug));
+    return matched;
   }
 
   private static toApiError(error: unknown): ApiError {
@@ -369,14 +408,28 @@ export class PostsService {
       };
     }
 
+    const effectiveChannels = await this.intersectActiveChannels(query.channels);
+    const effectiveTags = await this.intersectActiveTags(query.tags);
+    if (
+      (query.channels.length > 0 && effectiveChannels !== null && effectiveChannels.length === 0) ||
+      (query.tags.length > 0 && effectiveTags !== null && effectiveTags.length === 0)
+    ) {
+      return {
+        data: [],
+        pagination: { page: query.page, pageSize: query.pageSize, total: 0, totalPages: 0 },
+        translationFallback: false,
+        droppedBlockTypes: [],
+      };
+    }
+
     const filters: Record<string, unknown> = {
       $and: validityFilter(new Date().toISOString()),
     };
 
-    filters['channels'] = PostsService.channelFilter(query.channels);
+    filters['channels'] = PostsService.channelFilter(effectiveChannels ?? []);
 
-    if (query.tags.length > 0) {
-      filters['tag'] = { slug: { $in: query.tags }, isActive: { $eq: true } };
+    if (effectiveTags !== null && effectiveTags.length > 0) {
+      filters['tag'] = { slug: { $in: effectiveTags }, isActive: { $eq: true } };
     }
 
     const baseQuery = {
@@ -498,6 +551,16 @@ export class PostsService {
       };
     }
 
+    const effectiveChannels = await this.intersectActiveChannels(query.channels);
+    if (query.channels.length > 0 && effectiveChannels !== null && effectiveChannels.length === 0) {
+      return {
+        data: [],
+        pagination: { page: query.page, pageSize: query.pageSize, total: 0, totalPages: 0 },
+        translationFallback: false,
+        droppedBlockTypes: [],
+      };
+    }
+
     // `from` and `to` are Europe/Berlin days, not UTC days.
     const fromDate = campusDayStart(query.from).toISOString();
     const toDate = campusDayEnd(query.to).toISOString();
@@ -516,7 +579,7 @@ export class PostsService {
       ],
     };
 
-    filters['channels'] = PostsService.channelFilter(query.channels);
+    filters['channels'] = PostsService.channelFilter(effectiveChannels ?? []);
 
     const baseQuery = {
       filters,

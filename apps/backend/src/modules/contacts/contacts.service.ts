@@ -20,7 +20,12 @@ import {
 import { ROOM_REFERENCE_FIELDS, mapRoomReferences } from '../rooms/rooms.service';
 import { Locale } from '../../common/locale/locale';
 import { asString } from '../../common/util/coerce';
-import { safeHttpsUrl, UNSAFE_URL_CHARS } from '../../common/validation/safe-url';
+import {
+  SAFE_EMAIL,
+  SAFE_TEL,
+  safeHttpsUrl,
+  UNSAFE_URL_CHARS,
+} from '../../common/validation/safe-url';
 import { isSlug } from '../../common/validation/slug';
 import { CampusSite, isCampusSite } from '../../common/site/campus-site';
 
@@ -55,18 +60,20 @@ const httpsUrl = safeHttpsUrl;
 /** A syntactically implausible or control-bearing address is dropped rather than shown as a dead link. */
 function email(value: unknown): string | null {
   const candidate = str(value);
-  if (!candidate || UNSAFE_URL_CHARS.test(candidate)) {
+  if (!candidate || candidate.length > 254 || UNSAFE_URL_CHARS.test(candidate)) {
     return null;
   }
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(candidate) ? candidate : null;
+  const trimmed = candidate.trim();
+  return SAFE_EMAIL.test(trimmed) ? trimmed : null;
 }
 
 function phone(value: unknown): string | null {
   const candidate = str(value);
-  if (!candidate || UNSAFE_URL_CHARS.test(candidate)) {
+  if (!candidate || candidate.length > 64 || UNSAFE_URL_CHARS.test(candidate)) {
     return null;
   }
-  return candidate;
+  const trimmed = candidate.trim();
+  return SAFE_TEL.test(trimmed) ? trimmed : null;
 }
 
 function mapPerson(raw: unknown, locale: Locale): ContactPersonDto | null {

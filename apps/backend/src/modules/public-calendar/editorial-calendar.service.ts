@@ -73,23 +73,27 @@ export class EditorialCalendarService {
     @Inject(ENV) private readonly env: Env,
   ) {}
 
+  private async withReadSlot<T>(work: () => Promise<T>): Promise<T> {
+    if (this.activeReads >= EditorialCalendarService.maxConcurrentReads) {
+      throw new ApiError('UPSTREAM_UNAVAILABLE');
+    }
+    this.activeReads += 1;
+    try {
+      return await work();
+    } finally {
+      this.activeReads -= 1;
+    }
+  }
+
   private async read(
     path: string,
     query: Record<string, unknown>,
     limit = 10_000,
     cache = this.entriesCache,
   ) {
-    return cache.getOrSet(JSON.stringify([path, query, limit]), async () => {
-      if (this.activeReads >= EditorialCalendarService.maxConcurrentReads) {
-        throw new ApiError('UPSTREAM_UNAVAILABLE');
-      }
-      this.activeReads += 1;
-      try {
-        return await this.readPages(path, query, limit);
-      } finally {
-        this.activeReads -= 1;
-      }
-    });
+    return cache.getOrSet(JSON.stringify([path, query, limit]), () =>
+      this.withReadSlot(() => this.readPages(path, query, limit)),
+    );
   }
 
   private async readPages(
@@ -363,61 +367,67 @@ export class EditorialCalendarService {
     const limit = this.env.PUBLIC_CALENDAR_API_MAX_EVENTS;
     let truncated = google.truncated || editorialTruncated;
     if (includePosts && selected.some((c) => c.channelSlug)) {
-      const maxPostPages = 20;
-      let postEntriesAdded = 0;
-      for (let page = 1; page <= maxPostPages; page++) {
-        const result = await this.posts.getEvents(locale, {
-          // Berlin calendar days: the bounds are Berlin midnights, which a UTC
-          // ISO date would place on the previous day.
-          from: campusToday(from),
-          to: campusToday(to),
-          channels: selected.map((c) => c.channelSlug).filter(Boolean),
-          channelsParamPresent: true,
-          page,
-          pageSize: 50,
-        });
-        translationFallback ||= result.translationFallback;
-        for (const post of result.data) {
-          const c = selected.find(
-            (v) =>
-              v.channelSlug === post.primaryChannel.slug ||
-              (post.channels ?? []).some((channel) => channel.slug === v.channelSlug),
-          );
-          if (
-            !c ||
-            !post.eventStart ||
-            !Number.isFinite(Date.parse(post.eventStart)) ||
-            (post.eventEnd != null &&
-              (!Number.isFinite(Date.parse(post.eventEnd)) ||
-                Date.parse(post.eventEnd) < Date.parse(post.eventStart)))
-          )
-            continue;
-          const entry: PublicCalendarEventDto = {
-            id: computeEventKey(c.slug, `post:${post.slug}`),
-            calendarId: c.id,
-            calendarSlug: c.slug,
-            title: post.title,
-            description: JSON.stringify(post.content) === '[]' ? null : plainText(post.content),
-            location: null,
-            ...calendarPeriod(post.eventStart, post.eventEnd ?? post.eventStart, post.eventAllDay),
-            allDay: post.eventAllDay,
-            status: 'confirmed',
-            source: 'post',
-            timeZone: null,
-            imageUrl: post.heroImage?.url ?? null,
-            links: [],
-            attachments: [],
-          };
-          if (!overlapsCampusRange(entry, from, to)) continue;
-          entries.push(entry);
-          postEntriesAdded += 1;
+      await this.withReadSlot(async () => {
+        const maxPostPages = 20;
+        let postEntriesAdded = 0;
+        for (let page = 1; page <= maxPostPages; page++) {
+          const result = await this.posts.getEvents(locale, {
+            // Berlin calendar days: the bounds are Berlin midnights, which a UTC
+            // ISO date would place on the previous day.
+            from: campusToday(from),
+            to: campusToday(to),
+            channels: selected.map((c) => c.channelSlug).filter(Boolean),
+            channelsParamPresent: true,
+            page,
+            pageSize: 50,
+          });
+          translationFallback ||= result.translationFallback;
+          for (const post of result.data) {
+            const c = selected.find(
+              (v) =>
+                v.channelSlug === post.primaryChannel.slug ||
+                (post.channels ?? []).some((channel) => channel.slug === v.channelSlug),
+            );
+            if (
+              !c ||
+              !post.eventStart ||
+              !Number.isFinite(Date.parse(post.eventStart)) ||
+              (post.eventEnd != null &&
+                (!Number.isFinite(Date.parse(post.eventEnd)) ||
+                  Date.parse(post.eventEnd) < Date.parse(post.eventStart)))
+            )
+              continue;
+            const entry: PublicCalendarEventDto = {
+              id: computeEventKey(c.slug, `post:${post.slug}`),
+              calendarId: c.id,
+              calendarSlug: c.slug,
+              title: post.title,
+              description: JSON.stringify(post.content) === '[]' ? null : plainText(post.content),
+              location: null,
+              ...calendarPeriod(
+                post.eventStart,
+                post.eventEnd ?? post.eventStart,
+                post.eventAllDay,
+              ),
+              allDay: post.eventAllDay,
+              status: 'confirmed',
+              source: 'post',
+              timeZone: null,
+              imageUrl: post.heroImage?.url ?? null,
+              links: [],
+              attachments: [],
+            };
+            if (!overlapsCampusRange(entry, from, to)) continue;
+            entries.push(entry);
+            postEntriesAdded += 1;
+          }
+          if (page >= result.pagination.totalPages) break;
+          if (postEntriesAdded >= limit || page === maxPostPages) {
+            truncated = true;
+            break;
+          }
         }
-        if (page >= result.pagination.totalPages) break;
-        if (postEntriesAdded >= limit || page === maxPostPages) {
-          truncated = true;
-          break;
-        }
-      }
+      });
     }
     const merged = mergeCalendarEntries(entries);
     return {

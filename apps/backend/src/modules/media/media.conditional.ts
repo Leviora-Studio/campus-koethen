@@ -37,6 +37,30 @@ export interface ClientValidator {
   sole: string | null;
 }
 
+function weakOpaqueTag(tag: string): string | null {
+  const trimmed = tag.trim();
+  if (!ENTITY_TAG.test(trimmed)) {
+    return null;
+  }
+  return trimmed.startsWith('W/') ? trimmed.slice(2) : trimmed;
+}
+
+/**
+ * RFC 9110 §13.1.2 weak comparison used by `If-None-Match` on GET/HEAD:
+ * two entity-tags match when their opaque-tags match identically, ignoring any
+ * `W/` weakness indicator.
+ */
+export function matchesIfNoneMatch(validator: ClientValidator, etag: string | null): boolean {
+  if (!etag) {
+    return false;
+  }
+  const current = weakOpaqueTag(etag);
+  if (current === null) {
+    return false;
+  }
+  return validator.header.split(',').some((candidate) => weakOpaqueTag(candidate) === current);
+}
+
 /**
  * Reads a client's `If-None-Match`, or `null` when it must not be forwarded.
  *
@@ -61,28 +85,8 @@ export function parseIfNoneMatch(value: unknown): ClientValidator | null {
   if (!tags.every((tag) => ENTITY_TAG.test(tag))) {
     return null;
   }
-  return { header: tags.join(', '), sole: tags.length === 1 ? (tags[0] as string) : null };
-}
-
-function weakOpaqueTag(tag: string): string | null {
-  const trimmed = tag.trim();
-  if (!ENTITY_TAG.test(trimmed)) {
-    return null;
-  }
-  return trimmed.startsWith('W/') ? trimmed.slice(2) : trimmed;
-}
-
-/**
- * Weak ETag comparison per RFC 9110 §8.8.3.2 for `If-None-Match` evaluation
- * against a coalesced upstream response.
- */
-export function matchesIfNoneMatch(validator: ClientValidator, etag: string | null): boolean {
-  if (etag === null) {
-    return false;
-  }
-  const target = weakOpaqueTag(etag);
-  if (target === null) {
-    return false;
-  }
-  return validator.header.split(',').some((candidate) => weakOpaqueTag(candidate) === target);
+  return {
+    header: tags.join(', '),
+    sole: tags.length === 1 ? (tags[0] as string) : null,
+  };
 }

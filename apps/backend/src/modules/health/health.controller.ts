@@ -1,10 +1,12 @@
 import { Controller, Get, Header, Res } from '@nestjs/common';
 import { ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
+import { TtlCache } from '../../common/cache/ttl-cache';
 import { PrismaService } from '../../prisma/prisma.service';
 import { StrapiClient } from '../strapi/strapi.client';
 
 const READINESS_CHECK_TIMEOUT_MS = 3_000;
+const READINESS_CACHE_TTL_MS = 2_000;
 
 interface CheckResult {
   status: 'ok' | 'error' | 'not_configured';
@@ -33,6 +35,13 @@ async function timed(check: () => Promise<void>, timeoutMs: number): Promise<Che
 @ApiTags('health')
 @Controller('health')
 export class HealthController {
+  // Briefly caches and coalesces readiness probes so repeated unauthenticated
+  // hits cannot amplify live DB pings and Strapi `/_health` HTTP requests.
+  private readonly readinessCache = new TtlCache<{
+    ready: boolean;
+    checks: Record<string, CheckResult>;
+  }>(READINESS_CACHE_TTL_MS, 1);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly strapi: StrapiClient,
@@ -67,19 +76,24 @@ export class HealthController {
     status: 'ok' | 'degraded';
     checks: Record<string, CheckResult>;
   }> {
-    const [database, strapi] = await Promise.all([
-      timed(() => this.prisma.ping(), READINESS_CHECK_TIMEOUT_MS),
-      this.strapi.isConfigured
-        ? timed(() => this.strapi.probe(READINESS_CHECK_TIMEOUT_MS), READINESS_CHECK_TIMEOUT_MS)
-        : Promise.resolve<CheckResult>({ status: 'not_configured' }),
-    ]);
+    const snapshot = await this.readinessCache.getOrSet('ready', async () => {
+      const [database, strapi] = await Promise.all([
+        timed(() => this.prisma.ping(), READINESS_CHECK_TIMEOUT_MS),
+        this.strapi.isConfigured
+          ? timed(() => this.strapi.probe(READINESS_CHECK_TIMEOUT_MS), READINESS_CHECK_TIMEOUT_MS)
+          : Promise.resolve<CheckResult>({ status: 'not_configured' }),
+      ]);
+      return {
+        ready: database.status === 'ok' && strapi.status !== 'error',
+        checks: { database, strapi },
+      };
+    });
 
-    const ready = database.status === 'ok' && strapi.status !== 'error';
-    res.status(ready ? 200 : 503);
+    res.status(snapshot.ready ? 200 : 503);
 
     return {
-      status: ready ? 'ok' : 'degraded',
-      checks: { database, strapi },
+      status: snapshot.ready ? 'ok' : 'degraded',
+      checks: snapshot.checks,
     };
   }
 }

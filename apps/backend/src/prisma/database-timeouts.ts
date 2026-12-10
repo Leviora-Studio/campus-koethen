@@ -14,6 +14,8 @@ export interface DatabaseTimeouts {
   connectMs: number;
   /** One statement, enforced by PostgreSQL itself, which cancels it. */
   statementMs: number;
+  /** Explicit pg.Pool ceiling rather than relying on the driver default (10). */
+  maxConnections?: number;
 }
 
 /** Injection token of the budget the process's root module chose. */
@@ -28,6 +30,7 @@ export const DATABASE_TIMEOUTS = Symbol('DATABASE_TIMEOUTS');
 export const API_DATABASE_TIMEOUTS: DatabaseTimeouts = {
   connectMs: 5_000,
   statementMs: 10_000,
+  maxConnections: 20,
 };
 
 /**
@@ -38,16 +41,23 @@ export const API_DATABASE_TIMEOUTS: DatabaseTimeouts = {
 export const SYNC_DATABASE_TIMEOUTS: DatabaseTimeouts = {
   connectMs: 5_000,
   statementMs: SYNC_TRANSACTION.timeout,
+  maxConnections: 5,
 };
 
 /** The pool options of the pg driver for `connectionString` and `timeouts`. */
 export function databasePoolConfig(
   connectionString: string,
   timeouts: DatabaseTimeouts,
-): { connectionString: string; connectionTimeoutMillis: number; statement_timeout: number } {
+): {
+  connectionString: string;
+  connectionTimeoutMillis: number;
+  statement_timeout: number;
+  max?: number;
+} {
   return {
     connectionString,
     connectionTimeoutMillis: timeouts.connectMs,
     statement_timeout: timeouts.statementMs,
+    ...(timeouts.maxConnections !== undefined ? { max: timeouts.maxConnections } : {}),
   };
 }

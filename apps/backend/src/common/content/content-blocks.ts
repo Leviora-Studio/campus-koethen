@@ -98,7 +98,9 @@ function sanitizeTextNode(node: Record<string, unknown>): TextNode | null {
 
 /**
  * Inline children. An unsafe link degrades to its plain text rather than
- * vanishing, so the reader never silently loses wording.
+ * vanishing, so the reader never silently loses wording. Nested links are
+ * flattened iteratively up to {@link MAX_INLINE_DEPTH} so malformed deeply
+ * nested CMS payloads cannot overflow the call stack.
  */
 function sanitizeInline(children: unknown, depth = 0): InlineNode[] {
   if (!Array.isArray(children) || depth > MAX_INLINE_DEPTH) {
@@ -115,7 +117,7 @@ function sanitizeInline(children: unknown, depth = 0): InlineNode[] {
       const linkText = sanitizeInline(child['children'], depth + 1).filter(
         (node): node is TextNode => node.type === 'text',
       );
-      if (isSafeLinkUrl(child['url'])) {
+      if (depth === 0 && isSafeLinkUrl(child['url'])) {
         result.push({ type: 'link', url: child['url'], children: linkText });
       } else {
         result.push(...linkText);

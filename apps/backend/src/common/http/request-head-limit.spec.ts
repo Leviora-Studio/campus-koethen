@@ -66,8 +66,15 @@ describe('RequestHeadLimitedExpressAdapter', () => {
   // default closes them after 5 s: the edge then sends a request down a
   // connection this process is closing at that moment and answers 502.
   it('keeps an idle connection longer than the edge does', () => {
-    const server = app.getHttpServer() as { keepAliveTimeout: number };
+    const server = app.getHttpServer() as {
+      keepAliveTimeout: number;
+      headersTimeout: number;
+      requestTimeout: number;
+    };
     expect(server.keepAliveTimeout).toBe(KEEP_ALIVE_TIMEOUT_MS);
+    expect(server.headersTimeout).toBeGreaterThan(server.keepAliveTimeout);
+    expect(server.requestTimeout).toBeGreaterThanOrEqual(server.headersTimeout);
+    expect(server.requestTimeout).toBeLessThan(300_000);
 
     const edge = readFileSync(
       join(__dirname, '../../../../../infrastructure/vps/edge/campus-shared-capacity.conf'),

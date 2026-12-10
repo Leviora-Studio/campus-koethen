@@ -1,4 +1,4 @@
-import { parseIfNoneMatch } from './media.conditional';
+import { matchesIfNoneMatch, parseIfNoneMatch } from './media.conditional';
 
 /**
  * This header ends up on an outbound request to Strapi, so what is refused
@@ -59,5 +59,33 @@ describe('parseIfNoneMatch', () => {
     expect(parseIfNoneMatch('"abc"\r\nX-Injected: 1')).toBeNull();
     expect(parseIfNoneMatch('"abc"\nX-Injected: 1')).toBeNull();
     expect(parseIfNoneMatch('"a\x00b"')).toBeNull();
+  });
+});
+
+describe('matchesIfNoneMatch', () => {
+  it('matches identical strong and weak entity-tags via RFC 9110 weak comparison', () => {
+    const strong = parseIfNoneMatch('"abc"')!;
+    const weak = parseIfNoneMatch('W/"abc"')!;
+
+    expect(matchesIfNoneMatch(strong, '"abc"')).toBe(true);
+    expect(matchesIfNoneMatch(strong, 'W/"abc"')).toBe(true);
+    expect(matchesIfNoneMatch(weak, '"abc"')).toBe(true);
+    expect(matchesIfNoneMatch(weak, 'W/"abc"')).toBe(true);
+  });
+
+  it('matches any tag inside a comma-separated validator list', () => {
+    const list = parseIfNoneMatch('"old", W/"cur", "other"')!;
+
+    expect(matchesIfNoneMatch(list, '"cur"')).toBe(true);
+    expect(matchesIfNoneMatch(list, 'W/"old"')).toBe(true);
+    expect(matchesIfNoneMatch(list, '"missing"')).toBe(false);
+  });
+
+  it('returns false for missing or malformed server ETags', () => {
+    const validator = parseIfNoneMatch('"abc"')!;
+
+    expect(matchesIfNoneMatch(validator, null)).toBe(false);
+    expect(matchesIfNoneMatch(validator, '')).toBe(false);
+    expect(matchesIfNoneMatch(validator, 'abc')).toBe(false);
   });
 });

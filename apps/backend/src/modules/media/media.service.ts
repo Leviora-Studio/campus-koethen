@@ -186,6 +186,10 @@ export class MediaService {
         redirect: 'error',
         headers: {
           Accept: attachment ? '*/*' : 'image/*',
+          // Images, PDFs and ZIPs are already compressed; disabling transparent
+          // transport decompression prevents decompression bombs against the
+          // bounded byte reader.
+          'Accept-Encoding': 'identity',
           ...(validator === null ? {} : { 'If-None-Match': validator.header }),
         },
       });

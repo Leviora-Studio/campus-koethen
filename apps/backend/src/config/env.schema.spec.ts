@@ -322,4 +322,30 @@ describe('validateEnv', () => {
       ).toBe(false);
     });
   });
+
+  describe('CORS_ALLOWED_ORIGINS production validation', () => {
+    it.each([
+      'null',
+      'http://public.example',
+      'https://a.example/',
+      'https://a.example/path',
+      'https://user:pass@a.example',
+      'not-a-url',
+    ])('rejects unsafe origin %s in production', (origin) => {
+      expect(() =>
+        validateEnv({ ...BASE, NODE_ENV: 'production', CORS_ALLOWED_ORIGINS: origin }),
+      ).toThrow(EnvValidationError);
+    });
+
+    it('permits explicit https origins and local loopback http origins in production', () => {
+      expect(
+        validateEnv({
+          ...BASE,
+          NODE_ENV: 'production',
+          CORS_ALLOWED_ORIGINS:
+            'https://campus.example,http://localhost:3000,http://127.0.0.1:43000',
+        }).CORS_ALLOWED_ORIGINS,
+      ).toEqual(['https://campus.example', 'http://localhost:3000', 'http://127.0.0.1:43000']);
+    });
+  });
 });

@@ -187,6 +187,9 @@ export class TimetableService {
     locale: LocaleResolution,
     groupId: string,
   ): Promise<{ data: TimetableGroupDto; lastSyncAt: Date | null; stale: boolean }> {
+    if (!this.featureEnabled) {
+      throw new ApiError('TIMETABLE_GROUP_NOT_FOUND', locale.resolvedLocale);
+    }
     const select = {
       id: true,
       shortName: true,

@@ -39,6 +39,7 @@ describe('database timeouts', () => {
       connectionString: 'postgresql://demo@db.example.invalid/demo',
       connectionTimeoutMillis: 5_000,
       statement_timeout: 10_000,
+      max: 20,
     });
   });
 

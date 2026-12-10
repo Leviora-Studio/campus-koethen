@@ -118,6 +118,17 @@ export class StrapiClient {
    */
   static readonly maxResponseBytes = 16 * 1024 * 1024;
 
+  /**
+   * Hard ceiling on simultaneous outbound Strapi reads so cache-busting bursts
+   * cannot exhaust sockets or overwhelm the single CMS container.
+   */
+  static readonly maxConcurrentRequests = 32;
+
+  /** Hard ceiling on encoded upstream URL length, staying below Strapi's head limit. */
+  static readonly maxUrlLength = 60 * 1024;
+
+  private activeRequests = 0;
+
   constructor(@Inject(ENV) private readonly env: Env) {
     // Normalise once so callers never worry about a trailing slash.
     this.baseUrl = env.STRAPI_BASE_URL.replace(/\/+$/, '');
@@ -175,6 +186,21 @@ export class StrapiClient {
    */
   async get<T>(path: string, query?: StrapiQuery): Promise<T> {
     const url = this.buildUrl(path, query);
+    if (url.length > StrapiClient.maxUrlLength) {
+      throw new StrapiRequestError('rejected', 'Strapi query exceeds maximum URL length');
+    }
+    if (this.activeRequests >= StrapiClient.maxConcurrentRequests) {
+      throw new StrapiRequestError('unavailable', 'Strapi request concurrency limit reached');
+    }
+    this.activeRequests += 1;
+    try {
+      return await this.getWithRetries<T>(url);
+    } finally {
+      this.activeRequests -= 1;
+    }
+  }
+
+  private async getWithRetries<T>(url: string): Promise<T> {
     const attempts = this.env.STRAPI_RETRY_ATTEMPTS + 1;
 
     let lastError: StrapiRequestError = new StrapiRequestError(

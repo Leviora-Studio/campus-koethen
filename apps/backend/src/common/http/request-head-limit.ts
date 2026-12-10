@@ -38,7 +38,7 @@ export const REQUEST_TIMEOUT_MS = 66_000;
 
 /**
  * The Express adapter, with {@link MAX_REQUEST_HEAD_BYTES} as the server's
- * head limit and {@link KEEP_ALIVE_TIMEOUT_MS} for idle connections.
+ * head limit and bounded keep-alive, header and request timeouts.
  */
 export class RequestHeadLimitedExpressAdapter extends ExpressAdapter {
   override initHttpServer(options: NestApplicationOptions): void {

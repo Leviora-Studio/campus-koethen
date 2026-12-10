@@ -44,13 +44,23 @@ export class TtlCache<V> {
 
   /** Whether a live, non-expired entry exists for `key`. */
   has(key: string): boolean {
+    return this.peek(key) !== undefined;
+  }
+
+  /** Returns a live, non-expired value for `key` without invoking a factory. */
+  peek(key: string): V | undefined {
     const cached = this.entries.get(key);
-    if (!cached) return false;
+    if (!cached) return undefined;
     if (cached.expiresAt <= Date.now()) {
       this.entries.delete(key);
-      return false;
+      return undefined;
     }
-    return true;
+    return cached.value;
+  }
+
+  /** Removes a cached entry immediately (e.g. after a local state write). */
+  delete(key: string): void {
+    this.entries.delete(key);
   }
 
   /** Explicitly stores a bounded entry (e.g. for short-lived negative caches). */
