@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/prefs/settings_controller.dart';
 import '../../notifications/application/notification_providers.dart';
 import '../../notifications/domain/notification_category.dart';
+import '../data/mail_mime_builder.dart';
 import '../data/mail_notification_runtime.dart';
 import '../domain/mail_credentials.dart';
 import '../domain/mail_failure.dart';
@@ -96,11 +97,11 @@ class MailAccountController extends AsyncNotifier<MailAccountState> {
     if (!isValidEmailAddress(address)) {
       throw const MailFailure(MailFailureKind.invalidEmail);
     }
-    final String? name = displayName?.trim();
+    final String? name = sanitizeDisplayName(displayName);
     final MailCredentials credentials = MailCredentials(
       emailAddress: address,
       password: password,
-      displayName: (name != null && name.isNotEmpty) ? name : null,
+      displayName: name,
     );
 
     final int deletions = _deletions;
@@ -170,13 +171,13 @@ class MailAccountController extends AsyncNotifier<MailAccountState> {
     final int deletions = _deletions;
     final int generation = sessionGeneration;
     final MailCredentials current = await requireCredentials();
-    final String name = displayName.trim();
+    final String? name = sanitizeDisplayName(displayName);
     final bool passwordChanged =
         password != null && password != current.password;
     final MailCredentials credentials = MailCredentials(
       emailAddress: current.emailAddress,
       password: password ?? current.password,
-      displayName: name.isEmpty ? null : name,
+      displayName: name,
     );
     if (passwordChanged) await _verify(credentials);
     await _serializedMutation<void>(() async {

@@ -35,11 +35,13 @@ class DocumentShareService {
   const DocumentShareService({
     this._temporaryDirectory,
     this._share,
+    this._shareResult,
     this._sheetTimeout = kShareSheetTimeout,
   });
 
   final Future<Directory> Function()? _temporaryDirectory;
   final Future<void> Function(ShareParams params)? _share;
+  final Future<ShareResult> Function(ShareParams params)? _shareResult;
   final Duration _sheetTimeout;
 
   /// The share still running. A second share (a double tap) is dropped: it
@@ -79,11 +81,23 @@ class DocumentShareService {
     final ShareParams params = ShareParams(
       files: <XFile>[XFile(copy.path, mimeType: document.mediaType)],
     );
-    final Future<void> Function(ShareParams params)? share = _share;
-    if (share != null) {
-      await share(params);
-    } else {
-      await SharePlus.instance.share(params);
+    try {
+      final Future<void> Function(ShareParams params)? share = _share;
+      if (share != null) {
+        await share(params);
+        return;
+      }
+      final Future<ShareResult> Function(ShareParams params)? shareResult =
+          _shareResult;
+      final ShareResult result = shareResult != null
+          ? await shareResult(params)
+          : await SharePlus.instance.share(params);
+      if (result.status == ShareResultStatus.dismissed) {
+        await clearSharedDocumentCopies(temporary);
+      }
+    } catch (_) {
+      await clearSharedDocumentCopies(temporary);
+      rethrow;
     }
   }
 }

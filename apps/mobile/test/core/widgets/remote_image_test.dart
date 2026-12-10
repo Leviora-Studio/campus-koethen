@@ -92,5 +92,35 @@ void main() {
         expect(_imageOf(tester).memCacheHeight, isNull, reason: '$ratio');
       }
     });
+
+    testWidgets('clamps extreme aspect ratios and decode dimensions', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: MediaQuery(
+            data: const MediaQueryData(devicePixelRatio: 3),
+            child: const Scaffold(
+              body: Center(
+                child: SizedBox(
+                  width: 400,
+                  child: RemoteImage(
+                    url: '/v1/media/uploads/artikel.png',
+                    aspectRatio: 0.0001,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final AspectRatio box = tester.widget<AspectRatio>(
+        find.byType(AspectRatio),
+      );
+      expect(box.aspectRatio, greaterThanOrEqualTo(0.25));
+      expect(_imageOf(tester).memCacheWidth, lessThanOrEqualTo(4096));
+      expect(_imageOf(tester).memCacheHeight, lessThanOrEqualTo(4096));
+    });
   });
 }

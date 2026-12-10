@@ -129,6 +129,16 @@ void main() {
       expect(await Hive.boxExists(_legacyName), isTrue);
     },
   );
+
+  test('PlaintextBox.readAll closes the legacy box after reading', () async {
+    await writeLegacy(<String, String>{'todo.a': 'first'});
+
+    final Map<String, String>? entries = await const PlaintextBox(_legacyName)
+        .readAll();
+
+    expect(entries, <String, String>{'todo.a': 'first'});
+    expect(Hive.isBoxOpen(_legacyName), isFalse);
+  });
 }
 
 /// A plaintext box whose deletion fails, as a busy file system may.

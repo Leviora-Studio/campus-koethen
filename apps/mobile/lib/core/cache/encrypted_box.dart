@@ -322,6 +322,9 @@ class EncryptedBox {
       }
       await box.delete(oldKey);
     }
+    if (legacy.isNotEmpty) {
+      await box.compact();
+    }
   }
 
   static List<int>? _validKey(String? encoded) {

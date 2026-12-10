@@ -156,9 +156,11 @@ String mediaTypeFor(String filename, {String? declared}) {
 /// Both separators, so a Windows-style name cannot survive on a POSIX host.
 final RegExp _pathSeparators = RegExp(r'[/\\]');
 
-/// Control characters, NUL included, and the characters Windows and several
-/// share targets refuse in a filename.
-final RegExp _reservedCharacters = RegExp(r'[\x00-\x1f\x7f<>:"|?*]');
+/// Control characters (C0, DEL, C1, Unicode BiDi overrides), NUL included, and
+/// the characters Windows and several share targets refuse in a filename.
+final RegExp _reservedCharacters = RegExp(
+  r'[\x00-\x1f\x7f-\x9f\u200e\u200f\u061c\u202a-\u202e\u2066-\u2069<>:"|?*]',
+);
 
 /// A name made only of dots — `.`, `..` or a longer traversal-flavoured
 /// variant.

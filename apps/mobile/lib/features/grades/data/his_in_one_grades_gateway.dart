@@ -92,8 +92,9 @@ class HisInOneGradesGateway implements GradesGateway, ExamReportGateway {
       }
 
       // 4) Expand the tree: POST every hidden field from the loaded page plus
-      //    the expand-all button, to the form's own action.
+      //    the expand-all button, strictly to the exam-overview path.
       final HisInOneExpandRequest expand = classified.expandRequest!;
+      _requireExamOverviewAction(expand.action);
       final HisInOnePage expanded = await session.postForm(
         expand.action,
         expand.formData,
@@ -197,6 +198,7 @@ class HisInOneGradesGateway implements GradesGateway, ExamReportGateway {
   ) async {
     final CancelToken cancelToken = CancelToken();
     bool completed = false;
+    _requireExamOverviewAction(request.action);
     try {
       final Response<ResponseBody> response = await session.postFormStream(
         request.action,
@@ -259,6 +261,19 @@ class HisInOneGradesGateway implements GradesGateway, ExamReportGateway {
       bytes[2] == 0x44 &&
       bytes[3] == 0x46 &&
       bytes[4] == 0x2d;
+
+  void _requireExamOverviewAction(String rawAction) {
+    final Uri? parsed = Uri.tryParse(rawAction.trim());
+    if (parsed == null) {
+      throw const GradeFailure(GradeFailureKind.tlsOrHostRejected);
+    }
+    final Uri resolved = parsed.hasScheme
+        ? parsed
+        : Uri.parse(_profile.baseUrl).resolveUri(parsed);
+    if (!_profile.allowsExamOverviewAction(resolved)) {
+      throw const GradeFailure(GradeFailureKind.tlsOrHostRejected);
+    }
+  }
 
   String _examOverviewUrl() =>
       '${_profile.baseUrl}/qisserver/pages/sul/examAssessment/'

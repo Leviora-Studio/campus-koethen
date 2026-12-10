@@ -60,7 +60,7 @@ class ApiClient {
 
   /// Hard cap on Campus API JSON envelopes so a misbehaving or compromised
   /// server cannot force unbounded heap allocation while streaming a response.
-  static const int maxResponseBytes = 16 * 1024 * 1024;
+  static const int maxResponseBytes = 8 * 1024 * 1024;
   static const int _maxErrorResponseBytes = 64 * 1024;
 
   Dio get dio => _dio;
@@ -86,13 +86,14 @@ class ApiClient {
 
     final CancelToken cancelToken = CancelToken();
     try {
-      final Response<dynamic> response = await _dio.get<dynamic>(
+      final Response<ResponseBody> response = await _dio.get<ResponseBody>(
         path,
         queryParameters: parameters,
         cancelToken: cancelToken,
         // The configured API origin decides the network boundary. A response
         // must not silently replace it with a second host, even though these
-        // public reads carry no authentication token.
+        // public reads carry no authentication token. Stream with a strict
+        // byte budget so an oversized response cannot exhaust app memory.
         options: Options(
           followRedirects: false,
           responseType: ResponseType.stream,
@@ -246,11 +247,56 @@ class _CleartextGuard extends Interceptor {
   final Uri? pinnedBase;
   final String pinnedPathPrefix;
 
+  static const bool _isRelease = bool.fromEnvironment('dart.vm.product');
   static final RegExp _dotSegment = RegExp(r'(?:^|/)\.{1,2}(?:/|$)');
+  static final RegExp _encodedBackslash = RegExp(r'\\|%5[cC]');
+  static final RegExp _encodedDot = RegExp(r'%2[eE]');
+  static final RegExp _encodedSlash = RegExp(r'%2[fF]');
 
   static String _normalizeBasePath(String path) {
     if (path.isEmpty || path == '/') return '';
     return path.replaceFirst(RegExp(r'/+$'), '');
+  }
+
+  static bool _hasUnsafePath(String rawPath, String pinnedPathPrefix) {
+    if (_encodedBackslash.hasMatch(rawPath) || _dotSegment.hasMatch(rawPath)) {
+      return true;
+    }
+    for (final String segment in rawPath.split('/')) {
+      final String dotDecoded = segment.replaceAll(_encodedDot, '.');
+      if (dotDecoded == '.' || dotDecoded == '..') return true;
+    }
+    if (pinnedPathPrefix.isEmpty) return false;
+    final bool absoluteUrl =
+        rawPath.startsWith('http://') || rawPath.startsWith('https://');
+    final String pathOnly = absoluteUrl
+        ? (Uri.tryParse(rawPath)?.path ?? '')
+        : rawPath;
+    final String decoded = pathOnly
+        .replaceAll(_encodedDot, '.')
+        .replaceAll(_encodedSlash, '/');
+    final List<String> prefixSegments = pinnedPathPrefix
+        .split('/')
+        .where((String s) => s.isNotEmpty)
+        .toList(growable: false);
+    final List<String> stack = absoluteUrl
+        ? <String>[]
+        : List<String>.of(prefixSegments);
+    for (final String part in decoded.split('/')) {
+      if (part.isEmpty || part == '.') continue;
+      if (part == '..') {
+        if (stack.isEmpty) return true;
+        stack.removeLast();
+        if (!absoluteUrl && stack.length < prefixSegments.length) return true;
+      } else {
+        stack.add(part);
+      }
+    }
+    if (stack.length < prefixSegments.length) return true;
+    for (int i = 0; i < prefixSegments.length; i++) {
+      if (stack[i] != prefixSegments[i]) return true;
+    }
+    return false;
   }
 
   @override
@@ -279,6 +325,7 @@ class _CleartextGuard extends Interceptor {
     final bool schemeAllowed =
         uri.scheme == 'https' ||
         (uri.scheme == 'http' &&
+            !_isRelease &&
             allowLoopback &&
             ApiConfig.isLoopbackHost(uri.host));
     if (!schemeAllowed) {
@@ -306,8 +353,8 @@ class _CleartextGuard extends Interceptor {
         );
         return;
       }
-      final String rawPath = options.path.split('?').first;
-      if (_dotSegment.hasMatch(rawPath) ||
+      final String rawPath = options.path.split(RegExp(r'[?#]')).first;
+      if (_hasUnsafePath(rawPath, pinnedPathPrefix) ||
           (pinnedPathPrefix.isNotEmpty &&
               uri.path != pinnedPathPrefix &&
               !uri.path.startsWith('$pinnedPathPrefix/'))) {

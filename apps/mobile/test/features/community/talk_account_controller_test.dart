@@ -290,7 +290,52 @@ void main() {
       ),
     );
     expect(talkStore.value, isNull);
+    expect(
+      c.read(talkAccountControllerProvider).value,
+      isNotNull,
+      reason:
+          'a failed wipe must not present the account as cleanly signed out',
+    );
   });
+
+  test(
+    'logout awaits custom wallpaper deletion and reports a failure',
+    () async {
+      talkStore.value = demoTalkCredential;
+      final _FailingWallpaperFiles wallpaperFiles = _FailingWallpaperFiles();
+      final ProviderContainer c = ProviderContainer(
+        overrides: [
+          chatWallpaperFilesProvider.overrideWithValue(wallpaperFiles),
+          talkCredentialStoreProvider.overrideWithValue(talkStore),
+          talkLoginGatewayProvider.overrideWithValue(gateway),
+          talkLocalStoreProvider.overrideWithValue(local),
+          talkPhotoStoreProvider.overrideWithValue(photos),
+          nextcloudCredentialStoreProvider.overrideWithValue(filesStore),
+          nextcloudLoginLauncherProvider.overrideWithValue(launcher),
+          notificationGatewayProvider.overrideWithValue(notifications),
+          sharedDocumentCopiesCleanerProvider.overrideWithValue(() async {}),
+          temporaryPlaintextCopiesCleanerProvider.overrideWithValue(
+            () async {},
+          ),
+        ],
+      );
+      addTearDown(c.dispose);
+      await c.read(talkAccountControllerProvider.future);
+
+      await expectLater(
+        c.read(talkAccountControllerProvider.notifier).disconnect(),
+        throwsA(
+          isA<TalkFailure>().having(
+            (TalkFailure f) => f.kind,
+            'kind',
+            TalkFailureKind.cacheUnavailable,
+          ),
+        ),
+      );
+      expect(wallpaperFiles.keepOnlyCalls, 1);
+      expect(c.read(talkAccountControllerProvider).value, isNotNull);
+    },
+  );
 
   test('logout wipes locally even when the server is unreachable', () async {
     talkStore.value = demoTalkCredential;
@@ -499,5 +544,15 @@ class _GatedTalkCredentialStore extends InMemoryNextcloudCredentialStore {
       await writeGate.future;
     }
     await super.write(credential);
+  }
+}
+
+class _FailingWallpaperFiles extends FakeChatWallpaperFiles {
+  int keepOnlyCalls = 0;
+
+  @override
+  Future<void> keepOnly(Set<String> ids) async {
+    keepOnlyCalls++;
+    throw StateError('disk error');
   }
 }

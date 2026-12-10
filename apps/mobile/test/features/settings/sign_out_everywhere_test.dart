@@ -7,6 +7,7 @@ import 'package:campus_koethen/core/background/background_refresh.dart';
 import 'package:campus_koethen/core/documents/temporary_copies.dart';
 import 'package:campus_koethen/core/prefs/settings_controller.dart';
 import 'package:campus_koethen/core/locale/locale_mode.dart';
+import 'package:campus_koethen/features/community/application/chat_appearance_controller.dart';
 import 'package:campus_koethen/features/community/application/community_providers.dart';
 import 'package:campus_koethen/features/community/application/talk_account_controller.dart';
 import 'package:campus_koethen/features/community/data/voice_recorder.dart';
@@ -129,6 +130,7 @@ class _Fixtures {
   final FakeNextcloudGateway talkGateway = FakeNextcloudGateway();
   final InMemoryTalkLocalStore talkLocal = InMemoryTalkLocalStore();
   final InMemoryTalkPhotoStore talkPhotos = InMemoryTalkPhotoStore();
+  final FakeChatWallpaperFiles talkWallpapers = FakeChatWallpaperFiles();
 
   List<Override> get overrides => <Override>[
     mailCredentialStoreProvider.overrideWithValue(mailStore),
@@ -153,6 +155,7 @@ class _Fixtures {
     talkLoginGatewayProvider.overrideWithValue(talkGateway),
     talkLocalStoreProvider.overrideWithValue(talkLocal),
     talkPhotoStoreProvider.overrideWithValue(talkPhotos),
+    chatWallpaperFilesProvider.overrideWithValue(talkWallpapers),
   ];
 
   Future<void> signInAll() async {

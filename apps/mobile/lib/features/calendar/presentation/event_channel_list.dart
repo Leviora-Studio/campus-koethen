@@ -32,6 +32,12 @@ class EventChannelList extends ConsumerWidget {
   Future<void> _open(BuildContext context, WidgetRef ref, String url) async {
     final AppLocalizations l10n = context.l10n;
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    if (!isAllowedGoogleCalendarUrl(url)) {
+      messenger.showSnackBar(
+        SnackBar(content: Text(l10n.calendarGoogleLinkFailed)),
+      );
+      return;
+    }
     final LinkLaunchResult result = await ref
         .read(linkLauncherProvider)
         .open(url);

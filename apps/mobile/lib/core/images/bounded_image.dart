@@ -2,6 +2,7 @@
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
@@ -32,6 +33,49 @@ bool imageDimensionsExceedMaxPixels(int width, int height, int maxPixels) =>
     width > maxPixels ||
     height > maxPixels ~/ width;
 
+/// Computes target decode dimensions guaranteed to fit within [maxTargetPixels]
+/// using the codec's true post-EXIF-orientation [width] and [height].
+ui.TargetImageSize boundedTargetImageSize({
+  required int width,
+  required int height,
+  required int? requestedWidth,
+  required int? requestedHeight,
+  required int maxTargetPixels,
+}) {
+  final int effectiveWidth;
+  final int effectiveHeight;
+  if (requestedWidth != null && requestedHeight != null) {
+    effectiveWidth = requestedWidth;
+    effectiveHeight = requestedHeight;
+  } else if (requestedWidth != null) {
+    effectiveWidth = requestedWidth;
+    effectiveHeight = (height * (requestedWidth / width)).ceil();
+  } else if (requestedHeight != null) {
+    effectiveHeight = requestedHeight;
+    effectiveWidth = (width * (requestedHeight / height)).ceil();
+  } else {
+    effectiveWidth = width;
+    effectiveHeight = height;
+  }
+  if (!imageDimensionsExceedMaxPixels(
+    effectiveWidth,
+    effectiveHeight,
+    maxTargetPixels,
+  )) {
+    return ui.TargetImageSize(width: requestedWidth, height: requestedHeight);
+  }
+  int divisor = 2;
+  while (true) {
+    final int scaledW = math.max(1, (width * 0.98 / divisor).floor());
+    final int scaledH = math.max(1, (height * 0.98 / divisor).floor());
+    if (!imageDimensionsExceedMaxPixels(scaledW, scaledH, maxTargetPixels) ||
+        (scaledW == 1 && scaledH == 1)) {
+      return ui.TargetImageSize(width: scaledW, height: scaledH);
+    }
+    divisor *= 2;
+  }
+}
+
 /// Why [BoundedImage] refused a picture: it declares more pixels than it may
 /// decode into.
 class ImageTooLargeException implements Exception {
@@ -54,10 +98,15 @@ class ImageTooLargeException implements Exception {
 /// [ResizeImage], never the other way round ([boundedMemoryImage]).
 @immutable
 class BoundedImage extends ImageProvider<BoundedImageKey> {
-  const BoundedImage(this.inner, {this.maxPixels = maxDecodedImagePixels});
+  const BoundedImage(
+    this.inner, {
+    this.maxPixels = maxDecodedImagePixels,
+    this.maxTargetPixels,
+  });
 
   final ImageProvider inner;
   final int maxPixels;
+  final int? maxTargetPixels;
 
   @override
   Future<BoundedImageKey> obtainKey(ImageConfiguration configuration) {
@@ -67,7 +116,11 @@ class BoundedImage extends ImageProvider<BoundedImageKey> {
     SynchronousFuture<BoundedImageKey>? result;
     inner.obtainKey(configuration).then(
       (Object key) {
-        final BoundedImageKey bounded = BoundedImageKey._(key, maxPixels);
+        final BoundedImageKey bounded = BoundedImageKey._(
+          key,
+          maxPixels,
+          maxTargetPixels,
+        );
         if (completer == null) {
           result = SynchronousFuture<BoundedImageKey>(bounded);
         } else {
@@ -96,7 +149,17 @@ class BoundedImage extends ImageProvider<BoundedImageKey> {
         if (imageDimensionsExceedMaxPixels(width, height, maxPixels)) {
           throw ImageTooLargeException(width, height);
         }
-        return getTargetSize?.call(width, height) ?? const ui.TargetImageSize();
+        final ui.TargetImageSize requested =
+            getTargetSize?.call(width, height) ?? const ui.TargetImageSize();
+        final int? targetLimit = maxTargetPixels;
+        if (targetLimit == null) return requested;
+        return boundedTargetImageSize(
+          width: width,
+          height: height,
+          requestedWidth: requested.width,
+          requestedHeight: requested.height,
+          maxTargetPixels: targetLimit,
+        );
       },
     );
 
@@ -107,33 +170,36 @@ class BoundedImage extends ImageProvider<BoundedImageKey> {
   bool operator ==(Object other) =>
       other is BoundedImage &&
       other.inner == inner &&
-      other.maxPixels == maxPixels;
+      other.maxPixels == maxPixels &&
+      other.maxTargetPixels == maxTargetPixels;
 
   @override
-  int get hashCode => Object.hash(inner, maxPixels);
+  int get hashCode => Object.hash(inner, maxPixels, maxTargetPixels);
 
   @override
   String toString() =>
-      '${objectRuntimeType(this, 'BoundedImage')}($inner, maxPixels: $maxPixels)';
+      '${objectRuntimeType(this, 'BoundedImage')}($inner, maxPixels: $maxPixels, maxTargetPixels: $maxTargetPixels)';
 }
 
 /// The cache key of a [BoundedImage]: its inner provider's key and the
 /// limit, so the same picture under a different limit is decided anew.
 @immutable
 class BoundedImageKey {
-  const BoundedImageKey._(this._inner, this._maxPixels);
+  const BoundedImageKey._(this._inner, this._maxPixels, this._maxTargetPixels);
 
   final Object _inner;
   final int _maxPixels;
+  final int? _maxTargetPixels;
 
   @override
   bool operator ==(Object other) =>
       other is BoundedImageKey &&
       other._inner == _inner &&
-      other._maxPixels == _maxPixels;
+      other._maxPixels == _maxPixels &&
+      other._maxTargetPixels == _maxTargetPixels;
 
   @override
-  int get hashCode => Object.hash(_inner, _maxPixels);
+  int get hashCode => Object.hash(_inner, _maxPixels, _maxTargetPixels);
 }
 
 /// The most pixels a JPEG or WebP opened on purpose may declare: 256
@@ -176,6 +242,7 @@ ImageProvider openedImage(Uint8List bytes) {
     bytes,
     cacheWidth: (size.width * 0.98 / divisor).floor(),
     maxPixels: maxScaledOpenedImagePixels,
+    maxTargetPixels: maxOpenedImagePixels,
   );
 }
 
@@ -187,7 +254,9 @@ ImageProvider boundedMemoryImage(
   int? cacheWidth,
   int? cacheHeight,
   int maxPixels = maxDecodedImagePixels,
+  int? maxTargetPixels,
 }) => BoundedImage(
   ResizeImage.resizeIfNeeded(cacheWidth, cacheHeight, MemoryImage(bytes)),
   maxPixels: maxPixels,
+  maxTargetPixels: maxTargetPixels,
 );

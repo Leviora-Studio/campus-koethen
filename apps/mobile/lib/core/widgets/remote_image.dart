@@ -48,21 +48,25 @@ class RemoteImage extends StatelessWidget {
 
     // Width and height come from the server. A width of 0 gives a ratio of
     // 0, which `AspectRatio` asserts on and which makes the decode height
-    // below infinite; such a ratio is no ratio.
+    // below infinite; an extreme ratio (e.g. 0.0001) inflates decode memory.
     final double? given = aspectRatio;
     final double? ratio = given != null && given.isFinite && given > 0
-        ? given
+        ? given.clamp(0.25, 4.0)
         : null;
 
     Widget buildImage(BoxConstraints constraints) {
-      // Decode at the size the image is actually painted at, not at its
-      // native resolution — a card-sized image doesn't need a full-res
-      // decode held in the image cache.
-      final int? cacheWidth = constraints.maxWidth.isFinite
-          ? (constraints.maxWidth * devicePixelRatio).round()
+      // Decode at the size the image is actually painted at, capped so a
+      // remote aspect ratio or viewport anomaly cannot request huge textures.
+      final bool hasWidth =
+          constraints.maxWidth.isFinite && constraints.maxWidth > 0;
+      final int? cacheWidth = hasWidth
+          ? (constraints.maxWidth * devicePixelRatio).round().clamp(1, 4096)
           : null;
-      final int? cacheHeight = ratio != null && constraints.maxWidth.isFinite
-          ? (constraints.maxWidth / ratio * devicePixelRatio).round()
+      final int? cacheHeight = ratio != null && hasWidth
+          ? (constraints.maxWidth / ratio * devicePixelRatio).round().clamp(
+              1,
+              4096,
+            )
           : null;
 
       final Widget picture = CachedNetworkImage(

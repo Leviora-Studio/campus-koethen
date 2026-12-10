@@ -69,8 +69,9 @@ private enum BackupExclusion {
       result(FlutterMethodNotImplemented); return
     }
     let library = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask)[0]
-      .standardizedFileURL.path
-    var url = URL(fileURLWithPath: path, isDirectory: true).standardizedFileURL
+      .resolvingSymlinksInPath().standardizedFileURL.path
+    var url = URL(fileURLWithPath: path, isDirectory: true)
+      .resolvingSymlinksInPath().standardizedFileURL
     guard url.path.hasPrefix(library + "/") else {
       result(FlutterError(code: "outside", message: nil, details: nil)); return
     }
@@ -274,8 +275,8 @@ private enum PhotoLocation {
   /// does not support are re-encoded at high quality without GPS. The result
   /// is checked again, so `nil` means the location could not be removed.
   static func withoutLocation(_ url: URL) -> Data? {
-    if let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize,
-       Int64(size) > maxInputBytes {
+    guard let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize,
+          size > 0, Int64(size) <= maxInputBytes else {
       return nil
     }
     guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),

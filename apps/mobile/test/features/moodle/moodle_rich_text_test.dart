@@ -846,4 +846,93 @@ void main() {
     }
     expect(find.text('Demo-Ersatz 0'), findsNothing);
   });
+
+  testWidgets(
+    'rejects BiDi overrides and encoded controls in Moodle HTML links',
+    (tester) async {
+      await pumpScreen(
+        tester,
+        const Scaffold(
+          body: MoodleRichText(
+            fallback: '',
+            htmlSource:
+                '<a href="https://example.org/\u202Efdp.exe">BiDi</a>'
+                '<a href="https://example.org/%E2%80%AEspoof">EncodedBiDi</a>'
+                '<a href="https://example.org/%0D%0AInjected">EncodedCRLF</a>',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('example.org'), findsNothing);
+      expect(
+        find.textContaining('Einige Links können hier nicht geöffnet werden'),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets('bounds concurrent and auto-loaded embedded Moodle images', (
+    tester,
+  ) async {
+    final downloader = _ConcurrencyTrackingDownloader();
+    final html = List.generate(
+      40,
+      (i) =>
+          '<img alt="Bild $i" src="/pluginfile.php/42/mod_page/content/1/$i.png">',
+    ).join();
+    await pumpScreen(
+      tester,
+      Scaffold(
+        body: SingleChildScrollView(
+          child: MoodleRichText(fallback: '', htmlSource: html),
+        ),
+      ),
+      overrides: [
+        moodleFileDownloaderProvider.overrideWithValue(downloader),
+        moodleTokenStoreProvider.overrideWithValue(
+          InMemoryMoodleTokenStore()
+            ..token = const MoodleToken(value: 'fake-token', userId: 7),
+        ),
+        moodleCacheStoreProvider.overrideWithValue(InMemoryMoodleCacheStore()),
+      ],
+    );
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
+    await tester.pumpAndSettle();
+
+    expect(downloader.peakConcurrent, lessThanOrEqualTo(3));
+    expect(downloader.totalCalls, lessThanOrEqualTo(32));
+  });
+}
+
+class _ConcurrencyTrackingDownloader implements MoodleFileDownloader {
+  int _active = 0;
+  int peakConcurrent = 0;
+  int totalCalls = 0;
+
+  @override
+  Future<AppDocument> download({
+    required String token,
+    required String fileUrl,
+    required String fileName,
+    String? declaredMimeType,
+    int? declaredSize,
+    MoodleDownloadProgress? onProgress,
+    MoodleDownloadCancel? cancel,
+  }) async {
+    totalCalls++;
+    _active++;
+    if (_active > peakConcurrent) peakConcurrent = _active;
+    await Future<void>.delayed(const Duration(milliseconds: 1));
+    _active--;
+    return AppDocument(
+      filename: fileName,
+      mediaType: 'image/png',
+      bytes: base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lH8AAAAASUVORK5CYII=',
+      ),
+    );
+  }
 }

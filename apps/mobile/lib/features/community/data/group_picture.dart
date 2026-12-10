@@ -35,7 +35,7 @@ Future<Uint8List> prepareGroupPicture(Uint8List input) async {
     final ui.Codec codec = await ui.instantiateImageCodecWithSize(
       await ui.ImmutableBuffer.fromUint8List(input),
       getTargetSize: (int width, int height) {
-        if (width * height > _maxInputPixels) {
+        if (imageDimensionsExceedMaxPixels(width, height, _maxInputPixels)) {
           throw const TalkFailure(TalkFailureKind.invalidImage);
         }
         return const ui.TargetImageSize();

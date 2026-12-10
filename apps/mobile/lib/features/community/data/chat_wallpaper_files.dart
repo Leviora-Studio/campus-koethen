@@ -85,18 +85,18 @@ class DeviceChatWallpaperFiles implements ChatWallpaperFiles {
 
   @override
   Future<void> keepOnly(Set<String> ids) async {
-    final Directory dir = await _folder();
-    await for (final FileSystemEntity e in dir.list()) {
+    final Directory dir =
+        _dir ??
+        Directory('${(await _supportDirectory()).path}/chat_wallpapers');
+    if (ids.isEmpty && !await dir.exists()) return;
+    final Directory ready = await _folder();
+    await for (final FileSystemEntity e in ready.list()) {
       final String name = e.uri.pathSegments.last;
       final String id = name.endsWith('.jpg')
           ? name.substring(0, name.length - 4)
           : name;
       if (!ids.contains(id)) {
-        try {
-          await e.delete();
-        } catch (_) {
-          // Tried again at the next clean-up.
-        }
+        await e.delete();
       }
     }
   }

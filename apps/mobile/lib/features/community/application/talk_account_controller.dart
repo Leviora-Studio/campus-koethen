@@ -3,6 +3,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/services.dart' show MissingPluginException;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/documents/document_share_service.dart';
@@ -169,6 +170,9 @@ class TalkAccountController extends AsyncNotifier<NextcloudAccount?> {
           .whenComplete(() => _disconnection = null);
 
   Future<void> _disconnect({required bool cleanTemporaryCopies}) async {
+    final AsyncValue<NextcloudAccount?> previousState = _cancellation != null
+        ? AsyncData<NextcloudAccount?>(_before)
+        : state;
     cancelPendingLogin();
     state = const AsyncLoading<NextcloudAccount?>();
     // Wait for any already-running login step (such as a credential write or
@@ -220,13 +224,15 @@ class TalkAccountController extends AsyncNotifier<NextcloudAccount?> {
     } catch (_) {}
     _advanceSession();
     // Unencrypted custom chat wallpapers leave files outside the encrypted Talk
-    // cache. Best effort so sign-out never hangs on unavailable platform I/O.
-    unawaited(
-      ref
-          .read(chatWallpaperFilesProvider)
-          .keepOnly(const <String>{})
-          .catchError((_) {}),
-    );
+    // cache. Await removal and surface I/O failures instead of silently leaving
+    // user photos on disk after sign-out.
+    try {
+      await ref.read(chatWallpaperFilesProvider).keepOnly(const <String>{});
+    } on MissingPluginException {
+      // Headless test environment without path_provider platform channel.
+    } catch (_) {
+      failure ??= const TalkFailure(TalkFailureKind.cacheUnavailable);
+    }
     await notificationCleanup;
     // Chat files, camera photos and recordings leave plaintext copies in temp
     // directories. Best effort, never fails.
@@ -234,8 +240,15 @@ class TalkAccountController extends AsyncNotifier<NextcloudAccount?> {
     if (cleanTemporaryCopies) {
       unawaited(ref.read(temporaryPlaintextCopiesCleanerProvider)());
     }
+    if (failure != null) {
+      if (ref.mounted) {
+        state = credential != null
+            ? AsyncData<NextcloudAccount?>(credential.toAccount())
+            : previousState;
+      }
+      throw failure;
+    }
     state = const AsyncData<NextcloudAccount?>(null);
-    if (failure != null) throw failure;
   }
 
   Future<void> _removeTalkNotifications() async {

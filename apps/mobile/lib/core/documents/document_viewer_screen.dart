@@ -70,7 +70,7 @@ class _DocumentViewerScreenState extends State<DocumentViewerScreen> {
     final AppDocument doc = widget.document;
 
     return ScreenScaffold(
-      title: doc.filename,
+      title: safeDocumentFilename(doc.filename),
       compactTitle: true,
       singleLineTitle: true,
       actions: <Widget>[

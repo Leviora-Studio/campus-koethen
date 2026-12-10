@@ -1,8 +1,11 @@
 // Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
+import 'dart:convert';
+
 import 'package:dio/dio.dart';
 
+import '../../../core/network/bounded_response.dart';
 import '../domain/feedback_area.dart';
 import '../domain/gremio_origin.dart';
 import 'requests_api_config.dart';
@@ -21,6 +24,8 @@ class FeedbackAreasRepository {
   final Dio _dio;
   final String _baseUrl;
 
+  static const int _maxResponseBytes = 512 * 1024;
+
   /// Returns the selectable areas.
   ///
   /// An empty list is a legitimate answer — the operator may have deactivated
@@ -32,9 +37,13 @@ class FeedbackAreasRepository {
     // connected", exactly like an empty one — never a plaintext request.
     if (GremioOrigin.parse(_baseUrl) == null) return const <FeedbackArea>[];
 
-    final Response<dynamic> response = await _dio.get<dynamic>(
+    final CancelToken cancelToken = CancelToken();
+    final Response<ResponseBody> response = await _dio.get<ResponseBody>(
       '$_baseUrl${RequestsApiConfig.feedbackAreasPath}',
+      cancelToken: cancelToken,
       options: Options(
+        followRedirects: false,
+        responseType: ResponseType.stream,
         headers: <String, String>{'Accept': 'application/json'},
         receiveTimeout: RequestsApiConfig.receiveTimeout,
         // Only a 200 is an answer. Redirects are not followed on this client,
@@ -46,7 +55,27 @@ class FeedbackAreasRepository {
       ),
     );
 
-    final dynamic body = response.data;
+    final String raw;
+    try {
+      raw = await readBoundedTextResponse(
+        response,
+        cancelToken,
+        maxBytes: _maxResponseBytes,
+      );
+    } on ResponseTooLargeException {
+      throw DioException(
+        requestOptions: response.requestOptions,
+        type: DioExceptionType.badResponse,
+        message: 'response-too-large',
+      );
+    }
+    if (raw.isEmpty) return const <FeedbackArea>[];
+    final Object? body;
+    try {
+      body = jsonDecode(raw);
+    } on FormatException {
+      return const <FeedbackArea>[];
+    }
     if (body is! Map<String, dynamic>) return const <FeedbackArea>[];
     return FeedbackArea.listFrom(body['areas']);
   }

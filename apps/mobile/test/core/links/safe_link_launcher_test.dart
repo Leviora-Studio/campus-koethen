@@ -43,7 +43,11 @@ void main() {
         'https://example.org/path\u0000null',
         'https://example.org/\u202Egpj.exe',
         'https://example.org/\u2066spoof',
+        'https://example.org/\u0085c1',
+        'https://example.org/\u2028line-sep',
         'mailto:info@hs-anhalt.de\nBcc:evil@example.org',
+        'mailto:info:bad@hs-anhalt.de',
+        'mailto:info&bad@hs-anhalt.de',
       ]) {
         expect(SafeLinkLauncher.isAllowed(bad), isFalse, reason: bad);
       }

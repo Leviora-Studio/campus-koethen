@@ -61,6 +61,78 @@ const int _spansPerParagraph = 200;
 /// below it; a few thousand paragraphs take a moment each step.
 const int _spansPerStep = 2000;
 
+/// Maximum embedded Moodle images auto-fetched per rich-text document.
+/// Additional images stay unloaded until the user explicitly loads them.
+const int _maxAutoLoadedMoodleImages = 32;
+
+/// Maximum embedded Moodle images fetched in parallel across a session.
+const int _maxConcurrentMoodleImages = 3;
+
+final _moodleImageLoadQueueProvider = Provider<_MoodleImageLoadQueue>((
+  Ref ref,
+) {
+  ref.watch(moodleSessionGenerationProvider);
+  final queue = _MoodleImageLoadQueue(
+    maxConcurrent: _maxConcurrentMoodleImages,
+  );
+  ref.onDispose(queue.cancelPending);
+  return queue;
+});
+
+class _MoodleImageLoadQueue {
+  _MoodleImageLoadQueue({required this.maxConcurrent});
+
+  final int maxConcurrent;
+  int _active = 0;
+  final Queue<_ImageQueueWaiter> _waiters = Queue<_ImageQueueWaiter>();
+
+  Future<bool> acquire(MoodleDownloadCancel cancel) {
+    if (cancel.isCancelled) return Future<bool>.value(false);
+    if (_active < maxConcurrent) {
+      _active++;
+      return Future<bool>.value(true);
+    }
+    final waiter = _ImageQueueWaiter(cancel);
+    _waiters.addLast(waiter);
+    return waiter.completer.future;
+  }
+
+  void cancelWaiting(MoodleDownloadCancel cancel) {
+    _waiters.removeWhere((waiter) {
+      if (identical(waiter.cancel, cancel)) {
+        if (!waiter.completer.isCompleted) waiter.completer.complete(false);
+        return true;
+      }
+      return false;
+    });
+  }
+
+  void release() {
+    while (_waiters.isNotEmpty) {
+      final waiter = _waiters.removeFirst();
+      if (!waiter.cancel.isCancelled && !waiter.completer.isCompleted) {
+        waiter.completer.complete(true);
+        return;
+      }
+      if (!waiter.completer.isCompleted) waiter.completer.complete(false);
+    }
+    if (_active > 0) _active--;
+  }
+
+  void cancelPending() {
+    while (_waiters.isNotEmpty) {
+      final waiter = _waiters.removeFirst();
+      if (!waiter.completer.isCompleted) waiter.completer.complete(false);
+    }
+  }
+}
+
+class _ImageQueueWaiter {
+  _ImageQueueWaiter(this.cancel);
+  final MoodleDownloadCancel cancel;
+  final Completer<bool> completer = Completer<bool>();
+}
+
 class _MoodleRichTextState extends ConsumerState<MoodleRichText> {
   /// How many steps of [_spansPerStep] the reader has asked for.
   int _steps = 1;
@@ -220,6 +292,7 @@ class _MoodleRichTextState extends ConsumerState<MoodleRichText> {
               key: ValueKey((generation, imageIndex, uri.toString())),
               uri: uri,
               alt: alt,
+              autoLoad: imageIndex < _maxAutoLoadedMoodleImages,
             ),
           );
           imageIndex++;
@@ -547,9 +620,15 @@ class _MoodleEmbeddedAudioState extends ConsumerState<_MoodleEmbeddedAudio> {
 }
 
 class _MoodleEmbeddedImage extends ConsumerStatefulWidget {
-  const _MoodleEmbeddedImage({required this.uri, required this.alt, super.key});
+  const _MoodleEmbeddedImage({
+    required this.uri,
+    required this.alt,
+    this.autoLoad = true,
+    super.key,
+  });
   final Uri uri;
   final String alt;
+  final bool autoLoad;
 
   @override
   ConsumerState<_MoodleEmbeddedImage> createState() =>
@@ -558,6 +637,7 @@ class _MoodleEmbeddedImage extends ConsumerStatefulWidget {
 
 class _MoodleEmbeddedImageState extends ConsumerState<_MoodleEmbeddedImage> {
   MoodleDownloadCancel? _cancel;
+  _MoodleImageLoadQueue? _queue;
   ImageProvider<Object>? _image;
   String? _svg;
   DateTime? _offlineAt;
@@ -567,12 +647,18 @@ class _MoodleEmbeddedImageState extends ConsumerState<_MoodleEmbeddedImage> {
   @override
   void initState() {
     super.initState();
-    unawaited(_load());
+    if (widget.autoLoad) {
+      unawaited(_load());
+    }
   }
 
   @override
   void dispose() {
-    _cancel?.cancel();
+    final cancel = _cancel;
+    if (cancel != null) {
+      cancel.cancel();
+      _queue?.cancelWaiting(cancel);
+    }
     _image?.evict();
     super.dispose();
   }
@@ -580,11 +666,24 @@ class _MoodleEmbeddedImageState extends ConsumerState<_MoodleEmbeddedImage> {
   Future<void> _load() async {
     if (_loading) return;
     final cancel = MoodleDownloadCancel();
+    final queue = ref.read(_moodleImageLoadQueueProvider);
+    _queue = queue;
     setState(() {
       _loading = true;
       _failed = false;
       _cancel = cancel;
     });
+    final bool acquired = await queue.acquire(cancel);
+    if (!acquired || !mounted || cancel.isCancelled) {
+      if (acquired) queue.release();
+      if (mounted && identical(_cancel, cancel)) {
+        setState(() {
+          _loading = false;
+          _cancel = null;
+        });
+      }
+      return;
+    }
     try {
       final document = await ref
           .read(moodleRepositoryProvider)
@@ -635,6 +734,7 @@ class _MoodleEmbeddedImageState extends ConsumerState<_MoodleEmbeddedImage> {
     } catch (_) {
       if (mounted && !cancel.isCancelled) setState(() => _failed = true);
     } finally {
+      queue.release();
       if (mounted && !cancel.isCancelled) {
         setState(() {
           _loading = false;
@@ -704,7 +804,7 @@ class _MoodleEmbeddedImageState extends ConsumerState<_MoodleEmbeddedImage> {
             label: l10n.commonLoadingSemanticLabel,
             child: const CircularProgressIndicator(),
           )
-        else if (_failed)
+        else if (_failed || !widget.autoLoad)
           TextButton.icon(
             onPressed: _load,
             icon: const Icon(AppIcons.refresh),
@@ -840,5 +940,6 @@ Uri? _safeLink(String raw) {
       return null;
     }
   }
+  if (!SafeLinkLauncher.isAllowed(uri.toString())) return null;
   return uri;
 }

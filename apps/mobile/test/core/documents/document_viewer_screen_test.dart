@@ -107,4 +107,22 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets('sanitises BiDi and traversal sequences in the viewer title', (
+    WidgetTester tester,
+  ) async {
+    await pumpScreen(
+      tester,
+      DocumentViewerScreen(
+        document: AppDocument(
+          filename: '../invoice_\u202Efdp.exe',
+          mediaType: 'text/plain',
+          bytes: utf8.encode('Demo'),
+        ),
+      ),
+    );
+
+    expect(find.text('invoice_fdp.exe'), findsOneWidget);
+    expect(find.textContaining('\u202E'), findsNothing);
+  });
 }

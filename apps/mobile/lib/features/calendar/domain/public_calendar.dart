@@ -3,8 +3,22 @@
 
 import 'package:meta/meta.dart';
 
+import '../../../core/links/safe_link_launcher.dart';
 import '../../../core/network/json.dart';
 import '../../../core/network/campus_location.dart';
+
+/// Strict allowlist for Google Calendar links surfaced from public calendar DTOs.
+bool isAllowedGoogleCalendarUrl(String? rawUrl) {
+  if (rawUrl == null || !SafeLinkLauncher.isAllowed(rawUrl)) return false;
+  final Uri? uri = Uri.tryParse(rawUrl.trim());
+  if (uri == null) return false;
+  return uri.scheme == 'https' &&
+      uri.host.toLowerCase() == 'calendar.google.com' &&
+      uri.port == 443 &&
+      uri.userInfo.isEmpty &&
+      !uri.hasFragment &&
+      uri.path.startsWith('/calendar/');
+}
 
 /// A public calendar as delivered by `GET /v1/calendars`.
 ///
@@ -55,7 +69,10 @@ class PublicCalendar {
     final String? slug = asString(map['slug']);
     final String? id = asString(map['id']);
     final String? name = asString(map['name']);
-    final String googleOpenUrl = asString(map['googleOpenUrl']) ?? '';
+    final String rawGoogleOpenUrl = asString(map['googleOpenUrl']) ?? '';
+    final String googleOpenUrl = isAllowedGoogleCalendarUrl(rawGoogleOpenUrl)
+        ? rawGoogleOpenUrl.trim()
+        : '';
     if (slug == null || id == null || name == null) {
       return null;
     }

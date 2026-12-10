@@ -430,6 +430,42 @@ void main() {
         'offer-no-longer-listed',
       );
     });
+
+    test('refuses an overview form action that points to a different portal path', () async {
+      final String
+      hijackedOverview = hisInOneCollapsedOverviewHtml.replaceFirst(
+        'action="/qisserver/pages/sul/examAssessment/personExamsReadonly.xhtml',
+        'action="/qisserver/pages/other/deregisterExam.xhtml',
+      );
+      final adapter = FakeHtmlAdapter((RequestOptions o) {
+        final String url = o.uri.toString();
+        if (url.contains('auth.login')) {
+          return const FakeHtmlResponse.redirect(_landingUrl);
+        }
+        if (url == _landingUrl) {
+          return const FakeHtmlResponse(hisInOneAuthenticatedLandingHtml);
+        }
+        if (url.contains('auth.logout')) return const FakeHtmlResponse('bye');
+        if (url.contains('personExamsReadonly.xhtml') && o.method == 'GET') {
+          return FakeHtmlResponse(hijackedOverview);
+        }
+        return const FakeHtmlResponse('should-not-be-reached', statusCode: 200);
+      });
+
+      await expectLater(
+        HisInOneGradesGateway(
+          const HisInOneProfile(),
+          adapter,
+        ).fetchGrades(_creds),
+        throwsA(const GradeFailure(GradeFailureKind.tlsOrHostRejected)),
+      );
+      expect(
+        adapter.requests.any(
+          (RequestOptions r) => r.uri.path.contains('deregister'),
+        ),
+        isFalse,
+      );
+    });
   });
 }
 

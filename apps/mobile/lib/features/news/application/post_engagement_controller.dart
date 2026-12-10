@@ -2,6 +2,7 @@
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:dio/dio.dart';
@@ -9,6 +10,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/network/bounded_response.dart';
 import '../../../core/network/json.dart';
 import '../../../core/network/network_providers.dart';
 import '../../../core/security/app_secure_storage.dart';
@@ -113,18 +115,28 @@ class PostEngagementController extends Notifier<Map<String, PostEngagement>> {
         for (int offset = 0; offset < current.length; offset += 50) {
           final batch = current.skip(offset).take(50);
           try {
-            final response = await dio.get<Object?>(
+            final response = await dio.get<ResponseBody>(
               _path,
               queryParameters: {'posts': batch.join(',')},
               cancelToken: cancel,
-              options: _options(installation),
+              options: _options(installation, stream: true),
             );
-            final data = asJsonMap(asJsonMap(response.data)?['data']);
+            final raw = await readBoundedTextResponse(
+              response,
+              cancel,
+              maxBytes: _maxReadResponseBytes,
+            );
+            final decoded = raw.isEmpty ? null : jsonDecode(raw);
+            final data = asJsonMap(asJsonMap(decoded)?['data']);
             for (final slug in batch) {
               if (data?[slug] case final Map value) {
                 next[slug] = PostEngagement.fromJson(value);
               }
             }
+          } on ResponseTooLargeException {
+            // Drop oversized payload and keep the last known results.
+          } on FormatException {
+            // Keep the last known results on malformed JSON.
           } on DioException {
             if (cancel.isCancelled) return;
             // A transient network error keeps the last known results.
@@ -161,14 +173,21 @@ class PostEngagementController extends Notifier<Map<String, PostEngagement>> {
     if (!_writing.add(slug)) return;
     try {
       final installation = await _installation();
-      await ref
+      final cancel = CancelToken();
+      final response = await ref
           .read(apiClientProvider)
           .dio
-          .put<void>(
+          .put<ResponseBody>(
             '$_path/${Uri.encodeComponent(slug)}/$action',
             data: data,
-            options: _options(installation),
+            cancelToken: cancel,
+            options: _options(installation, stream: true),
           );
+      await readBoundedTextResponse(
+        response,
+        cancel,
+        maxBytes: _maxWriteResponseBytes,
+      );
       if (ref.mounted) await _refresh();
     } finally {
       _writing.remove(slug);
@@ -187,8 +206,12 @@ class PostEngagementController extends Notifier<Map<String, PostEngagement>> {
     }
   }
 
-  Options _options(String installation) => Options(
+  static const int _maxReadResponseBytes = 1024 * 1024;
+  static const int _maxWriteResponseBytes = 64 * 1024;
+
+  Options _options(String installation, {bool stream = false}) => Options(
     followRedirects: false,
+    responseType: stream ? ResponseType.stream : null,
     headers: {'x-campus-installation': installation},
   );
 }

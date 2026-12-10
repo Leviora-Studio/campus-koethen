@@ -59,8 +59,33 @@ void main() {
             photo,
             cacheWidth: 5880,
             maxPixels: maxScaledOpenedImagePixels,
+            maxTargetPixels: maxOpenedImagePixels,
           ),
         ),
+      );
+    });
+
+    test('clamps post-EXIF target dimensions when orientation swaps axes', () {
+      // A 16000 × 6000 JPEG rotated 90° by EXIF is handed to getTargetSize as
+      // 6000 × 16000. A pre-rotation width target of 7840 would leave it at
+      // 96 MP (> 64 MP) unless BoundedImage enforces maxTargetPixels on the
+      // codec's true post-orientation dimensions.
+      final target = boundedTargetImageSize(
+        width: 6000,
+        height: 16000,
+        requestedWidth: 7840,
+        requestedHeight: null,
+        maxTargetPixels: maxOpenedImagePixels,
+      );
+      expect(target.width, isNotNull);
+      expect(target.height, isNotNull);
+      expect(
+        imageDimensionsExceedMaxPixels(
+          target.width!,
+          target.height!,
+          maxOpenedImagePixels,
+        ),
+        isFalse,
       );
     });
 

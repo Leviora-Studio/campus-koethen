@@ -30,7 +30,8 @@ MimeMessage buildOutgoingMime(
     throw model.MailAttachmentLimitException(budgetIssue);
   }
   final String safeSenderAddress = _validatedAddress(credentials.emailAddress);
-  final String safeDisplayName = headerSafe(credentials.displayName ?? '');
+  final String safeDisplayName =
+      sanitizeDisplayName(credentials.displayName) ?? '';
   final MessageBuilder builder = MessageBuilder()
     ..from = <MailAddress>[MailAddress(safeDisplayName, safeSenderAddress)]
     ..to = message.to
@@ -77,10 +78,23 @@ final RegExp _controlChars = RegExp(r'[\x00-\x1f\x7f]');
 
 String _validatedAddress(String address) {
   final String trimmed = address.trim();
-  if (trimmed.isEmpty || _controlChars.hasMatch(trimmed)) {
+  if (trimmed.isEmpty ||
+      _controlChars.hasMatch(trimmed) ||
+      !domain.isValidEmailAddress(trimmed)) {
     throw const FormatException('Invalid mail address');
   }
   return trimmed;
+}
+
+/// Sanitizes an optional sender display name for safe use inside a MIME `From`
+/// header (no control characters, quotes, backslashes, or angle brackets).
+String? sanitizeDisplayName(String? value) {
+  if (value == null) return null;
+  final String cleaned = headerSafe(value)
+      .replaceAll(RegExp(r'["\\<>]'), '')
+      .trim();
+  if (cleaned.isEmpty) return null;
+  return cleaned.length <= 128 ? cleaned : cleaned.substring(0, 128).trim();
 }
 
 final RegExp _bareMediaTypePattern = RegExp(

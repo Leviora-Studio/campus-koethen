@@ -61,4 +61,20 @@ void main() {
     expect(await reader.lastRead(), isNull);
     expect(await const FlutterSecureStorage().readAll(), isEmpty);
   });
+
+  test(
+    'returns null on corrupted stored balance JSON and validates byte length',
+    () async {
+      FlutterSecureStorage.setMockInitialValues({
+        'canteen.card.last_balance.v1': '{not-valid-json',
+      });
+      const reader = CanteenCardReader();
+      expect(await reader.lastRead(), isNull);
+
+      expect(
+        () => decodeCanteenCardCents(Uint8List.fromList([1, 2])),
+        throwsArgumentError,
+      );
+    },
+  );
 }

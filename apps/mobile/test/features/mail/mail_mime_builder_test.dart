@@ -273,6 +273,35 @@ void main() {
       expect(isValidEmailAddress('user\r\n@example.test'), isFalse);
       expect(isValidEmailAddress('valid.user+1@hs-anhalt.de'), isTrue);
     });
+
+    test('sanitizes control characters and quotes in sender displayName', () {
+      const MailCredentials injected = MailCredentials(
+        emailAddress: 'stud@hs-anhalt.de',
+        password: 'irrelevant',
+        displayName: 'Max"\r\nBcc: victim@example.test\r\nX-Injected: 1',
+      );
+      const OutgoingMessage message = OutgoingMessage(
+        to: <String>['x@y.de'],
+        subject: 'Hi',
+        text: 'Body',
+      );
+
+      final MimeMessage mime = buildOutgoingMime(injected, message);
+      final List<String> headers = headerLines(mime);
+
+      expect(headers.where((String l) => l.startsWith('Bcc:')), isEmpty);
+      expect(headers.where((String l) => l.startsWith('X-Injected:')), isEmpty);
+      expect(mime.from?.single.email, 'stud@hs-anhalt.de');
+    });
+
+    test('refuses invalid header addresses in buildOutgoingMime', () {
+      const OutgoingMessage badTo = OutgoingMessage(
+        to: <String>['x@y.de\r\nBcc: evil@example.test'],
+        subject: 'Hi',
+        text: 'Body',
+      );
+      expect(() => buildOutgoingMime(_creds, badTo), throwsFormatException);
+    });
   });
 
   group('buildOutgoingMime with a formatted reply', () {

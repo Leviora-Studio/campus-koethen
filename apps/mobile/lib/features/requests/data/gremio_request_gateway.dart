@@ -98,7 +98,7 @@ class GremioRequestGateway implements RequestGateway {
       }
     }
     try {
-      final Response<dynamic> response = await _dio.post<dynamic>(
+      final Response<ResponseBody> response = await _dio.post<ResponseBody>(
         '$_base$path',
         data: body,
         cancelToken: token,

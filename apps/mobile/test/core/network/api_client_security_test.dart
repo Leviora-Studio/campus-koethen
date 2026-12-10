@@ -144,4 +144,52 @@ void main() {
     );
     expect(await body.stoppedAfterRefusal(), isTrue);
   });
+
+  test(
+    'refuses percent-encoded dot-segments and backslashes that escape /v1',
+    () async {
+      final FakeHttpAdapter adapter = FakeHttpAdapter(
+        (_) => FakeHttpResponse(envelope(<Object>[])),
+      );
+      final Dio dio = Dio(BaseOptions(baseUrl: 'https://api.example.org/v1'))
+        ..httpClientAdapter = adapter;
+      final ApiClient client = ApiClient(dio: dio, allowLoopback: false);
+
+      for (final String bad in <String>[
+        '/%2e%2e/admin/secret',
+        '/%2E%2E/admin/secret',
+        '/%2e%2e%2fadmin',
+        '/posts/%2e%2e/secret',
+        '/posts\\..\\secret',
+        '/posts/%5csecret',
+      ]) {
+        await expectLater(
+          client.dio.get<Object?>(bad),
+          throwsA(isA<DioException>()),
+          reason: bad,
+        );
+      }
+      expect(adapter.requests, isEmpty);
+    },
+  );
+
+  test('refuses oversized JSON responses before exhausting memory', () async {
+    final FakeHttpAdapter adapter = FakeHttpAdapter(
+      (_) => FakeHttpResponse(
+        envelope(<String, Object?>{'blob': 'x' * (9 * 1024 * 1024)}),
+      ),
+    );
+    final ApiClient client = fakeApiClient(adapter);
+
+    await expectLater(
+      client.get<Object?>('/posts', parse: (Object? d) => d),
+      throwsA(
+        isA<ApiFailure>().having(
+          (ApiFailure f) => f.kind,
+          'kind',
+          ApiFailureKind.unknown,
+        ),
+      ),
+    );
+  });
 }

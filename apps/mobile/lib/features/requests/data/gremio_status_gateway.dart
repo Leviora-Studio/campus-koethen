@@ -50,7 +50,7 @@ class GremioStatusGateway implements StatusGateway {
 
     final CancelToken cancelToken = CancelToken();
     try {
-      final Response<dynamic> response = await _dio.post<dynamic>(
+      final Response<ResponseBody> response = await _dio.post<ResponseBody>(
         '$_base${RequestsApiConfig.statusPath}',
         data: <String, dynamic>{'statusUrl': statusUrl},
         cancelToken: cancelToken,

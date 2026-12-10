@@ -1,5 +1,6 @@
 import 'package:campus_koethen/core/cache/content_cache.dart';
 import 'package:campus_koethen/features/calendar/data/public_calendars_repository.dart';
+import 'package:campus_koethen/features/calendar/domain/public_calendar.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/fake_http_adapter.dart';
@@ -45,4 +46,48 @@ void main() {
     expect(result.meta.truncated, isTrue);
     expect(adapter.requests, hasLength(2));
   });
+
+  test(
+    'drops non-Google-Calendar URLs from calendar DTOs and google-view-url',
+    () async {
+      expect(
+        isAllowedGoogleCalendarUrl(
+          'https://calendar.google.com/calendar/embed?src=demo',
+        ),
+        isTrue,
+      );
+      for (final String bad in <String>[
+        'https://evil.example/calendar/embed?src=demo',
+        'http://calendar.google.com/calendar/embed?src=demo',
+        'https://calendar.google.com/other/path',
+        'https://user@calendar.google.com/calendar/embed',
+        'https://calendar.google.com/calendar/embed#frag',
+      ]) {
+        expect(isAllowedGoogleCalendarUrl(bad), isFalse, reason: bad);
+      }
+
+      final PublicCalendar? cal = PublicCalendar.fromJson(<String, Object?>{
+        'id': 'c1',
+        'slug': 'demo',
+        'name': 'Demo',
+        'googleOpenUrl': 'https://evil.example/phish',
+      });
+      expect(cal, isNotNull);
+      expect(cal!.googleOpenUrl, isEmpty);
+
+      final adapter = FakeHttpAdapter(
+        (_) => FakeHttpResponse(
+          envelope(<String, Object?>{'url': 'https://evil.example/phish'}),
+        ),
+      );
+      final repository = PublicCalendarsRepository(
+        client: fakeApiClient(adapter),
+        cache: SafeContentCache(MemoryContentCache()),
+      );
+      expect(
+        await repository.fetchGoogleViewUrl(slugs: ['demo'], locale: 'de'),
+        isEmpty,
+      );
+    },
+  );
 }

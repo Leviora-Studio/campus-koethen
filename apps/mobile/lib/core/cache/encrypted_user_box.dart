@@ -17,10 +17,14 @@ class PlaintextBox {
   Future<Map<String, String>?> readAll() async {
     if (!await Hive.boxExists(name)) return null;
     final Box<String> box = await Hive.openBox<String>(name);
-    return <String, String>{
-      for (final Object? key in box.keys)
-        if (key is String && box.get(key) != null) key: box.get(key)!,
-    };
+    try {
+      return <String, String>{
+        for (final Object? key in box.keys)
+          if (key is String && box.get(key) != null) key: box.get(key)!,
+      };
+    } finally {
+      await box.close();
+    }
   }
 
   /// Deletes the box from disk, so the plaintext is gone rather than emptied.

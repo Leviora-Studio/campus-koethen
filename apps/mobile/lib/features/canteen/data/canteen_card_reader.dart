@@ -19,7 +19,12 @@ class CanteenCardReader {
   Future<CanteenCardBalance?> lastRead() async {
     final saved = await appSecureStorage().read(key: _storageKey);
     if (saved == null) return null;
-    final decoded = jsonDecode(saved);
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(saved);
+    } on FormatException {
+      return null;
+    }
     if (decoded case {'cents': final int cents, 'readAt': final String value}) {
       final readAt = DateTime.tryParse(value);
       if (readAt != null) return (cents: cents, readAt: readAt);
@@ -57,6 +62,9 @@ class CanteenCardReader {
 
 /// The purse stores a signed little-endian value in thousandths of a euro.
 int decodeCanteenCardCents(Uint8List data) {
+  if (data.length != 4) {
+    throw ArgumentError.value(data.length, 'data.length', 'Expected 4 bytes');
+  }
   final mills = ByteData.sublistView(data).getInt32(0, Endian.little);
   final cents = (mills.abs() + 5) ~/ 10;
   return mills.isNegative ? -cents : cents;

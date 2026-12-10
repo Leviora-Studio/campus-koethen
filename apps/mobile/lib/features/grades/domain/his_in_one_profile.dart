@@ -50,6 +50,11 @@ class HisInOneProfile implements GradePortalProfile {
   @override
   bool allows(Uri uri) => gradePortalAllows(uri, scheme: scheme, host: host);
 
+  /// Restricts form POST actions taken from the exam overview HTML to the exact
+  /// read-only exam overview path on the pinned portal host.
+  bool allowsExamOverviewAction(Uri uri) =>
+      allows(uri) && uri.path == _examOverviewPath && !uri.hasFragment;
+
   /// The separate host allowed only after the portal issues a document redirect.
   static const String documentDownloadHost =
       'untrust-sscportal.ssc.hs-anhalt.de';

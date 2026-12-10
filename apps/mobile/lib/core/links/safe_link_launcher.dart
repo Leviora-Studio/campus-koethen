@@ -54,17 +54,17 @@ class SafeLinkLauncher {
   };
 
   static final RegExp _unsafeChars = RegExp(
-    r'[\x00-\x1F\x7F\u200E\u200F\u061C\u202A-\u202E\u2066-\u2069]',
+    r'[\x00-\x1F\x7F-\x9F\u200E\u200F\u061C\u2028-\u202E\u2066-\u2069]',
   );
   // Permits `\n` and `\t` in mailto body text while still blocking `\r`, NUL,
-  // other control characters, and Unicode BiDi overrides.
+  // C1/line separators, other control characters, and Unicode BiDi overrides.
   static final RegExp _unsafeBodyChars = RegExp(
-    r'[\x00-\x08\x0B-\x1F\x7F\u200E\u200F\u061C\u202A-\u202E\u2066-\u2069]',
+    r'[\x00-\x08\x0B-\x1F\x7F-\x9F\u200E\u200F\u061C\u2028-\u202E\u2066-\u2069]',
   );
   static final RegExp _safeTelPath = RegExp(r'^\+?[0-9(][0-9\s\-().]*$');
   static final RegExp _hasDigit = RegExp(r'[0-9]');
   static final RegExp _safeMailtoRecipient = RegExp(
-    r'^[^\s@,;<>%\\/]+@[^\s@,;<>%\\/]+\.[^\s@,;<>%\\/]+$',
+    r'''^[^\s@,;<>%\\/"':?&=]+@[^\s@,;<>%\\/"':?&=]+\.[^\s@,;<>%\\/"':?&=]+$''',
   );
 
   static final RegExp _invalidPercentEscape = RegExp(r'%(?![0-9A-Fa-f]{2})');

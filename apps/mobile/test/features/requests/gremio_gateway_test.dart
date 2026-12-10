@@ -387,6 +387,34 @@ void main() {
 
       await FeedbackAreasRepository(dio: dio, baseUrl: kFakeBaseUrl).fetch();
       expect(adapter.requests, hasLength(1), reason: 'HTTPS still works');
+      expect(adapter.requests.single.followRedirects, isFalse);
+    });
+
+    test('refuses oversized responses across requests gateways', () async {
+      final FakeGremioAdapter huge = FakeGremioAdapter(
+        (_) => FakeGremioResponse(<String, dynamic>{
+          'areas': <Object>[],
+          'pad': 'a' * (2 * 1024 * 1024),
+        }),
+      );
+      await expectLater(
+        FeedbackAreasRepository(
+          dio: fakeGremioDio(huge),
+          baseUrl: kFakeBaseUrl,
+        ).fetch(),
+        throwsA(isA<DioException>()),
+      );
+      final (GremioRequestGateway gateway, _) = await _build(
+        (_) => FakeGremioResponse(<String, dynamic>{
+          'statusUrl': kFakeFeedbackStatusUrl,
+          'receiptPdfUrl': kFakeFeedbackReceiptUrl,
+          'pad': 'a' * (2 * 1024 * 1024),
+        }, statusCode: 201),
+      );
+      expect(
+        await gateway.submitFeedback(_feedback()),
+        isA<SubmissionOutcomeUnknown>(),
+      );
     });
   });
 

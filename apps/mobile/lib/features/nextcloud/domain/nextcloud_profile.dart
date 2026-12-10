@@ -23,11 +23,29 @@ class NextcloudProfile {
       uri.port == 443 &&
       uri.userInfo.isEmpty;
 
-  bool allowsLoginUri(Uri uri) =>
-      allows(uri) &&
-      uri.fragment.isEmpty &&
-      (uri.path.startsWith('/login/v2/flow/') ||
-          uri.path.startsWith('/index.php/login/v2/flow/'));
+  bool allowsLoginUri(Uri uri) {
+    if (!allows(uri) || uri.query.isNotEmpty || uri.fragment.isNotEmpty) {
+      return false;
+    }
+    final List<String> segments = uri.pathSegments;
+    final bool validPrefix =
+        (segments.length == 4 &&
+            segments[0] == 'login' &&
+            segments[1] == 'v2' &&
+            segments[2] == 'flow') ||
+        (segments.length == 5 &&
+            segments[0] == 'index.php' &&
+            segments[1] == 'login' &&
+            segments[2] == 'v2' &&
+            segments[3] == 'flow');
+    if (!validPrefix) return false;
+    try {
+      _validateSegment(segments.last);
+      return true;
+    } on ArgumentError {
+      return false;
+    }
+  }
 
   bool allowsPollUri(Uri uri) =>
       allows(uri) &&

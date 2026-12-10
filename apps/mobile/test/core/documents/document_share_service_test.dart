@@ -136,9 +136,32 @@ void main() {
       failing.share(document('erste.pdf')),
       throwsA(isA<FileSystemException>()),
     );
+    expect(Directory('${temp.path}/campi_share').existsSync(), isFalse);
     await service.share(document('zweite.pdf'));
 
     expect(shared, hasLength(1));
+  });
+
+  test('a dismissed share removes the plaintext copy immediately', () async {
+    final DocumentShareService dismissed = DocumentShareService(
+      temporaryDirectory: () async => temp,
+      shareResult: (ShareParams params) async {
+        shared.add(params);
+        return ShareResult.unavailable;
+      },
+    );
+    await dismissed.share(document('vertraulich.pdf'));
+    expect(File(shared.single.files!.single.path).existsSync(), isTrue);
+
+    final DocumentShareService cancelled = DocumentShareService(
+      temporaryDirectory: () async => temp,
+      shareResult: (ShareParams params) async {
+        shared.add(params);
+        return const ShareResult('', ShareResultStatus.dismissed);
+      },
+    );
+    await cancelled.share(document('vertraulich.pdf'));
+    expect(File(shared.last.files!.single.path).existsSync(), isFalse);
   });
 
   test('clearing removes every copy and tolerates none being there', () async {

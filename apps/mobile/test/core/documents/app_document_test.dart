@@ -45,6 +45,8 @@ void _filenameTests() {
     expect(safeDocumentFilename('re\x00port.pdf'), 'report.pdf');
     expect(safeDocumentFilename('re\r\nport.pdf'), 'report.pdf');
     expect(safeDocumentFilename('re<>:"|?*port.pdf'), 'report.pdf');
+    expect(safeDocumentFilename('re\u0085\u202Efdp.exe'), 'refdp.exe');
+    expect(safeDocumentFilename('doc\u2066name\u2069.pdf'), 'docname.pdf');
   });
 
   test('falls back when nothing usable is left', () {
