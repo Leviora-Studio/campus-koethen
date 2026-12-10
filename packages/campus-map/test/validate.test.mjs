@@ -324,3 +324,22 @@ test('a room-less floor still rejects stray room elements', () => {
     'the zero expectation must still be enforced',
   );
 });
+
+test('rejects empty data-focus-x/y strings even when catalogue focus is 0', () => {
+  const f = fixture();
+  f.catalog.rooms[0].focus = { x: 0, y: 0 };
+  f.svgs['b/l1.svg'] = svgFor(f.catalog.rooms).replace('data-focus-x="0"', 'data-focus-x=""');
+  assert.match(run(f).problems.join('\n'), /data-focus-x/);
+});
+
+test('validate does not invoke readSvg for traversal paths', () => {
+  const f = fixture();
+  f.catalog.floors[0].svgPath = '../../etc/passwd';
+  const readPaths = [];
+  const { problems } = validate(f.catalog, (p) => {
+    readPaths.push(p);
+    return undefined;
+  });
+  assert.deepEqual(readPaths, []);
+  assert.match(problems.join('\n'), /invalid svgPath/i);
+});

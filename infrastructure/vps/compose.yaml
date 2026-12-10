@@ -32,7 +32,7 @@ x-backend-environment: &backend-environment
   # not an oversight. The code default stays conservative (off in production) —
   # this line is where the project overrides it, so the choice is versioned and
   # attributable rather than implicit.
-  DOCS_ENABLED: '${DOCS_ENABLED:-true}'
+  DOCS_ENABLED: '${DOCS_ENABLED-true}'
   CANTEEN_SOURCE_URL: ${CANTEEN_SOURCE_URL:-https://meine-mensa.de/api/food_plans}
   CANTEEN_HTTP_TIMEOUT_MS: ${CANTEEN_HTTP_TIMEOUT_MS:-15000}
   CANTEEN_RETRY_ATTEMPTS: ${CANTEEN_RETRY_ATTEMPTS:-3}

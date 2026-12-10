@@ -15,7 +15,7 @@
  */
 
 import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { SvgParseError, findRooms, findUnsafe, parseSvgDocument } from './svg-reader.mjs';
@@ -51,6 +51,7 @@ export const SITE_KEYS = Object.freeze(['koethen', 'bernburg', 'dessau']);
 
 const SUPPORTED_SCHEMA_VERSION = 1;
 const KEY_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const SVG_PATH_PATTERN = /^(?:[a-z0-9-]+\/)+[a-z0-9-]+\.svg$/;
 
 function isFiniteNumber(value) {
   return typeof value === 'number' && Number.isFinite(value);
@@ -59,6 +60,11 @@ function isFiniteNumber(value) {
 /** A size. `'100' > 0` is true in JavaScript, so the type is checked first. */
 function isPositiveNumber(value) {
   return isFiniteNumber(value) && value > 0;
+}
+
+function parseNumericAttr(value) {
+  if (typeof value !== 'string' || value.trim().length === 0) return Number.NaN;
+  return Number(value);
 }
 
 function checkStructure(catalog, problems) {
@@ -167,7 +173,7 @@ function checkKeys(catalog, problems) {
     if (
       typeof floor.svgPath === 'string' &&
       floor.svgPath.length > 0 &&
-      !/^(?:[a-z0-9-]+\/)+[a-z0-9-]+\.svg$/.test(floor.svgPath)
+      !SVG_PATH_PATTERN.test(floor.svgPath)
     ) {
       problems.push(`floor "${floor.floorKey}" has an invalid svgPath "${floor.svgPath}"`);
     }
@@ -331,10 +337,10 @@ function checkFloorSvg(floor, rooms, svgText, problems) {
     if (element.attrs['data-room-number'] !== room.roomNumber) {
       problems.push(`room "${key}": data-room-number does not match the catalogue`);
     }
-    if (Number(element.attrs['data-focus-x']) !== room.focus?.x) {
+    if (parseNumericAttr(element.attrs['data-focus-x']) !== room.focus?.x) {
       problems.push(`room "${key}": data-focus-x does not match the catalogue`);
     }
-    if (Number(element.attrs['data-focus-y']) !== room.focus?.y) {
+    if (parseNumericAttr(element.attrs['data-focus-y']) !== room.focus?.y) {
       problems.push(`room "${key}": data-focus-y does not match the catalogue`);
     }
   }
@@ -372,6 +378,9 @@ export function validate(catalog, readSvg) {
   for (const floor of catalog.floors) {
     const rooms = catalog.rooms.filter((room) => room.floorKey === floor.floorKey);
     checkGeometry(floor, rooms, problems);
+    if (typeof floor.svgPath !== 'string' || !SVG_PATH_PATTERN.test(floor.svgPath)) {
+      continue;
+    }
     const root = checkFloorSvg(floor, rooms, readSvg(floor.svgPath), problems);
     if (root) documents.set(floor.floorKey, root);
   }
@@ -381,11 +390,19 @@ export function validate(catalog, readSvg) {
 
 /** Loads and validates the committed canonical catalogue from disk. */
 export function loadCanonical(packageRoot = PACKAGE_ROOT) {
-  const catalogPath = join(packageRoot, 'catalog', 'campus-map.catalog.json');
+  const resolvedRoot = resolve(packageRoot);
+  const catalogPath = join(resolvedRoot, 'catalog', 'campus-map.catalog.json');
   const catalog = JSON.parse(readFileSync(catalogPath, 'utf8'));
   const readSvg = (svgPath) => {
+    if (typeof svgPath !== 'string' || !SVG_PATH_PATTERN.test(svgPath)) {
+      return undefined;
+    }
+    const target = resolve(resolvedRoot, svgPath);
+    if (!target.startsWith(`${resolvedRoot}${sep}`)) {
+      return undefined;
+    }
     try {
-      return readFileSync(join(packageRoot, svgPath), 'utf8');
+      return readFileSync(target, 'utf8');
     } catch {
       return undefined;
     }

@@ -96,22 +96,25 @@ expect_json "an area without persons stays valid" "$API/v1/contact-areas" \
   "any(a['personCount'] == 0 for a in d['data'])"
 expect_status "unknown area is a 404" "$API/v1/contact-areas/does-not-exist" 404
 
+canteen_from="${CANTEEN_FROM:-$(date -u +%Y-%m-%d)}"
+canteen_to="${CANTEEN_TO:-$(python3 -c 'import datetime,sys; print((datetime.date.fromisoformat(sys.argv[1]) + datetime.timedelta(days=2)).isoformat())' "$canteen_from")}"
+
 head_ "Canteens"
 expect_json "both canteens are served from the backend" "$API/v1/canteens" \
   "{'koethen-fasanerieallee','koethen-lohmannstrasse'} <= {c['slug'] for c in d['data']}"
 expect_json "freshness metadata is present" "$API/v1/canteens" \
   "all('lastSuccessfulSyncAt' in c and 'dataStale' in c for c in d['data'])"
 expect_json "every day of the range is returned" \
-  "$API/v1/canteens/koethen-fasanerieallee/menu?from=2026-07-20&to=2026-07-22" \
+  "$API/v1/canteens/koethen-fasanerieallee/menu?from=$canteen_from&to=$canteen_to" \
   "len(d['data']['days']) == 3"
 expect_json "meals carry all price groups the source provided" \
-  "$API/v1/canteens/koethen-fasanerieallee/menu?from=2026-07-20&to=2026-07-22" \
+  "$API/v1/canteens/koethen-fasanerieallee/menu?from=$canteen_from&to=$canteen_to" \
   "all(len(m['prices']) >= 1 for day in d['data']['days'] for m in day['meals'])"
 expect_json "the student price group is exposed" \
-  "$API/v1/canteens/koethen-fasanerieallee/menu?from=2026-07-20&to=2026-07-22" \
+  "$API/v1/canteens/koethen-fasanerieallee/menu?from=$canteen_from&to=$canteen_to" \
   "all(any(p['group'] == 'student' for p in m['prices']) for day in d['data']['days'] for m in day['meals'])"
 expect_json "dish text is marked as untranslated German" \
-  "$API/v1/canteens/koethen-fasanerieallee/menu?locale=en&from=2026-07-20&to=2026-07-22" \
+  "$API/v1/canteens/koethen-fasanerieallee/menu?locale=en&from=$canteen_from&to=$canteen_to" \
   "all(m['sourceLanguage'] == 'de' for day in d['data']['days'] for m in day['meals'])"
 expect_status "unknown canteen is a 404"          "$API/v1/canteens/nope/menu" 404
 expect_status "an over-wide date range is rejected" \
@@ -120,16 +123,20 @@ expect_status "pageSize above the cap is rejected" "$API/v1/posts?pageSize=999" 
 
 head_ "Contract guarantees"
 for endpoint in /v1/posts/channels /v1/contact-areas /v1/canteens; do
-  body=$(curl -sS -m 15 "$API$endpoint" 2>/dev/null)
-  if printf '%s' "$body" | grep -qE '"(documentId|attributes|localizations|populate)"'; then
+  body=$(curl -fsS -m 15 "$API$endpoint" 2>/dev/null) || body=""
+  if [ -z "$body" ]; then
+    bad "no Strapi internals leak from $endpoint — request failed or returned empty body"
+  elif printf '%s' "$body" | grep -qE '"(documentId|attributes|localizations|populate)"'; then
     bad "no Strapi internals leak from $endpoint"
   else
     ok "no Strapi internals leak from $endpoint"
   fi
 done
 
-body=$(curl -sS -m 15 "$API/v1/canteens/koethen-fasanerieallee/menu?from=2026-07-20&to=2026-07-22" 2>/dev/null)
-if printf '%s' "$body" | grep -qiE '"image|imageUrl|mediathek'; then
+body=$(curl -fsS -m 15 "$API/v1/canteens/koethen-fasanerieallee/menu?from=$canteen_from&to=$canteen_to" 2>/dev/null) || body=""
+if [ -z "$body" ]; then
+  bad "no canteen image is served — request failed or returned empty body"
+elif printf '%s' "$body" | grep -qiE '"image|imageUrl|mediathek'; then
   bad "no canteen image is served"
 else
   ok "no canteen image is served"

@@ -1,6 +1,8 @@
 // Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
+import 'dart:io';
+
 import '../../tool/audit_dependencies.dart';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -132,6 +134,21 @@ void main() {
         ),
         throwsFormatException,
       );
+    });
+  });
+
+  group('process exit code', () {
+    test('exits non-zero (2) when pubspec.lock is missing so CI cannot pass silently', () async {
+      final Directory temp = await Directory.systemTemp.createTemp(
+        'audit_deps_test_',
+      );
+      addTearDown(() => temp.delete(recursive: true));
+      final String script = File('tool/audit_dependencies.dart').absolute.path;
+      final ProcessResult result = await Process.run('dart', <String>[
+        'run',
+        script,
+      ], workingDirectory: temp.path);
+      expect(result.exitCode, 2);
     });
   });
 }

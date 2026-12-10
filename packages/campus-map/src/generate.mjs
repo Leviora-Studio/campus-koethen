@@ -28,7 +28,7 @@
 import { readFileSync, readdirSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 
-import { findRooms, findUnsafe, parseSvgDocument, walkElements } from './svg-reader.mjs';
+import { findRooms, findUnsafe, localName, parseSvgDocument, walkElements } from './svg-reader.mjs';
 import { PACKAGE_ROOT, loadCanonical, validate } from './validate.mjs';
 
 /** Repository root, derived from this package's location. */
@@ -104,7 +104,7 @@ export function parseClassRules(root) {
   const rules = [];
 
   for (const element of walkElements(root)) {
-    if (element.name !== 'style') continue;
+    if (localName(element.name) !== 'style') continue;
     const css = (element.children ?? [])
       .filter((child) => child.type === 'text')
       .map((child) => child.value)
@@ -170,8 +170,9 @@ function resolvedStyle(element, rules) {
 function isDropped(node) {
   if (node.type === 'comment') return true;
   if (node.type !== 'element' && !node.name) return false;
-  if (DROPPED_ELEMENTS.has(node.name)) return true;
-  if (UNSUPPORTED_ELEMENTS.has(node.name)) return true;
+  const local = localName(node.name);
+  if (DROPPED_ELEMENTS.has(local)) return true;
+  if (UNSUPPORTED_ELEMENTS.has(local)) return true;
   return false;
 }
 
@@ -397,9 +398,10 @@ function addCampusOverviews(files, packageRoot, catalog) {
       throw new Error(`${campus}: expected a frame, map and directory`);
     }
 
-    const [x, y, width, height] = ['x', 'y', 'width', 'height'].map((key) =>
-      Number(frame.attrs[key]),
-    );
+    const [x, y, width, height] = ['x', 'y', 'width', 'height'].map((key) => {
+      const raw = frame.attrs[key];
+      return typeof raw === 'string' && raw.trim().length > 0 ? Number(raw) : Number.NaN;
+    });
     if (![x, y, width, height].every(Number.isFinite) || width <= 0 || height <= 0) {
       throw new Error(`${campus}: invalid map bounds`);
     }

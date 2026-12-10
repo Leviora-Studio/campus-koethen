@@ -6,6 +6,7 @@ import { test } from 'node:test';
 
 import {
   buildFromCanonical,
+  buildMobileSvg,
   buildOutputs,
   generatedAssetLayoutProblems,
   generatedFileDrift,
@@ -480,4 +481,18 @@ test('asset layout check reports a missing catalogue entry and a stale pubspec e
   assert.equal(problems.length, 2, problems.join('\n'));
   assert.ok(problems.some((p) => p.includes('assets/maps/map_catalog.json')));
   assert.ok(problems.some((p) => p.includes('assets/maps/old-building/')));
+});
+
+test('buildMobileSvg strips namespace-prefixed style and metadata elements', () => {
+  const root = parseSvgDocument(
+    `<svg xmlns="http://www.w3.org/2000/svg" xmlns:svg="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><svg:title>Hidden</svg:title><svg:style>.a { fill: #112233; }</svg:style><rect class="a" width="5" height="5" /></svg>`,
+  );
+  const mobile = buildMobileSvg(root);
+  const parsed = parseSvgDocument(mobile);
+  for (const el of walkElements(parsed)) {
+    const local = el.name.includes(':') ? el.name.slice(el.name.indexOf(':') + 1) : el.name;
+    assert.notEqual(local.toLowerCase(), 'style');
+    assert.notEqual(local.toLowerCase(), 'title');
+  }
+  assert.match(mobile, /fill="#112233"/);
 });

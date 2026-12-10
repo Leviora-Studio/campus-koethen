@@ -34,20 +34,32 @@ const FORBIDDEN_ELEMENTS = new Set([
   'script',
   'foreignobject',
   'image',
+  'feimage',
   'iframe',
   'embed',
   'object',
   'audio',
   'video',
   'animation',
+  'animate',
+  'set',
   'handler',
   'listener',
 ]);
 
-const HREF_ATTRS = new Set(['href', 'xlink:href']);
+function isValidXmlCodePoint(code) {
+  return (
+    code === 0x09 ||
+    code === 0x0a ||
+    code === 0x0d ||
+    (code >= 0x20 && code <= 0xd7ff) ||
+    (code >= 0xe000 && code <= 0xfffd) ||
+    (code >= 0x10000 && code <= 0x10ffff)
+  );
+}
 
 function decodeEntities(raw, where) {
-  return raw.replace(/&(#x?[0-9A-Fa-f]+|[A-Za-z][A-Za-z0-9]*);/g, (match, body) => {
+  return raw.replace(/&(#x?[0-9A-Za-z]+|[A-Za-z][A-Za-z0-9]*);/g, (match, body) => {
     switch (body) {
       case 'amp':
         return '&';
@@ -63,9 +75,14 @@ function decodeEntities(raw, where) {
         break;
     }
     if (body.startsWith('#')) {
-      const hex = body[1] === 'x' || body[1] === 'X';
-      const code = Number.parseInt(hex ? body.slice(2) : body.slice(1), hex ? 16 : 10);
-      if (Number.isFinite(code) && code > 0 && code <= 0x10ffff) {
+      const hexMatch = /^#[xX]([0-9A-Fa-f]+)$/.exec(body);
+      const decMatch = /^#([0-9]+)$/.exec(body);
+      const code = hexMatch
+        ? Number.parseInt(hexMatch[1], 16)
+        : decMatch
+          ? Number.parseInt(decMatch[1], 10)
+          : Number.NaN;
+      if (Number.isFinite(code) && isValidXmlCodePoint(code)) {
         return String.fromCodePoint(code);
       }
     }
@@ -172,7 +189,7 @@ export function parseSvgDocument(text) {
     const name = text.slice(cursor, nameEnd);
     cursor = nameEnd;
 
-    const attrs = {};
+    const attrs = Object.create(null);
     for (;;) {
       while (cursor < text.length && /\s/.test(text[cursor])) cursor += 1;
       if (cursor >= text.length) throw new SvgParseError(`Unterminated tag <${name}>`);
@@ -249,15 +266,16 @@ export function* walkElements(node) {
   }
 }
 
-function localName(name) {
+export function localName(name) {
   const colon = name.indexOf(':');
   return (colon === -1 ? name : name.slice(colon + 1)).toLowerCase();
 }
 
 /** Every `url(...)` target that is not a local `#fragment`. */
 function externalUrlTargets(value) {
+  const cleaned = value.replace(/\/\*[\s\S]*?\*\//g, '');
   const out = [];
-  for (const match of value.matchAll(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^)\s]+))\s*\)/gi)) {
+  for (const match of cleaned.matchAll(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^)\s]+))\s*\)/gi)) {
     const target = (match[1] ?? match[2] ?? match[3] ?? '').trim();
     if (!target.startsWith('#')) out.push(target);
   }
@@ -281,15 +299,21 @@ export function findUnsafe(root) {
     for (const [attr, rawValue] of Object.entries(element.attrs ?? {})) {
       const value = String(rawValue);
       const lowerAttr = attr.toLowerCase();
-      const compact = value.replace(/\s+/g, '').toLowerCase();
+      const localAttr = localName(attr);
+      const compact = value.replace(/[\x00-\x20\x7f\s]+/g, '').toLowerCase();
 
-      if (lowerAttr.startsWith('on')) {
+      if (lowerAttr.startsWith('on') || localAttr.startsWith('on')) {
         problems.push(`event handler attribute "${attr}" on <${element.name}>`);
       }
-      if (compact.includes('javascript:') || compact.includes('data:text/html')) {
+      if (
+        compact.includes('javascript:') ||
+        compact.includes('vbscript:') ||
+        compact.includes('data:text/html') ||
+        compact.includes('data:image/svg+xml')
+      ) {
         problems.push(`unsafe URL scheme in "${attr}" on <${element.name}>`);
       }
-      if (HREF_ATTRS.has(lowerAttr) && !value.startsWith('#')) {
+      if (localAttr === 'href' && !value.trim().startsWith('#')) {
         problems.push(`non-local ${attr}="${value}" on <${element.name}>`);
       }
       for (const target of externalUrlTargets(value)) {

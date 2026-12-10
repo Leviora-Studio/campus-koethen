@@ -58,7 +58,12 @@ const String _shippedConfiguration = 'releaseRuntimeClasspath';
 /// OSV answers at most this many queries in one batch.
 const int _osvBatchLimit = 1000;
 
-Future<int> main(List<String> args) async {
+Future<void> main(List<String> args) async {
+  exitCode = await runAudit(args);
+}
+
+/// Runs the dependency audit and returns its process exit code (`0`, `1`, `2`).
+Future<int> runAudit(List<String> args) async {
   final bool allowNetworkFailure = args.contains('--allow-network-failure');
 
   final File lockfile = File('pubspec.lock');
