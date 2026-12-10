@@ -1,6 +1,6 @@
 {
   "name": "@campus/openapi",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "private": true,
   "description": "Published OpenAPI contract for the Campi Anhalt API (/v1)",
   "license": "AGPL-3.0-only",
