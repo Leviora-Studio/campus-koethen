@@ -143,6 +143,35 @@ void main() {
     expect(en.privacyLocalBody, contains('temporary copy'));
   });
 
+  // Art. 13(1)(b) GDPR: the student body is a public body and names the
+  // contact details of its data protection officer.
+  test('privacy copy names the data protection officer', () async {
+    final AppLocalizations de = await _l10n(AppLocales.german);
+    final AppLocalizations en = await _l10n(AppLocales.english);
+
+    for (final AppLocalizations l10n in <AppLocalizations>[de, en]) {
+      expect(
+        l10n.privacyDataProtectionOfficerBody,
+        contains('Florian Steglich'),
+      );
+      expect(
+        l10n.privacyDataProtectionOfficerBody,
+        contains('Bernburger Straße 55'),
+      );
+      expect(
+        l10n.privacyDataProtectionOfficerBody,
+        contains('florian.steglich@student.hs-anhalt.de'),
+      );
+      // The university's own officer is a different body.
+      expect(
+        l10n.privacyDataProtectionOfficerBody,
+        isNot(contains('dsb@hs-anhalt.de')),
+      );
+    }
+    expect(de.privacyDataProtectionOfficerTitle, 'Datenschutzbeauftragter');
+    expect(en.privacyDataProtectionOfficerTitle, 'Data protection officer');
+  });
+
   test('verbatim legal documents repeat the app copy word for word', () async {
     final AppLocalizations de = await _l10n(AppLocales.german);
     final AppLocalizations en = await _l10n(AppLocales.english);
@@ -159,6 +188,7 @@ void main() {
         l10n.privacyLastUpdated,
         l10n.legalLastUpdated,
         l10n.privacyScopeBody,
+        l10n.privacyDataProtectionOfficerBody,
         l10n.privacyBackendBody,
         l10n.privacyBackendStorageBody,
         l10n.privacyHostingBody,
@@ -210,5 +240,20 @@ void main() {
     );
     expect(find.text('Urheberrecht'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('privacy page shows the data protection officer', (
+    WidgetTester tester,
+  ) async {
+    await pumpScreen(tester, const LegalScreen(page: LegalPage.privacy));
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(
+      find.text('Datenschutzbeauftragter'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Datenschutzbeauftragter'), findsOneWidget);
+    expect(find.textContaining('Florian Steglich'), findsOneWidget);
   });
 }

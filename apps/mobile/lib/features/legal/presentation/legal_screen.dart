@@ -47,6 +47,10 @@ class LegalScreen extends StatelessWidget {
       ],
       LegalPage.privacy => <_LegalSection>[
         _LegalSection(l10n.privacyScopeTitle, l10n.privacyScopeBody),
+        _LegalSection(
+          l10n.privacyDataProtectionOfficerTitle,
+          l10n.privacyDataProtectionOfficerBody,
+        ),
         _LegalSection(l10n.privacyBackendTitle, l10n.privacyBackendBody),
         _LegalSection(
           l10n.privacyBackendStorageTitle,
