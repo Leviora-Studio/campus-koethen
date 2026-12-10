@@ -123,3 +123,153 @@ test('publication validates stored relations and performs validation and writing
   );
   assert.equal(inTransaction, false);
 });
+
+test('scalar wrappers and combined {connect: [], set: [...]} cannot bypass the 1:1 guard', async () => {
+  for (const channel of [
+    { connect: 'ch-fsr' },
+    { connect: { documentId: 'ch-fsr' } },
+    { set: 'ch-fsr' },
+    { connect: [], set: [{ documentId: 'ch-fsr' }] },
+  ]) {
+    await assert.rejects(
+      run(PUBLIC_CALENDAR_UID, 'cal-b', { channel }),
+      (error: Error) => error.name === 'ValidationError' && /FSR-Termine/.test(error.message),
+      `rejected for ${JSON.stringify(channel)}`,
+    );
+  }
+});
+
+test('cloning a linked channel or calendar cannot duplicate a 1:1 assignment', async () => {
+  const guard = createCalendarChannelGuard({
+    ...lookup,
+    async draftRelations() {
+      return [{ publicCalendar: { documentId: 'cal-a' } }];
+    },
+  });
+  await assert.rejects(
+    guard(
+      { uid: CHANNEL_UID, action: 'clone', params: { documentId: 'ch-fsr', data: {} } },
+      async () => {},
+    ),
+    (error: Error) => error.name === 'ValidationError' && /Demo-FSR/.test(error.message),
+  );
+  await assert.rejects(
+    guard(
+      {
+        uid: CHANNEL_UID,
+        action: 'clone',
+        params: {
+          documentId: 'ch-fsr',
+          data: { publicCalendar: { connect: [], disconnect: [] } },
+        },
+      },
+      async () => {},
+    ),
+    (error: Error) => error.name === 'ValidationError' && /Demo-FSR/.test(error.message),
+  );
+});
+
+test('cloning with an unmatched disconnect cannot bypass the 1:1 guard, while matching disconnect is allowed', async () => {
+  const guard = createCalendarChannelGuard({
+    ...lookup,
+    async draftRelations() {
+      return [{ publicCalendar: { id: 10, documentId: 'cal-a' } }];
+    },
+  });
+
+  await assert.rejects(
+    guard(
+      {
+        uid: CHANNEL_UID,
+        action: 'clone',
+        params: {
+          documentId: 'ch-fsr',
+          data: { publicCalendar: { disconnect: [{ id: 999999 }] } },
+        },
+      },
+      async () => {},
+    ),
+    (error: Error) => error.name === 'ValidationError' && /Demo-FSR/.test(error.message),
+  );
+
+  await assert.doesNotReject(
+    guard(
+      {
+        uid: CHANNEL_UID,
+        action: 'clone',
+        params: {
+          documentId: 'ch-fsr',
+          data: { publicCalendar: { disconnect: [{ documentId: 'cal-a' }] } },
+        },
+      },
+      async () => {},
+    ),
+  );
+  await assert.doesNotReject(
+    guard(
+      {
+        uid: CHANNEL_UID,
+        action: 'clone',
+        params: {
+          documentId: 'ch-fsr',
+          data: { publicCalendar: { disconnect: [{ id: 10 }] } },
+        },
+      },
+      async () => {},
+    ),
+  );
+
+  // Round-8 Finding 1: {}, { foo: 1 }, { documentId: '' } preserve source relation via _.merge on clone.
+  for (const noOpObj of [{}, { foo: 1 }, { documentId: '' }]) {
+    await assert.rejects(
+      guard(
+        {
+          uid: CHANNEL_UID,
+          action: 'clone',
+          params: {
+            documentId: 'ch-fsr',
+            data: { publicCalendar: noOpObj },
+          },
+        },
+        async () => {},
+      ),
+      (error: Error) => error.name === 'ValidationError' && /Demo-FSR/.test(error.message),
+      `rejected clone with publicCalendar=${JSON.stringify(noOpObj)}`,
+    );
+  }
+
+  // Round-8 Finding 4 sibling: spoofed id alongside foreign documentId cannot match disconnect.
+  await assert.rejects(
+    guard(
+      {
+        uid: CHANNEL_UID,
+        action: 'clone',
+        params: {
+          documentId: 'ch-fsr',
+          data: { publicCalendar: { disconnect: [{ documentId: 'cal-other', id: 10 }] } },
+        },
+      },
+      async () => {},
+    ),
+    (error: Error) => error.name === 'ValidationError' && /Demo-FSR/.test(error.message),
+  );
+
+  // Round-10 Finding 1 sibling: coerced numeric string IDs ({ id: '+10' }) resolve to integer 10.
+  const numericGuard = createCalendarChannelGuard({
+    ...lookup,
+    async channelOfCalendar(calendar) {
+      return calendar === 10 ? { documentId: 'ch-fsr', name: 'Demo-FSR' } : null;
+    },
+  });
+  await assert.rejects(
+    numericGuard(
+      {
+        uid: CHANNEL_UID,
+        action: 'update',
+        params: { documentId: 'ch-other', data: { publicCalendar: { id: '+10' } } },
+      },
+      async () => {},
+    ),
+    (error: Error) => error.name === 'ValidationError' && /Demo-FSR/.test(error.message),
+  );
+});

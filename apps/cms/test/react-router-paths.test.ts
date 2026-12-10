@@ -10,14 +10,16 @@ const fromReactRouter = createRequire(fromAdmin.resolve('react-router'));
 const routerPath = fromReactRouter.resolve('@remix-run/router');
 
 test('Strapi uses the linear trailing-slash handling in its router bundles', () => {
-  for (const bundle of ['router.cjs.js', 'router.js']) {
+  for (const bundle of ['router.cjs.js', 'router.js', 'router.umd.js', 'router.umd.min.js']) {
     const source = readFileSync(path.join(path.dirname(routerPath), bundle), 'utf8');
-    assert.match(source, /removeTrailingSlash\(matchedPathname, 1\)/);
-    assert.match(source, /removeTrailingSlash\(pathname\)/);
-    // Upstream also routes relative resolution through the linear helper.
-    assert.match(source, /removeTrailingSlash\(fromPathname\)/);
-    assert.doesNotMatch(source, /\.replace\(\/\\\/\+\$\//);
-    assert.doesNotMatch(source, /\.replace\(\/\(\.\)\\\/\+\$\//);
+    if (bundle !== 'router.umd.min.js') {
+      assert.match(source, /removeTrailingSlash\(matchedPathname, 1\)/, bundle);
+      assert.match(source, /removeTrailingSlash\(pathname\)/, bundle);
+      // Upstream also routes relative resolution through the linear helper.
+      assert.match(source, /removeTrailingSlash\(fromPathname\)/, bundle);
+    }
+    assert.doesNotMatch(source, /\.replace\(\/\\\/\+\$\//, bundle);
+    assert.doesNotMatch(source, /\.replace\(\/\(\.\)\\\/\+\$\//, bundle);
   }
 
   const router = fromReactRouter('@remix-run/router') as {

@@ -16,7 +16,8 @@ import { posix } from 'node:path';
  * unauthenticated `/tmp` exhaustion and inode/heap DoS.
  */
 
-const ALLOWED_MULTIPART_ROUTE = /^\/upload(?:\/files(?:\/[0-9]+\/replace)?)?\/?$/i;
+const ALLOWED_POST_MULTIPART_ROUTE = /^\/upload(?:\/files(?:\/[0-9]+\/replace)?)?\/?$/i;
+const ALLOWED_PUT_MULTIPART_ROUTE = /^\/upload\/files\/[0-9]+\/?$/i;
 const ANY_MULTIPART = /\bmultipart\//i;
 const STRICT_FORM_DATA = /^\s*multipart\/form-data(?:\s*;|$)/i;
 
@@ -86,10 +87,11 @@ const multipartGuard =
     }
 
     const normalized = canonicalPath(ctx.path ?? '');
+    const method = ctx.method?.toUpperCase();
     const isUploadRoute =
-      ctx.method?.toUpperCase() === 'POST' &&
       normalized !== null &&
-      ALLOWED_MULTIPART_ROUTE.test(normalized);
+      ((method === 'POST' && ALLOWED_POST_MULTIPART_ROUTE.test(normalized)) ||
+        (method === 'PUT' && ALLOWED_PUT_MULTIPART_ROUTE.test(normalized)));
 
     if (!isUploadRoute) {
       ctx.status = 415;

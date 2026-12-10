@@ -8,7 +8,9 @@ import {
   CHANNEL_UID,
   GuardContext,
   PUBLIC_CALENDAR_UID,
-  extractRelationId,
+  extractStrapiRelationRef,
+  isClearingCloneValue,
+  isUnchangedRelationDelta,
   toRelationItems,
 } from './post-guard';
 
@@ -25,8 +27,104 @@ export interface LinkedDocument {
 export interface CalendarChannelLookup {
   transaction?<T>(work: () => Promise<T>): Promise<T>;
   draftRelations?(uid: string, documentId: string): Promise<Record<string, unknown>[]>;
+  resolveDocumentId?(uid: string, ref: string | number): Promise<string | null>;
   calendarOfChannel(channel: string | number): Promise<LinkedDocument | LinkedDocument[] | null>;
   channelOfCalendar(calendar: string | number): Promise<LinkedDocument | LinkedDocument[] | null>;
+}
+
+async function mergeCloneRelations(
+  existing: Record<string, unknown>,
+  patch: Record<string, unknown> | null,
+  lookup: CalendarChannelLookup,
+): Promise<Record<string, unknown>> {
+  if (!patch) return { ...existing };
+  const merged: Record<string, unknown> = { ...existing, ...patch };
+  const relationTargets: Array<readonly [string, string]> = [
+    ['channel', CHANNEL_UID],
+    ['publicCalendar', PUBLIC_CALENDAR_UID],
+  ];
+  for (const [field, targetUid] of relationTargets) {
+    if (!(field in patch)) continue;
+    const patchValue = patch[field];
+    if (isUnchangedRelationDelta(patchValue) && !isClearingCloneValue(patchValue)) {
+      merged[field] = existing[field];
+      continue;
+    }
+    if (patchValue !== null && typeof patchValue === 'object' && !Array.isArray(patchValue)) {
+      const rec = patchValue as Record<string, unknown>;
+      const hasSet = 'set' in rec;
+      const connectItems =
+        'connect' in rec
+          ? Array.isArray(rec['connect'])
+            ? rec['connect']
+            : rec['connect'] != null
+              ? [rec['connect']]
+              : []
+          : [];
+      const disconnectItems =
+        'disconnect' in rec
+          ? Array.isArray(rec['disconnect'])
+            ? rec['disconnect'].flat(Infinity)
+            : rec['disconnect'] != null
+              ? [rec['disconnect']]
+              : []
+          : [];
+      // Strapi 5 clone keeps the source relation when a disconnect delta names
+      // an unrelated ID (restoreUnmatchedInlineRelation). Fail closed unless a
+      // disconnect ref actually matches the stored relation via its effective
+      // Strapi identifier (documentId takes precedence over id, ignoring slug).
+      if (!hasSet && connectItems.length === 0 && disconnectItems.length > 0) {
+        let storedDocId: string | null = null;
+        let storedRowId: string | null = null;
+        if (
+          typeof existing[field] === 'object' &&
+          existing[field] !== null &&
+          !Array.isArray(existing[field])
+        ) {
+          const existingObj = existing[field] as Record<string, unknown>;
+          if (
+            typeof existingObj['documentId'] === 'string' &&
+            existingObj['documentId'].length > 0
+          ) {
+            storedDocId = existingObj['documentId'];
+          }
+          if (typeof existingObj['id'] === 'number' && Number.isFinite(existingObj['id'])) {
+            storedRowId = String(existingObj['id']);
+          } else if (typeof existingObj['id'] === 'string' && existingObj['id'].length > 0) {
+            storedRowId = existingObj['id'];
+          }
+        } else {
+          const storedRef = extractStrapiRelationRef(existing[field]);
+          if (storedRef?.kind === 'documentId') storedDocId = storedRef.value;
+          if (storedRef?.kind === 'id') storedRowId = String(storedRef.value);
+        }
+        let matched = false;
+        for (const item of disconnectItems) {
+          const ref = extractStrapiRelationRef(item);
+          if (!ref) continue;
+          if (ref.kind === 'documentId') {
+            if (storedDocId !== null && ref.value === storedDocId) {
+              matched = true;
+              break;
+            }
+          } else if (storedRowId !== null && String(ref.value) === storedRowId) {
+            matched = true;
+            break;
+          } else if (lookup.resolveDocumentId && storedDocId !== null) {
+            const resolved = await lookup.resolveDocumentId(targetUid, ref.value);
+            if (resolved !== null && resolved === storedDocId) {
+              matched = true;
+              break;
+            }
+          }
+        }
+        if (!matched) {
+          merged[field] = existing[field];
+        }
+      }
+    }
+  }
+  return merged;
 }
 
 /**
@@ -45,27 +143,46 @@ export function createCalendarChannelGuard(lookup: CalendarChannelLookup) {
   ): Promise<T> {
     const relevant =
       [CHANNEL_UID, PUBLIC_CALENDAR_UID].includes(context.uid) &&
-      ['create', 'update', 'publish', 'unpublish', 'delete', 'discardDraft'].includes(
+      ['create', 'update', 'clone', 'publish', 'unpublish', 'delete', 'discardDraft'].includes(
         context.action,
       );
     if (!relevant) return next();
     const run = async () => {
-      const drafts =
-        context.action === 'publish' && context.params.documentId && lookup.draftRelations
-          ? await lookup.draftRelations(context.uid, context.params.documentId)
-          : [];
-      const payloads = drafts.length ? drafts : [context.params.data];
+      const needsDrafts =
+        (context.action === 'publish' || context.action === 'clone') &&
+        context.params.documentId &&
+        lookup.draftRelations;
+      const drafts = needsDrafts
+        ? await lookup.draftRelations!(context.uid, context.params.documentId!)
+        : [];
+      const patch =
+        context.params.data &&
+        typeof context.params.data === 'object' &&
+        !Array.isArray(context.params.data)
+          ? (context.params.data as Record<string, unknown>)
+          : null;
+      const payloads =
+        context.action === 'clone'
+          ? drafts.length
+            ? await Promise.all(drafts.map((d) => mergeCloneRelations(d, patch, lookup)))
+            : [patch]
+          : drafts.length
+            ? drafts
+            : [context.params.data];
       for (const data of payloads) {
         if (
           (context.action === 'create' ||
             context.action === 'update' ||
+            context.action === 'clone' ||
             context.action === 'publish') &&
           data &&
           typeof data === 'object' &&
           !Array.isArray(data)
         ) {
           const record = data as Record<string, unknown>;
-          const self = context.params.documentId;
+          // A clone creates a brand-new document, so even the source document's
+          // own assignment is a conflict unless explicitly cleared in `data`.
+          const self = context.action === 'clone' ? undefined : context.params.documentId;
 
           if (context.uid === PUBLIC_CALENDAR_UID) {
             for (const channel of relationRefs(record['channel'])) {
@@ -105,18 +222,29 @@ export function createCalendarChannelGuard(lookup: CalendarChannelLookup) {
 /** The documents a relation payload connects; a disconnect names none. */
 function relationRefs(value: unknown): Array<string | number> {
   return toRelationItems(value)
-    .map(extractRelationId)
+    .map((item) => extractStrapiRelationRef(item)?.value ?? null)
     .filter((ref): ref is string | number => ref !== null);
 }
 
 /** Reads the assignment through Strapi's document service. */
 export function strapiCalendarChannelLookup(strapi: Core.Strapi): CalendarChannelLookup {
   async function documentIdOf(uid: string, ref: string | number): Promise<string | null> {
-    if (typeof ref === 'string') return ref;
-    const row = (await strapi.db
-      .query(uid as never)
-      .findOne({ where: { id: ref }, select: ['documentId'] })) as { documentId?: string } | null;
-    return row?.documentId ?? null;
+    const numericId =
+      typeof ref === 'number'
+        ? ref
+        : typeof ref === 'string' && /^\d+$/.test(ref)
+          ? Number(ref)
+          : null;
+    if (numericId !== null && Number.isSafeInteger(numericId)) {
+      const row = (await strapi.db
+        .query(uid as never)
+        .findOne({ where: { id: numericId }, select: ['documentId'] })) as {
+        documentId?: string;
+      } | null;
+      if (row?.documentId) return row.documentId;
+      if (typeof ref === 'number') return null;
+    }
+    return typeof ref === 'string' ? ref : null;
   }
 
   async function linked(
@@ -160,6 +288,7 @@ export function strapiCalendarChannelLookup(strapi: Core.Strapi): CalendarChanne
         populate: uid === CHANNEL_UID ? ['publicCalendar'] : ['channel'],
       } as never)) as unknown as Record<string, unknown>[];
     },
+    resolveDocumentId: documentIdOf,
     calendarOfChannel: (channel) => linked(CHANNEL_UID, channel, 'publicCalendar'),
     channelOfCalendar: (calendar) => linked(PUBLIC_CALENDAR_UID, calendar, 'channel'),
   };

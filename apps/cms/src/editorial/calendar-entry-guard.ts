@@ -26,7 +26,7 @@ export function createCalendarEntryGuard(strapi: Core.Strapi) {
   return async <T>(context: GuardContext, next: () => Promise<T>): Promise<T> => {
     if (
       context.uid !== 'api::calendar-entry.calendar-entry' ||
-      !['create', 'update', 'publish'].includes(context.action)
+      !['create', 'update', 'publish', 'clone'].includes(context.action)
     )
       return next();
     const uid = 'api::calendar-entry.calendar-entry';
@@ -37,7 +37,7 @@ export function createCalendarEntryGuard(strapi: Core.Strapi) {
     if (locale === '*' || Array.isArray(locale)) {
       const drafts = await strapi
         .documents(uid)
-        .findMany({ filters: { documentId }, locale, status: 'draft' });
+        .findMany({ filters: { documentId }, locale: locale as never, status: 'draft' });
       for (const draft of drafts) validateCalendarEntry({ ...draft, ...patch });
       return next();
     }
@@ -45,9 +45,17 @@ export function createCalendarEntryGuard(strapi: Core.Strapi) {
       ? await strapi.documents(uid).findOne({ documentId, locale, status: 'draft' })
       : null;
     // Strapi creates a missing translation through update() and copies the shared
-    // fields afterwards. Validate those fields from the canonical document first.
-    if (!existing && documentId && locale !== 'de')
+    // fields afterwards. Validate those fields from the canonical or any existing
+    // locale's draft first.
+    if (!existing && documentId && locale !== 'de') {
       existing = await strapi.documents(uid).findOne({ documentId, locale: 'de', status: 'draft' });
+    }
+    if (!existing && documentId) {
+      const anyLocale = await strapi
+        .documents(uid)
+        .findMany({ filters: { documentId }, locale: '*', status: 'draft' });
+      existing = anyLocale[0] ?? null;
+    }
     validateCalendarEntry({ timeZone: 'Europe/Berlin', ...existing, ...patch });
     return next();
   };

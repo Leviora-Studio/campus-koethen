@@ -35,6 +35,14 @@ const allowedMediaTypes = [
  */
 const deniedExecutableTypes = [
   'image/svg+xml',
+  'text/html',
+  'application/xhtml+xml',
+  'application/javascript',
+  'text/javascript',
+  'application/xml',
+  'text/xml',
+  'text/css',
+  'application/wasm',
   'application/vnd.microsoft.portable-executable',
   'application/x-msdownload',
   'application/x-msdos-program',

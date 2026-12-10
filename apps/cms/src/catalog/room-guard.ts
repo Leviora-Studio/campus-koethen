@@ -1,6 +1,7 @@
 // Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
+import { errors } from '@strapi/utils';
 import { isCatalogSync } from './catalog-scope';
 
 /**
@@ -46,10 +47,14 @@ export interface GuardLogger {
   warn: (message: string) => void;
 }
 
-export class CatalogManagedError extends Error {
+export class CatalogManagedError extends errors.ApplicationError {
   constructor(message: string) {
     super(message);
-    this.name = 'CatalogManagedError';
+    Object.defineProperty(this, 'name', {
+      value: 'CatalogManagedError',
+      configurable: true,
+      writable: true,
+    });
   }
 }
 

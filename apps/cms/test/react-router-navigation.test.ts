@@ -89,7 +89,7 @@ test('a loader redirect to "/\\t/evil" is refused, an explicit one is not', asyn
   assert.equal(inside.state.location.pathname, '/admin/settings');
 });
 
-test('every router bundle carries the navigation checks', () => {
+test('every router bundle carries the navigation checks', async () => {
   for (const file of ['router.js', 'router.cjs.js', 'router.umd.js']) {
     const source = bundle(routerPath, file);
     assert.match(
@@ -103,6 +103,40 @@ test('every router bundle carries the navigation checks', () => {
     );
     assert.match(source, /init\.history\.createURL\("\/"\), "reject"\)/);
   }
+
+  // Minified UMD production bundle must carry identical runtime behaviour.
+  const umdMin = bundle(routerPath, 'router.umd.min.js');
+  const mod = { exports: {} as Partial<RemixRouter> };
+  vm.runInNewContext(umdMin, {
+    module: mod,
+    exports: mod.exports,
+    URL,
+    Headers,
+    Response,
+    Request,
+    AbortController,
+  });
+  const minRouter = mod.exports as RemixRouter;
+  assert.equal(minRouter.resolvePath('/\\evil.example').pathname, '/evil.example');
+  assert.equal(minRouter.joinPaths(['/admin', '\\\\evil.example']), '/admin/evil.example');
+  const hostile = minRouter
+    .createRouter({
+      history: minRouter.createMemoryHistory({ initialEntries: ['/'] }),
+      routes: [
+        {
+          id: 'root',
+          path: '/',
+          loader: () => null,
+          children: [
+            { id: 'go', path: 'go', loader: () => minRouter.redirect('/\t/evil.example') },
+            { id: 'rest', path: '*', loader: () => null },
+          ],
+        },
+      ],
+    })
+    .initialize();
+  await assert.rejects(hostile.navigate('/\t/evil.example'), /External navigation is not allowed/);
+  await assert.rejects(hostile.navigate('/go'), /External navigation is not allowed/);
 });
 
 test('useNavigate outside a data router checks the target before it pushes', () => {
@@ -117,6 +151,11 @@ test('useNavigate outside a data router checks the target before it pushes', () 
       /validateNavigationTarget\(navigationTargetPath\(to\), navigator\.createHref\(path\), getNavigatorCurrentUrl\(navigator\), "reject"\);\s*\(!!options\.replace \? navigator\.replace : navigator\.push\)/,
       file,
     );
+  }
+  for (const file of ['react-router.production.min.js', 'umd/react-router.production.min.js']) {
+    const source = bundle(reactRouterPath, file);
+    assert.match(source, /External navigation is not allowed/, file);
+    assert.match(source, /validateNavigationTarget\(/, file);
   }
 
   const source = bundle(reactRouterPath, 'index.js');
@@ -159,6 +198,19 @@ test('<Link> treats a target that starts with "\\\\" as protocol-relative', () =
     assert.match(
       source,
       /\/\^\[\\\\\/\]\{2\}\/\.test\(to\) \? new URL\(currentUrl\.protocol \+ to\.replace/,
+      file,
+    );
+  }
+  for (const file of [
+    'react-router-dom.production.min.js',
+    'umd/react-router-dom.production.min.js',
+  ]) {
+    const source = bundle(reactRouterDomPath, file);
+    assert.match(source, /\^\(\?:\[a-z\]\[a-z0-9\+\.-\]\*:\|\[\\\\\/\]\{2\}\)\/i/, file);
+    assert.match(source, /\/\^\[\\\\\/\]\{2\}\/\.test\(/, file);
+    assert.match(
+      source,
+      /EvalError.*RangeError.*ReferenceError.*SyntaxError.*TypeError.*URIError/,
       file,
     );
   }

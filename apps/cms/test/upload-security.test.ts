@@ -170,3 +170,24 @@ test('SVG is denied, not merely left out of the allow list', () => {
   // Absence would not be enough: `image/*` already covers it.
   assert.ok(deniedExecutableTypes.includes('image/svg+xml'));
 });
+
+test('polyglot active web extensions (.js, .html, .xhtml, .xml, .css, .wasm) with generic Content-Type are refused', async () => {
+  for (const filename of [
+    'polyglot.js',
+    'polyglot.mjs',
+    'polyglot.html',
+    'polyglot.xhtml',
+    'polyglot.xml',
+    'polyglot.css',
+    'polyglot.wasm',
+  ]) {
+    for (const declared of ['application/octet-stream', '']) {
+      const result = await check(fileWith(filename, PNG_BYTES, declared));
+      assert.equal(
+        result.isValid,
+        false,
+        `${filename} with Content-Type "${declared}" must be rejected`,
+      );
+    }
+  }
+});

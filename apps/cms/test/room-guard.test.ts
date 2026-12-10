@@ -3,10 +3,12 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { errors } from '@strapi/utils';
 
 import { runAsCatalogSync } from '../src/catalog/catalog-scope';
 import {
   CATALOG_MANAGED_FIELDS,
+  CatalogManagedError,
   createRoomGuard,
   type GuardContext,
 } from '../src/catalog/room-guard';
@@ -130,4 +132,10 @@ test('the scope does not leak to unrelated async work', async () => {
     () => guard(context('create', { roomKey: 'x' }), async () => 'done'),
     /catalogue/i,
   );
+});
+
+test('CatalogManagedError is a Strapi ApplicationError (HTTP 4xx, not 500)', () => {
+  const err = new CatalogManagedError('managed');
+  assert.ok(err instanceof errors.ApplicationError);
+  assert.equal(err.name, 'CatalogManagedError');
 });

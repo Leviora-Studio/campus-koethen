@@ -68,3 +68,42 @@ test('bulk publication validates every selected draft and never calls findOne wi
     ),
   );
 });
+
+test('clone validates timing overrides on calendar entries', async () => {
+  const guard = createCalendarEntryGuard({
+    documents: () => ({
+      findOne: async () => demo,
+    }),
+  } as never);
+  await assert.rejects(
+    guard(
+      {
+        uid: 'api::calendar-entry.calendar-entry',
+        action: 'clone',
+        params: { documentId: 'demo-entry', data: { end: demo.start } },
+      },
+      async () => {},
+    ),
+  );
+});
+
+test('translating an English-only calendar entry into German falls back to the existing locale', async () => {
+  const guard = createCalendarEntryGuard({
+    documents: () => ({
+      findOne: async ({ locale }: { locale: string }) => (locale === 'en' ? demo : null),
+      findMany: async () => [demo],
+    }),
+  } as never);
+  let continued = false;
+  await guard(
+    {
+      uid: 'api::calendar-entry.calendar-entry',
+      action: 'update',
+      params: { documentId: 'demo-entry', locale: 'de', data: { title: 'Deutscher Titel' } },
+    },
+    async () => {
+      continued = true;
+    },
+  );
+  assert.equal(continued, true);
+});

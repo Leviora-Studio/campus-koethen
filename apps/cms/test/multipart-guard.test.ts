@@ -163,6 +163,45 @@ test('allows cryptographically authenticated multipart/form-data on genuine uplo
   assert.equal(calledJson, true);
 });
 
+test('allows authenticated PUT /upload/files/:id for Strapi 5.65 Media Library edits and still blocks unauthenticated/other methods', async () => {
+  let calledPut = false;
+  const putCtx = mockCtx('PUT', '/upload/files/42', {
+    'Content-Type': 'multipart/form-data; boundary=----test',
+    Authorization: 'Bearer valid-admin-jwt',
+  });
+  await guard(putCtx, async () => {
+    calledPut = true;
+  });
+  assert.equal(calledPut, true);
+
+  let calledUnauth = false;
+  const unauthCtx = mockCtx('PUT', '/upload/files/42', {
+    'Content-Type': 'multipart/form-data; boundary=----test',
+  });
+  await guard(unauthCtx, async () => {
+    calledUnauth = true;
+  });
+  assert.equal(calledUnauth, false);
+  assert.equal(unauthCtx.status, 401);
+
+  for (const [method, path] of [
+    ['PUT', '/upload'],
+    ['PUT', '/upload/files'],
+    ['DELETE', '/upload/files/42'],
+  ] as const) {
+    let calledBlocked = false;
+    const blockedCtx = mockCtx(method, path, {
+      'Content-Type': 'multipart/form-data; boundary=----test',
+      Authorization: 'Bearer valid-admin-jwt',
+    });
+    await guard(blockedCtx, async () => {
+      calledBlocked = true;
+    });
+    assert.equal(calledBlocked, false, `${method} ${path}`);
+    assert.equal(blockedCtx.status, 415, `${method} ${path}`);
+  }
+});
+
 test('is registered immediately before strapi::body with bounded formidable field limits', () => {
   const list = middlewares({ env });
   const names = list.map((item) => (typeof item === 'string' ? item : item.name));
