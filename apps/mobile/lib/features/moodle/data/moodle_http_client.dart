@@ -2,6 +2,7 @@
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
 import 'dart:convert';
+import 'dart:io' show TlsException;
 
 import 'package:dio/dio.dart';
 
@@ -412,12 +413,18 @@ class MoodleHttpClient implements MoodleApiClient {
       case DioExceptionType.badCertificate:
         return const MoodleFailure(MoodleFailureKind.tlsOrHostRejected);
       case DioExceptionType.connectionError:
+        if (e.error is TlsException) {
+          return const MoodleFailure(MoodleFailureKind.tlsOrHostRejected);
+        }
         return const MoodleFailure(MoodleFailureKind.networkUnavailable);
       case DioExceptionType.cancel:
         return const MoodleFailure(MoodleFailureKind.downloadFailed);
       case DioExceptionType.badResponse:
         return const MoodleFailure(MoodleFailureKind.invalidResponse);
       case DioExceptionType.unknown:
+        if (e.error is TlsException) {
+          return const MoodleFailure(MoodleFailureKind.tlsOrHostRejected);
+        }
         return const MoodleFailure(MoodleFailureKind.networkUnavailable);
     }
   }

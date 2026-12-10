@@ -1311,5 +1311,121 @@ void main() {
         isFalse,
       );
     });
+
+    test('deleteEverything during an in-flight reauthenticate credential write '
+        'waits and leaves no credentials behind', () async {
+      final _GatedGradeCredentialStore store = _GatedGradeCredentialStore();
+      await store.write(_creds);
+      final InMemoryGradePortalStore portalStore = InMemoryGradePortalStore()
+        ..write(GradePortal.hisInOne);
+      final ProviderContainer c = _container(
+        gateway: FakeGradesGateway(report: sampleReport()),
+        store: store,
+        cache: InMemoryGradeCacheStore(),
+        clock: MutableClock(t0),
+        portalStore: portalStore,
+      );
+      await c.read(gradeAccountControllerProvider.future);
+
+      store.gateNextWrite = true;
+      final Future<Object?> reauthFailure = c
+          .read(gradeAccountControllerProvider.notifier)
+          .reauthenticate(password: 'new-pw')
+          .then<Object?>((_) => null, onError: (Object e) => e);
+      await store.writeStarted.future;
+
+      final Future<void> deleting = c
+          .read(gradeAccountControllerProvider.notifier)
+          .deleteEverything();
+      await Future<void>.delayed(Duration.zero);
+      store.writeGate.complete();
+
+      await deleting;
+      expect(await reauthFailure, isNotNull);
+      expect(
+        await store.read(),
+        isNull,
+        reason: 'credentials written mid-deletion must not survive',
+      );
+      expect(await portalStore.read(), isNull);
+      expect(
+        c.read(gradeAccountControllerProvider).requireValue.isSignedIn,
+        isFalse,
+      );
+    });
+
+    test('deleteEverything during an in-flight switchPortal write waits and '
+        'leaves no portal choice behind', () async {
+      final InMemoryGradeCredentialStore store = InMemoryGradeCredentialStore()
+        ..write(_creds);
+      final _GatedGradePortalStore portalStore = _GatedGradePortalStore();
+      await portalStore.write(GradePortal.hisInOne);
+      final ProviderContainer c = _container(
+        gateway: FakeGradesGateway(report: sampleReport()),
+        store: store,
+        cache: InMemoryGradeCacheStore(),
+        clock: MutableClock(t0),
+        portalStore: portalStore,
+      );
+      await c.read(gradeAccountControllerProvider.future);
+
+      portalStore.gateNextWrite = true;
+      final Future<Object?> switchFailure = c
+          .read(gradeAccountControllerProvider.notifier)
+          .switchPortal(GradePortal.hisQisLegacy)
+          .then<Object?>((_) => null, onError: (Object e) => e);
+      await portalStore.writeStarted.future;
+
+      final Future<void> deleting = c
+          .read(gradeAccountControllerProvider.notifier)
+          .deleteEverything();
+      await Future<void>.delayed(Duration.zero);
+      portalStore.writeGate.complete();
+
+      await deleting;
+      expect(await switchFailure, isNotNull);
+      expect(await store.read(), isNull);
+      expect(
+        await portalStore.read(),
+        isNull,
+        reason: 'portal choice written mid-deletion must not survive',
+      );
+      expect(
+        c.read(gradeAccountControllerProvider).requireValue.isSignedIn,
+        isFalse,
+      );
+    });
   });
+}
+
+class _GatedGradeCredentialStore extends InMemoryGradeCredentialStore {
+  final Completer<void> writeStarted = Completer<void>();
+  final Completer<void> writeGate = Completer<void>();
+  bool gateNextWrite = false;
+
+  @override
+  Future<void> write(GradeCredentials credentials) async {
+    if (gateNextWrite) {
+      gateNextWrite = false;
+      if (!writeStarted.isCompleted) writeStarted.complete();
+      await writeGate.future;
+    }
+    await super.write(credentials);
+  }
+}
+
+class _GatedGradePortalStore extends InMemoryGradePortalStore {
+  final Completer<void> writeStarted = Completer<void>();
+  final Completer<void> writeGate = Completer<void>();
+  bool gateNextWrite = false;
+
+  @override
+  Future<void> write(GradePortal portal) async {
+    if (gateNextWrite) {
+      gateNextWrite = false;
+      if (!writeStarted.isCompleted) writeStarted.complete();
+      await writeGate.future;
+    }
+    await super.write(portal);
+  }
 }

@@ -272,6 +272,100 @@ void main() {
       );
     },
   );
+
+  test('disconnect during connect(replace: true) credential write waits and never restores previous credential', () async {
+    const NextcloudCredential previous = NextcloudCredential(
+      server: 'https://cloud.hs-anhalt.de',
+      loginName: 'student',
+      userId: 'dav-user',
+      appPassword: 'previous-test-token',
+    );
+    final _MemoryStore store = _MemoryStore(blockWrite: true)..value = previous;
+    final _Gateway gateway = _Gateway();
+    final ProviderContainer container = _container(store, gateway);
+    addTearDown(container.dispose);
+    await container.read(nextcloudAccountControllerProvider.future);
+
+    final Future<void> reconnect = container
+        .read(nextcloudAccountControllerProvider.notifier)
+        .connect(replace: true);
+    await store.writeEntered.future;
+
+    bool disconnectFinished = false;
+    final Future<void> logout = container
+        .read(nextcloudAccountControllerProvider.notifier)
+        .disconnect()
+        .whenComplete(() => disconnectFinished = true);
+    await pumpEventQueue();
+    expect(
+      disconnectFinished,
+      isFalse,
+      reason: 'disconnect must wait for an in-flight credential write',
+    );
+
+    store.releaseWrite.complete();
+    await Future.wait<void>(<Future<void>>[reconnect, logout]);
+
+    expect(store.value, isNull);
+    expect(container.read(nextcloudAccountControllerProvider).value, isNull);
+    expect(
+      gateway.revokedPasswords,
+      containsAll(<String>[previous.appPassword, _credential.appPassword]),
+    );
+  });
+
+  test('disconnect during connect(replace: true) canceled login never resurrects previous account state', () async {
+    const NextcloudCredential previous = NextcloudCredential(
+      server: 'https://cloud.hs-anhalt.de',
+      loginName: 'student',
+      userId: 'dav-user',
+      appPassword: 'previous-test-token',
+    );
+    final _MemoryStore store = _MemoryStore()..value = previous;
+    final _Gateway gateway = _Gateway(
+      blockLogin: true,
+      throwCanceledOnCancel: true,
+    );
+    final ProviderContainer container = _container(store, gateway);
+    addTearDown(container.dispose);
+    await container.read(nextcloudAccountControllerProvider.future);
+
+    final Future<void> reconnect = container
+        .read(nextcloudAccountControllerProvider.notifier)
+        .connect(replace: true);
+    await gateway.completeLoginEntered.future;
+
+    final Future<void> logout = container
+        .read(nextcloudAccountControllerProvider.notifier)
+        .disconnect();
+    await pumpEventQueue();
+
+    gateway.releaseLogin.complete();
+    await Future.wait<void>(<Future<void>>[reconnect, logout]);
+
+    expect(store.value, isNull);
+    expect(container.read(nextcloudAccountControllerProvider).value, isNull);
+  });
+
+  test('failed local credential clear during disconnect keeps connected state for retry', () async {
+    final _MemoryStore store = _MemoryStore(clearFails: true)
+      ..value = _credential;
+    final _Gateway gateway = _Gateway();
+    final ProviderContainer container = _container(store, gateway);
+    addTearDown(container.dispose);
+    await container.read(nextcloudAccountControllerProvider.future);
+
+    await expectLater(
+      container.read(nextcloudAccountControllerProvider.notifier).disconnect(),
+      throwsA(isA<StateError>()),
+    );
+
+    expect(store.value, _credential);
+    expect(
+      container.read(nextcloudAccountControllerProvider).value,
+      _credential.toAccount(),
+    );
+  });
 }
 
 ProviderContainer _container(_MemoryStore store, _Gateway gateway) =>
@@ -289,13 +383,24 @@ ProviderContainer _container(_MemoryStore store, _Gateway gateway) =>
     );
 
 class _MemoryStore implements NextcloudCredentialStore {
-  _MemoryStore({this.writeFails = false});
+  _MemoryStore({
+    this.writeFails = false,
+    this.clearFails = false,
+    this.blockWrite = false,
+  });
 
   final bool writeFails;
+  final bool clearFails;
+  final bool blockWrite;
+  final Completer<void> writeEntered = Completer<void>();
+  final Completer<void> releaseWrite = Completer<void>();
   NextcloudCredential? value;
 
   @override
-  Future<void> clear() async => value = null;
+  Future<void> clear() async {
+    if (clearFails) throw StateError('secure store clear failed');
+    value = null;
+  }
 
   @override
   Future<NextcloudCredential?> read() async => value;
@@ -303,6 +408,10 @@ class _MemoryStore implements NextcloudCredentialStore {
   @override
   Future<void> write(NextcloudCredential credential) async {
     if (writeFails) throw StateError('secure store unavailable');
+    if (blockWrite && !writeEntered.isCompleted) {
+      writeEntered.complete();
+      await releaseWrite.future;
+    }
     value = credential;
   }
 }
@@ -322,6 +431,7 @@ class _Gateway implements NextcloudGateway {
   _Gateway({
     this.blockStart = false,
     this.blockLogin = false,
+    this.throwCanceledOnCancel = false,
     this.blockDownload = false,
     this.blockDelete = false,
     this.blockRevoke = false,
@@ -331,6 +441,7 @@ class _Gateway implements NextcloudGateway {
 
   final bool blockStart;
   final bool blockLogin;
+  final bool throwCanceledOnCancel;
   final bool blockDownload;
   final bool blockDelete;
   final bool blockRevoke;
@@ -353,6 +464,7 @@ class _Gateway implements NextcloudGateway {
   final Completer<void> releaseDelete = Completer<void>();
   var launched = false;
   var revokeCalls = 0;
+  final List<String> revokedPasswords = <String>[];
 
   @override
   Future<NextcloudLoginStart> startLogin() async {
@@ -371,13 +483,19 @@ class _Gateway implements NextcloudGateway {
     required Future<void> canceled,
   }) async {
     if (!completeLoginEntered.isCompleted) completeLoginEntered.complete();
+    bool wasCanceled = false;
+    canceled.whenComplete(() => wasCanceled = true);
     if (blockLogin) await releaseLogin.future;
+    if (throwCanceledOnCancel && wasCanceled) {
+      throw const NextcloudFailure(NextcloudFailureKind.canceled);
+    }
     return _credential;
   }
 
   @override
   Future<void> revoke(NextcloudCredential credential) async {
     revokeCalls++;
+    revokedPasswords.add(credential.appPassword);
     if (!revokeEntered.isCompleted) revokeEntered.complete();
     if (blockRevoke) await releaseRevoke.future;
     if (revokeFails) throw StateError('remote unavailable');

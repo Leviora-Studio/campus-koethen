@@ -537,4 +537,42 @@ void main() {
       );
     }
   });
+
+  test('maps TlsException / HandshakeException to tlsOrHostRejected', () async {
+    for (final DioExceptionType type in <DioExceptionType>[
+      DioExceptionType.unknown,
+      DioExceptionType.connectionError,
+    ]) {
+      final Dio dio = Dio()
+        ..httpClientAdapter = _ThrowingAdapter(
+          (RequestOptions options) => DioException(
+            requestOptions: options,
+            type: type,
+            error: const HandshakeException('CERTIFICATE_VERIFY_FAILED'),
+          ),
+        );
+      final MoodleHttpClient client = MoodleHttpClient(dio: dio);
+
+      await expectLater(
+        client.getSiteInfo('tok'),
+        throwsA(const MoodleFailure(MoodleFailureKind.tlsOrHostRejected)),
+      );
+    }
+  });
+}
+
+class _ThrowingAdapter implements HttpClientAdapter {
+  _ThrowingAdapter(this.buildError);
+
+  final Object Function(RequestOptions options) buildError;
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async => throw buildError(options);
+
+  @override
+  void close({bool force = false}) {}
 }

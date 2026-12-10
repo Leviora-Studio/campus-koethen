@@ -494,6 +494,7 @@ class UniversityServiceConnector {
     DirectService validationService,
     UniversityIdentity identity, {
     String? displayName,
+    bool allowCompletingMissingIdentifier = false,
   }) => _ref
       .read(universityServiceOperationGateProvider)
       .run<UniversityServiceConnectionResult>(() async {
@@ -503,7 +504,12 @@ class UniversityServiceConnector {
         final UniversityIdentity previous = await _ref
             .read(universityAccountControllerProvider.notifier)
             .requireIdentity();
-        final UniversityIdentity replacement = _isSameAccount(previous, input)
+        final bool completing =
+            allowCompletingMissingIdentifier &&
+            !_hasServiceIdentity(validationService, previous) &&
+            input.password == previous.password;
+        final bool sameAccount = _isSameAccount(previous, input) || completing;
+        final UniversityIdentity replacement = sameAccount
             ? UniversityIdentity(
                 email: input.hasEmail ? input.email : previous.email,
                 username: input.hasUsername
@@ -520,9 +526,6 @@ class UniversityServiceConnector {
         );
         // The stored display name belongs to the previous account; a
         // different account must never send mail under it.
-        final bool sameAccount =
-            replacement == previous.normalized ||
-            _isSameAccount(previous, replacement);
         final String? validationDisplayName =
             displayName ??
             (sameAccount ? snapshot.displayNameFor(validationService) : null);
@@ -546,12 +549,13 @@ class UniversityServiceConnector {
           displayName: validationDisplayName,
         );
 
-        if (_isSameAccount(previous, replacement)) {
+        if (sameAccount) {
           return _replacePasswordAndReconnect(
             previous,
             replacement,
             snapshot,
             validationService: validationService,
+            reconnectLinkedServices: replacement.password != previous.password,
           );
         }
 
@@ -659,6 +663,7 @@ class UniversityServiceConnector {
     UniversityIdentity replacement,
     UniversityServiceConnectionSnapshot snapshot, {
     required DirectService validationService,
+    bool reconnectLinkedServices = true,
   }) async {
     final UniversityAccountController account = _ref.read(
       universityAccountControllerProvider.notifier,
@@ -680,17 +685,19 @@ class UniversityServiceConnector {
 
     final Set<DirectService> reconnected = <DirectService>{};
     final Set<DirectService> failed = <DirectService>{};
-    for (final DirectService service in snapshot.connected) {
-      if (service == validationService) continue;
-      try {
-        await _reconnectLinked(
-          service,
-          replacement,
-          displayName: snapshot.displayNameFor(service),
-        );
-        reconnected.add(service);
-      } catch (_) {
-        failed.add(service);
+    if (reconnectLinkedServices) {
+      for (final DirectService service in snapshot.connected) {
+        if (service == validationService) continue;
+        try {
+          await _reconnectLinked(
+            service,
+            replacement,
+            displayName: snapshot.displayNameFor(service),
+          );
+          reconnected.add(service);
+        } catch (_) {
+          failed.add(service);
+        }
       }
     }
     return UniversityServiceConnectionResult(
@@ -707,13 +714,11 @@ class UniversityServiceConnector {
         left.toLowerCase() == right.toLowerCase();
     bool conflicts(String left, String right) =>
         left.isNotEmpty && right.isNotEmpty && !matches(left, right);
-    // An explicitly entered missing field can complete a partial profile
-    // when the same password was accepted by the selected service.
+    // Require at least one matching identifier; never treat two unrelated
+    // partial profiles as the same account merely because their passwords match.
     return !conflicts(a.email, b.email) &&
         !conflicts(a.username, b.username) &&
-        (matches(a.email, b.email) ||
-            matches(a.username, b.username) ||
-            a.password == b.password);
+        (matches(a.email, b.email) || matches(a.username, b.username));
   }
 
   Future<void> _reconnectLinked(
@@ -724,16 +729,20 @@ class UniversityServiceConnector {
       .read(universityServiceAdapterProvider(service))
       .connect(identity, displayName: displayName);
 
+  static bool _hasServiceIdentity(
+    DirectService service,
+    UniversityIdentity identity,
+  ) => switch (service) {
+    DirectService.mail => identity.hasEmail,
+    DirectService.grades || DirectService.moodle => identity.hasUsername,
+    DirectService.nextcloud => false,
+  };
+
   static void _requireServiceIdentity(
     DirectService service,
     UniversityIdentity identity,
   ) {
-    final bool matches = switch (service) {
-      DirectService.mail => identity.hasEmail,
-      DirectService.grades || DirectService.moodle => identity.hasUsername,
-      DirectService.nextcloud => false,
-    };
-    if (!identity.isValid || !matches) {
+    if (!identity.isValid || !_hasServiceIdentity(service, identity)) {
       throw const UniversityAccountFailure(
         UniversityAccountFailureKind.invalidIdentity,
       );

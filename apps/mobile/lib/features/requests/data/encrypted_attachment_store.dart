@@ -30,12 +30,14 @@ class EncryptedAttachmentStore implements AttachmentStore {
   );
 
   final EncryptedBox _box;
+  bool _wiped = false;
 
   /// Deletes everything and keeps this instance closed afterwards. The next
   /// generation gets a fresh store (see `requestsDataGenerationProvider`).
   @override
   Future<bool> wipeEverything() async {
     final EncryptedBoxWipeResult wiped = await _box.wipeAndSeal();
+    if (wiped.isComplete) _wiped = true;
     return wiped.isComplete;
   }
 
@@ -51,11 +53,12 @@ class EncryptedAttachmentStore implements AttachmentStore {
   }
 
   Future<void> _deleteOwnedKeys(String id) async {
-    final List<String> owned = (await _box.keys())
+    if (_wiped) return;
+    final List<String> owned = (await _box.keysChecked())
         .where((String key) => key == id || key.startsWith('$id.chunk.'))
         .toList(growable: false);
     for (final String key in owned) {
-      await _box.delete(key);
+      await _box.deleteChecked(key);
     }
   }
 }

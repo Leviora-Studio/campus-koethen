@@ -544,6 +544,118 @@ void main() {
     });
 
     test(
+      'two non-overlapping partial identities sharing a password count as an '
+      'account change',
+      () async {
+        final _MemoryIdentityStore store = _MemoryIdentityStore()
+          ..value = const UniversityIdentity(
+            email: 'alice@hs-anhalt.de',
+            password: 'shared-demo-password',
+          );
+        final Map<DirectService, _RecordingAdapter> adapters = allAdapters();
+        final ProviderContainer container = _container(
+          store,
+          adapters,
+          snapshot: const UniversityServiceConnectionSnapshot(
+            connected: <DirectService>{DirectService.mail},
+          ),
+        );
+        addTearDown(container.dispose);
+
+        final UniversityServiceConnectionResult result = await container
+            .read(universityServiceConnectorProvider)
+            .replaceIdentityAndReconnect(
+              DirectService.grades,
+              const UniversityIdentity(
+                username: 'bob',
+                password: 'shared-demo-password',
+              ),
+            );
+
+        expect(result.identityChanged, isTrue);
+        expect(adapters[DirectService.mail]!.disconnects, 1);
+        expect(adapters[DirectService.mail]!.connections, isEmpty);
+      },
+    );
+
+    test('completing a missing identifier with matching password retains both '
+        'identifiers without wiping linked services', () async {
+      final _MemoryIdentityStore store = _MemoryIdentityStore()
+        ..value = const UniversityIdentity(
+          email: 'alice@hs-anhalt.de',
+          password: 'secret',
+        );
+      final Map<DirectService, _RecordingAdapter> adapters = allAdapters();
+      final ProviderContainer container = _container(
+        store,
+        adapters,
+        snapshot: const UniversityServiceConnectionSnapshot(
+          connected: <DirectService>{DirectService.mail},
+        ),
+      );
+      addTearDown(container.dispose);
+
+      final UniversityServiceConnectionResult result = await container
+          .read(universityServiceConnectorProvider)
+          .replaceIdentityAndReconnect(
+            DirectService.moodle,
+            const UniversityIdentity(username: 'alice', password: 'secret'),
+            allowCompletingMissingIdentifier: true,
+          );
+
+      expect(result.identityChanged, isTrue);
+      expect(adapters[DirectService.mail]!.disconnects, 0);
+      expect(adapters[DirectService.mail]!.connections, isEmpty);
+      expect(
+        store.value,
+        const UniversityIdentity(
+          email: 'alice@hs-anhalt.de',
+          username: 'alice',
+          password: 'secret',
+        ),
+      );
+    });
+
+    test(
+      'completing a missing identifier with a different password still wipes '
+      'linked services as an account change',
+      () async {
+        final _MemoryIdentityStore store = _MemoryIdentityStore()
+          ..value = const UniversityIdentity(
+            email: 'alice@hs-anhalt.de',
+            password: 'alice-password',
+          );
+        final Map<DirectService, _RecordingAdapter> adapters = allAdapters();
+        final ProviderContainer container = _container(
+          store,
+          adapters,
+          snapshot: const UniversityServiceConnectionSnapshot(
+            connected: <DirectService>{DirectService.mail},
+          ),
+        );
+        addTearDown(container.dispose);
+
+        final UniversityServiceConnectionResult result = await container
+            .read(universityServiceConnectorProvider)
+            .replaceIdentityAndReconnect(
+              DirectService.moodle,
+              const UniversityIdentity(
+                username: 'bob',
+                password: 'bob-password',
+              ),
+              allowCompletingMissingIdentifier: true,
+            );
+
+        expect(result.identityChanged, isTrue);
+        expect(adapters[DirectService.mail]!.disconnects, 1);
+        expect(
+          store.value,
+          const UniversityIdentity(username: 'bob', password: 'bob-password'),
+        );
+      },
+    );
+
+    test(
       'a failed reconnect is reported per service and never wipes it',
       () async {
         final _MemoryIdentityStore store = _MemoryIdentityStore()

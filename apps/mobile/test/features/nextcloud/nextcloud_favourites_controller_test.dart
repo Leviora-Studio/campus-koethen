@@ -7,10 +7,13 @@ import 'package:campus_koethen/features/nextcloud/application/nextcloud_account_
 import 'package:campus_koethen/features/nextcloud/application/nextcloud_favourites_controller.dart';
 import 'package:campus_koethen/features/nextcloud/application/nextcloud_providers.dart';
 import 'package:campus_koethen/features/nextcloud/domain/nextcloud_account.dart';
+import 'package:campus_koethen/features/nextcloud/domain/nextcloud_failure.dart';
 import 'package:campus_koethen/features/nextcloud/domain/nextcloud_favourite_store.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
+
+import '../../support/fake_nextcloud.dart';
 
 const NextcloudAccount _account = NextcloudAccount(
   loginName: 'demo-student',
@@ -78,6 +81,63 @@ void main() {
     expect(
       container.read(nextcloudFavouritesControllerProvider).requireValue,
       <String>{'/Demo-A.pdf', '/Demo-B.pdf'},
+    );
+  });
+
+  test('a favourite write that finishes during or after disconnect is cleared '
+      'instead of lingering in secure storage', () async {
+    final _SlowStore store = _SlowStore();
+    final InMemoryNextcloudCredentialStore credentials =
+        InMemoryNextcloudCredentialStore()
+          ..value = const NextcloudCredential(
+            server: 'https://cloud.hs-anhalt.de',
+            loginName: 'demo-student',
+            userId: 'demo-student-id',
+            appPassword: 'demo-app-password',
+          );
+    final ProviderContainer container = ProviderContainer(
+      overrides: <Override>[
+        nextcloudCredentialStoreProvider.overrideWithValue(credentials),
+        nextcloudGatewayProvider.overrideWithValue(FakeNextcloudGateway()),
+        nextcloudFavouriteStoreProvider.overrideWithValue(store),
+      ],
+    );
+    addTearDown(container.dispose);
+    await container.read(nextcloudAccountControllerProvider.future);
+    await container.read(nextcloudFavouritesControllerProvider.future);
+
+    final Future<void> toggle = container
+        .read(nextcloudFavouritesControllerProvider.notifier)
+        .toggle('/Vertraulich.pdf');
+    // Wait until toggle has entered store.write().
+    for (int i = 0; i < 20 && store.pending.isEmpty; i++) {
+      await Future<void>.delayed(Duration.zero);
+    }
+    expect(store.pending, hasLength(1));
+
+    // Disconnect runs and clears the store BEFORE the slow write completes.
+    await container
+        .read(nextcloudAccountControllerProvider.notifier)
+        .disconnect();
+    expect(store.stored, isEmpty);
+
+    // Now let the stale pre-disconnect write finish.
+    store.pending.single.complete();
+    await expectLater(
+      toggle,
+      throwsA(
+        isA<NextcloudFailure>().having(
+          (NextcloudFailure e) => e.kind,
+          'kind',
+          NextcloudFailureKind.notConnected,
+        ),
+      ),
+    );
+
+    expect(
+      store.stored,
+      isEmpty,
+      reason: 'logged-out favourites must never survive in secure storage',
     );
   });
 }

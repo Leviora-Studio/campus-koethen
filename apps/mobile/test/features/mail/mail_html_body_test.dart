@@ -567,4 +567,37 @@ void main() {
     }
     expect(find.text('Verlauf anzeigen', skipOffstage: false), findsOneWidget);
   });
+
+  testWidgets('clamps untrusted sender image dimensions and keeps wide banners '
+      'out of inline icon layout', (WidgetTester tester) async {
+    await _pumpHtml(
+      tester,
+      '<p>'
+      '<img src="cid:tall@demo" height="999999999999999999999999999">'
+      '<img src="cid:banner@demo" width="400" height="32">'
+      '</p>',
+      images: <String, Uint8List>{'tall@demo': _png, 'banner@demo': _png},
+    );
+
+    expect(tester.takeException(), isNull);
+    final List<Finder> images = <Finder>[find.byType(Image)];
+    expect(images.single, findsNWidgets(2));
+    for (final Element element in find.byType(Image).evaluate()) {
+      final Size size = element.size!;
+      expect(size.height, lessThanOrEqualTo(1600));
+      expect(size.width, lessThanOrEqualTo(1200));
+    }
+    // The 400x32 banner must not be placed inline inside a WidgetSpan.
+    final Iterable<RichText> richTexts = tester.widgetList<RichText>(
+      find.byType(RichText),
+    );
+    var widgetSpanCount = 0;
+    for (final RichText rt in richTexts) {
+      rt.text.visitChildren((InlineSpan span) {
+        if (span is WidgetSpan) widgetSpanCount++;
+        return true;
+      });
+    }
+    expect(widgetSpanCount, 0);
+  });
 }

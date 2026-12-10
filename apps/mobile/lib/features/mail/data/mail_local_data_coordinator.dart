@@ -91,6 +91,7 @@ class MailLocalDataCoordinator {
   Future<void> initialize() => _initialization ??= _initialize();
 
   Future<void> _initialize() async {
+    bool succeeded = false;
     try {
       if (await _wipeIntent.isPending()) {
         _blockedByIncompleteWipe = true;
@@ -107,11 +108,18 @@ class MailLocalDataCoordinator {
         // they are gone — otherwise a fresh sign-in could reactivate them.
         if (stored == null && result.failure != null) {
           _blockedByIncompleteWipe = true;
+          return;
         }
       }
+      _blockedByIncompleteWipe = false;
+      succeeded = true;
     } catch (_) {
       _blockedByIncompleteWipe = true;
       if (_cache case final MailCacheManager manager) manager.lock();
+    } finally {
+      // Allow subsequent calls in the same process to retry after transient
+      // keystore or disk failures once the underlying fault clears.
+      if (!succeeded) _initialization = null;
     }
   }
 
@@ -136,7 +144,12 @@ class MailLocalDataCoordinator {
     _blockedByIncompleteWipe = true;
     if (_cache case final MailCacheManager manager) manager.lock();
     onIntentRecorded?.call();
-    await _continueWipe();
+    try {
+      await _continueWipe();
+    } catch (_) {
+      _initialization = null;
+      rethrow;
+    }
   }
 
   Future<void> _continueWipe() async {

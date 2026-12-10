@@ -78,6 +78,31 @@ MailMessageHeader _hdrAt(String id, DateTime date) => MailMessageHeader(
 /// against the clock, so the caches read a fixed clock near the fixtures.
 DateTime _testClock() => DateTime.utc(2026, 7, 26);
 
+class _GatedMailCredentialStore extends InMemoryMailCredentialStore {
+  _GatedMailCredentialStore({
+    required this.writeStarted,
+    required this.writeGate,
+  });
+
+  final Completer<void> writeStarted;
+  final Completer<void> writeGate;
+  bool _gated = false;
+
+  void seed(MailCredentials credentials) {
+    super.write(credentials);
+  }
+
+  @override
+  Future<void> write(MailCredentials credentials) async {
+    if (!_gated) {
+      _gated = true;
+      if (!writeStarted.isCompleted) writeStarted.complete();
+      await writeGate.future;
+    }
+    await super.write(credentials);
+  }
+}
+
 void main() {
   group('account load', () {
     test('starts signed out when the store is empty', () async {
@@ -567,6 +592,82 @@ void main() {
         );
       },
     );
+
+    test('signOut during signIn verification prevents late credential write and sign-in', () async {
+      final Completer<void> verifyStarted = Completer<void>();
+      final Completer<void> verifyGate = Completer<void>();
+      final gateway = FakeMailGateway(
+        verifyStarted: verifyStarted,
+        verifyGate: verifyGate,
+      );
+      final store = InMemoryMailCredentialStore();
+      final container = _container(gateway: gateway, store: store);
+      final controller = container.read(mailAccountControllerProvider.notifier);
+      await container.read(mailAccountControllerProvider.future);
+
+      final Future<void> signingIn = controller.signIn(
+        email: _creds.emailAddress,
+        password: _creds.password,
+      );
+      await verifyStarted.future;
+
+      await controller.signOut();
+      verifyGate.complete();
+
+      await expectLater(
+        signingIn,
+        throwsA(
+          isA<MailFailure>().having(
+            (MailFailure e) => e.kind,
+            'kind',
+            MailFailureKind.invalidCredentials,
+          ),
+        ),
+      );
+      expect(await store.read(), isNull);
+      expect(
+        container.read(mailAccountControllerProvider).requireValue.isSignedIn,
+        isFalse,
+      );
+    });
+
+    test('signOut during signIn or updateSettings credential write wipes after write finishes', () async {
+      final Completer<void> writeStarted = Completer<void>();
+      final Completer<void> writeGate = Completer<void>();
+      final store = _GatedMailCredentialStore(
+        writeStarted: writeStarted,
+        writeGate: writeGate,
+      )..seed(_creds);
+      final container = _container(gateway: FakeMailGateway(), store: store);
+      final controller = container.read(mailAccountControllerProvider.notifier);
+      await container.read(mailAccountControllerProvider.future);
+
+      final Future<void> updating = controller.updateSettings(
+        displayName: 'Updated',
+      );
+      await writeStarted.future;
+
+      bool signOutFinished = false;
+      final Future<void> logout = controller.signOut().whenComplete(
+        () => signOutFinished = true,
+      );
+      await pumpEventQueue();
+      expect(
+        signOutFinished,
+        isFalse,
+        reason: 'signOut must wait for an in-flight credential write',
+      );
+
+      writeGate.complete();
+      await expectLater(updating, throwsA(isA<MailFailure>()));
+      await logout;
+
+      expect(await store.read(), isNull);
+      expect(
+        container.read(mailAccountControllerProvider).requireValue.isSignedIn,
+        isFalse,
+      );
+    });
   });
 
   group('inbox', () {

@@ -4,6 +4,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:campus_koethen/features/mail/data/enough_mail_gateway.dart';
 import 'package:campus_koethen/features/mail/domain/hsa_mail_profile.dart';
@@ -62,17 +63,20 @@ class _PlainSmtpClient extends SmtpClient {
 /// never confirms the end of DATA — a submission stalled after the server may
 /// already have taken the message.
 class _StallingSmtpServer {
-  _StallingSmtpServer._(this._server) {
+  _StallingSmtpServer._(this._server, {this.endOfDataDelay}) {
     _server.listen(_handle);
   }
 
   final ServerSocket _server;
+  final Duration? endOfDataDelay;
   final List<String> commands = <String>[];
   final Completer<void> closedByClient = Completer<void>();
 
-  static Future<_StallingSmtpServer> start() async => _StallingSmtpServer._(
-    await ServerSocket.bind(InternetAddress.loopbackIPv4, 0),
-  );
+  static Future<_StallingSmtpServer> start({Duration? endOfDataDelay}) async =>
+      _StallingSmtpServer._(
+        await ServerSocket.bind(InternetAddress.loopbackIPv4, 0),
+        endOfDataDelay: endOfDataDelay,
+      );
 
   int get port => _server.port;
 
@@ -83,13 +87,25 @@ class _StallingSmtpServer {
     socket.listen(
       (List<int> data) {
         pending += utf8.decode(data, allowMalformed: true);
+        int start = 0;
         int index;
-        while ((index = pending.indexOf('\r\n')) != -1) {
-          final String line = pending.substring(0, index);
-          pending = pending.substring(index + 2);
+        while ((index = pending.indexOf('\r\n', start)) != -1) {
+          final String line = pending.substring(start, index);
+          start = index + 2;
           if (inData) {
-            if (line == '.') commands.add('<end of data>');
-            continue; // never answers the end of DATA
+            if (line == '.') {
+              commands.add('<end of data>');
+              final Duration? delay = endOfDataDelay;
+              if (delay != null) {
+                inData = false;
+                Future<void>.delayed(delay, () {
+                  try {
+                    socket.write('250 queued\r\n');
+                  } catch (_) {}
+                });
+              }
+            }
+            continue;
           }
           commands.add(line);
           final String upper = line.toUpperCase();
@@ -107,6 +123,7 @@ class _StallingSmtpServer {
             socket.write('250 ok\r\n');
           }
         }
+        pending = start == 0 ? pending : pending.substring(start);
       },
       onDone: () {
         if (!closedByClient.isCompleted) closedByClient.complete();
@@ -272,6 +289,39 @@ void main() {
         hasLength(1),
         reason: 'no automatic second submission',
       );
+    }, timeout: const Timeout(Duration(seconds: 15)));
+
+    test('SMTP timeout accounts for HTML body and inline images', () async {
+      final _StallingSmtpServer server = await _StallingSmtpServer.start(
+        endOfDataDelay: const Duration(milliseconds: 550),
+      );
+      addTearDown(server.close);
+      final EnoughMailGateway gateway = EnoughMailGateway(
+        _LoopbackMailProfile(smtp: server.port),
+        commandTimeout: const Duration(milliseconds: 100),
+        cleanupTimeout: const Duration(milliseconds: 50),
+        minTransferBytesPerSecond: 256 * 1024,
+        smtpClientFactory: _PlainSmtpClient.new,
+      );
+
+      await gateway.send(
+        _credentials,
+        OutgoingMessage(
+          to: const <String>['empfang@hs-anhalt.de'],
+          subject: 'Demo mit Inline-Bild',
+          text: 'Kurz',
+          html: '<p>${'a' * (64 * 1024)}</p><img src="cid:img1">',
+          inlineImages: <OutgoingInlineImage>[
+            OutgoingInlineImage(
+              contentId: 'img1',
+              mediaType: 'image/png',
+              bytes: Uint8List(128 * 1024),
+            ),
+          ],
+        ),
+      );
+
+      expect(server.commands, contains('<end of data>'));
     }, timeout: const Timeout(Duration(seconds: 15)));
   });
 }

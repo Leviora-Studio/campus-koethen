@@ -370,6 +370,88 @@ void main() {
     await tester.pumpAndSettle();
     expect(calls.where((call) => call.method == 'pause'), hasLength(1));
   });
+
+  testWidgets(
+    'embedded audio resets on finished event and does not replay on pause failure',
+    (tester) async {
+      const channel = MethodChannel(
+        'dev.erikengler.campuskoethen/moodle_audio',
+      );
+      final calls = <MethodCall>[];
+      String? sessionId;
+      var failPause = false;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+            calls.add(call);
+            if (call.arguments case {'id': final String id}
+                when call.method == 'play') {
+              sessionId = id;
+            }
+            if (call.method == 'pause' && failPause) {
+              throw PlatformException(code: 'unavailable');
+            }
+            return null;
+          });
+      addTearDown(
+        () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, null),
+      );
+      final downloader = _ImageDownloader();
+      await pumpScreen(
+        tester,
+        const Scaffold(
+          body: MoodleRichText(
+            fallback: '',
+            htmlSource: '<audio controls src="/pluginfile.php/42/mod_page/content/1/demo.mp3"></audio>',
+          ),
+        ),
+        overrides: [
+          moodleFileDownloaderProvider.overrideWithValue(downloader),
+          moodleTokenStoreProvider.overrideWithValue(
+            InMemoryMoodleTokenStore()
+              ..token = const MoodleToken(value: 'fake', userId: 7),
+          ),
+          moodleCacheStoreProvider.overrideWithValue(
+            InMemoryMoodleCacheStore(),
+          ),
+        ],
+      );
+
+      await tester.tap(find.text('Audio abspielen'));
+      await tester.pumpAndSettle();
+      expect(find.text('Audio pausieren'), findsOneWidget);
+      expect(sessionId, isNotNull);
+
+      // Native playback finishes naturally -> button returns to "Audio abspielen".
+      await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .handlePlatformMessage(
+            channel.name,
+            const StandardMethodCodec().encodeMethodCall(
+              MethodCall('finished', <String, Object?>{'id': sessionId}),
+            ),
+            (_) {},
+          );
+      await tester.pumpAndSettle();
+      expect(find.text('Audio abspielen'), findsOneWidget);
+
+      // Start playing again, then make pause throw PlatformException(unavailable):
+      // tapping Pause must NOT replay the audio from the start.
+      await tester.tap(find.text('Audio abspielen'));
+      await tester.pumpAndSettle();
+      expect(find.text('Audio pausieren'), findsOneWidget);
+      final int playsBeforePause = calls
+          .where((MethodCall c) => c.method == 'play')
+          .length;
+      failPause = true;
+      await tester.tap(find.text('Audio pausieren'));
+      await tester.pumpAndSettle();
+      expect(find.text('Audio abspielen'), findsOneWidget);
+      expect(
+        calls.where((MethodCall c) => c.method == 'play').length,
+        playsBeforePause,
+      );
+    },
+  );
   testWidgets(
     'renders MathML semantics, limits and matrices as readable text',
     (tester) async {

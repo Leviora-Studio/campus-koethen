@@ -156,7 +156,9 @@ class SignOutEverywhereService {
       // A read failure still allows the verified wipe below.
     }
     try {
-      await _ref.read(talkAccountControllerProvider.notifier).disconnect();
+      await _ref
+          .read(talkAccountControllerProvider.notifier)
+          .disconnect(cleanTemporaryCopies: false);
       return true;
     } catch (_) {
       return false;

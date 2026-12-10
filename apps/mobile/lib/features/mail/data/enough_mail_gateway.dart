@@ -658,9 +658,13 @@ class EnoughMailGateway implements MailGateway {
       _headerAllowanceBytes,
       (int total, BodyPart part) => total + (part.size ?? 0),
     );
-    final String criteria =
-        '(UID FLAGS BODY.PEEK[HEADER] '
-        '${parts.map((BodyPart part) => 'BODY.PEEK[${part.fetchId}]').join(' ')})';
+    final List<String> items = <String>[
+      'UID',
+      'FLAGS',
+      'BODY.PEEK[HEADER]',
+      for (final BodyPart part in parts) 'BODY.PEEK[${part.fetchId}]',
+    ];
+    final String criteria = '(${items.join(' ')})';
     final FetchImapResult result = await client
         .uidFetchMessages(sequence, criteria)
         .timeout(_transferTimeout(bytes));
@@ -1136,12 +1140,12 @@ class EnoughMailGateway implements MailGateway {
     domain.MailCredentials credentials,
     model.OutgoingMessage message,
   ) async {
-    final MimeMessage mime = buildOutgoingMime(credentials, message);
     // SMTP send only. Storing a Sent copy is a separate call so the UI is not
     // blocked on a second IMAP round trip.
     bool submitting = false;
     try {
       await _guard(() async {
+        final MimeMessage mime = buildOutgoingMime(credentials, message);
         await _withSmtp(credentials, (SmtpClient client) async {
           submitting = true;
           // Bounded by size: a stalled submission must not hold the compose
@@ -1170,10 +1174,17 @@ class EnoughMailGateway implements MailGateway {
         milliseconds: (bytes * 1000 / _minTransferBytesPerSecond).ceil(),
       );
 
-  /// An upper estimate of the message on the wire: base64 grows attachments by
-  /// a third, plus room for headers and MIME boundaries.
+  /// An upper estimate of the message on the wire: base64 grows attachments and
+  /// inline images by a third, plus room for headers, HTML and MIME boundaries.
   static int _estimatedWireBytes(model.OutgoingMessage message) {
     int bytes = 64 * 1024 + utf8.encode(message.text).length;
+    final String? html = message.html;
+    if (html != null) {
+      bytes += utf8.encode(html).length;
+    }
+    for (final model.OutgoingInlineImage image in message.inlineImages) {
+      bytes += (image.bytes.length * 4 / 3).ceil();
+    }
     for (final model.OutgoingAttachment attachment in message.attachments) {
       bytes += (attachment.bytes.length * 4 / 3).ceil();
     }
@@ -1544,6 +1555,8 @@ class EnoughMailGateway implements MailGateway {
     try {
       return await body();
     } on MailFailure {
+      rethrow;
+    } on model.MailAttachmentLimitException {
       rethrow;
     } on TimeoutException {
       throw const MailFailure(MailFailureKind.timeout);

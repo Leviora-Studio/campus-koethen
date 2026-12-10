@@ -31,35 +31,44 @@ class RequestsLocalDataWiper {
   Future<bool> wipe() async {
     final RequestStore store = _ref.read(requestStoreProvider);
     final AttachmentStore attachments = _ref.read(attachmentStoreProvider);
-    _ref.read(requestsInFlightProvider.notifier).abandonAll();
+    final RequestsInFlight inFlight = _ref.read(
+      requestsInFlightProvider.notifier,
+    );
+    inFlight.beginWipe();
 
-    bool complete = true;
     try {
-      complete = await attachments.wipeEverything() && complete;
-    } catch (_) {
-      complete = false;
-    }
-    try {
-      complete = await store.wipeEverything() && complete;
-    } catch (_) {
-      complete = false;
-    }
-    // The wiped store stays sealed; from here on a fresh one is used.
-    _ref.read(requestsDataGenerationProvider.notifier).advance();
+      bool complete = true;
+      try {
+        complete = await attachments.wipeEverything() && complete;
+      } catch (_) {
+        complete = false;
+      }
+      try {
+        complete = await store.wipeEverything() && complete;
+      } catch (_) {
+        complete = false;
+      }
+      if (!_ref.mounted) return complete;
+      inFlight.abandonAll();
+      // The wiped store stays sealed; from here on a fresh one is used.
+      _ref.read(requestsDataGenerationProvider.notifier).advance();
 
-    // Drops the in-memory copies too. Without this the screens keep showing
-    // drafts and cases whose bytes are already gone from disk — and the
-    // loaded statuses would keep links, download URLs and personal data in
-    // memory until the process ends (E-10). Fetches still running are
-    // discarded by the status controller when they return.
-    _ref.invalidate(requestsProvider);
-    _ref.invalidate(submissionsProvider);
-    _ref.invalidate(caseStatusProvider);
-    // Rebuilt now rather than on its next read: a fetch returning after this
-    // point must already see the new generation, or its own state read would
-    // rebuild first and then write the old answer into the fresh state.
-    _ref.read(caseStatusProvider);
-    return complete;
+      // Drops the in-memory copies too. Without this the screens keep showing
+      // drafts and cases whose bytes are already gone from disk — and the
+      // loaded statuses would keep links, download URLs and personal data in
+      // memory until the process ends (E-10). Fetches still running are
+      // discarded by the status controller when they return.
+      _ref.invalidate(requestsProvider);
+      _ref.invalidate(submissionsProvider);
+      _ref.invalidate(caseStatusProvider);
+      // Rebuilt now rather than on its next read: a fetch returning after this
+      // point must already see the new generation, or its own state read would
+      // rebuild first and then write the old answer into the fresh state.
+      _ref.read(caseStatusProvider);
+      return complete;
+    } finally {
+      inFlight.endWipe();
+    }
   }
 }
 

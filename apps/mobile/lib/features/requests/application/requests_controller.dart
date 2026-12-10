@@ -109,6 +109,40 @@ class SubmitDiscarded extends SubmitOutcome {
 class RequestsController extends AsyncNotifier<List<RequestDraft>> {
   RequestStore get _store => ref.read(requestStoreProvider);
   AttachmentStore get _attachments => ref.read(attachmentStoreProvider);
+  Future<void> _tail = Future<void>.value();
+
+  int get _generation => ref.read(requestsDataGenerationProvider);
+
+  Future<void> _serialized(
+    Future<void> Function(List<RequestDraft> current, _DraftScope scope)
+    mutation,
+  ) {
+    if (!ref.mounted) {
+      return Future<void>.error(const RequestStoreUnavailable());
+    }
+    final _DraftScope scope = (store: _store, generation: _generation);
+    final Future<void> result = _tail.then((_) async {
+      _checkCurrent(scope);
+      final List<RequestDraft> current = await _loaded();
+      _checkCurrent(scope);
+      await mutation(current, scope);
+    });
+    _tail = result.then<void>((_) {}, onError: (Object _) {});
+    return result;
+  }
+
+  void _checkCurrent(_DraftScope scope) {
+    if (!ref.mounted || _generation != scope.generation) {
+      throw const RequestStoreUnavailable();
+    }
+  }
+
+  static RequestDraft? _findIn(List<RequestDraft> drafts, String id) {
+    for (final RequestDraft draft in drafts) {
+      if (draft.id == id) return draft;
+    }
+    return null;
+  }
 
   @override
   Future<List<RequestDraft>> build() async =>
@@ -129,6 +163,7 @@ class RequestsController extends AsyncNotifier<List<RequestDraft>> {
     } catch (_) {
       throw const RequestStoreUnavailable();
     }
+    if (!ref.mounted) throw const RequestStoreUnavailable();
     final AsyncValue<List<RequestDraft>> current = state;
     if (current.hasError || !current.hasValue) {
       throw const RequestStoreUnavailable();
@@ -162,17 +197,22 @@ class RequestsController extends AsyncNotifier<List<RequestDraft>> {
   /// editor without typing anything should leave no trace. A **frozen** draft
   /// is refused: its bytes are the retry payload, and changing them under the
   /// same key is what turns a replay into a conflict or a duplicate.
-  Future<void> save(FeedbackDraft draft, {required DateTime now}) async {
-    if (_isInFlight(draft.id)) return;
-    final List<RequestDraft> current = await _loaded();
-    final RequestDraft? existing = byId(draft.id);
-    if (existing != null && existing.isFrozen) return;
+  Future<void> save(FeedbackDraft draft, {required DateTime now}) {
+    if (!ref.mounted) {
+      return Future<void>.error(const RequestStoreUnavailable());
+    }
+    if (_isInFlight(draft.id)) return Future<void>.value();
+    return _serialized((List<RequestDraft> current, _DraftScope scope) async {
+      if (_isInFlight(draft.id)) return;
+      final RequestDraft? existing = _findIn(current, draft.id);
+      if (existing != null && existing.isFrozen) return;
 
-    final List<RequestDraft> next = current
-        .where((RequestDraft d) => d.id != draft.id)
-        .toList();
-    if (!draft.isEmpty) next.add(draft.copyWith(updatedAt: now));
-    await _persist(next);
+      final List<RequestDraft> next = current
+          .where((RequestDraft d) => d.id != draft.id)
+          .toList();
+      if (!draft.isEmpty) next.add(draft.copyWith(updatedAt: now));
+      await _persist(next, scope);
+    });
   }
 
   /// Deletes a draft — and, for an application draft of an earlier version,
@@ -180,14 +220,25 @@ class RequestsController extends AsyncNotifier<List<RequestDraft>> {
   ///
   /// Refused while the draft is being sent: an unclear outcome would freeze
   /// it again, and a deleted draft must not be brought back by that.
-  Future<void> delete(String id) async {
-    if (_isInFlight(id)) return;
-    final List<RequestDraft> current = await _loaded();
-    final RequestDraft? draft = byId(id);
-    await _persist(current.where((RequestDraft d) => d.id != id).toList());
-    if (draft is FinanceApplicationDraft) {
-      await _attachments.deleteAll(draft.files.values);
+  Future<void> delete(String id) {
+    if (!ref.mounted) {
+      return Future<void>.error(const RequestStoreUnavailable());
     }
+    if (_isInFlight(id)) return Future<void>.value();
+    return _serialized((List<RequestDraft> current, _DraftScope scope) async {
+      if (_isInFlight(id)) return;
+      final RequestDraft? draft = _findIn(current, id);
+      if (draft is FinanceApplicationDraft && draft.files.isNotEmpty) {
+        // Remove the encrypted files first so a cleanup failure keeps the draft
+        // visible for retry instead of orphaning sensitive copies on disk.
+        await _attachments.deleteAll(draft.files.values);
+        _checkCurrent(scope);
+      }
+      await _persist(
+        current.where((RequestDraft d) => d.id != id).toList(),
+        scope,
+      );
+    });
   }
 
   bool _isInFlight(String id) =>
@@ -215,23 +266,31 @@ class RequestsController extends AsyncNotifier<List<RequestDraft>> {
     required DateTime now,
     SubmissionCancelToken? cancel,
   }) async {
+    if (!ref.mounted) return const SubmitDiscarded();
     final RequestsInFlight inFlight = ref.read(
       requestsInFlightProvider.notifier,
     );
+    if (inFlight.isWiping) return const SubmitDiscarded();
     // Claimed before the first await, so two taps cannot both get past it.
     if (inFlight.contains(draft.id)) return const SubmitInFlight();
+    final int dataGeneration = _generation;
     final SubmissionCancelToken token = cancel ?? SubmissionCancelToken();
     final int generation = inFlight.start(draft.id, token);
+    bool isCurrent() =>
+        ref.mounted &&
+        !inFlight.isWiping &&
+        inFlight.isCurrent(generation) &&
+        _generation == dataGeneration;
     try {
       final SubmitOutcome outcome = await _submit(
         draft,
         now: now,
         cancel: token,
-        isCurrent: () => inFlight.isCurrent(generation),
+        isCurrent: isCurrent,
       );
-      return inFlight.isCurrent(generation) ? outcome : const SubmitDiscarded();
+      return isCurrent() ? outcome : const SubmitDiscarded();
     } finally {
-      inFlight.finish(draft.id);
+      inFlight.finish(draft.id, token);
     }
   }
 
@@ -249,8 +308,11 @@ class RequestsController extends AsyncNotifier<List<RequestDraft>> {
     try {
       await ref.read(submissionsProvider.future);
     } catch (_) {
-      return const SubmitStoreUnavailable();
+      return isCurrent()
+          ? const SubmitStoreUnavailable()
+          : const SubmitDiscarded();
     }
+    if (!isCurrent()) return const SubmitDiscarded();
     if (ref.read(submissionsProvider).hasError) {
       return const SubmitStoreUnavailable();
     }
@@ -284,7 +346,7 @@ class RequestsController extends AsyncNotifier<List<RequestDraft>> {
     if (result is SubmissionOutcomeUnknown) {
       // Freeze: the case may exist. The key and the exact payload have to
       // survive unchanged so a retry can replay instead of filing a second.
-      if (!await _freezeSafely(draft, now)) {
+      if (!await _freezeSafely(draft, now, isCurrent)) {
         return SubmitDraftStoreFailed(result);
       }
     }
@@ -317,15 +379,19 @@ class RequestsController extends AsyncNotifier<List<RequestDraft>> {
       // the endpoint holds this key now, so only a byte-identical replay can
       // fetch the link again; an edited retry would end in a 409.
       if (!isCurrent()) return const SubmitDiscarded();
-      await _freezeSafely(draft, now);
+      await _freezeSafely(draft, now, isCurrent);
       return const SubmitStoreFailed();
     }
     if (!isCurrent()) return const SubmitDiscarded();
 
     try {
-      await _persist(
-        _current.where((RequestDraft d) => d.id != draft.id).toList(),
-      );
+      await _serialized((List<RequestDraft> current, _DraftScope scope) async {
+        if (!isCurrent()) return;
+        await _persist(
+          current.where((RequestDraft d) => d.id != draft.id).toList(),
+          scope,
+        );
+      });
     } catch (_) {
       // The case is safely recorded — that is what counts. A replay of the
       // leftover draft under the same key files nothing new.
@@ -338,27 +404,40 @@ class RequestsController extends AsyncNotifier<List<RequestDraft>> {
   ///
   /// The freeze is in this session's state either way ([_persist] publishes
   /// before it writes), so the form stays locked even when the disk refused.
-  Future<bool> _freezeSafely(FeedbackDraft draft, DateTime now) async {
+  Future<bool> _freezeSafely(
+    FeedbackDraft draft,
+    DateTime now,
+    bool Function() isCurrent,
+  ) async {
     try {
-      await _freeze(draft, now);
+      await _freeze(draft, now, isCurrent);
       return true;
     } catch (_) {
       return false;
     }
   }
 
-  Future<void> _freeze(FeedbackDraft draft, DateTime now) async {
+  Future<void> _freeze(
+    FeedbackDraft draft,
+    DateTime now,
+    bool Function() isCurrent,
+  ) => _serialized((List<RequestDraft> current, _DraftScope scope) async {
+    if (!isCurrent()) return;
     final PendingSubmission pending = PendingSubmission(
       // The clock starts at the FIRST attempt: a later retry must not extend
       // a window the server measures from the original.
       firstAttemptAt: draft.pending?.firstAttemptAt ?? now,
       fingerprint: draft.payloadFingerprint,
     );
-    await _persist(<RequestDraft>[
-      ..._current.where((RequestDraft d) => d.id != draft.id),
-      draft.copyWith(pending: pending),
-    ]);
-  }
+    await _persist(
+      <RequestDraft>[
+        ...current.where((RequestDraft d) => d.id != draft.id),
+        draft.copyWith(pending: pending),
+      ],
+      scope,
+      publishBeforeWrite: true,
+    );
+  });
 
   /// Lets the user abandon a frozen draft and send it as a **new** case.
   ///
@@ -370,25 +449,48 @@ class RequestsController extends AsyncNotifier<List<RequestDraft>> {
   /// The draft gets a fresh idempotency key (docs/requests.md §4): it may be
   /// edited now, and under the old key a server that still knows it would
   /// answer the changed payload with a 409 instead of a new case.
-  Future<void> unfreeze(String id) async {
-    if (_isInFlight(id)) return;
-    final List<RequestDraft> current = await _loaded();
-    final RequestDraft? draft = byId(id);
-    // An application draft cannot be sent from here any more, so there is
-    // nothing to release it for.
-    if (draft is! FeedbackDraft) return;
-    await _persist(<RequestDraft>[
-      ...current.where((RequestDraft d) => d.id != id),
-      draft.asNewCase(idempotencyKey: IdempotencyKey.generate()),
-    ]);
+  Future<void> unfreeze(String id) {
+    if (!ref.mounted) {
+      return Future<void>.error(const RequestStoreUnavailable());
+    }
+    if (_isInFlight(id)) return Future<void>.value();
+    return _serialized((List<RequestDraft> current, _DraftScope scope) async {
+      if (_isInFlight(id)) return;
+      final RequestDraft? draft = _findIn(current, id);
+      // An application draft cannot be sent from here any more, so there is
+      // nothing to release it for.
+      if (draft is! FeedbackDraft) return;
+      await _persist(<RequestDraft>[
+        ...current.where((RequestDraft d) => d.id != id),
+        draft.asNewCase(idempotencyKey: IdempotencyKey.generate()),
+      ], scope);
+    });
   }
 
-  Future<void> _persist(List<RequestDraft> drafts) async {
+  Future<void> _persist(
+    List<RequestDraft> drafts,
+    _DraftScope scope, {
+    bool publishBeforeWrite = false,
+  }) async {
     final List<RequestDraft> sorted = _sorted(drafts);
-    state = AsyncData<List<RequestDraft>>(sorted);
-    await _store.writeDrafts(sorted);
+    if (publishBeforeWrite) {
+      _publish(sorted, scope);
+      await scope.store.writeDrafts(sorted);
+      return;
+    }
+    await scope.store.writeDrafts(sorted);
+    _publish(sorted, scope);
+  }
+
+  void _publish(List<RequestDraft> next, _DraftScope scope) {
+    if (ref.mounted && _generation == scope.generation) {
+      state = AsyncData<List<RequestDraft>>(next);
+    }
   }
 }
+
+/// The store a draft write was queued for, and the generation it belongs to.
+typedef _DraftScope = ({RequestStore store, int generation});
 
 /// The ids of drafts whose submission is running right now.
 ///
@@ -399,11 +501,15 @@ class RequestsInFlight extends Notifier<Set<String>> {
   final Map<String, SubmissionCancelToken> _tokens =
       <String, SubmissionCancelToken>{};
   int _generation = 0;
+  int _wipingCount = 0;
 
   @override
   Set<String> build() => const <String>{};
 
   bool contains(String id) => state.contains(id);
+
+  /// True while a local requests wipe is actively clearing storage.
+  bool get isWiping => _wipingCount > 0;
 
   /// Marks [id] as being sent; returns the generation the attempt belongs to.
   int start(String id, [SubmissionCancelToken? cancel]) {
@@ -412,13 +518,30 @@ class RequestsInFlight extends Notifier<Set<String>> {
     return _generation;
   }
 
-  void finish(String id) {
+  void finish(String id, [SubmissionCancelToken? token]) {
+    if (token != null &&
+        _tokens.containsKey(id) &&
+        !identical(_tokens[id], token)) {
+      return;
+    }
     _tokens.remove(id);
+    if (!ref.mounted) return;
     state = <String>{...state.where((String other) => other != id)};
   }
 
   /// Whether an attempt started in [generation] may still write its result.
   bool isCurrent(int generation) => generation == _generation;
+
+  /// Blocks new submissions from starting and cancels all running ones until
+  /// [endWipe] balances this call.
+  void beginWipe() {
+    _wipingCount++;
+    abandonAll();
+  }
+
+  void endWipe() {
+    if (_wipingCount > 0) _wipingCount--;
+  }
 
   /// Cancels every running request and discards what they return.
   void abandonAll() {

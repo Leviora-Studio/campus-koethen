@@ -31,6 +31,7 @@ final Provider<NextcloudLoginLauncher> nextcloudLoginLauncherProvider =
 
 class NextcloudAccountController extends AsyncNotifier<NextcloudAccount?> {
   Completer<void>? _loginCancellation;
+  Future<void>? _connecting;
   Future<void>? _disconnection;
   NextcloudAccount? _accountBeforeLogin;
   var _generation = 0;
@@ -41,9 +42,20 @@ class NextcloudAccountController extends AsyncNotifier<NextcloudAccount?> {
   Future<NextcloudAccount?> build() async =>
       (await ref.read(nextcloudCredentialStoreProvider).read())?.toAccount();
 
-  Future<void> connect({bool replace = false}) async {
-    if (_loginCancellation != null || _disconnection != null) return;
-    if (!replace && state.value != null) return;
+  Future<void> connect({bool replace = false}) {
+    if (_loginCancellation != null || _disconnection != null) {
+      return Future<void>.value();
+    }
+    if (!replace && state.value != null) return Future<void>.value();
+    late final Future<void> run;
+    run = _connect(replace: replace).whenComplete(() {
+      if (identical(_connecting, run)) _connecting = null;
+    });
+    _connecting = run;
+    return run;
+  }
+
+  Future<void> _connect({required bool replace}) async {
     final int generation = ++_generation;
     final Completer<void> cancellation = Completer<void>();
     _loginCancellation = cancellation;
@@ -119,21 +131,29 @@ class NextcloudAccountController extends AsyncNotifier<NextcloudAccount?> {
     } on NextcloudFailure catch (error, stackTrace) {
       if (error.kind == NextcloudFailureKind.canceled ||
           generation != _generation) {
-        state = AsyncData<NextcloudAccount?>(_accountBeforeLogin);
+        if (_disconnection == null) {
+          state = AsyncData<NextcloudAccount?>(_accountBeforeLogin);
+        }
       } else {
         if (replace) {
-          state = AsyncData<NextcloudAccount?>(accountBeforeLogin);
+          if (_disconnection == null) {
+            state = AsyncData<NextcloudAccount?>(accountBeforeLogin);
+          }
           rethrow;
         }
-        state = AsyncError<NextcloudAccount?>(error, stackTrace);
+        if (_disconnection == null) {
+          state = AsyncError<NextcloudAccount?>(error, stackTrace);
+        }
       }
     } catch (error, stackTrace) {
-      if (generation == _generation) {
+      if (generation == _generation && _disconnection == null) {
         if (replace) {
           state = AsyncData<NextcloudAccount?>(accountBeforeLogin);
           rethrow;
         }
         state = AsyncError<NextcloudAccount?>(error, stackTrace);
+      } else if (replace && generation == _generation) {
+        rethrow;
       }
     } finally {
       if (identical(_loginCancellation, cancellation)) {
@@ -148,7 +168,9 @@ class NextcloudAccountController extends AsyncNotifier<NextcloudAccount?> {
     if (cancellation == null) return;
     _generation++;
     if (!cancellation.isCompleted) cancellation.complete();
-    state = AsyncData<NextcloudAccount?>(_accountBeforeLogin);
+    if (_disconnection == null) {
+      state = AsyncData<NextcloudAccount?>(_accountBeforeLogin);
+    }
   }
 
   Future<void> _discardIssuedCredential(
@@ -156,10 +178,11 @@ class NextcloudAccountController extends AsyncNotifier<NextcloudAccount?> {
     bool restoreLocal = false,
     NextcloudCredential? previous,
   }) async {
+    final bool disconnecting = _disconnection != null;
     if (restoreLocal) {
       try {
         final store = ref.read(nextcloudCredentialStoreProvider);
-        if (previous == null) {
+        if (previous == null || disconnecting) {
           await store.clear();
         } else {
           await store.write(previous);
@@ -169,12 +192,20 @@ class NextcloudAccountController extends AsyncNotifier<NextcloudAccount?> {
         // backend is already unavailable.
       }
     }
-    if (credential == previous) return;
-    try {
-      await ref.read(nextcloudGatewayProvider).revoke(credential);
-    } catch (_) {
-      // Compensation is best effort. The credential was never exposed as a
-      // connected account and local cleanup above remains authoritative.
+    if (credential != previous) {
+      try {
+        await ref.read(nextcloudGatewayProvider).revoke(credential);
+      } catch (_) {
+        // Compensation is best effort. The credential was never exposed as a
+        // connected account and local cleanup above remains authoritative.
+      }
+    }
+    if (disconnecting && previous != null && previous != credential) {
+      try {
+        await ref.read(nextcloudGatewayProvider).revoke(previous);
+      } catch (_) {
+        // Best effort: _disconnect() still performs the authoritative local wipe.
+      }
     }
   }
 
@@ -184,10 +215,23 @@ class NextcloudAccountController extends AsyncNotifier<NextcloudAccount?> {
   );
 
   Future<void> _disconnect() async {
+    final AsyncValue<NextcloudAccount?> previousState =
+        _loginCancellation != null
+        ? AsyncData<NextcloudAccount?>(_accountBeforeLogin)
+        : state;
     cancelPendingLogin();
     // Running uploads, downloads and contact-card publishing stop now, not
     // only once the server has answered the revocation.
     ref.read(nextcloudSessionGenerationProvider.notifier).end();
+    state = const AsyncLoading<NextcloudAccount?>();
+    // Wait for any already-running login step (such as a credential write)
+    // before running the revocation and verified wipes below.
+    final Future<void>? pendingConnect = _connecting;
+    if (pendingConnect != null) {
+      try {
+        await pendingConnect;
+      } catch (_) {}
+    }
     state = const AsyncLoading<NextcloudAccount?>();
     final NextcloudCredentialStore store = ref.read(
       nextcloudCredentialStoreProvider,
@@ -217,9 +261,16 @@ class NextcloudAccountController extends AsyncNotifier<NextcloudAccount?> {
     } catch (error) {
       localFailure ??= error;
     }
+    if (localFailure != null) {
+      if (ref.mounted) {
+        state = credential != null
+            ? AsyncData<NextcloudAccount?>(credential.toAccount())
+            : previousState;
+      }
+      throw localFailure;
+    }
     ref.read(nextcloudSessionGenerationProvider.notifier).advance();
     state = const AsyncData<NextcloudAccount?>(null);
-    if (localFailure != null) throw localFailure;
   }
 }
 

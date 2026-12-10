@@ -1,6 +1,8 @@
 // Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
+import 'dart:io' show TlsException;
+
 import 'package:dio/dio.dart';
 import 'package:xml/xml.dart';
 
@@ -89,6 +91,9 @@ class ExchangeDirectoryGateway implements MailDirectoryGateway {
     } on EwsEndpointRefused {
       throw const MailFailure(MailFailureKind.tls);
     } on DioException catch (error) {
+      if (error.error is TlsException) {
+        throw const MailFailure(MailFailureKind.tls);
+      }
       throw MailFailure(switch (error.type) {
         DioExceptionType.connectionTimeout ||
         DioExceptionType.sendTimeout ||

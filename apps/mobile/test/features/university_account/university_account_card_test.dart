@@ -410,6 +410,48 @@ void main() {
   });
 
   testWidgets(
+    'completing a missing username via + on Moodle keeps Mail connected',
+    (WidgetTester tester) async {
+      final _MemoryIdentityStore store = _MemoryIdentityStore()
+        ..value = const UniversityIdentity(
+          email: 'student@hs-anhalt.de',
+          password: 'secret',
+        );
+      final Map<DirectService, _Adapter> adapters = <DirectService, _Adapter>{
+        for (final DirectService service in DirectService.values)
+          service: _Adapter(),
+      };
+      await _pump(
+        tester,
+        store: store,
+        adapters: adapters,
+        connected: const <DirectService>[DirectService.mail],
+      );
+      await tester.pump();
+
+      await tester.tap(find.byTooltip('Moodle verbinden'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Benutzername'),
+        'student',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Hochschul-Passwort'),
+        'secret',
+      );
+      await tester.tap(find.byType(CheckboxListTile));
+      await tester.ensureVisible(find.text('Zugangsdaten speichern'));
+      await tester.tap(find.text('Zugangsdaten speichern'));
+      await tester.pumpAndSettle();
+
+      expect(adapters[DirectService.mail]!.disconnects, 0);
+      expect(adapters[DirectService.moodle]!.identity?.username, 'student');
+      expect(store.value, _identity);
+    },
+  );
+
+  testWidgets(
     'the account sheet offers Nextcloud and the other direct services',
     (WidgetTester tester) async {
       final _MemoryIdentityStore store = _MemoryIdentityStore()

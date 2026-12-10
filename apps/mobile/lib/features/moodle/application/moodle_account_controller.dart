@@ -3,6 +3,7 @@
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/security/session_guard.dart';
 import '../domain/moodle_account.dart';
 import '../domain/moodle_failure.dart';
 import 'moodle_providers.dart';
@@ -12,6 +13,9 @@ import 'moodle_providers.dart';
 /// Null means "not connected". This never carries a token or password — the
 /// token lives only in secure storage behind the repository.
 class MoodleAccountController extends AsyncNotifier<MoodleAccount?> {
+  int _disconnections = 0;
+  Future<void>? _disconnection;
+
   @override
   Future<MoodleAccount?> build() =>
       ref.read(moodleRepositoryProvider).currentAccount();
@@ -25,6 +29,7 @@ class MoodleAccountController extends AsyncNotifier<MoodleAccount?> {
     required String password,
     int? expectedUserId,
   }) async {
+    final int disconnections = _disconnections;
     final bool wasConnected = state.value != null;
     final MoodleAccount account;
     try {
@@ -37,6 +42,7 @@ class MoodleAccountController extends AsyncNotifier<MoodleAccount?> {
           );
     } catch (error, stackTrace) {
       if (wasConnected &&
+          disconnections == _disconnections &&
           error is MoodleFailure &&
           (error.kind == MoodleFailureKind.secureStorageUnavailable ||
               error.kind == MoodleFailureKind.cacheUnavailable)) {
@@ -46,6 +52,9 @@ class MoodleAccountController extends AsyncNotifier<MoodleAccount?> {
         state = AsyncError<MoodleAccount?>(error, stackTrace);
       }
       rethrow;
+    }
+    if (disconnections != _disconnections) {
+      throw const SessionInvalidated();
     }
     // A new account must not inherit anything the previous one left in
     // memory, even if disconnect() was never called in between.
@@ -63,14 +72,23 @@ class MoodleAccountController extends AsyncNotifier<MoodleAccount?> {
   /// it, and its courses and deadlines went back into the home widget and the
   /// reminders. A wipe that fails shows the account as connected again, so
   /// disconnecting can be retried.
-  Future<void> disconnect() async {
-    final MoodleAccount? previous = state.value;
+  Future<void> disconnect() => _disconnection ??= _disconnect().whenComplete(
+    () => _disconnection = null,
+  );
+
+  Future<void> _disconnect() async {
+    final int disconnection = ++_disconnections;
+    final AsyncValue<MoodleAccount?> previousState = state;
     ref.read(moodleSessionGenerationProvider.notifier).advance();
     state = const AsyncData<MoodleAccount?>(null);
     try {
       await ref.read(moodleRepositoryProvider).disconnect();
     } catch (_) {
-      if (ref.mounted) state = AsyncData<MoodleAccount?>(previous);
+      if (ref.mounted &&
+          disconnection == _disconnections &&
+          state.value == null) {
+        state = previousState;
+      }
       rethrow;
     }
   }

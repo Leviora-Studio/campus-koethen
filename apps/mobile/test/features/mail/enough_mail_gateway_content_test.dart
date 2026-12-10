@@ -103,6 +103,10 @@ List<String> Function(String, String) _mailbox(
       final RegExpMatch match = RegExp(r'^UID FETCH ([\d,:]+) \((.*)\)$')
           .firstMatch(command)!;
       final String criteria = match.group(2)!;
+      // RFC 3501 §9 forbids leading/trailing or doubled spaces inside fetch-att.
+      if (criteria != criteria.trim() || criteria.contains('  ')) {
+        return <String>['$tag BAD invalid fetch attribute list'];
+      }
       final bool content = criteria.contains('BODY.PEEK[');
       final List<int> requested = <int>[
         for (final String range in match.group(1)!.split(','))
@@ -156,6 +160,30 @@ String _crlf(List<String> lines) => '${lines.join('\r\n')}\r\n';
 
 /// Demo message: a text body, an inline PDF and a PDF without any
 /// Content-Disposition — the two kinds of attachment that used to vanish.
+final _Message _pdfOnlyMultipart = _Message(
+  raw: _crlf(<String>[
+    'From: Demo Scanner <demo@hs-anhalt.de>',
+    'To: stud@hs-anhalt.de',
+    'Subject: Demo Scan',
+    'Date: Mon, 1 Jun 2026 08:00:00 +0200',
+    'MIME-Version: 1.0',
+    'Content-Type: multipart/mixed; boundary="bscan"',
+    '',
+    '--bscan',
+    'Content-Type: application/pdf; name="scan.pdf"',
+    'Content-Disposition: attachment; filename="scan.pdf"',
+    'Content-Transfer-Encoding: base64',
+    '',
+    'JVBERi0xLjQK',
+    '--bscan--',
+  ]),
+  structure:
+      '(("APPLICATION" "PDF" ("NAME" "scan.pdf") NIL NIL "BASE64" 14 NIL '
+      '("ATTACHMENT" ("FILENAME" "scan.pdf")) NIL NIL) "MIXED" '
+      '("BOUNDARY" "bscan") NIL NIL NIL)',
+  parts: <String, String>{'1': 'JVBERi0xLjQK\r\n'},
+);
+
 final _Message _inlinePdfs = _Message(
   raw: _crlf(<String>[
     'From: Demo Absender <demo@hs-anhalt.de>',
@@ -580,6 +608,31 @@ void main() {
       expect(detail.attachments.first.bytes, isNotNull, reason: 'preview');
       expect(detail.attachments.last.bytes, isNull);
     });
+
+    test(
+      'attachment-only multipart message emits valid RFC 3501 UID FETCH syntax',
+      () async {
+        final EnoughMailGateway gateway = await gatewayFor(<int, _Message>{
+          10: _pdfOnlyMultipart,
+        });
+
+        final MailMessageDetail detail = await gateway.fetchMessage(
+          _credentials,
+          id: '10',
+        );
+
+        final String contentFetch = log.firstWhere(
+          (String line) => line.contains('BODY.PEEK[HEADER]'),
+        );
+        expect(contentFetch, isNot(contains(' )')));
+        expect(detail.subject, 'Demo Scan');
+        expect(
+          detail.attachments.map((MailAttachment a) => a.filename),
+          <String>['scan.pdf'],
+        );
+        expect(detail.attachments.single.bytes, isNull);
+      },
+    );
 
     test('with attachment download the whole message is fetched', () async {
       final EnoughMailGateway gateway = await gatewayFor(<int, _Message>{

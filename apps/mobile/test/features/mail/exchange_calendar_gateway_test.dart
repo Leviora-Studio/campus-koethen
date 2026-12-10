@@ -1,6 +1,8 @@
 // Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
+import 'dart:io';
+
 import 'package:campus_koethen/features/mail/data/ews_exchange_calendar_gateway.dart';
 import 'package:campus_koethen/features/mail/domain/exchange_calendar_gateway.dart';
 import 'package:campus_koethen/features/mail/domain/mail_credentials.dart';
@@ -97,6 +99,53 @@ void main() {
     );
     expect(adapter.requests, isEmpty);
   });
+
+  test('TLS exceptions wrapped in connectionError or unknown map to tlsOrHostRejected', () async {
+    for (final DioException Function(RequestOptions r) buildError in [
+      (RequestOptions r) => DioException.connectionError(
+        requestOptions: r,
+        reason: 'tls',
+        error: const HandshakeException('cert mismatch'),
+      ),
+      (RequestOptions r) => DioException(
+        requestOptions: r,
+        type: DioExceptionType.unknown,
+        error: const TlsException('certificate expired'),
+      ),
+    ]) {
+      final Dio dio = Dio()..httpClientAdapter = _ThrowingAdapter(buildError);
+      final ExchangeCalendarGateway gateway = EwsExchangeCalendarGateway(
+        dio: dio,
+      );
+      await expectLater(
+        gateway.fetchEvents(
+          _credentials,
+          from: DateTime.utc(2026, 10, 1),
+          to: DateTime.utc(2026, 11, 1),
+        ),
+        throwsA(
+          const ExchangeCalendarFailure(
+            ExchangeCalendarFailureKind.tlsOrHostRejected,
+          ),
+        ),
+      );
+    }
+  });
+}
+
+class _ThrowingAdapter implements HttpClientAdapter {
+  const _ThrowingAdapter(this._buildError);
+  final DioException Function(RequestOptions r) _buildError;
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<List<int>>? requestStream,
+    Future<void>? cancelFuture,
+  ) async => throw _buildError(options);
+
+  @override
+  void close({bool force = false}) {}
 }
 
 const String _emptySuccess = '''

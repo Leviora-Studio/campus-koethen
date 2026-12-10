@@ -8,6 +8,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimensions.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../l10n/l10n.dart';
+import '../../university_account/application/university_service_connector.dart';
 import '../application/mail_account_controller.dart';
 import 'mail_error_messages.dart';
 
@@ -47,10 +48,14 @@ class _MailAccountSettingsState
     });
     try {
       await ref
-          .read(mailAccountControllerProvider.notifier)
-          .updateSettings(
-            displayName: _name.text,
-            password: _password.text.isEmpty ? null : _password.text,
+          .read(universityServiceOperationGateProvider)
+          .run<void>(
+            () => ref
+                .read(mailAccountControllerProvider.notifier)
+                .updateSettings(
+                  displayName: _name.text,
+                  password: _password.text.isEmpty ? null : _password.text,
+                ),
           );
       if (mounted) Navigator.of(context).pop();
     } catch (error) {

@@ -57,8 +57,12 @@ class SubmissionsController extends AsyncNotifier<List<SubmittedCase>> {
   Future<void> _serialized(
     Future<void> Function(List<SubmittedCase> current, _Scope scope) mutation,
   ) {
+    if (!ref.mounted) {
+      return Future<void>.error(const RequestStoreUnavailable());
+    }
     final _Scope scope = (store: _store, generation: _generation);
     final Future<void> result = _tail.then((_) async {
+      _checkCurrent(scope);
       final List<SubmittedCase> current = await _loaded();
       _checkCurrent(scope);
       await mutation(current, scope);
@@ -82,6 +86,7 @@ class SubmissionsController extends AsyncNotifier<List<SubmittedCase>> {
     } catch (_) {
       throw const RequestStoreUnavailable();
     }
+    if (!ref.mounted) throw const RequestStoreUnavailable();
     final AsyncValue<List<SubmittedCase>> current = state;
     if (current.hasError || !current.hasValue) {
       throw const RequestStoreUnavailable();

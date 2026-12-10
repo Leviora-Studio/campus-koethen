@@ -20,12 +20,14 @@ import 'package:campus_koethen/features/mail/domain/mail_failure.dart';
 import 'package:campus_koethen/features/mail/domain/mail_folder.dart';
 import 'package:campus_koethen/features/mail/domain/mail_message.dart';
 import 'package:campus_koethen/features/mail/presentation/compose_draft.dart';
+import 'package:campus_koethen/features/mail/presentation/mail_account_settings_dialog.dart';
 import 'package:campus_koethen/features/mail/presentation/mail_compose_screen.dart';
 import 'package:campus_koethen/features/mail/presentation/mail_message_screen.dart';
 import 'package:campus_koethen/features/mail/presentation/mail_screen.dart';
 import 'package:campus_koethen/features/mail/presentation/mail_search_screen.dart';
 import 'package:campus_koethen/features/mail/presentation/mail_setup_screen.dart';
 import 'package:campus_koethen/features/more/presentation/more_screen.dart';
+import 'package:campus_koethen/features/university_account/application/university_service_connector.dart';
 import 'package:campus_koethen/features/university_account/domain/university_identity.dart';
 import 'package:campus_koethen/features/university_account/domain/university_identity_store.dart';
 import 'package:campus_koethen/core/widgets/screen_scaffold.dart';
@@ -2254,5 +2256,44 @@ void main() {
       gateway.sendGate!.complete();
       await tester.pumpAndSettle();
     });
+
+    testWidgets(
+      'mail account settings save runs inside universityServiceOperationGateProvider',
+      (WidgetTester tester) async {
+        final store = InMemoryMailCredentialStore()..write(_creds);
+        final gateway = FakeMailGateway();
+        final gate = UniversityServiceOperationGate();
+        await gate.beginCompleteDeletion();
+        addTearDown(gate.finishCompleteDeletion);
+
+        await pumpScreen(
+          tester,
+          Builder(
+            builder: (BuildContext context) => FilledButton(
+              onPressed: () => showMailAccountSettings(context),
+              child: const Text('Open'),
+            ),
+          ),
+          overrides: <Override>[
+            ..._mail(gateway, store),
+            universityServiceOperationGateProvider.overrideWithValue(gate),
+          ],
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Open'));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextField).first, 'New Name');
+        await tester.tap(find.byType(FilledButton).last);
+        await tester.pumpAndSettle();
+
+        expect(
+          (await store.read())?.displayName,
+          isNull,
+          reason: 'settings save must be blocked while complete deletion runs',
+        );
+        expect(find.byType(AlertDialog), findsOneWidget);
+      },
+    );
   });
 }

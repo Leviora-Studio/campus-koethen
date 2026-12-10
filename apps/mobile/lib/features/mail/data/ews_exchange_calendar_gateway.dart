@@ -1,6 +1,8 @@
 // Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
+import 'dart:io' show TlsException;
+
 import 'package:dio/dio.dart';
 
 import '../domain/exchange_calendar_event.dart';
@@ -132,23 +134,30 @@ class EwsExchangeCalendarGateway implements ExchangeCalendarGateway {
     }
   }
 
-  ExchangeCalendarFailure _mapDio(DioException error) => switch (error.type) {
-    DioExceptionType.connectionTimeout ||
-    DioExceptionType.sendTimeout ||
-    DioExceptionType.receiveTimeout ||
-    DioExceptionType.transformTimeout => const ExchangeCalendarFailure(
-      ExchangeCalendarFailureKind.timeout,
-    ),
-    DioExceptionType.badCertificate => const ExchangeCalendarFailure(
-      ExchangeCalendarFailureKind.tlsOrHostRejected,
-    ),
-    DioExceptionType.connectionError => const ExchangeCalendarFailure(
-      ExchangeCalendarFailureKind.networkUnavailable,
-    ),
-    _ => const ExchangeCalendarFailure(
-      ExchangeCalendarFailureKind.invalidResponse,
-    ),
-  };
+  ExchangeCalendarFailure _mapDio(DioException error) {
+    if (error.error is TlsException) {
+      return const ExchangeCalendarFailure(
+        ExchangeCalendarFailureKind.tlsOrHostRejected,
+      );
+    }
+    return switch (error.type) {
+      DioExceptionType.connectionTimeout ||
+      DioExceptionType.sendTimeout ||
+      DioExceptionType.receiveTimeout ||
+      DioExceptionType.transformTimeout => const ExchangeCalendarFailure(
+        ExchangeCalendarFailureKind.timeout,
+      ),
+      DioExceptionType.badCertificate => const ExchangeCalendarFailure(
+        ExchangeCalendarFailureKind.tlsOrHostRejected,
+      ),
+      DioExceptionType.connectionError => const ExchangeCalendarFailure(
+        ExchangeCalendarFailureKind.networkUnavailable,
+      ),
+      _ => const ExchangeCalendarFailure(
+        ExchangeCalendarFailureKind.invalidResponse,
+      ),
+    };
+  }
 }
 
 String _findItemEnvelope(DateTime from, DateTime to) =>

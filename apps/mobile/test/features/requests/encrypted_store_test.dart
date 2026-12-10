@@ -120,18 +120,21 @@ class RecordingBox implements EncryptedBox {
 
 /// A legacy box whose contents the test controls.
 class FakeLegacyBox implements LegacyDraftBox {
-  FakeLegacyBox(this.contents);
+  FakeLegacyBox(this.contents, {this.failClear = false});
 
   String? contents;
+  bool failClear;
   bool cleared = false;
 
   @override
   Future<String?> read() async => contents;
 
   @override
-  Future<void> clear() async {
+  Future<bool> clear() async {
+    if (failClear) return false;
     cleared = true;
     contents = null;
+    return true;
   }
 }
 
@@ -550,7 +553,28 @@ void main() {
       );
       expect(await Hive.boxExists('campus_request_files_v1'), isFalse);
     });
+
+    test('deleting an attachment throws when the box is unavailable', () async {
+      final RecordingBox box = boxOfAnEarlierVersion()..unavailable = true;
+
+      await expectLater(
+        EncryptedAttachmentStore(box: box).delete(card),
+        throwsA(isA<EncryptedBoxUnavailable>()),
+      );
+    });
   });
+
+  test(
+    'wipeEverything reports false when the legacy box cannot be cleared',
+    () async {
+      final EncryptedRequestStore store = EncryptedRequestStore(
+        box: RecordingBox(),
+        legacy: FakeLegacyBox('[]', failClear: true),
+      );
+
+      expect(await store.wipeEverything(), isFalse);
+    },
+  );
 
   test('every wipe generation gets a store of its own', () {
     // The wiped store stays sealed; the app must not keep using it.

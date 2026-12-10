@@ -233,6 +233,46 @@ void main() {
       expect(rendered, isNot(contains('\nX-Evil-Cid: 1')));
       expect(rendered, isNot(contains('\rX-Evil-Media: 1')));
     });
+
+    test('quotes, backslashes and MIME parameters in attachment or inline metadata '
+        'cannot inject extra header parameters', () {
+      final OutgoingMessage message = OutgoingMessage(
+        to: const <String>['x@y.de'],
+        subject: 'Fwd',
+        text: 'Body',
+        html: '<p>Body</p><img src="cid:demo">',
+        inlineImages: <OutgoingInlineImage>[
+          OutgoingInlineImage(
+            contentId: 'demo><evil"\\',
+            mediaType: 'image/png; name="evil.exe"',
+            bytes: Uint8List.fromList(<int>[1, 2, 3]),
+          ),
+        ],
+        attachments: <OutgoingAttachment>[
+          OutgoingAttachment(
+            filename: 'a"; filename="evil.exe',
+            mediaType: 'application/pdf; name="evil.exe"',
+            bytes: Uint8List.fromList(<int>[1, 2, 3]),
+          ),
+        ],
+      );
+
+      final String rendered = buildOutgoingMime(
+        _creds,
+        message,
+      ).renderMessage();
+
+      expect(rendered, isNot(contains('name="evil.exe"')));
+      expect(rendered, isNot(contains('filename="evil.exe')));
+      expect(rendered, isNot(contains('<demo><evil')));
+      expect(isValidEmailAddress('user<bad>@example.test'), isFalse);
+      expect(isValidEmailAddress('user;bad@example.test'), isFalse);
+      expect(isValidEmailAddress('user,bad@example.test'), isFalse);
+      expect(isValidEmailAddress('user"bad"@example.test'), isFalse);
+      expect(isValidEmailAddress('user\\bad@example.test'), isFalse);
+      expect(isValidEmailAddress('user\r\n@example.test'), isFalse);
+      expect(isValidEmailAddress('valid.user+1@hs-anhalt.de'), isTrue);
+    });
   });
 
   group('buildOutgoingMime with a formatted reply', () {

@@ -433,6 +433,7 @@ class _MoodleEmbeddedAudio extends ConsumerStatefulWidget {
 
 class _MoodleEmbeddedAudioState extends ConsumerState<_MoodleEmbeddedAudio> {
   final _player = MemoryAudioPlayer(sessionId: UniqueKey().toString());
+  StreamSubscription<void>? _finishedSub;
   MoodleDownloadCancel? _cancel;
   Uint8List? _bytes;
   bool _busy = false;
@@ -441,24 +442,30 @@ class _MoodleEmbeddedAudioState extends ConsumerState<_MoodleEmbeddedAudio> {
   bool _failed = false;
 
   @override
+  void initState() {
+    super.initState();
+    _finishedSub = _player.finished.listen((_) {
+      if (mounted && _playing) {
+        setState(() => _playing = false);
+      }
+    });
+  }
+
+  @override
   void dispose() {
+    unawaited(_finishedSub?.cancel());
     _cancel?.cancel();
     unawaited(_player.stop().catchError((Object _) {}));
     super.dispose();
   }
 
-  /// The native player holds one audio at a time and reports no end of
-  /// playback. When it no longer knows this widget's session — another audio
-  /// took over, or this one has finished — a pause or resume fails. The bytes
-  /// are still in memory, so the audio starts again from the beginning instead
-  /// of showing an error and downloading the file a second time.
-  Future<void> _controlOrReplay(
-    Future<void> Function() control, {
-    required bool playing,
-  }) async {
+  /// The native player holds one audio at a time. When resuming fails because
+  /// another audio took over or playback already ended, the bytes are still in
+  /// memory, so replay from the beginning without downloading a second time.
+  Future<void> _resumeOrReplay() async {
     try {
-      await control();
-      _playing = playing;
+      await _player.resume();
+      _playing = true;
     } on PlatformException {
       final bytes = _bytes;
       if (bytes == null) rethrow;
@@ -495,9 +502,14 @@ class _MoodleEmbeddedAudioState extends ConsumerState<_MoodleEmbeddedAudio> {
         _loaded = true;
         _playing = true;
       } else if (_playing) {
-        await _controlOrReplay(_player.pause, playing: false);
+        try {
+          await _player.pause();
+        } on PlatformException {
+          // Already finished or superseded by another player: stay paused.
+        }
+        _playing = false;
       } else {
-        await _controlOrReplay(_player.resume, playing: true);
+        await _resumeOrReplay();
       }
     } catch (_) {
       if (mounted) {

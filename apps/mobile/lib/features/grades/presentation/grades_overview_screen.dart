@@ -43,6 +43,8 @@ class GradesOverviewScreen extends ConsumerStatefulWidget {
 }
 
 class _GradesOverviewScreenState extends ConsumerState<GradesOverviewScreen> {
+  bool _mutatingAccount = false;
+
   // A switched-off legacy account is intercepted by GradesScreen before this
   // overview can read a cache or initiate a sync; the host is only needed
   // once the developer option switched HIS-QIS back on.
@@ -57,6 +59,7 @@ class _GradesOverviewScreenState extends ConsumerState<GradesOverviewScreen> {
       : GradePortal.hisInOne;
 
   Future<void> _switchPortal(GradePortal current) async {
+    if (_mutatingAccount) return;
     final AppLocalizations l10n = context.l10n;
     final GradePortal other = _otherPortal(current);
     final bool? confirmed = await showDialog<bool>(
@@ -78,10 +81,15 @@ class _GradesOverviewScreenState extends ConsumerState<GradesOverviewScreen> {
     );
     if (!(confirmed ?? false) || !mounted) return;
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    setState(() => _mutatingAccount = true);
     try {
       await ref
-          .read(gradeAccountControllerProvider.notifier)
-          .switchPortal(other);
+          .read(universityServiceOperationGateProvider)
+          .run<void>(
+            () => ref
+                .read(gradeAccountControllerProvider.notifier)
+                .switchPortal(other),
+          );
     } catch (_) {
       // The switch is abandoned rather than half-applied: leaving the old
       // portal's report in place under the new portal's header is worse than
@@ -90,6 +98,8 @@ class _GradesOverviewScreenState extends ConsumerState<GradesOverviewScreen> {
         SnackBar(content: Text(l10n.gradesPortalSwitchFailed)),
       );
       return;
+    } finally {
+      if (mounted) setState(() => _mutatingAccount = false);
     }
     if (!mounted) return;
     await ref.read(gradesControllerProvider.notifier).refresh();
@@ -166,6 +176,7 @@ class _GradesOverviewScreenState extends ConsumerState<GradesOverviewScreen> {
   /// report: nothing about a new password makes the grades already on this
   /// device wrong.
   Future<void> _reauthenticate() async {
+    if (_mutatingAccount) return;
     final AppLocalizations l10n = context.l10n;
     final String? password = await showDialog<String>(
       context: context,
@@ -174,15 +185,22 @@ class _GradesOverviewScreenState extends ConsumerState<GradesOverviewScreen> {
     if (password == null || !mounted) return;
 
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    setState(() => _mutatingAccount = true);
     try {
       await ref
-          .read(gradeAccountControllerProvider.notifier)
-          .reauthenticate(password: password);
+          .read(universityServiceOperationGateProvider)
+          .run<void>(
+            () => ref
+                .read(gradeAccountControllerProvider.notifier)
+                .reauthenticate(password: password),
+          );
     } catch (error) {
       messenger.showSnackBar(
         SnackBar(content: Text(gradeFailureMessage(l10n, error))),
       );
       return;
+    } finally {
+      if (mounted) setState(() => _mutatingAccount = false);
     }
     if (!mounted) return;
     await ref.read(gradesControllerProvider.notifier).refresh();
@@ -227,6 +245,7 @@ class _GradesOverviewScreenState extends ConsumerState<GradesOverviewScreen> {
               : const Icon(AppIcons.refresh),
         ),
         PopupMenuButton<String>(
+          enabled: !_mutatingAccount,
           onSelected: (String value) {
             if (value == 'delete') _confirmDelete();
             if (value == 'openPortal' && activePortal != null) {

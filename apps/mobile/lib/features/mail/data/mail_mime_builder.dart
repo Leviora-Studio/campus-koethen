@@ -54,8 +54,8 @@ MimeMessage buildOutgoingMime(
   for (final model.OutgoingAttachment attachment in message.attachments) {
     builder.addBinary(
       attachment.bytes,
-      MediaType.fromText(headerSafe(attachment.mediaType)),
-      filename: headerSafe(attachment.filename),
+      _safeMediaType(attachment.mediaType),
+      filename: _safeFilename(attachment.filename),
     );
   }
 
@@ -72,6 +72,28 @@ MimeMessage buildOutgoingMime(
 /// run of control characters becomes one space; nothing else changes.
 String headerSafe(String value) =>
     value.replaceAll(RegExp(r'[\x00-\x1f\x7f]+'), ' ');
+
+final RegExp _bareMediaTypePattern = RegExp(
+  r'^[A-Za-z0-9!#$&^_.+-]+/[A-Za-z0-9!#$&^_.+-]+$',
+);
+
+MediaType _safeMediaType(String value) {
+  final String cleaned = headerSafe(value).trim();
+  if (_bareMediaTypePattern.hasMatch(cleaned)) {
+    return MediaType.fromText(cleaned);
+  }
+  return MediaType.fromSubtype(MediaSubtype.applicationOctetStream);
+}
+
+String _safeFilename(String value) {
+  final String cleaned = headerSafe(value)
+      .replaceAll(RegExp(r'["\\]'), '_')
+      .trim();
+  return cleaned.isEmpty ? 'attachment' : cleaned;
+}
+
+String _safeContentId(String value) =>
+    headerSafe(value).replaceAll(RegExp(r'[<>"\\\s]+'), '');
 
 /// The text and the HTML as alternatives of one another; the HTML together
 /// with its pictures (`multipart/related`) when it shows any. Without files
@@ -108,10 +130,10 @@ void _addFormattedBody(
     related
         .addBinary(
           image.bytes,
-          MediaType.fromText(headerSafe(image.mediaType)),
+          _safeMediaType(image.mediaType),
           disposition: ContentDispositionHeader.from(ContentDisposition.inline),
         )
         // The id comes from the quoted message's `cid:` reference.
-        .setHeader('Content-ID', '<${headerSafe(image.contentId)}>');
+        .setHeader('Content-ID', '<${_safeContentId(image.contentId)}>');
   }
 }

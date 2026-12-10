@@ -2,6 +2,7 @@
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:campus_koethen/features/mail/data/exchange_directory_gateway.dart';
 import 'package:campus_koethen/features/mail/domain/hsa_mail_profile.dart';
@@ -154,6 +155,51 @@ void main() {
       ),
     );
   });
+
+  test('TLS exceptions wrapped in connectionError or unknown map to MailFailureKind.tls', () async {
+    for (final DioException Function(RequestOptions r) buildError in [
+      (RequestOptions r) => DioException.connectionError(
+        requestOptions: r,
+        reason: 'tls',
+        error: const HandshakeException('cert mismatch'),
+      ),
+      (RequestOptions r) => DioException(
+        requestOptions: r,
+        type: DioExceptionType.unknown,
+        error: const TlsException('certificate expired'),
+      ),
+    ]) {
+      final ExchangeDirectoryGateway gateway = ExchangeDirectoryGateway(
+        const HsaMailProfile(),
+        dio: Dio()..httpClientAdapter = _ThrowingAdapter(buildError),
+      );
+      await expectLater(
+        gateway.search(_credentials, 'Alice'),
+        throwsA(
+          isA<MailFailure>().having(
+            (MailFailure e) => e.kind,
+            'kind',
+            MailFailureKind.tls,
+          ),
+        ),
+      );
+    }
+  });
+}
+
+class _ThrowingAdapter implements HttpClientAdapter {
+  const _ThrowingAdapter(this._buildError);
+  final DioException Function(RequestOptions r) _buildError;
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<List<int>>? requestStream,
+    Future<void>? cancelFuture,
+  ) async => throw _buildError(options);
+
+  @override
+  void close({bool force = false}) {}
 }
 
 const String _response = '''

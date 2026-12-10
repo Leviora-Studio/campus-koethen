@@ -260,7 +260,7 @@ abstract final class QisHtmlParser {
           points: optional(_Column.points),
           bonus: optional(_Column.bonus),
           attempt: optional(_Column.attempt),
-          examDate: _parseDate(cell(_Column.examDate)),
+          examDate: _parseDate(optional(_Column.examDate) ?? ''),
           examiner: optional(_Column.examiner),
         ),
       );

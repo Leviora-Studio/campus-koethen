@@ -43,7 +43,9 @@ class MailCredentials {
   String toString() => 'MailCredentials(<redacted> for $emailAddress)';
 }
 
-final RegExp _emailPattern = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$');
+final RegExp _emailPattern = RegExp(
+  r'^[^\s@<>"\\,;\x00-\x1f\x7f]+@[^\s@<>"\\,;\x00-\x1f\x7f]+\.[^\s@<>"\\,;\x00-\x1f\x7f]+$',
+);
 
 /// Conservative email check: exactly one `@`, a non-empty local part, and a
 /// domain with a dot. Deliberately strict-but-simple rather than a full RFC

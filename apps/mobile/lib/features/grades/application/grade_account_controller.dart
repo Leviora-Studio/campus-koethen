@@ -65,6 +65,16 @@ class GradeAccountController extends AsyncNotifier<GradeAccountState> {
   /// not be undone by it either.
   int _runningDeletions = 0;
 
+  /// Serializes local credential/portal/cache writes against [deleteEverything]
+  /// so a deletion that starts mid-write always wipes AFTER the write finishes.
+  Future<void> _mutationChain = Future<void>.value();
+
+  Future<T> _serializedMutation<T>(Future<T> Function() action) {
+    final Future<T> result = _mutationChain.then((_) => action());
+    _mutationChain = result.then<void>((_) {}, onError: (Object _) {});
+    return result;
+  }
+
   void _ensureNoDeletionSince(int deletions) {
     if (deletions != _deletions || _runningDeletions > 0) {
       throw const SessionInvalidated();
@@ -190,36 +200,42 @@ class GradeAccountController extends AsyncNotifier<GradeAccountState> {
       // account A's last successful report on disk.
       await _cache.clear();
       _ensureNoDeletionSince(deletions);
-      await _store.write(credentials);
-      try {
-        await _portalStore.write(portal);
-      } catch (_) {
-        // Without a stored choice the next start would silently move these
-        // credentials to HISinOne, although setup reported a failure. Roll
-        // the just-written credentials back (the store's clear is verified)
-        // so a failed setup leaves no account behind.
-        await _store.clear();
-        rethrow;
-      }
-      final DateTime now = _clock.now();
-      await _cache.writeReport(report);
-      await _cache.writeLastSuccessfulSync(now);
-      await _cache.writeLastAttemptedSync(now);
-      // The deletion that began meanwhile clears all of it after these writes.
-      _ensureNoDeletionSince(deletions);
+      await _serializedMutation<void>(() async {
+        _ensureNoDeletionSince(deletions);
+        await _store.write(credentials);
+        try {
+          await _portalStore.write(portal);
+        } catch (_) {
+          // Without a stored choice the next start would silently move these
+          // credentials to HISinOne, although setup reported a failure. Roll
+          // the just-written credentials back (the store's clear is verified)
+          // so a failed setup leaves no account behind.
+          await _store.clear();
+          rethrow;
+        }
+        final DateTime now = _clock.now();
+        await _cache.writeReport(report);
+        await _cache.writeLastSuccessfulSync(now);
+        await _cache.writeLastAttemptedSync(now);
+        // A deletion queued behind this critical section clears all of it next.
+        _ensureNoDeletionSince(deletions);
 
-      _sessions.activate((username: credentials.username, portal: portal));
+        _sessions.activate((username: credentials.username, portal: portal));
 
-      // The grades controller watches this state, so publishing it rebuilds the
-      // overview onto the fresh cache — no manual invalidation needed.
-      state = AsyncData(
-        GradeAccountState(username: credentials.username, activePortal: portal),
-      );
+        // The grades controller watches this state, so publishing it rebuilds the
+        // overview onto the fresh cache — no manual invalidation needed.
+        state = AsyncData(
+          GradeAccountState(
+            username: credentials.username,
+            activePortal: portal,
+          ),
+        );
+      });
       return report;
     } on SessionInvalidated {
       rethrow;
     } catch (error, stackTrace) {
-      if (wasSignedIn) {
+      if (wasSignedIn && deletions == _deletions && _runningDeletions == 0) {
         // Once local replacement begins, any failure can leave the former
         // credential/cache pair incomplete. Never present that old account as
         // a successful connection under the new central identity.
@@ -276,18 +292,23 @@ class GradeAccountController extends AsyncNotifier<GradeAccountState> {
     // from starting, so it is drained first.
     await _sessions.invalidateAndWait();
     _ensureNoDeletionSince(deletions);
-    try {
-      await _store.write(credentials);
-    } catch (error, stackTrace) {
-      // A failed secure-storage write can leave no usable credentials
-      // behind. Never keep presenting the account as connected over that.
-      state = AsyncError<GradeAccountState>(error, stackTrace);
-      rethrow;
-    }
-    // A deletion that began during the write clears it afterwards; the
-    // signed-out session it left must stay that way.
-    _ensureNoDeletionSince(deletions);
-    _sessions.activate((username: username, portal: portal));
+    await _serializedMutation<void>(() async {
+      _ensureNoDeletionSince(deletions);
+      try {
+        await _store.write(credentials);
+      } catch (error, stackTrace) {
+        // A failed secure-storage write can leave no usable credentials
+        // behind. Never keep presenting the account as connected over that.
+        if (deletions == _deletions && _runningDeletions == 0) {
+          state = AsyncError<GradeAccountState>(error, stackTrace);
+        }
+        rethrow;
+      }
+      // A deletion queued behind this critical section clears it next; the
+      // signed-out session it leaves must stay that way.
+      _ensureNoDeletionSince(deletions);
+      _sessions.activate((username: username, portal: portal));
+    });
   }
 
   /// Switches to the other exam portal. Persists the new choice, discards the
@@ -325,20 +346,25 @@ class GradeAccountController extends AsyncNotifier<GradeAccountState> {
       );
       rethrow;
     }
-    try {
-      await _portalStore.write(target);
-    } catch (error, stackTrace) {
-      // A failed secure-storage write leaves the stored choice unknown.
-      // Neither portal may be presented as current; the account screen's
-      // retry re-reads the authoritative value from secure storage.
-      state = AsyncError<GradeAccountState>(error, stackTrace);
-      rethrow;
-    }
-    _ensureNoDeletionSince(deletions);
-    _sessions.activate((username: username, portal: target));
-    state = AsyncData(
-      GradeAccountState(username: username, activePortal: target),
-    );
+    await _serializedMutation<void>(() async {
+      _ensureNoDeletionSince(deletions);
+      try {
+        await _portalStore.write(target);
+      } catch (error, stackTrace) {
+        // A failed secure-storage write leaves the stored choice unknown.
+        // Neither portal may be presented as current; the account screen's
+        // retry re-reads the authoritative value from secure storage.
+        if (deletions == _deletions && _runningDeletions == 0) {
+          state = AsyncError<GradeAccountState>(error, stackTrace);
+        }
+        rethrow;
+      }
+      _ensureNoDeletionSince(deletions);
+      _sessions.activate((username: username, portal: target));
+      state = AsyncData(
+        GradeAccountState(username: username, activePortal: target),
+      );
+    });
   }
 
   /// "Delete credentials and local grades": wipes secure storage, the
@@ -353,7 +379,7 @@ class GradeAccountController extends AsyncNotifier<GradeAccountState> {
     _deletions++;
     _runningDeletions++;
     try {
-      await _deleteEverything();
+      await _serializedMutation<void>(_deleteEverything);
     } finally {
       _runningDeletions--;
     }

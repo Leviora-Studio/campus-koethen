@@ -3,6 +3,7 @@
 
 import 'dart:async';
 
+import 'package:campus_koethen/core/security/session_guard.dart';
 import 'package:campus_koethen/features/moodle/application/moodle_account_controller.dart';
 import 'package:campus_koethen/features/moodle/application/moodle_controller.dart';
 import 'package:campus_koethen/features/moodle/application/moodle_providers.dart';
@@ -48,6 +49,20 @@ MoodleDeadline deadline(int id) => MoodleDeadline(
   title: 'D$id',
   dueAt: DateTime.fromMillisecondsSinceEpoch(1704672000 * 1000),
 );
+
+class _GatedMoodleTokenStore extends InMemoryMoodleTokenStore {
+  _GatedMoodleTokenStore({required this.writeStarted, required this.writeGate});
+
+  final Completer<void> writeStarted;
+  final Completer<void> writeGate;
+
+  @override
+  Future<void> write(MoodleToken t) async {
+    if (!writeStarted.isCompleted) writeStarted.complete();
+    await writeGate.future;
+    await super.write(t);
+  }
+}
 
 void main() {
   final DateTime t0 = DateTime.utc(2026, 7, 26, 12);
@@ -217,6 +232,177 @@ void main() {
       expect(tokens.clears, 1);
       expect(cache.courses, isNotNull);
       expect(c.read(moodleAccountControllerProvider).value, isNotNull);
+    });
+
+    test('disconnect during connect verification prevents late token write and sign-in', () async {
+      final Completer<void> tokenRequested = Completer<void>();
+      final Completer<String> pendingToken = Completer<String>();
+      final api = FakeMoodleApiClient()
+        ..tokenRequested = tokenRequested
+        ..pendingToken = pendingToken;
+      final tokens = InMemoryMoodleTokenStore();
+      final cache = InMemoryMoodleCacheStore();
+      final c = _container(
+        api: api,
+        tokens: tokens,
+        cache: cache,
+        clock: MutableClock(t0),
+      );
+      await c.read(moodleAccountControllerProvider.future);
+
+      final Future<void> connecting = c
+          .read(moodleAccountControllerProvider.notifier)
+          .connect(username: 'demo', password: 'pw');
+      await tokenRequested.future;
+
+      await c.read(moodleAccountControllerProvider.notifier).disconnect();
+      pendingToken.complete('late-tok');
+
+      await expectLater(connecting, throwsA(isA<SessionInvalidated>()));
+      expect(tokens.token, isNull);
+      expect(c.read(moodleAccountControllerProvider).value, isNull);
+    });
+
+    test('disconnect during connect token write waits for write and wipes the token', () async {
+      final Completer<void> writeStarted = Completer<void>();
+      final Completer<void> writeGate = Completer<void>();
+      final tokens = _GatedMoodleTokenStore(
+        writeStarted: writeStarted,
+        writeGate: writeGate,
+      );
+      final cache = InMemoryMoodleCacheStore();
+      final c = _container(
+        api: FakeMoodleApiClient(),
+        tokens: tokens,
+        cache: cache,
+        clock: MutableClock(t0),
+      );
+      await c.read(moodleAccountControllerProvider.future);
+
+      final Future<void> connecting = c
+          .read(moodleAccountControllerProvider.notifier)
+          .connect(username: 'demo', password: 'pw');
+      await writeStarted.future;
+
+      bool disconnectFinished = false;
+      final Future<void> logout = c
+          .read(moodleAccountControllerProvider.notifier)
+          .disconnect()
+          .whenComplete(() => disconnectFinished = true);
+      await pumpEventQueue();
+      expect(
+        disconnectFinished,
+        isFalse,
+        reason: 'disconnect must wait for an in-flight token write',
+      );
+
+      writeGate.complete();
+      await expectLater(connecting, throwsA(isA<SessionInvalidated>()));
+      await logout;
+
+      expect(tokens.token, isNull);
+      expect(c.read(moodleAccountControllerProvider).value, isNull);
+    });
+
+    test('failed disconnect from AsyncError or overlapping disconnect calls preserves prior state', () async {
+      // 1. Overlapping disconnects with failing wipe keep the connected account.
+      final tokens = InMemoryMoodleTokenStore()..token = _token;
+      final cache = InMemoryMoodleCacheStore()
+        ..courses = <MoodleCourse>[course(1)]
+        ..clearGate = Completer<void>()
+        ..clearError = const MoodleFailure(MoodleFailureKind.cacheUnavailable);
+      final c = _container(
+        api: FakeMoodleApiClient(),
+        tokens: tokens,
+        cache: cache,
+        clock: MutableClock(t0),
+      );
+      await c.read(moodleAccountControllerProvider.future);
+      final notifier = c.read(moodleAccountControllerProvider.notifier);
+
+      final Future<void> first = notifier.disconnect();
+      await pumpEventQueue();
+      final Future<void> second = notifier.disconnect();
+      cache.clearGate!.complete();
+
+      await expectLater(
+        first,
+        throwsA(const MoodleFailure(MoodleFailureKind.cacheUnavailable)),
+      );
+      await expectLater(
+        second,
+        throwsA(const MoodleFailure(MoodleFailureKind.cacheUnavailable)),
+      );
+      expect(c.read(moodleAccountControllerProvider).value, isNotNull);
+
+      // 2. Failing disconnect while already in AsyncError preserves AsyncError.
+      final tokens2 = InMemoryMoodleTokenStore()..token = _token;
+      final cache2 = InMemoryMoodleCacheStore()
+        ..clearError = const MoodleFailure(MoodleFailureKind.cacheUnavailable);
+      final api2 = FakeMoodleApiClient()
+        ..siteInfo = const MoodleSiteInfo(userId: 8, username: 'second');
+      final c2 = _container(
+        api: api2,
+        tokens: tokens2,
+        cache: cache2,
+        clock: MutableClock(t0),
+      );
+      await c2.read(moodleAccountControllerProvider.future);
+      await expectLater(
+        c2
+            .read(moodleAccountControllerProvider.notifier)
+            .connect(username: 'second', password: 'pw'),
+        throwsA(const MoodleFailure(MoodleFailureKind.cacheUnavailable)),
+      );
+      expect(c2.read(moodleAccountControllerProvider).hasError, isTrue);
+
+      await expectLater(
+        c2.read(moodleAccountControllerProvider.notifier).disconnect(),
+        throwsA(const MoodleFailure(MoodleFailureKind.cacheUnavailable)),
+      );
+      expect(c2.read(moodleAccountControllerProvider).hasError, isTrue);
+    });
+
+    test('retrying after a failed account-switch cache wipe keeps previous session usable', () async {
+      final api = FakeMoodleApiClient()
+        ..siteInfo = const MoodleSiteInfo(userId: 8, username: 'second')
+        ..courses = <MoodleCourse>[course(1)];
+      final tokens = InMemoryMoodleTokenStore()..token = _token;
+      final cache = InMemoryMoodleCacheStore()
+        ..clearError = const MoodleFailure(MoodleFailureKind.cacheUnavailable);
+      final c = _container(
+        api: api,
+        tokens: tokens,
+        cache: cache,
+        clock: MutableClock(t0),
+      );
+      await c.read(moodleAccountControllerProvider.future);
+
+      await expectLater(
+        c
+            .read(moodleAccountControllerProvider.notifier)
+            .connect(username: 'second', password: 'pw'),
+        throwsA(const MoodleFailure(MoodleFailureKind.cacheUnavailable)),
+      );
+      expect(c.read(moodleAccountControllerProvider).hasError, isTrue);
+
+      // Storage recovers; user taps Retry on MoodleScreen.
+      cache.clearError = null;
+      c.invalidate(moodleAccountControllerProvider);
+      final MoodleAccount? restored = await c.read(
+        moodleAccountControllerProvider.future,
+      );
+      expect(restored?.userId, _token.userId);
+
+      // Subsequent overview refresh on the restored account must succeed.
+      c.listen(moodleControllerProvider, (_, _) {});
+      await c.read(moodleControllerProvider.future);
+      await c.read(moodleControllerProvider.notifier).refresh();
+      final MoodleOverviewState overview = c
+          .read(moodleControllerProvider)
+          .requireValue;
+      expect(overview.error, isNull);
+      expect(overview.courses, hasLength(1));
     });
   });
 

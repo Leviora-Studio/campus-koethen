@@ -969,22 +969,40 @@ class _Flow {
     required double? height,
     required _Ctx ctx,
   }) {
+    const double maxImageWidth = 1200;
+    const double maxImageHeight = 1600;
     final String? link = ctx.link;
-    // Small pictures (icons in a signature line) flow with the text; the rest
-    // stand on their own line and never grow past the screen width.
+    final double? boundedWidth = width != null && width.isFinite
+        ? width.clamp(0.0, maxImageWidth)
+        : null;
+    final double? boundedHeight = height != null && height.isFinite
+        ? height.clamp(0.0, maxImageHeight)
+        : null;
+    // Small pictures (icons in a signature line) flow with the text only when
+    // neither declared dimension exceeds icon size; the rest stand on their own
+    // line and stay bounded in both width and height.
     final bool small =
-        (width != null && width <= 64) || (height != null && height <= 64);
+        (boundedWidth != null || boundedHeight != null) &&
+        (boundedWidth == null || boundedWidth <= 64) &&
+        (boundedHeight == null || boundedHeight <= 64);
     // Decoded only at the size its header declared: that size is what the
     // message's budget was charged.
-    final Widget image = Image(
-      image: BoundedImage(MemoryImage(bytes), maxPixels: pixels),
-      width: width,
-      height: width == null ? height : null,
-      fit: BoxFit.contain,
-      semanticLabel: alt.isEmpty ? null : alt,
-      // The alt text any sender wrote, laid out in the picture's place.
-      errorBuilder: (_, _, _) =>
-          alt.isEmpty ? const SizedBox.shrink() : Text(breakUnbrokenRuns(alt)),
+    final Widget image = ConstrainedBox(
+      constraints: BoxConstraints(
+        maxWidth: small ? 64 : maxImageWidth,
+        maxHeight: small ? 64 : maxImageHeight,
+      ),
+      child: Image(
+        image: BoundedImage(MemoryImage(bytes), maxPixels: pixels),
+        width: boundedWidth,
+        height: boundedWidth == null || small ? boundedHeight : null,
+        fit: BoxFit.contain,
+        semanticLabel: alt.isEmpty ? null : alt,
+        // The alt text any sender wrote, laid out in the picture's place.
+        errorBuilder: (_, _, _) => alt.isEmpty
+            ? const SizedBox.shrink()
+            : Text(breakUnbrokenRuns(alt)),
+      ),
     );
     if (small) {
       final Widget icon = Padding(

@@ -27,8 +27,13 @@ class NextcloudFavouritesController extends AsyncNotifier<Set<String>> {
     return result;
   }
 
+  bool _isSessionCurrent(int generation) => ref
+      .read(nextcloudSessionGenerationProvider.notifier)
+      .isCurrent(generation);
+
   @override
   Future<Set<String>> build() async {
+    ref.watch(nextcloudSessionGenerationProvider);
     final NextcloudAccount? account = await ref.watch(
       nextcloudAccountControllerProvider.future,
     );
@@ -39,13 +44,20 @@ class NextcloudFavouritesController extends AsyncNotifier<Set<String>> {
   Future<void> toggle(String path) => _serialized(() => _toggle(path));
 
   Future<void> _toggle(String path) async {
+    final int generation = ref.read(nextcloudSessionGenerationProvider);
+    if (!_isSessionCurrent(generation)) {
+      throw const NextcloudFailure(NextcloudFailureKind.notConnected);
+    }
     final NextcloudAccount? account = await ref.read(
       nextcloudAccountControllerProvider.future,
     );
-    if (account == null) {
+    if (account == null || !_isSessionCurrent(generation)) {
       throw const NextcloudFailure(NextcloudFailureKind.notConnected);
     }
     final Set<String> previous = state.value ?? await future;
+    if (!_isSessionCurrent(generation)) {
+      throw const NextcloudFailure(NextcloudFailureKind.notConnected);
+    }
     final Set<String> next = <String>{...previous};
     if (!next.remove(path)) {
       if (next.length >= SecureNextcloudFavouriteStore.maximumFavourites) {
@@ -55,28 +67,31 @@ class NextcloudFavouritesController extends AsyncNotifier<Set<String>> {
       }
       next.add(path);
     }
-    state = AsyncData<Set<String>>(Set<String>.unmodifiable(next));
-    try {
-      final NextcloudFavouriteStore store = ref.read(
-        nextcloudFavouriteStoreProvider,
-      );
-      await store.write(account, next);
-    } catch (_) {
-      state = AsyncData<Set<String>>(previous);
-      rethrow;
-    }
+    await _persistChange(
+      account: account,
+      generation: generation,
+      previous: previous,
+      next: next,
+    );
   }
 
   Future<void> removeTree(String path) => _serialized(() => _removeTree(path));
 
   Future<void> _removeTree(String path) async {
+    final int generation = ref.read(nextcloudSessionGenerationProvider);
+    if (!_isSessionCurrent(generation)) {
+      throw const NextcloudFailure(NextcloudFailureKind.notConnected);
+    }
     final NextcloudAccount? account = await ref.read(
       nextcloudAccountControllerProvider.future,
     );
-    if (account == null) {
+    if (account == null || !_isSessionCurrent(generation)) {
       throw const NextcloudFailure(NextcloudFailureKind.notConnected);
     }
     final Set<String> previous = state.value ?? await future;
+    if (!_isSessionCurrent(generation)) {
+      throw const NextcloudFailure(NextcloudFailureKind.notConnected);
+    }
     final String descendantPrefix = path.endsWith('/') ? path : '$path/';
     final Set<String> next = previous
         .where(
@@ -85,12 +100,42 @@ class NextcloudFavouritesController extends AsyncNotifier<Set<String>> {
         )
         .toSet();
     if (next.length == previous.length) return;
+    await _persistChange(
+      account: account,
+      generation: generation,
+      previous: previous,
+      next: next,
+    );
+  }
+
+  Future<void> _persistChange({
+    required NextcloudAccount account,
+    required int generation,
+    required Set<String> previous,
+    required Set<String> next,
+  }) async {
     state = AsyncData<Set<String>>(Set<String>.unmodifiable(next));
+    final NextcloudFavouriteStore store = ref.read(
+      nextcloudFavouriteStoreProvider,
+    );
     try {
-      await ref.read(nextcloudFavouriteStoreProvider).write(account, next);
+      await store.write(account, next);
     } catch (_) {
-      state = AsyncData<Set<String>>(previous);
+      if (ref.mounted && _isSessionCurrent(generation)) {
+        state = AsyncData<Set<String>>(previous);
+      }
       rethrow;
+    }
+    if (!_isSessionCurrent(generation)) {
+      // A disconnect or account switch ran while the write was in flight: clear
+      // the late write so logged-out favourites never persist on the device.
+      try {
+        await store.clear();
+      } catch (_) {}
+      if (ref.mounted) {
+        state = const AsyncData<Set<String>>(<String>{});
+      }
+      throw const NextcloudFailure(NextcloudFailureKind.notConnected);
     }
   }
 }

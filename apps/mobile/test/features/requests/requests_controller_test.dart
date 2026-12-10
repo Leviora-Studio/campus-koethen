@@ -567,6 +567,20 @@ void main() {
       );
     });
 
+    test('keeps the draft when deleting its stored files fails so cleanup can retry', () async {
+      final (container, store, attachments, _) = await stored();
+      attachments.failDeletes = true;
+
+      await expectLater(
+        container.read(requestsProvider.notifier).delete('draft-old'),
+        throwsA(anything),
+      );
+
+      expect(store.drafts, hasLength(1));
+      expect(store.drafts.single.id, 'draft-old');
+      expect(attachments.entries, hasLength(2));
+    });
+
     test('survives unchanged when another draft is saved', () async {
       final (container, store, attachments, _) = await stored();
 
@@ -1143,6 +1157,523 @@ void main() {
         isFalse,
       );
     });
+
+    test(
+      'failed draft writes keep state intact on delete, unfreeze and save',
+      () async {
+        final FlakyRequestStore store = FlakyRequestStore();
+        final ProviderContainer container = _container(
+          store: store,
+          gateway: ScriptedRequestGateway(
+            const SubmissionOutcomeUnknown('transport'),
+          ),
+          attachments: FakeAttachmentStore(),
+        );
+        final FeedbackDraft draft = await _feedbackDraft(container);
+        // Freeze draft on disk.
+        await container
+            .read(requestsProvider.notifier)
+            .submit(draft, now: _now);
+        final FeedbackDraft frozen =
+            container.read(requestsProvider.notifier).byId(draft.id)!
+                as FeedbackDraft;
+        expect(frozen.isFrozen, isTrue);
+
+        // Create a second non-frozen draft so we can test save failure too.
+        final FeedbackDraft editable = container
+            .read(requestsProvider.notifier)
+            .createFeedback(now: _now.add(const Duration(seconds: 1)))
+            .copyWith(feedback: 'Original');
+        await container
+            .read(requestsProvider.notifier)
+            .save(editable, now: _now);
+
+        store.failDraftWrites = true;
+
+        // 1. Failed unfreeze must keep the draft frozen with its original key.
+        await expectLater(
+          container.read(requestsProvider.notifier).unfreeze(frozen.id),
+          throwsA(isA<RequestStoreUnavailable>()),
+        );
+        final FeedbackDraft afterFailedUnfreeze =
+            container.read(requestsProvider.notifier).byId(frozen.id)!
+                as FeedbackDraft;
+        expect(afterFailedUnfreeze.isFrozen, isTrue);
+        expect(afterFailedUnfreeze.idempotencyKey, frozen.idempotencyKey);
+
+        // 2. Failed delete must keep the draft in state so later saves never drop it.
+        await expectLater(
+          container.read(requestsProvider.notifier).delete(frozen.id),
+          throwsA(isA<RequestStoreUnavailable>()),
+        );
+        expect(
+          container.read(requestsProvider.notifier).byId(frozen.id),
+          isNotNull,
+        );
+
+        // 3. Failed save must keep the previous saved content in state.
+        await expectLater(
+          container
+              .read(requestsProvider.notifier)
+              .save(editable.copyWith(feedback: 'Unsaved'), now: _now),
+          throwsA(isA<RequestStoreUnavailable>()),
+        );
+        final FeedbackDraft afterFailedSave =
+            container.read(requestsProvider.notifier).byId(editable.id)!
+                as FeedbackDraft;
+        expect(afterFailedSave.feedback, 'Original');
+      },
+    );
+
+    test('serializes save against submit freeze and concurrent delete, and blocks post-wipe resurrection', () async {
+      // 1. In-flight save racing with submit freeze must not revert the frozen draft.
+      final Completer<void> saveStarted = Completer<void>();
+      final Completer<void> saveGate = Completer<void>();
+      final _GatedDraftWriteStore store = _GatedDraftWriteStore(
+        gateOnWriteIndex: 2,
+        writeStarted: saveStarted,
+        writeGate: saveGate,
+      );
+      final ProviderContainer container = _container(
+        store: store,
+        gateway: ScriptedRequestGateway(
+          const SubmissionOutcomeUnknown('transport'),
+        ),
+        attachments: FakeAttachmentStore(),
+      );
+      final FeedbackDraft draft = await _feedbackDraft(container);
+      await container.read(submissionsProvider.future);
+      final RequestsController controller = container.read(
+        requestsProvider.notifier,
+      );
+
+      final Future<void> lateSave = controller.save(
+        draft.copyWith(feedback: 'Typed right before submit'),
+        now: _now.add(const Duration(seconds: 1)),
+      );
+      await saveStarted.future;
+
+      final Future<SubmitOutcome> submitting = controller.submit(
+        draft.copyWith(feedback: 'Typed right before submit'),
+        now: _now.add(const Duration(seconds: 2)),
+      );
+      await pumpEventQueue();
+
+      saveGate.complete();
+      await Future.wait<Object?>(<Future<Object?>>[lateSave, submitting]);
+
+      expect(controller.byId(draft.id)!.isFrozen, isTrue);
+      expect(store.drafts.single.isFrozen, isTrue);
+
+      // 2. Concurrent save(draftA_v2) + delete(draftB) must not drop draftA_v2.
+      final Completer<void> save2Started = Completer<void>();
+      final Completer<void> save2Gate = Completer<void>();
+      final _GatedDraftWriteStore store2 = _GatedDraftWriteStore(
+        gateOnWriteIndex: 3,
+        writeStarted: save2Started,
+        writeGate: save2Gate,
+      );
+      final ProviderContainer container2 = _container(
+        store: store2,
+        gateway: ScriptedRequestGateway(_accepted),
+        attachments: FakeAttachmentStore(),
+      );
+      await container2.read(requestsProvider.future);
+      final RequestsController controller2 = container2.read(
+        requestsProvider.notifier,
+      );
+      final FeedbackDraft draftA = controller2
+          .createFeedback(now: _now)
+          .copyWith(feedback: 'A v1');
+      final FeedbackDraft draftB = controller2
+          .createFeedback(now: _now.add(const Duration(seconds: 1)))
+          .copyWith(feedback: 'B');
+      await controller2.save(draftA, now: _now);
+      await controller2.save(draftB, now: _now.add(const Duration(seconds: 1)));
+
+      final Future<void> updatingA = controller2.save(
+        draftA.copyWith(feedback: 'A v2'),
+        now: _now.add(const Duration(seconds: 2)),
+      );
+      await save2Started.future;
+      final Future<void> deletingB = controller2.delete(draftB.id);
+      await pumpEventQueue();
+
+      save2Gate.complete();
+      await Future.wait<void>(<Future<void>>[updatingA, deletingB]);
+
+      expect(store2.drafts, hasLength(1));
+      expect((store2.drafts.single as FeedbackDraft).feedback, 'A v2');
+      expect((controller2.byId(draftA.id)! as FeedbackDraft).feedback, 'A v2');
+
+      // 3. delete() awaiting attachment removal during wipe must NOT write into the Gen-1 store.
+      final FlakyRequestStore beforeStore = FlakyRequestStore();
+      final FlakyRequestStore afterStore = FlakyRequestStore();
+      final Completer<void> deleteAllStarted = Completer<void>();
+      final Completer<void> deleteAllGate = Completer<void>();
+      final _GatedAttachmentStore attachments = _GatedAttachmentStore(
+        deleteAllStarted: deleteAllStarted,
+        deleteAllGate: deleteAllGate,
+      );
+      final FinanceApplicationDraft oldFinance = FinanceApplicationDraft(
+        id: 'draft-finance',
+        createdAt: _now,
+        updatedAt: _now,
+        idempotencyKey: IdempotencyKey.generate(),
+        locationId: 1,
+        files: <ApplicationFileSlot, RequestAttachment>{
+          ApplicationFileSlot.studentCard: attachments.seed('id.pdf', <int>[1]),
+        },
+      );
+      final FeedbackDraft survivor = FeedbackDraft(
+        id: 'draft-survivor',
+        createdAt: _now,
+        updatedAt: _now,
+        idempotencyKey: IdempotencyKey.generate(),
+        feedback: 'Must stay wiped',
+      );
+      beforeStore.drafts = <RequestDraft>[oldFinance, survivor];
+
+      final ProviderContainer container3 = ProviderContainer(
+        overrides: <Override>[
+          requestStoreProvider.overrideWith(
+            (Ref ref) => ref.watch(requestsDataGenerationProvider) == 0
+                ? beforeStore
+                : afterStore,
+          ),
+          requestGatewayProvider.overrideWithValue(
+            ScriptedRequestGateway(_accepted),
+          ),
+          attachmentStoreProvider.overrideWithValue(attachments),
+        ],
+      );
+      addTearDown(container3.dispose);
+      await container3.read(requestsProvider.future);
+
+      final Future<void> deletingFinance = container3
+          .read(requestsProvider.notifier)
+          .delete(oldFinance.id);
+      await deleteAllStarted.future;
+
+      await container3.read(requestsLocalDataWiperProvider).wipe();
+      deleteAllGate.complete();
+
+      await expectLater(
+        deletingFinance,
+        throwsA(isA<RequestStoreUnavailable>()),
+      );
+      expect(
+        afterStore.drafts,
+        isEmpty,
+        reason: 'pre-wipe delete must never write into the post-wipe store',
+      );
+    });
+
+    test('wipe while submit or submissions add awaits initial load never throws UnmountedRefException', () async {
+      // Finding 4: watching requestsProvider & submissionsProvider causes
+      // wipe() invalidation to rebuild immediately and unmount Gen-0 ref.
+      final Completer<void> readCasesStarted = Completer<void>();
+      final Completer<void> readCasesGate = Completer<void>();
+      final _GatedReadStore beforeStore = _GatedReadStore(
+        readCasesStarted: readCasesStarted,
+        readCasesGate: readCasesGate,
+      );
+      final FlakyRequestStore afterStore = FlakyRequestStore();
+      final ScriptedRequestGateway gateway = ScriptedRequestGateway(_accepted);
+      final ProviderContainer container = ProviderContainer(
+        overrides: <Override>[
+          requestStoreProvider.overrideWith(
+            (Ref ref) => ref.watch(requestsDataGenerationProvider) == 0
+                ? beforeStore
+                : afterStore,
+          ),
+          requestGatewayProvider.overrideWithValue(gateway),
+          attachmentStoreProvider.overrideWithValue(FakeAttachmentStore()),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      // Keep both providers actively listened to, just like the UI does.
+      container.listen(requestsProvider, (_, _) {});
+      container.listen(submissionsProvider, (_, _) {});
+      await container.read(requestsProvider.future);
+      await readCasesStarted.future;
+
+      final FeedbackDraft draft = container
+          .read(requestsProvider.notifier)
+          .createFeedback(now: _now)
+          .copyWith(areaId: 1, feedback: 'Wiped mid-load.');
+      final Future<SubmitOutcome> submitting = container
+          .read(requestsProvider.notifier)
+          .submit(draft, now: _now);
+      final Future<void> addingCase = container
+          .read(submissionsProvider.notifier)
+          .add(
+            SubmittedCase(
+              id: 'case-mid-wipe',
+              kind: RequestKind.feedback,
+              submittedAt: _now,
+              statusUrl: kFakeStatusUrl,
+              receiptPdfUrl: kFakeReceiptUrl,
+            ),
+          );
+      await pumpEventQueue();
+
+      expect(
+        await container.read(requestsLocalDataWiperProvider).wipe(),
+        isTrue,
+      );
+      // Pump so Riverpod processes the invalidation rebuilds and unmounts
+      // Gen-0 notifiers before the gated Gen-0 read completes.
+      await pumpEventQueue();
+      readCasesGate.complete();
+
+      expect(await submitting, isA<SubmitDiscarded>());
+      await expectLater(addingCase, throwsA(isA<RequestStoreUnavailable>()));
+      expect(gateway.keysUsed, isEmpty);
+      expect(afterStore.cases, isEmpty);
+    });
+
+    test('submit waits for stored drafts to load before recording or freezing so other drafts are never wiped', () async {
+      // Finding 5 (accepted): recording a submission while drafts are still
+      // loading must wait for readDrafts() so other drafts survive on disk.
+      final Completer<void> read1Started = Completer<void>();
+      final Completer<void> read1Gate = Completer<void>();
+      final FeedbackDraft draft1 = FeedbackDraft(
+        id: 'draft-1',
+        createdAt: _now,
+        updatedAt: _now,
+        idempotencyKey: IdempotencyKey.generate(),
+        areaId: 1,
+        feedback: 'First draft.',
+      );
+      final FeedbackDraft draft2 = FeedbackDraft(
+        id: 'draft-2',
+        createdAt: _now,
+        updatedAt: _now,
+        idempotencyKey: IdempotencyKey.generate(),
+        areaId: 1,
+        feedback: 'Must survive.',
+      );
+      final _GatedReadStore store1 = _GatedReadStore(
+        readDraftsStarted: read1Started,
+        readDraftsGate: read1Gate,
+      )..drafts = <RequestDraft>[draft1, draft2];
+      final ProviderContainer container1 = _container(
+        store: store1,
+        gateway: ScriptedRequestGateway(_accepted),
+        attachments: FakeAttachmentStore(),
+      );
+      await container1.read(submissionsProvider.future);
+      // Trigger initial draft load without awaiting completion.
+      container1.listen(requestsProvider, (_, _) {});
+      await read1Started.future;
+
+      final Future<SubmitOutcome> recording = container1
+          .read(requestsProvider.notifier)
+          .submit(draft1, now: _now);
+      await pumpEventQueue();
+      read1Gate.complete();
+
+      expect(await recording, isA<SubmitRecorded>());
+      expect(store1.drafts.map((RequestDraft d) => d.id).toList(), <String>[
+        'draft-2',
+      ]);
+
+      // Finding 5 (unknown / freeze): freezing a draft while drafts are still
+      // loading must wait for readDrafts() so other drafts survive on disk.
+      final Completer<void> read2Started = Completer<void>();
+      final Completer<void> read2Gate = Completer<void>();
+      final _GatedReadStore store2 = _GatedReadStore(
+        readDraftsStarted: read2Started,
+        readDraftsGate: read2Gate,
+      )..drafts = <RequestDraft>[draft1, draft2];
+      final ProviderContainer container2 = _container(
+        store: store2,
+        gateway: ScriptedRequestGateway(
+          const SubmissionOutcomeUnknown('transport'),
+        ),
+        attachments: FakeAttachmentStore(),
+      );
+      await container2.read(submissionsProvider.future);
+      container2.listen(requestsProvider, (_, _) {});
+      await read2Started.future;
+
+      final Future<SubmitOutcome> freezing = container2
+          .read(requestsProvider.notifier)
+          .submit(draft1, now: _now);
+      await pumpEventQueue();
+      read2Gate.complete();
+
+      expect(await freezing, isA<SubmitGatewaySaid>());
+      expect(store2.drafts.map((RequestDraft d) => d.id).toSet(), <String>{
+        'draft-1',
+        'draft-2',
+      });
+      expect(
+        store2.drafts
+            .firstWhere((RequestDraft d) => d.id == 'draft-1')
+            .isFrozen,
+        isTrue,
+      );
+    });
+
+    test('submit started while wipe awaits store cleanup is discarded and never writes into post-wipe store', () async {
+      // Round-8 Finding 6: wipe() runs abandonAll() before awaiting
+      // wipeEverything(); a submit() starting during that await must NEVER
+      // persist a status link or frozen draft into the Gen-1 store.
+      final Completer<void> wipeStarted = Completer<void>();
+      final Completer<void> wipeGate = Completer<void>();
+      final Completer<void> gatewayStarted = Completer<void>();
+      final Completer<void> gatewayGate = Completer<void>();
+      final _GatedWipeStore beforeStore = _GatedWipeStore(
+        wipeStarted: wipeStarted,
+        wipeGate: wipeGate,
+      );
+      final FlakyRequestStore afterStore = FlakyRequestStore();
+      final _GatedSubmitGateway gateway = _GatedSubmitGateway(
+        _accepted,
+        started: gatewayStarted,
+        submitGate: gatewayGate,
+      );
+      final ProviderContainer container = ProviderContainer(
+        overrides: <Override>[
+          requestStoreProvider.overrideWith(
+            (Ref ref) => ref.watch(requestsDataGenerationProvider) == 0
+                ? beforeStore
+                : afterStore,
+          ),
+          requestGatewayProvider.overrideWithValue(gateway),
+          attachmentStoreProvider.overrideWithValue(FakeAttachmentStore()),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await container.read(requestsProvider.future);
+      await container.read(submissionsProvider.future);
+      final FeedbackDraft draft = container
+          .read(requestsProvider.notifier)
+          .createFeedback(now: _now)
+          .copyWith(areaId: 1, feedback: 'Submitted during wipe.');
+      await container.read(requestsProvider.notifier).save(draft, now: _now);
+
+      final Future<bool> wiping = container
+          .read(requestsLocalDataWiperProvider)
+          .wipe();
+      await wipeStarted.future;
+
+      // Start submit AFTER wipe's initial abandonAll() while wipeEverything()
+      // is still running.
+      final Future<SubmitOutcome> submitting = container
+          .read(requestsProvider.notifier)
+          .submit(draft, now: _now);
+      await pumpEventQueue();
+
+      // Finish wipe first (advancing generation 0 -> 1 and invalidating providers),
+      // then let any in-flight gateway call resolve.
+      wipeGate.complete();
+      expect(await wiping, isTrue);
+      if (!gatewayGate.isCompleted) gatewayGate.complete();
+
+      expect(await submitting, isA<SubmitDiscarded>());
+      expect(afterStore.cases, isEmpty);
+      expect(afterStore.drafts, isEmpty);
+    });
+
+    test('forgetting a case invalidates an in-flight status refresh and tolerates disposal', () async {
+      // Round-8 Finding 7: forget(id) while refresh(id) is in flight must
+      // prevent the returning response from repopulating caseStatusProvider.
+      final Completer<void> fetchStarted = Completer<void>();
+      final Completer<void> fetchGate = Completer<void>();
+      final _GatedStatusGateway statusGateway = _GatedStatusGateway(
+        StatusLoaded(_loadedStatus()),
+        started: fetchStarted,
+        gate: fetchGate,
+      );
+      final ProviderContainer container = _container(
+        store: FlakyRequestStore(),
+        gateway: ScriptedRequestGateway(_accepted),
+        attachments: FakeAttachmentStore(),
+        status: statusGateway,
+      );
+      await container.read(submissionsProvider.future);
+      final SubmittedCase item = SubmittedCase(
+        id: 'case-forgotten',
+        kind: RequestKind.financeApplication,
+        submittedAt: _now,
+        statusUrl: kFakeStatusUrl,
+        receiptPdfUrl: kFakeReceiptUrl,
+      );
+      final CaseStatusController controller = container.read(
+        caseStatusProvider.notifier,
+      );
+
+      final Future<StatusResult> refreshing = controller.refresh(
+        item,
+        now: _now,
+      );
+      await fetchStarted.future;
+
+      controller.forget(item.id);
+      fetchGate.complete();
+      await refreshing;
+
+      expect(container.read(caseStatusProvider), isEmpty);
+      expect(controller.stateFor(item.id).hasStatus, isFalse);
+
+      // Disposal must not cause forget() to throw UnmountedRefException.
+      container.dispose();
+      expect(() => controller.forget(item.id), returnsNormally);
+    });
+
+    test('refreshAll skips cases forgotten while waiting in the queue', () async {
+      // Round-9 Finding 7: with >= 4 cases and maxConcurrentRefreshes == 3,
+      // the 4th case waits in the queue. Forgetting it before a worker pops
+      // it must skip fetching its deleted statusUrl and never repopulate state.
+      final Completer<void> firstBatchStarted = Completer<void>();
+      final Completer<void> batchGate = Completer<void>();
+      final _GatedStatusGateway statusGateway = _GatedStatusGateway(
+        StatusLoaded(_loadedStatus()),
+        started: firstBatchStarted,
+        gate: batchGate,
+      );
+      final ProviderContainer container = _container(
+        store: FlakyRequestStore(),
+        gateway: ScriptedRequestGateway(_accepted),
+        attachments: FakeAttachmentStore(),
+        status: statusGateway,
+      );
+      await container.read(submissionsProvider.future);
+      final List<SubmittedCase> cases = <SubmittedCase>[
+        for (int i = 1; i <= 4; i++)
+          SubmittedCase(
+            id: 'case-$i',
+            kind: RequestKind.financeApplication,
+            submittedAt: _now,
+            statusUrl: '$kFakeStatusUrl-$i',
+            receiptPdfUrl: kFakeReceiptUrl,
+          ),
+      ];
+      final CaseStatusController controller = container.read(
+        caseStatusProvider.notifier,
+      );
+
+      final Future<void> refreshingAll = controller.refreshAll(
+        cases,
+        now: _now,
+      );
+      await firstBatchStarted.future;
+      await pumpEventQueue();
+
+      // case-4 is still queued behind the 3 active workers.
+      controller.forget('case-4');
+      batchGate.complete();
+      await refreshingAll;
+
+      expect(statusGateway.urls, isNot(contains('$kFakeStatusUrl-4')));
+      expect(container.read(caseStatusProvider).containsKey('case-4'), isFalse);
+      expect(controller.stateFor('case-4').hasStatus, isFalse);
+    });
   });
 }
 
@@ -1164,5 +1695,134 @@ class _CountingStatusGateway extends ScriptedStatusGateway {
     await Future<void>.delayed(const Duration(milliseconds: 10));
     onEnd();
     return const StatusUnavailable('n/a');
+  }
+}
+
+class _GatedDraftWriteStore extends FlakyRequestStore {
+  _GatedDraftWriteStore({
+    required this.gateOnWriteIndex,
+    required this.writeStarted,
+    required this.writeGate,
+  });
+
+  final int gateOnWriteIndex;
+  final Completer<void> writeStarted;
+  final Completer<void> writeGate;
+  int _draftWrites = 0;
+
+  @override
+  Future<void> writeDrafts(List<RequestDraft> drafts) async {
+    _draftWrites++;
+    if (_draftWrites == gateOnWriteIndex) {
+      if (!writeStarted.isCompleted) writeStarted.complete();
+      await writeGate.future;
+    }
+    await super.writeDrafts(drafts);
+  }
+}
+
+class _GatedReadStore extends FlakyRequestStore {
+  _GatedReadStore({
+    this.readCasesStarted,
+    this.readCasesGate,
+    this.readDraftsStarted,
+    this.readDraftsGate,
+  });
+
+  final Completer<void>? readCasesStarted;
+  final Completer<void>? readCasesGate;
+  final Completer<void>? readDraftsStarted;
+  final Completer<void>? readDraftsGate;
+
+  @override
+  Future<List<SubmittedCase>> readCases() async {
+    if (readCasesStarted != null && !readCasesStarted!.isCompleted) {
+      readCasesStarted!.complete();
+    }
+    if (readCasesGate != null) {
+      await readCasesGate!.future;
+    }
+    return super.readCases();
+  }
+
+  @override
+  Future<List<RequestDraft>> readDrafts() async {
+    if (readDraftsStarted != null && !readDraftsStarted!.isCompleted) {
+      readDraftsStarted!.complete();
+    }
+    if (readDraftsGate != null) {
+      await readDraftsGate!.future;
+    }
+    return super.readDrafts();
+  }
+}
+
+class _GatedAttachmentStore extends FakeAttachmentStore {
+  _GatedAttachmentStore({
+    required this.deleteAllStarted,
+    required this.deleteAllGate,
+  });
+
+  final Completer<void> deleteAllStarted;
+  final Completer<void> deleteAllGate;
+
+  @override
+  Future<void> deleteAll(Iterable<RequestAttachment> attachments) async {
+    if (!deleteAllStarted.isCompleted) deleteAllStarted.complete();
+    await deleteAllGate.future;
+    await super.deleteAll(attachments);
+  }
+}
+
+class _GatedWipeStore extends FlakyRequestStore {
+  _GatedWipeStore({required this.wipeStarted, required this.wipeGate});
+
+  final Completer<void> wipeStarted;
+  final Completer<void> wipeGate;
+
+  @override
+  Future<bool> wipeEverything() async {
+    if (!wipeStarted.isCompleted) wipeStarted.complete();
+    await wipeGate.future;
+    return super.wipeEverything();
+  }
+}
+
+class _GatedSubmitGateway extends ScriptedRequestGateway {
+  _GatedSubmitGateway(
+    super.result, {
+    required this.started,
+    required this.submitGate,
+  });
+
+  final Completer<void> started;
+  final Completer<void> submitGate;
+
+  @override
+  Future<SubmissionResult> submitFeedback(
+    FeedbackDraft draft, {
+    SubmissionCancelToken? cancel,
+  }) async {
+    if (!started.isCompleted) started.complete();
+    await submitGate.future;
+    return super.submitFeedback(draft, cancel: cancel);
+  }
+}
+
+class _GatedStatusGateway extends ScriptedStatusGateway {
+  _GatedStatusGateway(
+    super.result, {
+    required this.started,
+    required this.gate,
+  });
+
+  final Completer<void> started;
+  final Completer<void> gate;
+
+  @override
+  Future<StatusResult> fetch(String statusUrl) async {
+    if (!started.isCompleted) started.complete();
+    await gate.future;
+    return super.fetch(statusUrl);
   }
 }

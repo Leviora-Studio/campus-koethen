@@ -128,6 +128,7 @@ Dio fakeGremioDio(FakeGremioAdapter adapter) {
 /// [seed] — standing in for what an earlier version stored.
 class FakeAttachmentStore implements AttachmentStore {
   bool wipeSucceeds = true;
+  bool failDeletes = false;
   int wipes = 0;
 
   @override
@@ -152,8 +153,10 @@ class FakeAttachmentStore implements AttachmentStore {
   }
 
   @override
-  Future<void> delete(RequestAttachment attachment) async =>
-      entries.remove(attachment.path);
+  Future<void> delete(RequestAttachment attachment) async {
+    if (failDeletes) throw StateError('attachment delete failed');
+    entries.remove(attachment.path);
+  }
 
   @override
   Future<void> deleteAll(Iterable<RequestAttachment> attachments) async {

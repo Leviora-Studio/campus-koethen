@@ -24,10 +24,33 @@ const MailCredentials _accountB = MailCredentials(
   password: 'bob-password',
 );
 
-/// Fails [delete] on demand so a wipeChecked() key deletion can be made to
-/// report an incomplete result without disturbing normal read/write.
+/// Fails [read] or [delete] on demand so startup/wipe failures can be simulated
+/// without disturbing normal read/write.
 class _ToggleFailDeleteStorage extends FlutterSecureStorage {
   bool failDelete = false;
+  bool failRead = false;
+
+  @override
+  Future<String?> read({
+    required String key,
+    AppleOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    AppleOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async {
+    if (failRead) throw StateError('secure storage read unavailable');
+    return super.read(
+      key: key,
+      iOptions: iOptions,
+      aOptions: aOptions,
+      lOptions: lOptions,
+      webOptions: webOptions,
+      mOptions: mOptions,
+      wOptions: wOptions,
+    );
+  }
 
   @override
   Future<void> delete({
@@ -271,6 +294,33 @@ void main() {
     expect(
       (await restartedCache.readHeaders()).single.subject,
       header().subject,
+    );
+  });
+
+  test('recovers in the same session after a transient secure-storage error '
+      'during lazy initialization', () async {
+    final SecureMailCredentialStore credentials = SecureMailCredentialStore(
+      storage,
+    );
+    await credentials.write(_accountA);
+
+    storage.failRead = true;
+    final MailLocalDataCoordinator coord = coordinator(manager());
+    await expectLater(
+      coord.readCredentials(),
+      throwsA(
+        isA<MailFailure>().having(
+          (MailFailure f) => f.kind,
+          'kind',
+          MailFailureKind.localDataWipeIncomplete,
+        ),
+      ),
+    );
+
+    storage.failRead = false;
+    expect(
+      (await coord.readCredentials())?.emailAddress,
+      _accountA.emailAddress,
     );
   });
 }

@@ -80,12 +80,17 @@ class CaseStatusController extends Notifier<Map<String, CaseStatusState>> {
   /// personal data — is dropped instead of being written back (E-10).
   int _generation = 0;
 
+  /// Bumped per case on [forget], so an in-flight refresh for a forgotten case
+  /// cannot write its sensitive details back into memory after deletion.
+  final Map<String, int> _caseGenerations = <String, int>{};
+
   static const int maxConcurrentRefreshes = 3;
 
   @override
   Map<String, CaseStatusState> build() {
     _generation++;
     _inFlight.clear();
+    _caseGenerations.clear();
     _blockedUntil = null;
     return const <String, CaseStatusState>{};
   }
@@ -101,6 +106,9 @@ class CaseStatusController extends Notifier<Map<String, CaseStatusState>> {
     required DateTime now,
     bool force = false,
   }) {
+    if (!ref.mounted) {
+      return Future<StatusResult>.value(const StatusUnavailable('disposed'));
+    }
     final CaseStatusState current = stateFor(submitted.id);
     if (!force && _isBlockedAt(now)) {
       return Future<StatusResult>.value(
@@ -127,14 +135,20 @@ class CaseStatusController extends Notifier<Map<String, CaseStatusState>> {
 
   Future<StatusResult> _fetch(SubmittedCase submitted, DateTime now) async {
     final int generation = _generation;
+    final int caseGeneration = _caseGenerations[submitted.id] ?? 0;
     _set(submitted.id, stateFor(submitted.id).copyWith(isLoading: true));
 
     final StatusResult result = await ref
         .read(statusGatewayProvider)
         .fetch(submitted.statusUrl);
 
-    // Wiped (or rebuilt) meanwhile: the answer is about data that is gone.
-    if (!ref.mounted || generation != _generation) return result;
+    // Wiped, rebuilt, or forgotten meanwhile: the answer is about data that
+    // is gone.
+    if (!ref.mounted ||
+        generation != _generation ||
+        (_caseGenerations[submitted.id] ?? 0) != caseGeneration) {
+      return result;
+    }
 
     switch (result) {
       case StatusLoaded(:final CaseStatus status):
@@ -184,14 +198,26 @@ class CaseStatusController extends Notifier<Map<String, CaseStatusState>> {
     List<SubmittedCase> cases, {
     required DateTime now,
   }) async {
+    final int generation = _generation;
+    final Map<String, int> initialCaseGenerations = <String, int>{
+      for (final SubmittedCase item in cases)
+        item.id: _caseGenerations[item.id] ?? 0,
+    };
     final List<SubmittedCase> queue = cases.toList();
     final List<Future<void>> workers = <Future<void>>[
       for (int i = 0; i < maxConcurrentRefreshes; i++)
         Future<void>(() async {
-          // Stops at the first 429: the remaining cases would only be
-          // refused locally anyway, and none of them may go out.
-          while (queue.isNotEmpty && !_isBlockedAt(now)) {
+          // Stops at the first 429 or after a local wipe/rebuild, and skips
+          // any case forgotten while waiting in the queue.
+          while (queue.isNotEmpty &&
+              ref.mounted &&
+              generation == _generation &&
+              !_isBlockedAt(now)) {
             final SubmittedCase next = queue.removeAt(0);
+            if ((_caseGenerations[next.id] ?? 0) !=
+                initialCaseGenerations[next.id]) {
+              continue;
+            }
             await refresh(next, now: now);
           }
         }),
@@ -206,6 +232,9 @@ class CaseStatusController extends Notifier<Map<String, CaseStatusState>> {
 
   /// Drops what is known about one case — used when it is deleted locally.
   void forget(String id) {
+    _caseGenerations[id] = (_caseGenerations[id] ?? 0) + 1;
+    _inFlight.remove(id);
+    if (!ref.mounted) return;
     final Map<String, CaseStatusState> next = Map<String, CaseStatusState>.of(
       state,
     )..remove(id);
