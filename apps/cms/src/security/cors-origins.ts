@@ -39,15 +39,42 @@ export interface CorsOriginInput {
 /** The documented local default. Never used in production. */
 export const DEVELOPMENT_ORIGIN = 'http://localhost:1337';
 
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+
 /** Reduces a URL to its origin, or `null` when it is not a usable one. */
 function originOf(value: string): string | null {
   try {
     const url = new URL(value);
     if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
+    if (url.origin === 'null') return null;
     return url.origin;
   } catch {
     return null;
   }
+}
+
+function validateExplicitOrigin(entry: string, production: boolean): string {
+  let url: URL;
+  try {
+    url = new URL(entry);
+  } catch {
+    throw new CorsConfigurationError('CORS_ALLOWED_ORIGINS must contain only valid URL origins.');
+  }
+  const isLoopback = LOOPBACK_HOSTS.has(url.hostname.toLowerCase());
+  const protocolAllowed =
+    url.protocol === 'https:' || (url.protocol === 'http:' && (!production || isLoopback));
+  if (
+    !protocolAllowed ||
+    url.origin !== entry ||
+    url.origin === 'null' ||
+    url.username.length > 0 ||
+    url.password.length > 0
+  ) {
+    throw new CorsConfigurationError(
+      'CORS_ALLOWED_ORIGINS must contain exact origins without paths, credentials, null, or non-loopback http in production.',
+    );
+  }
+  return entry;
 }
 
 /**
@@ -78,7 +105,7 @@ export function corsOrigins(input: CorsOriginInput): string[] {
   }
 
   if (entries.length > 0) {
-    return entries;
+    return entries.map((entry) => validateExplicitOrigin(entry, input.production));
   }
 
   const publicOrigin = originOf((input.publicUrl ?? '').trim());

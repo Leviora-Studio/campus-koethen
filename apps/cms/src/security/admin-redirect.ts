@@ -1,5 +1,8 @@
 const MAX_DECODE_PASSES = 5;
-const UNSAFE_REDIRECT_CHARS = /[\\\u0000-\u001f\u007f-\u009f]/;
+// Reject backslashes, ASCII/C1 control chars, and Unicode whitespace/BiDi.
+// eslint-disable-next-line no-control-regex
+const UNSAFE_REDIRECT_CHARS =
+  /[\\\u0000-\u0020\u007f-\u009f\u00a0\ufeff\u2028-\u202e\u2066-\u2069]/;
 
 function isSafeLocalTarget(raw: string): boolean {
   if (/\s/.test(raw)) return false;
@@ -9,14 +12,24 @@ function isSafeLocalTarget(raw: string): boolean {
     if (
       !pathPart.startsWith('/') ||
       pathPart.startsWith('//') ||
+      pathPart.includes('//') ||
       /\s/.test(pathPart) ||
       UNSAFE_REDIRECT_CHARS.test(current) ||
       pathPart.includes('://')
     ) {
       return false;
     }
+    const segments = pathPart.split('/');
+    if (segments.some((segment) => segment === '.' || segment === '..')) {
+      return false;
+    }
     try {
-      if (new URL(current, 'https://cms.invalid').origin !== 'https://cms.invalid') {
+      const resolved = new URL(current, 'https://cms.invalid');
+      if (resolved.origin !== 'https://cms.invalid') {
+        return false;
+      }
+      const lowerPath = resolved.pathname.toLowerCase();
+      if (lowerPath === '/uploads' || lowerPath.startsWith('/uploads/')) {
         return false;
       }
     } catch {
@@ -42,10 +55,12 @@ export function safeAdminLoginSearch(search: string): string {
   const targets = params.getAll('redirectTo');
   if (targets.length === 0) return search;
   // React Router 6 must only receive a single local absolute path here.
-  // Reject duplicate parameters and multi-encoded/backslash/control payloads.
+  // Reject duplicate parameters (HTTP Parameter Pollution) and multi-encoded,
+  // traversal, upload-origin, backslash, or control/BiDi payloads.
   if (targets.length === 1 && isSafeLocalTarget(targets[0]!)) {
     return search;
   }
+
   params.delete('redirectTo');
   const remaining = params.toString();
   return remaining ? `?${remaining}` : '';

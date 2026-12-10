@@ -34,6 +34,39 @@ const SAFE_INLINE_UPLOAD_TYPES = new Set([
   'image/avif',
 ]);
 
+/**
+ * Deterministic CMS Content-Security-Policy emitted directly by this middleware
+ * rather than through `strapi::security`, because `@strapi/core` merges
+ * directive arrays with `lodash.defaultsDeep` (which backfills trailing default
+ * entries such as `https:` in `connect-src` and `market-assets.strapi.io`).
+ */
+export function buildCmsCsp(
+  options: {
+    publicUrl?: string;
+    isDevelopmentAdmin?: boolean;
+  } = {},
+): string {
+  const isHttpsPublicUrl = (options.publicUrl ?? '').trim().toLowerCase().startsWith('https://');
+  const scriptSrc = options.isDevelopmentAdmin ? "'self' 'unsafe-inline'" : "'self'";
+  const connectSrc = options.isDevelopmentAdmin ? "'self' ws: http:" : "'self'";
+  const directives = [
+    "default-src 'self'",
+    `connect-src ${connectSrc}`,
+    "img-src 'self' data: blob:",
+    "media-src 'self' data: blob:",
+    "font-src 'self' data:",
+    "style-src 'self' 'unsafe-inline'",
+    `script-src ${scriptSrc}`,
+    "script-src-attr 'none'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+    ...(isHttpsPublicUrl ? ['upgrade-insecure-requests'] : []),
+  ];
+  return directives.join('; ');
+}
+
 type SecurityContext = {
   path: string;
   status: number;
@@ -58,9 +91,15 @@ function isUploadsPrefix(lowerPath: string): boolean {
   return lowerPath === '/uploads' || lowerPath.startsWith('/uploads/');
 }
 
-function isUploadFromUrlsPath(lowerPath: string): boolean {
+function isBlockedAdminOrSsrfPath(lowerPath: string): boolean {
   const trimmed = lowerPath.replace(/\/+$/, '');
-  return trimmed === '/upload/actions/upload-from-urls';
+  return (
+    trimmed === '/upload/actions/upload-from-urls' ||
+    trimmed === '/admin/webhooks' ||
+    trimmed.startsWith('/admin/webhooks/') ||
+    trimmed === '/admin/transfer' ||
+    trimmed.startsWith('/admin/transfer/')
+  );
 }
 
 const securityResponse = () => async (ctx: SecurityContext, next: () => Promise<void>) => {
@@ -72,11 +111,12 @@ const securityResponse = () => async (ctx: SecurityContext, next: () => Promise<
     (normalized !== null && isUploadsPrefix(normalized) && !rawLower.startsWith('/uploads/')) ||
     rawLower.startsWith('//uploads/');
 
-  const isBlockedSsrfRoute =
-    isUploadFromUrlsPath(rawLower) || (normalized !== null && isUploadFromUrlsPath(normalized));
+  const isBlockedRoute =
+    isBlockedAdminOrSsrfPath(rawLower) ||
+    (normalized !== null && isBlockedAdminOrSsrfPath(normalized));
 
   try {
-    if (isObfuscatedUploadPath || isBlockedSsrfRoute) {
+    if (isObfuscatedUploadPath || isBlockedRoute) {
       ctx.status = 404;
       return;
     }
@@ -101,17 +141,19 @@ const securityResponse = () => async (ctx: SecurityContext, next: () => Promise<
       rawLower.startsWith('/api/') ||
       (normalized !== null && (normalized === '/api' || normalized.startsWith('/api/')));
 
-    if (isObfuscatedUploadPath || isBlockedSsrfRoute) {
-      // Early returns bypass `strapi::security`, so emit the baseline defense-in-depth headers here.
+    if (isObfuscatedUploadPath || isBlockedRoute) {
+      // Early 404 returns bypass `strapi::security`; apply the full baseline
+      // response guards explicitly so refused routes never emit bare headers.
       ctx.set('X-Content-Type-Options', 'nosniff');
-      ctx.set('X-Frame-Options', 'SAMEORIGIN');
+      ctx.set('X-Frame-Options', 'DENY');
       ctx.set('Referrer-Policy', 'no-referrer');
-      if (!targetsUploads) {
-        ctx.set('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'");
-      }
-    }
-
-    if (targetsUploads) {
+      ctx.set(
+        'Content-Security-Policy',
+        targetsUploads
+          ? "default-src 'none'; sandbox; frame-ancestors 'none'"
+          : "default-src 'none'; frame-ancestors 'none'",
+      );
+    } else if (targetsUploads) {
       ctx.set('Content-Security-Policy', "default-src 'none'; sandbox; frame-ancestors 'none'");
       ctx.set('X-Content-Type-Options', 'nosniff');
       const contentType = String(ctx.response.get('content-type') ?? '')
@@ -124,6 +166,17 @@ const securityResponse = () => async (ctx: SecurityContext, next: () => Promise<
       }
     } else if (targetsDocumentation) {
       ctx.set('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'");
+    } else {
+      const isDevelopmentAdmin =
+        process.env.NODE_ENV === 'development' &&
+        (rawLower === '/admin' || rawLower.startsWith('/admin/'));
+      ctx.set(
+        'Content-Security-Policy',
+        buildCmsCsp({
+          publicUrl: process.env.PUBLIC_URL,
+          isDevelopmentAdmin,
+        }),
+      );
     }
 
     if (targetsApi) {

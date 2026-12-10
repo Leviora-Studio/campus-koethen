@@ -53,6 +53,12 @@ const config = ({ env }: Core.Config.Shared.ConfigParams): Core.Config.Server =>
         requestTimeout: 120_000,
       },
     },
+    transfer: {
+      remote: {
+        // Remote data transfer is unused; disabling it removes /admin/transfer/runner/*.
+        enabled: false,
+      },
+    },
     webhooks: {
       populateRelations: env.bool('WEBHOOKS_POPULATE_RELATIONS', false),
     },

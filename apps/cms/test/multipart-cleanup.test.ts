@@ -11,7 +11,7 @@ import type { Core } from '@strapi/strapi';
 
 import middlewares from '../config/middlewares';
 import { UPLOAD_SIZE_LIMIT_BYTES } from '../config/plugins';
-import multipartCleanup from '../src/middlewares/multipart-cleanup';
+import multipartCleanup, { trackMultipartFile } from '../src/middlewares/multipart-cleanup';
 
 /**
  * Strapi's `strapi::body` parses a multipart body on every request, before
@@ -73,11 +73,11 @@ test('a request without files passes through untouched', async () => {
   assert.equal(reached, true);
 });
 
-test('the cleanup runs right after strapi::body, which refuses files past the upload limit', () => {
+test('the cleanup wraps strapi::body, cleans files tracked before a parse error, and bounds maxFiles', async () => {
   const names = middlewares({ env }).map((item) => (typeof item === 'string' ? item : item.name));
-  assert.equal(
-    names.indexOf('global::multipart-cleanup'),
-    names.indexOf('strapi::body') + 1,
+  assert.ok(
+    names.indexOf('global::multipart-cleanup') >= 0 &&
+      names.indexOf('global::multipart-cleanup') < names.indexOf('strapi::body'),
     names.join(', '),
   );
 
@@ -85,6 +85,30 @@ test('the cleanup runs right after strapi::body, which refuses files past the up
     (item) => typeof item === 'object' && item.name === 'strapi::body',
   );
   assert.ok(body && typeof body === 'object', 'strapi::body is not configured');
-  const formidable = (body.config as { formidable?: { maxFileSize?: number } }).formidable;
+  const formidable = (
+    body.config as {
+      formidable?: { maxFileSize?: number; maxFiles?: number; onFileBegin?: unknown };
+    }
+  ).formidable;
   assert.equal(formidable?.maxFileSize, UPLOAD_SIZE_LIMIT_BYTES);
+  assert.ok(
+    typeof formidable?.maxFiles === 'number' &&
+      formidable.maxFiles > 0 &&
+      formidable.maxFiles <= 10,
+    'formidable.maxFiles must be explicitly bounded',
+  );
+  assert.equal(typeof formidable?.onFileBegin, 'function');
+
+  // Even if strapi::body throws before setting ctx.request.files (oversized
+  // upload or client abort), tracked temp files must be deleted in finally.
+  const directory = mkdtempSync(join(tmpdir(), 'multipart-cleanup-abort-'));
+  const partial = tempFile(directory, 'partial');
+  await assert.rejects(
+    cleanup({ request: {} }, async () => {
+      trackMultipartFile(partial.filepath);
+      throw new Error('maxFileSize exceeded');
+    }),
+    /maxFileSize exceeded/,
+  );
+  assert.equal(existsSync(partial.filepath), false);
 });

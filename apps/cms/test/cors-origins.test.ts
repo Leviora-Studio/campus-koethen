@@ -69,3 +69,24 @@ test('never throws for a merely absent configuration', () => {
 test('uses the documented local default in development', () => {
   assert.deepEqual(corsOrigins({ production: false }), [DEVELOPMENT_ORIGIN]);
 });
+
+test('refuses null, malformed, path-bearing and non-loopback http origins in explicit allowlist', () => {
+  for (const bad of [
+    'null',
+    'not-a-url',
+    'https://cms.example.org/',
+    'https://cms.example.org/admin',
+    'https://user:pass@cms.example.org',
+    'http://public.example.org',
+  ]) {
+    assert.throws(
+      () => corsOrigins({ allowlist: bad, production: true }),
+      CorsConfigurationError,
+      bad,
+    );
+  }
+  assert.deepEqual(
+    corsOrigins({ allowlist: 'http://localhost:41337,http://127.0.0.1:41337', production: true }),
+    ['http://localhost:41337', 'http://127.0.0.1:41337'],
+  );
+});

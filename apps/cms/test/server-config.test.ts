@@ -80,6 +80,19 @@ test('Strapi keeps an idle connection longer than the edge does', () => {
   for (const seconds of edgeSeconds) {
     assert.ok(seconds * 1000 < keepAliveMs, `${seconds}s at the edge, ${keepAliveMs} ms here`);
   }
+  const fullOptions = load({}).http?.serverOptions as {
+    headersTimeout?: number;
+    requestTimeout?: number;
+  };
+  assert.ok((fullOptions.headersTimeout ?? 0) > keepAliveMs);
+  assert.ok((fullOptions.requestTimeout ?? 0) >= (fullOptions.headersTimeout ?? 0));
+});
+
+test('disables Strapi remote data transfer by default', () => {
+  const config = load({}) as Core.Config.Server & {
+    transfer?: { remote?: { enabled?: boolean } };
+  };
+  assert.equal(config.transfer?.remote?.enabled, false);
 });
 
 test('Strapi sets headersTimeout above keepAliveTimeout and bounds requestTimeout', () => {

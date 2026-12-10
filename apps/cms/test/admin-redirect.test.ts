@@ -22,6 +22,11 @@ test('admin login refuses external, backslash, encoded and malformed redirect ta
     '%2F%5Cexample.invalid',
     '/%5cexample.invalid',
     '/\n/example.invalid',
+    '/a/..//example.invalid',
+    '/../example.invalid',
+    '/a//example.invalid',
+    '/uploads/report.pdf',
+    '/\u0085/example.invalid',
     '%',
     '/%252Fexample.invalid',
     '/%255Cexample.invalid',
@@ -32,12 +37,15 @@ test('admin login refuses external, backslash, encoded and malformed redirect ta
       target,
     );
   }
-
-  // Multiple redirectTo query parameters must never let a second unsafe target slip past.
+  // Multiple redirectTo query parameters (HTTP Parameter Pollution) must never let a second unsafe target slip past.
   assert.equal(
     safeAdminLoginSearch(
       '?redirectTo=%2Fcontent-manager&redirectTo=https%3A%2F%2Fexample.invalid&demo=1',
     ),
+    '?demo=1',
+  );
+  assert.equal(
+    safeAdminLoginSearch('?redirectTo=%2F&redirectTo=https%3A%2F%2Fevil.invalid&demo=1'),
     '?demo=1',
   );
   // Multi-encoded double-slash/backslash payloads must be stripped too.

@@ -24,14 +24,20 @@ test('allows demo seed in local development and local docker without public depl
   );
 });
 
-test('refuses demo seed when a non-loopback PUBLIC_URL is configured in production', () => {
-  assert.throws(
-    () =>
-      shouldRunDemoSeed({
-        SEED_DEMO_CONTENT: 'true',
-        NODE_ENV: 'production',
-        PUBLIC_URL: 'https://koethen-cms.sturahsa.de',
-      }),
-    /SEED_DEMO_CONTENT/,
-  );
+test('refuses demo seed whenever a non-loopback PUBLIC_URL is configured, regardless of NODE_ENV', () => {
+  for (const env of [
+    {
+      SEED_DEMO_CONTENT: 'true',
+      NODE_ENV: 'production',
+      PUBLIC_URL: 'https://koethen-cms.sturahsa.de',
+    },
+    {
+      SEED_DEMO_CONTENT: 'true',
+      NODE_ENV: 'staging',
+      PUBLIC_URL: 'https://koethen-cms.sturahsa.de',
+    },
+    { SEED_DEMO_CONTENT: 'true', PUBLIC_URL: 'https://koethen-cms.sturahsa.de' },
+  ]) {
+    assert.throws(() => shouldRunDemoSeed(env), /SEED_DEMO_CONTENT/);
+  }
 });

@@ -1,40 +1,60 @@
 // Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { rm } from 'node:fs/promises';
 
 /**
- * Removes every file `strapi::body` parsed, once the request is done.
+ * Removes every temporary file `strapi::body` (formidable) creates during a
+ * request — including partial files written before a parse error (e.g. an
+ * upload between `maxFileSize` and Nginx's limit, `maxFiles` exceeded, or a
+ * client disconnect) where `strapi::body` throws before downstream middleware
+ * runs.
  *
- * Strapi parses a multipart body on every request, before routing and
- * authentication, and removes only the files of a field named `files`, and
- * only when nothing after it throws. Every other temporary file stayed in the
- * container's memory-backed /tmp until a restart, so anonymous posts to any
- * path could fill it and stop editors' uploads. The upload plugin has read a
- * file by the time the request is answered, exactly as Strapi's own cleanup
- * assumes.
+ * Registered AHEAD of `strapi::body` with an `AsyncLocalStorage` tracker fed
+ * from `formidable.onFileBegin`, so the `finally` block always cleans up both
+ * in-progress files and parsed `ctx.request.files`.
  */
 type ParsedFiles = Record<string, unknown> | undefined;
 type Context = { request: { files?: ParsedFiles } };
 
-function filePaths(files: ParsedFiles): string[] {
-  if (!files) return [];
-  return Object.values(files)
-    .flatMap((value) => (Array.isArray(value) ? value : [value]))
-    .map((file) => (file as { filepath?: unknown } | null)?.filepath)
-    .filter((filepath): filepath is string => typeof filepath === 'string');
+const activeMultipartFiles = new AsyncLocalStorage<Set<string>>();
+
+/** Registers a temporary file path opened by `formidable` for the active request. */
+export function trackMultipartFile(filepath: unknown): void {
+  if (typeof filepath !== 'string' || filepath.length === 0) return;
+  activeMultipartFiles.getStore()?.add(filepath);
+}
+
+function filePaths(files: ParsedFiles, tracked: Set<string>): string[] {
+  const paths = new Set<string>(tracked);
+  if (files) {
+    for (const value of Object.values(files)) {
+      const list = Array.isArray(value) ? value : [value];
+      for (const file of list) {
+        const filepath = (file as { filepath?: unknown } | null)?.filepath;
+        if (typeof filepath === 'string' && filepath.length > 0) {
+          paths.add(filepath);
+        }
+      }
+    }
+  }
+  return [...paths];
 }
 
 const multipartCleanup = () => async (ctx: Context, next: () => Promise<void>) => {
-  try {
-    await next();
-  } finally {
-    await Promise.all(
-      filePaths(ctx.request.files).map((filepath) =>
-        rm(filepath, { force: true }).catch(() => undefined),
-      ),
-    );
-  }
+  const tracked = new Set<string>();
+  await activeMultipartFiles.run(tracked, async () => {
+    try {
+      await next();
+    } finally {
+      await Promise.all(
+        filePaths(ctx.request.files, tracked).map((filepath) =>
+          rm(filepath, { force: true }).catch(() => undefined),
+        ),
+      );
+    }
+  });
 };
 
 export default multipartCleanup;

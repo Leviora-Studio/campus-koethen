@@ -26,9 +26,9 @@ export function shouldRunDemoSeed(env: NodeJS.ProcessEnv): boolean {
   if (env.SEED_DEMO_CONTENT !== 'true') {
     return false;
   }
-  if (env.NODE_ENV === 'production' && isPublicDeploymentUrl(env.PUBLIC_URL)) {
+  if (isPublicDeploymentUrl(env.PUBLIC_URL)) {
     throw new Error(
-      'Refusing to run SEED_DEMO_CONTENT=true on a production deployment with a non-loopback PUBLIC_URL.',
+      'Refusing to run SEED_DEMO_CONTENT=true when a non-loopback PUBLIC_URL is configured.',
     );
   }
   return true;

@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import type { Core } from '@strapi/strapi';
 
 import middlewares from '../config/middlewares';
-import securityResponse from '../src/middlewares/security-response';
+import securityResponse, { buildCmsCsp } from '../src/middlewares/security-response';
 
 const env = Object.assign((_key: string, fallback?: unknown) => fallback, {
   int: (_key: string, fallback?: number) => fallback,
@@ -133,11 +133,16 @@ test('blocks encoded or traversal-obfuscated /uploads paths before static servin
   }
 });
 
-test('blocks the Strapi upload-from-urls SSRF endpoint before routing', async () => {
+test('blocks the Strapi upload-from-urls SSRF endpoint, webhooks, and remote transfer with security headers', async () => {
   for (const path of [
     '/upload/actions/upload-from-urls',
     '/upload/actions/upload-from-urls/',
     '/%75pload/actions/upload-from-urls',
+    '/admin/webhooks',
+    '/admin/webhooks/1/trigger',
+    '/admin/transfer/runner/push',
+    '/admin/transfer/runner/pull',
+    '/%61dmin/webhooks',
   ]) {
     let calledNext = false;
     const ctx = mockCtx(path);
@@ -146,37 +151,21 @@ test('blocks the Strapi upload-from-urls SSRF endpoint before routing', async ()
     });
     assert.equal(calledNext, false, path);
     assert.equal(ctx.status, 404, path);
-    assert.equal(ctx.responseHeaders['x-content-type-options'], 'nosniff', path);
-    assert.equal(ctx.responseHeaders['referrer-policy'], 'no-referrer', path);
     assert.equal(
       ctx.responseHeaders['content-security-policy'],
       "default-src 'none'; frame-ancestors 'none'",
       path,
     );
+    assert.equal(ctx.responseHeaders['x-content-type-options'], 'nosniff', path);
+    assert.equal(ctx.responseHeaders['x-frame-options'], 'DENY', path);
+    assert.equal(ctx.responseHeaders['referrer-policy'], 'no-referrer', path);
   }
 });
 
-test('marks /api/* responses as no-store and tightens strapi::security CSP directives', async () => {
+test('marks /api/* responses as no-store', async () => {
   const apiCtx = mockCtx('/api/posts');
   await guard(apiCtx, async () => {});
   assert.equal(apiCtx.responseHeaders['cache-control'], 'no-store');
-
-  const security = middlewares({ env }).find(
-    (item) => typeof item === 'object' && item.name === 'strapi::security',
-  );
-  assert.ok(
-    security && typeof security === 'object',
-    'strapi::security must be explicitly configured',
-  );
-  const directives = (
-    security.config as {
-      contentSecurityPolicy?: { directives?: Record<string, string | string[] | null> };
-    }
-  ).contentSecurityPolicy?.directives;
-  assert.equal(directives?.['connect-src'], "'self'");
-  assert.equal(directives?.['img-src'], "'self' data: blob:");
-  assert.deepEqual(directives?.['font-src'], ["'self'", 'data:']);
-  assert.deepEqual(directives?.['style-src'], ["'self'", "'unsafe-inline'"]);
 });
 
 test('re-tightens CSP on every /documentation prefix path so Strapi default relaxation never applies', async () => {
@@ -198,10 +187,48 @@ test('re-tightens CSP on every /documentation prefix path so Strapi default rela
   }
 });
 
-test('is registered before strapi::security and strapi::cors so its post-processing runs after them', () => {
-  const names = middlewares({ env }).map((item) => (typeof item === 'string' ? item : item.name));
+test('is registered before strapi::security and strapi::cors and hardens strapi::security', () => {
+  const list = middlewares({ env });
+  const names = list.map((item) => (typeof item === 'string' ? item : item.name));
   const idx = names.indexOf('global::security-response');
   assert.ok(idx >= 0, 'global::security-response must be registered');
   assert.ok(idx < names.indexOf('strapi::security'), names.join(', '));
   assert.ok(idx < names.indexOf('strapi::cors'), names.join(', '));
+
+  const security = list.find(
+    (item) => typeof item === 'object' && item.name === 'strapi::security',
+  );
+  assert.ok(
+    security && typeof security === 'object',
+    'strapi::security must be explicitly hardened',
+  );
+  const cfg = security.config as {
+    contentSecurityPolicy?: unknown;
+    frameguard?: { action?: string };
+    crossOriginOpenerPolicy?: { policy?: string };
+    crossOriginResourcePolicy?: { policy?: string };
+  };
+  assert.equal(cfg.contentSecurityPolicy, false);
+  assert.equal(cfg.frameguard?.action, 'deny');
+  assert.equal(cfg.crossOriginOpenerPolicy?.policy, 'same-origin');
+  assert.equal(cfg.crossOriginResourcePolicy?.policy, 'same-origin');
+});
+
+test('emits a deterministic CMS CSP without wildcard https: connect-src or external Strapi assets', async () => {
+  const ctx = mockCtx('/admin');
+  await guard(ctx, async () => {
+    // Simulate a permissive downstream CSP; security-response must overwrite it.
+    ctx.set(
+      'Content-Security-Policy',
+      "connect-src 'self' https:; img-src 'self' https://market-assets.strapi.io",
+    );
+  });
+  const csp = ctx.responseHeaders['content-security-policy'] ?? '';
+  assert.ok(csp.includes("connect-src 'self';"), csp);
+  assert.ok(!csp.includes('https:'), csp);
+  assert.ok(!csp.includes('market-assets.strapi.io'), csp);
+  assert.ok(csp.includes("frame-ancestors 'none'"), csp);
+
+  const httpsCsp = buildCmsCsp({ publicUrl: 'https://cms.example.org' });
+  assert.ok(httpsCsp.includes('upgrade-insecure-requests'), httpsCsp);
 });
