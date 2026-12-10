@@ -183,11 +183,12 @@ Was die Abhängigkeiten schützt:
 
 - **iOS:** Die nativen Teile der Plugins kommen über Flutters Swift-Package-Manager-Integration
   aus den Pub-Paketen; keines lädt ein entferntes Swift-Paket. Sie folgen also `pubspec.lock`.
-- **Dependabot** (`.github/dependabot.yml`) schlägt wöchentlich Updates für GitHub Actions, die
-  Node-Pakete, die Pub-Pakete und Gradle vor; Minor- und Patch-Updates je Ökosystem gesammelt,
-  Major-Updates einzeln. Sicherheitsupdates schaltet man zusätzlich in den Repository-
-  Einstellungen ein. Node- und Postgres-Images ändert Dependabot nicht: Die Node-Version ist in
-  `.node-version` und `.nvmrc` gepinnt und zieht mit den Image-Digests von Hand nach.
+- **Kein Dependabot:** Das Repository hat bewusst keine `.github/dependabot.yml`; Dependabot-Warnungen
+  und -Sicherheitsupdates sind in den Repository-Einstellungen aus. Abhängigkeiten werden von Hand
+  aktualisiert, jedes Major-Update als eigene, geprüfte Änderung. Bekannte Sicherheitslücken in den
+  gesperrten Versionen meldet das Dependency-Audit der CI für Node, Pub und Android bei jedem Lauf.
+  Die Node-Version ist in `.node-version` und `.nvmrc` gepinnt und zieht mit den Image-Digests von
+  Hand nach.
 
 Zurückgestellte Major-Updates (Stand 08.12.2026). Major-Updates werden nach der Vorgabe des
 Audits nicht nebenbei eingespielt, sondern je als eigene, geprüfte Änderung:
