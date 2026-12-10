@@ -139,6 +139,52 @@ void main() {
       expect(h.messages.first.text, 'bearbeitet');
       expect(h.complete, isTrue);
     });
+
+    test('keeps known history and stops looping when pages carry no advancing cursor', () async {
+      int calls = 0;
+      Future<TalkChatPage> fetch({int? before, int limit = 100}) async {
+        calls++;
+        // Full page of only system updates with no lastGiven/messages.
+        return TalkChatPage(
+          messages: const <TalkMessage>[],
+          updates: <TalkMessage>[_m(1, 'bearbeitet')],
+          entryCount: limit,
+        );
+      }
+
+      final ChatHistory h = await syncChatHistory(
+        fetch,
+        known: <TalkMessage>[_m(1), _m(2)],
+        knownComplete: true,
+      );
+      expect(calls, 1);
+      expect(_ids(h), <int>[1, 2]);
+      expect(h.messages.first.text, 'bearbeitet');
+      expect(h.complete, isTrue);
+    });
+
+    test(
+      'stops looping when a server repeats a non-decreasing cursor',
+      () async {
+        int calls = 0;
+        Future<TalkChatPage> fetch({int? before, int limit = 100}) async {
+          calls++;
+          return TalkChatPage(
+            messages: <TalkMessage>[_m(500)],
+            entryCount: limit,
+            lastGiven: 500,
+          );
+        }
+
+        final ChatHistory h = await syncChatHistory(
+          fetch,
+          known: <TalkMessage>[_m(1)],
+          knownComplete: true,
+        );
+        expect(calls, 2);
+        expect(_ids(h), <int>[500]);
+      },
+    );
   });
 
   group('loadOlderChatHistory', () {

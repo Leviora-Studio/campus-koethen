@@ -99,7 +99,7 @@ TalkCapabilities parseCapabilities(Object? data) {
     chatMaxLength: maxLength != null && maxLength > 0 ? maxLength : 32000,
     canCreate: _bool(conversations['can-create'], fallback: true),
     attachmentsAllowed: _bool(attachments['allowed'], fallback: true),
-    attachmentsFolder: _validFolder(folder) ? folder : '/Talk',
+    attachmentsFolder: isValidTalkAttachmentsFolder(folder) ? folder : '/Talk',
     notificationsAvailable: notifications,
     hasUserStatus: status.hasUserStatus,
     userStatusEmoji: status.userStatusEmoji,
@@ -213,8 +213,8 @@ TalkStatusClear _clearAfter(Map<String, Object?>? raw) {
 
 /// Whether [folder] is the Talk folder or lies below it. The server's
 /// suggestion (a user setting) may point anywhere in the account, but uploads
-/// are only allowed under `/Talk` (AGENTS.md §2) — anything else falls back.
-bool _validFolder(String folder) {
+/// are only allowed under `/Talk` (AGENTS.md §2) — anything else is refused.
+bool isValidTalkAttachmentsFolder(String folder) {
   if (folder != '/Talk' && !folder.startsWith('/Talk/')) return false;
   return folder
       .substring(1)
@@ -270,6 +270,7 @@ TalkRoom? _tryRoom(Object? raw, {required String selfUserId}) {
     lastActivity: lastActivity != null && lastActivity > 0
         ? dateTimeFromUnixSeconds(lastActivity, isUtc: true)
         : null,
+    lastMessageId: lastMessage == null ? null : _int(lastMessage['id']),
     lastMessagePreview: lastMessage == null ? null : _previewOf(lastMessage),
     lastReadMessage: _int(room['lastReadMessage']) ?? 0,
     isFavorite: _bool(room['isFavorite']),

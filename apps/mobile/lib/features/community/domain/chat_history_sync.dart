@@ -28,6 +28,8 @@ class ChatHistory {
     required this.messages,
     required this.complete,
     this.lastCommonRead,
+    this.clearedBefore,
+    this.joinedKnown = false,
   });
 
   /// Ascending by id.
@@ -38,6 +40,12 @@ class ChatHistory {
 
   /// How far everyone has read, where Talk told it.
   final int? lastCommonRead;
+
+  /// Highest `history_cleared` cut-off reported across fetched pages, if any.
+  final int? clearedBefore;
+
+  /// Whether this sync joined onto the caller's [known] history.
+  final bool joinedKnown;
 }
 
 int? _oldestOf(TalkChatPage page) =>
@@ -73,31 +81,48 @@ Future<ChatHistory> syncChatHistory(
       messages: known,
       complete: knownComplete,
       lastCommonRead: read,
+      joinedKnown: true,
     );
   }
   bool reachedStart = first.received < kChatFirstPageSize;
   int? oldest = _oldestOf(first);
   bool overlaps() =>
       newestKnown == null || (oldest != null && oldest <= newestKnown);
-  while (!overlaps() && !reachedStart && pages.length < kChatNewsMaxPages) {
+  while (!overlaps() &&
+      !reachedStart &&
+      oldest != null &&
+      pages.length < kChatNewsMaxPages) {
     final TalkChatPage page = await fetch(
       before: oldest,
       limit: kChatHistoryPageSize,
     );
     pages.add(page);
     reachedStart = page.received < kChatHistoryPageSize;
-    oldest = _oldestOf(page) ?? oldest;
+    final int? next = _oldestOf(page);
+    if (next == null || next >= oldest) break;
+    oldest = next;
   }
-  final bool joined = newestKnown != null && overlaps();
+  // Discard kept history only when a real gap is proven (oldest fetched id is
+  // strictly newer than what we kept) or the chat was explicitly cleared.
+  final bool joined =
+      newestKnown != null &&
+      (overlaps() || (oldest == null && first.clearedBefore == null));
   List<TalkMessage> messages = joined ? known : const <TalkMessage>[];
+  int? clearedBefore;
   // Oldest page first, so the newest copy of a message wins.
   for (final TalkChatPage page in pages.reversed) {
+    final int? pageCut = page.clearedBefore;
+    if (pageCut != null && (clearedBefore == null || pageCut > clearedBefore)) {
+      clearedBefore = pageCut;
+    }
     messages = mergeChatMessages(messages, page);
   }
   return ChatHistory(
     messages: messages,
     complete: reachedStart || (joined && knownComplete),
     lastCommonRead: read,
+    clearedBefore: clearedBefore,
+    joinedKnown: joined,
   );
 }
 

@@ -2,6 +2,7 @@
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
 import 'dart:async';
+import 'dart:io';
 
 import 'package:app_settings/app_settings.dart';
 import 'package:camera/camera.dart';
@@ -72,41 +73,73 @@ class _ChatCameraScreenState extends State<ChatCameraScreen>
   FlashMode _flash = FlashMode.off;
   bool _failed = false;
   bool _taking = false;
+  bool _switching = false;
+  bool _resumed = true;
+  int _generation = 0;
+  Future<void> _serial = Future<void>.value();
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    unawaited(_start());
+    _enqueue((int gen) => _start(gen));
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    unawaited(_controller?.dispose());
+    _resumed = false;
+    ++_generation;
+    final CameraController? old = _controller;
+    _controller = null;
+    if (old != null) {
+      _enqueue((_) => old.dispose());
+    }
     super.dispose();
+  }
+
+  /// Serialises every camera open/close/switch so two controllers never contend
+  /// for the hardware at once.
+  void _enqueue(Future<void> Function(int generation) task) {
+    final int gen = _generation;
+    _serial = _serial
+        .catchError((Object _) {})
+        .then((_) => task(gen))
+        .catchError((Object _) {});
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // The camera is released while the app is in the background and opened
     // again on return, as the platforms expect.
-    final CameraController? controller = _controller;
-    if (state == AppLifecycleState.inactive) {
+    if (state != AppLifecycleState.resumed) {
+      if (!_resumed) return;
+      _resumed = false;
+      ++_generation;
+      final CameraController? old = _controller;
       _controller = null;
+      _switching = false;
       if (mounted) setState(() {});
-      unawaited(controller?.dispose());
-    } else if (state == AppLifecycleState.resumed &&
-        controller == null &&
-        _cameras.isNotEmpty) {
-      unawaited(_open(_cameras[_index]));
+      if (old != null) {
+        _enqueue((_) => old.dispose());
+      }
+      return;
+    }
+    if (_resumed) return;
+    _resumed = true;
+    ++_generation;
+    if (_cameras.isEmpty) {
+      _enqueue((int gen) => _start(gen));
+    } else if (_controller == null) {
+      _enqueue((int gen) => _open(_cameras[_index], gen));
     }
   }
 
-  Future<void> _start() async {
+  Future<void> _start(int gen) async {
+    if (!mounted || !_resumed || gen != _generation) return;
     try {
       final List<CameraDescription> cameras = await widget.cameras();
-      if (!mounted) return;
+      if (!mounted || !_resumed || gen != _generation) return;
       if (cameras.isEmpty) {
         setState(() => _failed = true);
         return;
@@ -116,42 +149,64 @@ class _ChatCameraScreenState extends State<ChatCameraScreen>
       );
       _cameras = cameras;
       _index = back < 0 ? 0 : back;
-      await _open(cameras[_index]);
+      await _open(cameras[_index], gen);
     } catch (_) {
-      if (mounted) setState(() => _failed = true);
+      if (mounted && gen == _generation) setState(() => _failed = true);
     }
   }
 
-  Future<void> _open(CameraDescription camera) async {
+  Future<void> _open(CameraDescription camera, int gen) async {
+    if (!mounted || !_resumed || gen != _generation) return;
+    // Always release the current hardware handle before opening another lens:
+    // CameraX and AVCaptureSession reject or tear down overlapping sessions.
+    final CameraController? old = _controller;
+    if (old != null) {
+      _controller = null;
+      if (mounted) setState(() {});
+      await old.dispose().catchError((Object _) {});
+    }
+    if (!mounted || !_resumed || gen != _generation) return;
     final CameraController controller = CameraController(
       camera,
       ResolutionPreset.high,
       enableAudio: false,
     );
+    final FlashMode desiredFlash =
+        camera.lensDirection == CameraLensDirection.front
+        ? FlashMode.off
+        : _flash;
     try {
       await controller.initialize();
-      await controller.setFlashMode(_flash).catchError((Object _) {});
+      await controller.setFlashMode(desiredFlash).catchError((Object _) {});
     } catch (_) {
-      await controller.dispose();
-      if (mounted) setState(() => _failed = true);
+      await controller.dispose().catchError((Object _) {});
+      if (mounted && gen == _generation) setState(() => _failed = true);
       return;
     }
-    if (!mounted) {
-      await controller.dispose();
+    if (!mounted || !_resumed || gen != _generation) {
+      await controller.dispose().catchError((Object _) {});
       return;
     }
-    final CameraController? old = _controller;
     setState(() {
       _controller = controller;
       _failed = false;
     });
-    await old?.dispose();
   }
 
-  Future<void> _switch() async {
-    if (_cameras.length < 2) return;
+  void _switch() {
+    if (_cameras.length < 2 || _taking || _switching) return;
+    setState(() => _switching = true);
     _index = (_index + 1) % _cameras.length;
-    await _open(_cameras[_index]);
+    ++_generation;
+    _enqueue((int gen) async {
+      try {
+        await _open(_cameras[_index], gen);
+      } finally {
+        if (mounted && gen == _generation) {
+          setState(() => _switching = false);
+        }
+      }
+    });
   }
 
   Future<void> _cycleFlash() async {
@@ -170,14 +225,25 @@ class _ChatCameraScreenState extends State<ChatCameraScreen>
 
   Future<void> _take() async {
     final CameraController? controller = _controller;
-    if (controller == null || _taking) return;
+    if (controller == null || _taking || _switching) return;
     setState(() => _taking = true);
     try {
       final XFile shot = await controller.takePicture();
-      if (mounted) Navigator.of(context).pop(ChatCameraShot(shot));
+      if (mounted) {
+        Navigator.of(context).pop(ChatCameraShot(shot));
+      } else if (shot.path.isNotEmpty) {
+        unawaited(_deleteTempShot(shot.path));
+      }
     } catch (_) {
       if (mounted) setState(() => _taking = false);
     }
+  }
+
+  static Future<void> _deleteTempShot(String path) async {
+    try {
+      final File file = File(path);
+      if (await file.exists()) await file.delete();
+    } catch (_) {}
   }
 
   @override
@@ -198,12 +264,15 @@ class _ChatCameraScreenState extends State<ChatCameraScreen>
 
     final Widget preview;
     if (ready) {
+      final Size? size = controller.value.previewSize;
+      final bool portrait =
+          MediaQuery.orientationOf(context) == Orientation.portrait;
       preview = ClipRect(
         child: FittedBox(
           fit: BoxFit.cover,
           child: SizedBox(
-            width: controller.value.previewSize?.height ?? 1,
-            height: controller.value.previewSize?.width ?? 1,
+            width: (portrait ? size?.height : size?.width) ?? 1,
+            height: (portrait ? size?.width : size?.height) ?? 1,
             child: CameraPreview(controller),
           ),
         ),

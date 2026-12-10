@@ -152,6 +152,7 @@ class _PersonSearch extends ConsumerStatefulWidget {
 class _PersonSearchState extends ConsumerState<_PersonSearch> {
   final TextEditingController _search = TextEditingController();
   Timer? _debounce;
+  int _searchSeq = 0;
   List<TalkUserSuggestion> _results = const <TalkUserSuggestion>[];
   bool _searched = false;
   bool _busy = false;
@@ -166,26 +167,28 @@ class _PersonSearchState extends ConsumerState<_PersonSearch> {
 
   void _onChanged(String value) {
     _debounce?.cancel();
+    final int seq = ++_searchSeq;
     _debounce = Timer(const Duration(milliseconds: 350), () async {
       try {
         final List<TalkUserSuggestion> found = await ref
             .read(communityGroupServiceProvider)
             .searchUsers(value);
-        if (!mounted) return;
+        if (!mounted || seq != _searchSeq) return;
         final String? self = ref
             .read(talkAccountControllerProvider)
             .value
-            ?.userId;
+            ?.userId
+            .toLowerCase();
         setState(() {
           _results = <TalkUserSuggestion>[
             for (final TalkUserSuggestion u in found)
-              if (u.id != self) u,
+              if (u.id.toLowerCase() != self) u,
           ];
           _searched = value.trim().length >= 2;
           _error = null;
         });
       } catch (error) {
-        if (!mounted) return;
+        if (!mounted || seq != _searchSeq) return;
         setState(() => _error = communityFailureMessage(context.l10n, error));
       }
     });

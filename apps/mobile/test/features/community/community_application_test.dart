@@ -10,6 +10,8 @@ import 'package:campus_koethen/core/network/network_providers.dart';
 import 'package:campus_koethen/features/community/application/community_controllers.dart';
 import 'package:campus_koethen/features/community/application/community_providers.dart';
 import 'package:campus_koethen/features/community/application/talk_chat_controller.dart';
+import 'package:campus_koethen/features/community/application/talk_chat_memory.dart';
+import 'package:campus_koethen/features/community/application/talk_message_search.dart';
 import 'package:campus_koethen/features/community/domain/community_directory.dart';
 import 'package:campus_koethen/features/community/domain/community_folders.dart';
 import 'package:campus_koethen/features/community/domain/community_tags.dart';
@@ -1634,6 +1636,163 @@ void main() {
       expect(after.reactions, <String, int>{'🎉': 1});
       sub.close();
     });
+
+    test(
+      'leaving a chat deletes its cached messages and in-memory copy',
+      () async {
+        api.own = <TalkRoom>[demoRoom('demo0001', 'Demo A')];
+        local
+          ..messages['demo0001'] = <TalkMessage>[m(1), m(2)]
+          ..complete['demo0001'] = true
+          ..commonRead['demo0001'] = 2;
+        final ProviderContainer c = container();
+        c.read(talkChatMemoryProvider)['demo0001'] = TalkChatMemo(
+          messages: <TalkMessage>[m(1), m(2)],
+          lastCommonRead: 2,
+          complete: true,
+        );
+        await c.read(talkRoomsControllerProvider.future);
+        await c.read(talkRoomsControllerProvider.notifier).leave('demo0001');
+
+        expect(local.messages['demo0001'], isNull);
+        expect(local.commonRead['demo0001'], isNull);
+        expect(c.read(talkChatMemoryProvider)['demo0001'], isNull);
+      },
+    );
+
+    test(
+      'detects same-second new messages via lastMessageId in background sync',
+      () async {
+        local.messages['demo0001'] = <TalkMessage>[m(1)];
+        local.complete['demo0001'] = true;
+        api
+          ..own = <TalkRoom>[
+            TalkRoom(
+              token: 'demo0001',
+              type: TalkRoomType.group,
+              displayName: 'Demo Gruppe',
+              // Exact same timestamp as m(1), but newer lastMessageId.
+              lastActivity: m(1).timestamp,
+              lastMessageId: 2,
+            ),
+          ]
+          ..chat = <TalkMessage>[m(2), m(1)];
+        final ProviderContainer c = container();
+        await c.read(talkRoomsControllerProvider.future);
+        await pumpEventQueue();
+
+        expect(api.calls, contains('messages:demo0001'));
+        expect(local.messages['demo0001']!.map((TalkMessage x) => x.id), <int>[
+          1,
+          2,
+        ]);
+      },
+    );
+
+    test(
+      'background sync skips a chat currently open in TalkChatController',
+      () async {
+        local.messages['demo0001'] = <TalkMessage>[m(1)];
+        local.complete['demo0001'] = true;
+        api
+          ..own = <TalkRoom>[
+            TalkRoom(
+              token: 'demo0001',
+              type: TalkRoomType.group,
+              displayName: 'Demo Gruppe',
+              lastActivity: DateTime.utc(2026, 12, 2),
+              lastMessageId: 2,
+            ),
+          ]
+          ..chat = <TalkMessage>[m(1)];
+        final ProviderContainer c = container();
+        final ProviderSubscription<AsyncValue<TalkChatState>> sub = c.listen(
+          talkChatControllerProvider('demo0001'),
+          (_, _) {},
+        );
+        await c.read(talkChatControllerProvider('demo0001').future);
+        await pumpEventQueue();
+        api.calls.clear();
+
+        await c.read(talkRoomsControllerProvider.future);
+        await pumpEventQueue();
+
+        expect(api.calls, isNot(contains('messages:demo0001')));
+        sub.close();
+      },
+    );
+
+    test(
+      'TalkSearchIndex ignores stale in-flight reads after invalidation',
+      () async {
+        final Completer<void> gate = Completer<void>();
+        final _SlowReadStore slowStore = _SlowReadStore(gate);
+        slowStore.messages['demo0001'] = <TalkMessage>[
+          TalkMessage(
+            id: 1,
+            actorId: 'demo',
+            authorName: 'Demo',
+            timestamp: DateTime.utc(2026, 12, 1),
+            text: 'Veralteter Treffer',
+          ),
+        ];
+        final TalkSearchIndex index = TalkSearchIndex();
+        final Future<Map<String, List<dynamic>>> pending = index.entries(
+          <String>['demo0001'],
+          memory: const <String, TalkChatMemo>{},
+          store: slowStore,
+        );
+        // Invalidate while the initial cache read is still in flight.
+        index.invalidate('demo0001');
+        slowStore.messages['demo0001'] = <TalkMessage>[
+          TalkMessage(
+            id: 2,
+            actorId: 'demo',
+            authorName: 'Demo',
+            timestamp: DateTime.utc(2026, 12, 2),
+            text: 'Aktueller Treffer',
+          ),
+        ];
+        gate.complete();
+        await pending;
+
+        final Map<String, List<dynamic>> fresh = await index.entries(
+          <String>['demo0001'],
+          memory: const <String, TalkChatMemo>{},
+          store: slowStore,
+        );
+        expect(fresh['demo0001']!.single.id, 2);
+      },
+    );
+
+    test(
+      '_refresh does not resurrect messages removed by history_cleared',
+      () async {
+        api = _ClearedHistoryApi();
+        local.messages['demo0001'] = <TalkMessage>[m(50), m(60), m(75), m(100)];
+        local.complete['demo0001'] = true;
+        final ProviderContainer c = container();
+        final ProviderSubscription<AsyncValue<TalkChatState>> sub = c.listen(
+          talkChatControllerProvider('demo0001'),
+          (_, _) {},
+        );
+        await c.read(talkChatControllerProvider('demo0001').future);
+        await pumpEventQueue();
+
+        final List<int> ids = c
+            .read(talkChatControllerProvider('demo0001'))
+            .requireValue
+            .messages
+            .map((TalkMessage msg) => msg.id)
+            .toList();
+        expect(ids, <int>[76, 100, 101]);
+        expect(
+          local.messages['demo0001']!.map((TalkMessage msg) => msg.id).toList(),
+          <int>[76, 100, 101],
+        );
+        sub.close();
+      },
+    );
   });
 }
 
@@ -1732,5 +1891,67 @@ class _OrderedWritesStore extends InMemoryTalkLocalStore {
     });
     _tail = done;
     return done;
+  }
+}
+
+class _SlowReadStore extends InMemoryTalkLocalStore {
+  _SlowReadStore(this.gate);
+
+  final Completer<void> gate;
+  bool _gated = true;
+
+  @override
+  Future<List<TalkMessage>?> readMessages(String token) async {
+    if (_gated) {
+      _gated = false;
+      final List<TalkMessage>? snapshot = messages[token];
+      await gate.future;
+      return snapshot;
+    }
+    return super.readMessages(token);
+  }
+}
+
+class _ClearedHistoryApi extends FakeTalkApi {
+  @override
+  Future<TalkChatPage> messages(
+    NextcloudCredential c,
+    String token, {
+    int? lastKnownMessageId,
+    bool lookIntoFuture = false,
+    int limit = 100,
+    Future<void>? canceled,
+  }) async {
+    if (lookIntoFuture) {
+      return super.messages(
+        c,
+        token,
+        lastKnownMessageId: lastKnownMessageId,
+        lookIntoFuture: true,
+        limit: limit,
+        canceled: canceled,
+      );
+    }
+    return TalkChatPage(
+      messages: <TalkMessage>[
+        TalkMessage(
+          id: 76,
+          actorId: 'demo',
+          authorName: 'Demo',
+          timestamp: DateTime.utc(2026, 12, 2, 1),
+          text: 'Nach Clear',
+        ),
+        TalkMessage(
+          id: 101,
+          actorId: 'demo',
+          authorName: 'Demo',
+          timestamp: DateTime.utc(2026, 12, 2, 2),
+          text: 'Neueste',
+        ),
+      ],
+      entryCount: 2,
+      clearedBefore: 76,
+      lastGiven: 76,
+    );
   }
 }

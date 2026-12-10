@@ -37,6 +37,10 @@ abstract interface class TalkLocalStore {
     bool? historyComplete,
   });
 
+  /// Removes all cached messages, history metadata and common-read state for
+  /// a chat the account left or deleted.
+  Future<void> deleteMessages(String token);
+
   /// Whether the kept messages reach back to the chat's first message, so
   /// there is nothing older to load from Talk.
   Future<bool> readHistoryComplete(String token);

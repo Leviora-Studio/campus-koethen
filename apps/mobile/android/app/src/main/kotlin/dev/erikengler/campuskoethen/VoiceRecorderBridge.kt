@@ -136,6 +136,8 @@ class VoiceRecorderBridge(messenger: BinaryMessenger, private val activity: Acti
     }
 
     fun dispose() {
+        pendingStart?.error("cancelled", null, null)
+        pendingStart = null
         cancel()
         channel.setMethodCallHandler(null)
     }

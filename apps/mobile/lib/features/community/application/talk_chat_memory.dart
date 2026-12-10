@@ -1,6 +1,8 @@
 // Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
+import 'dart:math' as math;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:meta/meta.dart';
 
@@ -38,6 +40,15 @@ final Provider<Map<String, TalkChatMemo>> talkChatMemoryProvider =
       ref.watch(talkSessionGenerationProvider);
       return <String, TalkChatMemo>{};
     });
+
+/// Tokens of chats currently owned by an open [TalkChatController]. Background
+/// sync skips them so it never races with the live chat controller.
+final Provider<Set<String>> openTalkChatsProvider = Provider<Set<String>>((
+  Ref ref,
+) {
+  ref.watch(talkSessionGenerationProvider);
+  return <String>{};
+});
 
 /// How many of the most recently active chats are also kept in memory.
 /// Every chat is kept up to date on the device; these open without even
@@ -82,11 +93,13 @@ Future<void> keepTalkChatsReady(Ref ref, List<TalkRoom> rooms) async {
       return y.compareTo(x);
     });
   final TalkLocalStore store = ref.read(talkLocalStoreProvider);
+  final Set<String> openChats = ref.read(openTalkChatsProvider);
   final List<(String, TalkChatMemo)> older = <(String, TalkChatMemo)>[];
   for (int i = 0; i < recent.length; i++) {
     if (!current()) return;
     final TalkRoom room = recent[i];
     final String token = room.token;
+    if (openChats.contains(token)) continue;
     final Map<String, TalkChatMemo> memory = ref.read(talkChatMemoryProvider);
     final bool inMemory = i < kTalkChatsKept || memory.containsKey(token);
     TalkChatMemo? known = memory[token];
@@ -97,7 +110,7 @@ Future<void> keepTalkChatsReady(Ref ref, List<TalkRoom> rooms) async {
       );
       final bool complete = await store.readHistoryComplete(token);
       final int? read = await store.readCommonRead(token);
-      if (!current()) return;
+      if (!current() || openChats.contains(token)) continue;
       known = TalkChatMemo(
         messages: cached,
         lastCommonRead: read,
@@ -120,6 +133,7 @@ Future<void> keepTalkChatsReady(Ref ref, List<TalkRoom> rooms) async {
         knownCommonRead: known.lastCommonRead,
       );
       if (!current()) return;
+      if (openChats.contains(token)) continue;
       final TalkChatMemo kept = await _keep(ref, store, token, history, (
         inMemory: inMemory,
       ));
@@ -131,11 +145,19 @@ Future<void> keepTalkChatsReady(Ref ref, List<TalkRoom> rooms) async {
   int pages = kTalkHistoryPagesPerRound;
   for (final (String token, TalkChatMemo known) in older) {
     if (pages <= 0 || !current()) return;
-    if (known.complete ||
+    if (openChats.contains(token) ||
+        known.complete ||
         known.messages.isEmpty ||
         known.messages.length >= kTalkKeptMessagesPerChat) {
       continue;
     }
+    final int remainingCapacity =
+        kTalkKeptMessagesPerChat - known.messages.length;
+    final int allowedPages = math.min(
+      pages,
+      (remainingCapacity / kChatHistoryPageSize).ceil(),
+    );
+    if (allowedPages <= 0) continue;
     int used = 0;
     final ChatPageFetch fetch = talkPageFetch(ref, token);
     try {
@@ -145,10 +167,11 @@ Future<void> keepTalkChatsReady(Ref ref, List<TalkRoom> rooms) async {
           return fetch(before: before, limit: limit);
         },
         known: known.messages,
-        maxPages: pages,
+        maxPages: allowedPages,
         knownCommonRead: known.lastCommonRead,
       );
       if (!current()) return;
+      if (openChats.contains(token)) continue;
       await _keep(ref, store, token, history, (
         inMemory: ref.read(talkChatMemoryProvider).containsKey(token),
       ));
@@ -172,7 +195,7 @@ Future<TalkChatMemo> _keep(
   final Map<String, TalkChatMemo> memory = ref.read(talkChatMemoryProvider);
   final TalkChatMemo? latest = memory[token];
   final int newest = newestMessageId(history.messages) ?? 0;
-  final List<TalkMessage> messages = withoutExpired(
+  List<TalkMessage> messages = withoutExpired(
     mergeChatMessages(
       history.messages,
       TalkChatPage(
@@ -184,10 +207,15 @@ Future<TalkChatMemo> _keep(
     ),
     DateTime.now(),
   );
+  bool complete = history.complete;
+  if (messages.length > kTalkKeptMessagesPerChat) {
+    messages = messages.sublist(messages.length - kTalkKeptMessagesPerChat);
+    complete = false;
+  }
   final TalkChatMemo kept = TalkChatMemo(
     messages: messages,
     lastCommonRead: history.lastCommonRead ?? latest?.lastCommonRead,
-    complete: history.complete,
+    complete: complete,
   );
   if (where.inMemory) memory[token] = kept;
   await store.writeMessages(token, messages, historyComplete: kept.complete);
@@ -198,11 +226,24 @@ Future<TalkChatMemo> _keep(
   return kept;
 }
 
-/// Talk reports activity after the newest message the device has.
+/// Talk reports a newer message id, unread messages, or activity after the
+/// newest message the device has.
 bool _hasNews(TalkRoom room, TalkChatMemo known) {
   final List<TalkMessage> messages = known.messages;
-  // An empty chat Talk has answered for is asked again when it is opened.
-  if (messages.isEmpty) return !known.complete;
+  // An empty chat Talk has answered for is asked again when it is opened,
+  // unless Talk now reports unread or a newest message id.
+  if (messages.isEmpty) {
+    return !known.complete ||
+        room.unreadMessages > 0 ||
+        (room.lastMessageId != null && room.lastMessageId! > 0);
+  }
+  final int? newestId = newestMessageId(messages);
+  if (room.lastMessageId != null &&
+      newestId != null &&
+      room.lastMessageId! > newestId) {
+    return true;
+  }
+  if (room.unreadMessages > 0) return true;
   final DateTime? activity = room.lastActivity;
   if (activity == null) return false;
   final DateTime newest = messages

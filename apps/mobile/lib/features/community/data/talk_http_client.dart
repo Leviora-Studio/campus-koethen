@@ -80,9 +80,7 @@ const List<String> _allowedPathPrefixes = <String>[
 
 /// Paths allowed either exactly or with a `/` subpath boundary.
 const List<String> _allowedSegmentPrefixes = <String>[
-  '/ocs/v2.php/core/autocomplete/get',
   '/ocs/v2.php/apps/notifications/api/v2/notifications',
-  '/ocs/v2.php/apps/files_sharing/api/v1/shares',
 ];
 
 /// Nextcloud `user_status`: the own status and the ready-made messages,
@@ -90,9 +88,12 @@ const List<String> _allowedSegmentPrefixes = <String>[
 const String _userStatus = '/ocs/v2.php/apps/user_status/api/v1';
 const Set<String> _allowedExactPaths = <String>{
   // Exact, not prefixes: `cloud/user` would otherwise also admit
-  // `cloud/users/{anyone}`.
+  // `cloud/users/{anyone}`, and `files_sharing/api/v1/shares/{id}` would
+  // admit modifying or deleting unrelated shares.
   '/ocs/v2.php/cloud/capabilities',
   '/ocs/v2.php/cloud/user',
+  '/ocs/v2.php/core/autocomplete/get',
+  '/ocs/v2.php/apps/files_sharing/api/v1/shares',
   '$_userStatus/user_status',
   '$_userStatus/user_status/status',
   '$_userStatus/user_status/message',
@@ -112,7 +113,11 @@ bool talkAllows(Uri uri, {String? ownUserId}) {
     return false;
   }
   final List<String> segments = uri.pathSegments;
-  if (segments.any((String s) => s == '..' || s == '.')) return false;
+  if (segments.any(
+    (String s) => s == '..' || s == '.' || s.contains('/') || s.contains('\\'),
+  )) {
+    return false;
+  }
   return _allowedExactPaths.contains(uri.path) ||
       _allowedPathPrefixes.any(uri.path.startsWith) ||
       _allowedSegmentPrefixes.any(
@@ -372,6 +377,9 @@ class TalkHttpClient implements TalkApi {
   }
 
   static TalkFailure _mapDio(DioException error) {
+    if (error.error is TlsException) {
+      return const TalkFailure(TalkFailureKind.tlsOrHostRejected);
+    }
     return TalkFailure(switch (error.type) {
       DioExceptionType.cancel => TalkFailureKind.canceled,
       DioExceptionType.connectionTimeout ||
@@ -380,10 +388,8 @@ class TalkHttpClient implements TalkApi {
       DioExceptionType.badCertificate => TalkFailureKind.tlsOrHostRejected,
       DioExceptionType.connectionError => TalkFailureKind.networkUnavailable,
       _ =>
-        error.error is SocketException || error.error is HandshakeException
-            ? (error.error is HandshakeException
-                  ? TalkFailureKind.tlsOrHostRejected
-                  : TalkFailureKind.networkUnavailable)
+        error.error is SocketException
+            ? TalkFailureKind.networkUnavailable
             : TalkFailureKind.unknown,
     });
   }
@@ -992,31 +998,53 @@ class TalkHttpClient implements TalkApi {
     final List<String> terms = userSearchTerms(search);
     if (terms.isEmpty) return const <TalkUserSuggestion>[];
     // The whole text and each word: some address books match one word at a
-    // time, so "Lisa Meier" alone finds nobody stored as "Meier, Lisa".
-    final List<List<TalkUserSuggestion>> pages = await Future.wait(
-      terms.map((String term) async {
-        final r = await _ocs(
-          credential,
-          'GET',
-          _uri('/ocs/v2.php/core/autocomplete/get', <String, Object?>{
-            'search': truncateText(term, 100),
-            'itemType': 'call',
-            'itemId': 'new',
-            'shareTypes[]': <int>[0],
-            // Nextcloud sorts its hits alphabetically and cuts them off
-            // there; asking for more lets the ranking below find the names
-            // that match.
-            'limit': 30,
+    // time, so "Lisa Meier" alone finds nobody stored as "Meier, Lisa". Keep
+    // successful term lookups if another fails transiently, but never hide
+    // authentication/TLS failures or total failure.
+    final List<({List<TalkUserSuggestion>? hits, Object? error})> outcomes =
+        await Future.wait(
+          terms.map((String term) async {
+            try {
+              final r = await _ocs(
+                credential,
+                'GET',
+                _uri('/ocs/v2.php/core/autocomplete/get', <String, Object?>{
+                  'search': truncateText(term, 100),
+                  'itemType': 'call',
+                  'itemId': 'new',
+                  'shareTypes[]': <int>[0],
+                  // Nextcloud sorts its hits alphabetically and cuts them off
+                  // there; asking for more lets the ranking below find the
+                  // names that match.
+                  'limit': 30,
+                }),
+              );
+              return (hits: parseSuggestions(r.data), error: null);
+            } catch (error) {
+              return (hits: null, error: error);
+            }
           }),
         );
-        return parseSuggestions(r.data);
-      }),
-    );
-    final Set<String> seen = <String>{credential.userId};
+    for (final outcome in outcomes) {
+      final Object? error = outcome.error;
+      if (error is TalkFailure &&
+          (error.kind == TalkFailureKind.notConnected ||
+              error.kind == TalkFailureKind.sessionExpired ||
+              error.kind == TalkFailureKind.tlsOrHostRejected)) {
+        throw error;
+      }
+    }
+    final List<List<TalkUserSuggestion>> pages = <List<TalkUserSuggestion>>[
+      for (final outcome in outcomes) ?outcome.hits,
+    ];
+    if (pages.isEmpty) {
+      throw outcomes.first.error!;
+    }
+    final Set<String> seen = <String>{credential.userId.toLowerCase()};
     return rankUserSuggestions(terms.first, <TalkUserSuggestion>[
       for (final List<TalkUserSuggestion> page in pages)
         for (final TalkUserSuggestion s in page)
-          if (seen.add(s.id)) s,
+          if (seen.add(s.id.toLowerCase())) s,
     ]);
   }
 
@@ -1217,6 +1245,9 @@ class TalkHttpClient implements TalkApi {
     bool voiceMessage = false,
   }) async {
     _room(token);
+    if (!isValidTalkAttachmentsFolder(folder)) {
+      throw const TalkFailure(TalkFailureKind.tlsOrHostRejected);
+    }
     final String name = file.filename;
     String? uploaded;
     for (var attempt = 0; attempt < 5 && uploaded == null; attempt++) {

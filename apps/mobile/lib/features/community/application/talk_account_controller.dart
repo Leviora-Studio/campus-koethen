@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/documents/document_share_service.dart';
+import '../../../core/documents/temporary_copies.dart';
 import '../../../core/prefs/key_value_store.dart';
 import '../../../core/prefs/preference_keys.dart';
 import '../../../core/prefs/settings_controller.dart';
@@ -14,6 +15,7 @@ import '../../nextcloud/domain/nextcloud_account.dart';
 import '../../nextcloud/domain/nextcloud_gateway.dart';
 import '../../notifications/application/notification_providers.dart';
 import '../../notifications/domain/notification_category.dart';
+import '../../university_account/application/university_service_connector.dart';
 import '../data/talk_notification_session.dart';
 import '../domain/chat_look.dart';
 import '../domain/talk_failure.dart';
@@ -27,6 +29,7 @@ import 'talk_status_controller.dart';
 /// in the keychain/keystore, logout revokes it and wipes every local datum.
 class TalkAccountController extends AsyncNotifier<NextcloudAccount?> {
   Completer<void>? _cancellation;
+  Future<void>? _connecting;
   Future<void>? _disconnection;
   NextcloudAccount? _before;
   int _generation = 0;
@@ -64,12 +67,21 @@ class TalkAccountController extends AsyncNotifier<NextcloudAccount?> {
     }
   }
 
-  Future<void> connect() async {
+  Future<void> connect() {
     if (_cancellation != null ||
         _disconnection != null ||
         state.value != null) {
-      return;
+      return Future<void>.value();
     }
+    late final Future<void> run;
+    run = _connect().whenComplete(() {
+      if (identical(_connecting, run)) _connecting = null;
+    });
+    _connecting = run;
+    return run;
+  }
+
+  Future<void> _connect() async {
     _readFailed = false;
     final int generation = ++_generation;
     final Completer<void> cancellation = Completer<void>();
@@ -78,50 +90,54 @@ class TalkAccountController extends AsyncNotifier<NextcloudAccount?> {
     state = const AsyncLoading<NextcloudAccount?>();
     bool stale() => generation != _generation || cancellation.isCompleted;
     try {
-      await _wipeLeftovers();
-      if (stale()) return;
-      final NextcloudGateway gateway = ref.read(talkLoginGatewayProvider);
-      final NextcloudLoginStart start = await gateway.startLogin();
-      if (stale()) return;
-      bool opened;
-      try {
-        opened = await ref
-            .read(nextcloudLoginLauncherProvider)
-            .open(start.loginUri);
-      } catch (_) {
-        opened = false;
-      }
-      if (!opened) {
-        throw const TalkFailure(TalkFailureKind.browserLaunchFailed);
-      }
-      final NextcloudCredential credential = await gateway.completeLogin(
-        start,
-        canceled: cancellation.future,
+      await ref.read(universityServiceOperationGateProvider).run<void>(
+        () async {
+          await _wipeLeftovers();
+          if (stale()) return;
+          final NextcloudGateway gateway = ref.read(talkLoginGatewayProvider);
+          final NextcloudLoginStart start = await gateway.startLogin();
+          if (stale()) return;
+          bool opened;
+          try {
+            opened = await ref
+                .read(nextcloudLoginLauncherProvider)
+                .open(start.loginUri);
+          } catch (_) {
+            opened = false;
+          }
+          if (!opened) {
+            throw const TalkFailure(TalkFailureKind.browserLaunchFailed);
+          }
+          final NextcloudCredential credential = await gateway.completeLogin(
+            start,
+            canceled: cancellation.future,
+          );
+          if (stale()) {
+            await _revokeQuietly(credential);
+            return;
+          }
+          try {
+            await ref.read(talkCredentialStoreProvider).write(credential);
+          } catch (_) {
+            await _revokeQuietly(credential);
+            throw const TalkFailure(TalkFailureKind.secureStorageUnavailable);
+          }
+          if (stale()) {
+            await _clearQuietly();
+            await _revokeQuietly(credential);
+            return;
+          }
+          await setTalkNotificationDelivery(true);
+          if (stale()) {
+            await setTalkNotificationDelivery(false);
+            await _clearQuietly();
+            await _revokeQuietly(credential);
+            return;
+          }
+          _advanceSession();
+          state = AsyncData<NextcloudAccount?>(credential.toAccount());
+        },
       );
-      if (stale()) {
-        await _revokeQuietly(credential);
-        return;
-      }
-      try {
-        await ref.read(talkCredentialStoreProvider).write(credential);
-      } catch (_) {
-        await _revokeQuietly(credential);
-        throw const TalkFailure(TalkFailureKind.secureStorageUnavailable);
-      }
-      if (stale()) {
-        await _clearQuietly();
-        await _revokeQuietly(credential);
-        return;
-      }
-      await setTalkNotificationDelivery(true);
-      if (stale()) {
-        await setTalkNotificationDelivery(false);
-        await _clearQuietly();
-        await _revokeQuietly(credential);
-        return;
-      }
-      _advanceSession();
-      state = AsyncData<NextcloudAccount?>(credential.toAccount());
     } catch (error, stackTrace) {
       final TalkFailure failure = talkFailureOf(error);
       if (failure.kind == TalkFailureKind.canceled ||
@@ -148,12 +164,21 @@ class TalkAccountController extends AsyncNotifier<NextcloudAccount?> {
 
   /// Revocation is best effort; the local wipe is mandatory and also runs
   /// when the server cannot be reached.
-  Future<void> disconnect() => _disconnection ??= _disconnect().whenComplete(
-    () => _disconnection = null,
-  );
+  Future<void> disconnect({bool cleanTemporaryCopies = true}) =>
+      _disconnection ??= _disconnect(cleanTemporaryCopies: cleanTemporaryCopies)
+          .whenComplete(() => _disconnection = null);
 
-  Future<void> _disconnect() async {
+  Future<void> _disconnect({required bool cleanTemporaryCopies}) async {
     cancelPendingLogin();
+    state = const AsyncLoading<NextcloudAccount?>();
+    // Wait for any already-running login step (such as a credential write or
+    // notification gate flip) before running the verified wipes below.
+    final Future<void>? pendingConnect = _connecting;
+    if (pendingConnect != null) {
+      try {
+        await pendingConnect;
+      } catch (_) {}
+    }
     state = const AsyncLoading<NextcloudAccount?>();
     await setTalkNotificationDelivery(false);
     final Future<void> notificationCleanup = _removeTalkNotifications();
@@ -203,8 +228,12 @@ class TalkAccountController extends AsyncNotifier<NextcloudAccount?> {
           .catchError((_) {}),
     );
     await notificationCleanup;
-    // A chat file shared from the app left a plaintext copy. Never fails.
+    // Chat files, camera photos and recordings leave plaintext copies in temp
+    // directories. Best effort, never fails.
     unawaited(ref.read(sharedDocumentCopiesCleanerProvider)());
+    if (cleanTemporaryCopies) {
+      unawaited(ref.read(temporaryPlaintextCopiesCleanerProvider)());
+    }
     state = const AsyncData<NextcloudAccount?>(null);
     if (failure != null) throw failure;
   }

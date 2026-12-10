@@ -329,4 +329,55 @@ void main() {
     await store.deleteLocalSections();
     expect(await store.readLocalSections(), isNull);
   });
+
+  test(
+    'deleteMessages removes a single chat history without touching others',
+    () async {
+      final EncryptedTalkCache store = cache();
+      await store.writeMessages('demo1234', <TalkMessage>[
+        for (int i = 1; i <= 300; i++) numbered(i),
+      ], historyComplete: true);
+      await store.writeCommonRead('demo1234', 300);
+      await store.writeMessages('other123', <TalkMessage>[numbered(1)]);
+
+      await store.deleteMessages('demo1234');
+
+      expect(await store.readMessages('demo1234'), isNull);
+      expect(await store.readHistoryComplete('demo1234'), isFalse);
+      expect(await store.readCommonRead('demo1234'), isNull);
+      expect((await store.readMessages('other123'))?.single.id, 1);
+    },
+  );
+
+  test(
+    'clamps an absurd block count in metadata so reads stay bounded',
+    () async {
+      final EncryptedBox shared = box();
+      await shared.write('chatmeta.v2.demo1234', '{"b":999999999,"c":false}');
+      await shared.write(
+        'chat.v2.demo1234.0',
+        '[{"i":7,"ai":"a","an":"A","ts":1767225600000,"x":"ok","k":"comment"}]',
+      );
+      final List<TalkMessage>? read = await cache(shared)
+          .readMessages('demo1234');
+      expect(read?.single.id, 7);
+    },
+  );
+
+  test('serialises overlapping writes for the same chat', () async {
+    final EncryptedTalkCache store = cache();
+    final Future<void> first = store.writeMessages('demo1234', <TalkMessage>[
+      for (int i = 1; i <= 600; i++) numbered(i),
+    ]);
+    final Future<void> second = store.writeMessages('demo1234', <TalkMessage>[
+      for (int i = 590; i <= 600; i++) numbered(i, 'final $i'),
+    ]);
+    await Future.wait(<Future<void>>[first, second]);
+
+    final List<TalkMessage>? read = await store.readMessages('demo1234');
+    expect(read?.map((TalkMessage m) => m.id), <int>[
+      for (int i = 590; i <= 600; i++) i,
+    ]);
+    expect(read?.first.text, 'final 590');
+  });
 }

@@ -7,6 +7,8 @@ import android.os.Handler
 import android.os.Looper
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
+import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 
 /**
  * One in-memory audio player (Moodle audio, chat voice messages). Never uses a
@@ -14,6 +16,9 @@ import io.flutter.plugin.common.MethodChannel
  */
 class MoodleAudioBridge(messenger: BinaryMessenger) {
     private val channel = MethodChannel(messenger, "dev.erikengler.campuskoethen/moodle_audio")
+    private val probeExecutor = Executors.newSingleThreadExecutor()
+    private val main = Handler(Looper.getMainLooper())
+    @Volatile private var disposed = false
     private var player: MediaPlayer? = null
     private var session: String? = null
     private var pending: MethodChannel.Result? = null
@@ -42,31 +47,41 @@ class MoodleAudioBridge(messenger: BinaryMessenger) {
 
     /** The length only, read from memory off the main thread; nothing plays. */
     private fun probe(bytes: ByteArray?, result: MethodChannel.Result) {
+        if (disposed) {
+            result.error("cancelled", "Audio stopped", null); return
+        }
         if (bytes == null || bytes.isEmpty() || bytes.size > 25 * 1024 * 1024) {
             result.error("invalid", "Invalid audio data", null); return
         }
-        val main = Handler(Looper.getMainLooper())
-        Thread {
-            val ms = try {
-                MediaMetadataRetriever().run {
-                    try {
-                        setDataSource(memory(bytes))
-                        extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
-                    } finally { release() }
+        try {
+            probeExecutor.execute {
+                val ms = try {
+                    MediaMetadataRetriever().run {
+                        try {
+                            setDataSource(memory(bytes))
+                            extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
+                        } finally { release() }
+                    }
+                } catch (_: Exception) { null }
+                main.post {
+                    if (disposed) return@post
+                    if (ms != null && ms > 0 && ms <= Int.MAX_VALUE) result.success(ms.toInt())
+                    else result.error("playback", "Audio cannot be played", null)
                 }
-            } catch (_: Exception) { null }
-            main.post {
-                if (ms != null && ms > 0) result.success(ms.toInt())
-                else result.error("playback", "Audio cannot be played", null)
             }
-        }.start()
+        } catch (_: RejectedExecutionException) {
+            result.error("cancelled", "Audio stopped", null)
+        }
     }
 
     private fun memory(bytes: ByteArray) = object : MediaDataSource() {
         override fun getSize(): Long = bytes.size.toLong()
         override fun readAt(position: Long, buffer: ByteArray, offset: Int, size: Int): Int {
+            if (size <= 0) return 0
             if (position < 0 || position >= bytes.size) return -1
-            val count = minOf(size, bytes.size - position.toInt())
+            if (offset < 0 || offset > buffer.size) return -1
+            val count = minOf(size, bytes.size - position.toInt(), buffer.size - offset)
+            if (count <= 0) return 0
             System.arraycopy(bytes, position.toInt(), buffer, offset, count)
             return count
         }
@@ -117,7 +132,12 @@ class MoodleAudioBridge(messenger: BinaryMessenger) {
         session = null
         player?.release()
         player = null
-        if (ended != null) channel.invokeMethod("finished", mapOf("id" to ended))
+        if (ended != null && !disposed) channel.invokeMethod("finished", mapOf("id" to ended))
     }
-    fun dispose() { stop(); channel.setMethodCallHandler(null) }
+    fun dispose() {
+        disposed = true
+        probeExecutor.shutdownNow()
+        stop()
+        channel.setMethodCallHandler(null)
+    }
 }

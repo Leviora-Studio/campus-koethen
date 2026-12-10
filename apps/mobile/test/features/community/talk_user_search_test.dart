@@ -94,5 +94,12 @@ void main() {
       'Demo',
       'Lisa',
     ]);
+    // Punctuation like "Meier, Lisa" is stripped from split words so the
+    // server lookup matches "Meier" instead of literal "Meier,".
+    expect(userSearchTerms('Meier, Lisa'), <String>[
+      'Meier, Lisa',
+      'Meier',
+      'Lisa',
+    ]);
   });
 }

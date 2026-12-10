@@ -3,6 +3,7 @@
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:campus_koethen/features/community/data/talk_http_client.dart';
@@ -147,8 +148,13 @@ void main() {
         'https://cloud.hs-anhalt.de/ocs/v2.php/cloud/capabilitiesx',
         // Prefix boundary: sibling path names without a `/` separator stay closed.
         'https://cloud.hs-anhalt.de/ocs/v2.php/core/autocomplete/getx',
+        'https://cloud.hs-anhalt.de/ocs/v2.php/core/autocomplete/get/extra',
         'https://cloud.hs-anhalt.de/ocs/v2.php/apps/notifications/api/v2/notificationsx',
         'https://cloud.hs-anhalt.de/ocs/v2.php/apps/files_sharing/api/v1/sharesx',
+        'https://cloud.hs-anhalt.de/ocs/v2.php/apps/files_sharing/api/v1/shares/123',
+        // Percent-encoded slash or backslash inside a path segment stays closed.
+        'https://cloud.hs-anhalt.de/ocs/v2.php/apps/spreed/api/v4/room/a%2Fb',
+        'https://cloud.hs-anhalt.de/ocs/v2.php/apps/spreed/api/v4/room/a%5Cb',
       ]) {
         expect(talkAllows(Uri.parse(bad)), isFalse, reason: bad);
       }
@@ -481,6 +487,29 @@ void main() {
       } on TalkFailure catch (failure) {
         expect(failure.kind, TalkFailureKind.networkUnavailable);
         expect('$failure', 'TalkFailure(networkUnavailable)');
+      }
+    });
+
+    test('TLS exceptions wrapped in connectionError or unknown map to tlsOrHostRejected', () async {
+      for (final DioException Function(RequestOptions r) buildError in [
+        (RequestOptions r) => DioException.connectionError(
+          requestOptions: r,
+          reason: 'tls',
+          error: const HandshakeException('cert mismatch'),
+        ),
+        (RequestOptions r) => DioException(
+          requestOptions: r,
+          type: DioExceptionType.unknown,
+          error: const TlsException('certificate expired'),
+        ),
+      ]) {
+        final (TalkHttpClient client, _) = _client(
+          (RequestOptions r) => throw buildError(r),
+        );
+        await expectLater(
+          client.rooms(_credential),
+          throwsA(const TalkFailure(TalkFailureKind.tlsOrHostRejected)),
+        );
       }
     });
   });
@@ -2009,5 +2038,61 @@ void main() {
         expect(rooms.last.peerStatus, isNull);
       },
     );
+
+    test('shareFile refuses any upload folder outside /Talk without contacting the server', () async {
+      final (TalkHttpClient client, _Adapter adapter) = _client(
+        (_) => _Reply(_ocs(<String, Object?>{})),
+      );
+      final TalkUploadFile upload = TalkUploadFile(
+        filename: 'demo.txt',
+        mediaType: 'text/plain',
+        length: 4,
+        openRead: () =>
+            Stream<Uint8List>.value(Uint8List.fromList(<int>[1, 2, 3, 4])),
+      );
+      for (final String bad in <String>[
+        '/Documents',
+        '/Talk/../Secret',
+        'Talk',
+      ]) {
+        await expectLater(
+          client.shareFile(_credential, 'abcd2345', upload, folder: bad),
+          throwsA(const TalkFailure(TalkFailureKind.tlsOrHostRejected)),
+          reason: bad,
+        );
+      }
+      expect(adapter.requests, isEmpty);
+    });
+
+    test('searchUsers keeps partial results when one term fails transiently and excludes self case-insensitively', () async {
+      final (TalkHttpClient client, _Adapter _) = _client((RequestOptions r) {
+        final String? search = r.uri.queryParameters['search'];
+        if (search == 'Lisa Meier') {
+          return _Reply('', status: 503);
+        }
+        return _Reply(
+          _ocs(<Object?>[
+            <String, Object?>{
+              'id': 'DEMO-STUDENT',
+              'label': 'Demo Self',
+              'source': 'users',
+            },
+            <String, Object?>{
+              'id': 'demo-lisa',
+              'label': 'Meier, Lisa',
+              'source': 'users',
+            },
+          ]),
+        );
+      });
+
+      final List<TalkUserSuggestion> results = await client.searchUsers(
+        _credential,
+        'Lisa Meier',
+      );
+      expect(results.map((TalkUserSuggestion s) => s.id), <String>[
+        'demo-lisa',
+      ]);
+    });
   });
 }

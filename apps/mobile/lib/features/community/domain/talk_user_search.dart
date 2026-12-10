@@ -10,6 +10,11 @@ import 'talk_message.dart';
 /// Some address books match one word at a time, so "Lisa Meier" alone finds
 /// nobody stored as "Meier, Lisa". The hits are merged and ranked by
 /// [rankUserSuggestions].
+final RegExp _edgePunctuation = RegExp(
+  r'^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$',
+  unicode: true,
+);
+
 List<String> userSearchTerms(String query) {
   final List<String> words = query
       .trim()
@@ -19,7 +24,11 @@ List<String> userSearchTerms(String query) {
   if (words.isEmpty) return const <String>[];
   final String whole = words.join(' ');
   final List<String> parts =
-      words.where((String w) => w.length >= 2).toSet().toList()
+      words
+          .map((String w) => w.replaceAll(_edgePunctuation, ''))
+          .where((String w) => w.length >= 2)
+          .toSet()
+          .toList()
         ..sort((String a, String b) => b.length.compareTo(a.length));
   return <String>[
     whole,

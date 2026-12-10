@@ -229,8 +229,10 @@ final class BackgroundNotificationRegistrar: NSObject, FlutterPluginRegistrar {
     base.register(factory, withId: id, gestureRecognizersBlockingPolicy: policy)
   }
   func publish(_ value: NSObject) { base.publish(value) }
-  func addApplicationDelegate(_ delegate: FlutterPlugin) { base.addApplicationDelegate(delegate) }
-  func addSceneDelegate(_ delegate: FlutterSceneLifeCycleDelegate) { base.addSceneDelegate(delegate) }
+  // Headless background plugins must never attach to foreground app/scene
+  // delegates or overwrite UNUserNotificationCenter.current().delegate.
+  func addApplicationDelegate(_ delegate: FlutterPlugin) {}
+  func addSceneDelegate(_ delegate: FlutterSceneLifeCycleDelegate) {}
   func lookupKey(forAsset asset: String) -> String { base.lookupKey(forAsset: asset) }
   func lookupKey(forAsset asset: String, fromPackage package: String) -> String {
     base.lookupKey(forAsset: asset, fromPackage: package)

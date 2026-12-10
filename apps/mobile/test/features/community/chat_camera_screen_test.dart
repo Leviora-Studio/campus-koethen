@@ -1,6 +1,8 @@
 // Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
+import 'dart:async';
+
 import 'package:camera/camera.dart';
 import 'package:campus_koethen/features/community/presentation/chat_camera_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -81,4 +83,47 @@ void main() {
 
     expect(popped, <Object?>[null]);
   });
+
+  testWidgets(
+    'resuming after inactive interrupted initial camera discovery retries discovery',
+    (WidgetTester tester) async {
+      final Completer<List<CameraDescription>> first =
+          Completer<List<CameraDescription>>();
+      int calls = 0;
+
+      await pumpScreen(
+        tester,
+        ChatCameraScreen(
+          cameras: () {
+            calls++;
+            if (calls == 1) return first.future;
+            return Future<List<CameraDescription>>.value(
+              const <CameraDescription>[],
+            );
+          },
+        ),
+      );
+      await tester.pump();
+      expect(calls, 1);
+
+      // App becomes inactive while initial `cameras()` is still pending.
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await tester.pump();
+      first.complete(const <CameraDescription>[]);
+      await tester.pump();
+
+      // Resuming must retry discovery instead of leaving the screen blank.
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+
+      expect(calls, 2);
+      expect(
+        find.text(
+          'Die Kamera ist nicht verfügbar. Prüfe den Kamerazugriff in den '
+          'Einstellungen.',
+        ),
+        findsOneWidget,
+      );
+    },
+  );
 }

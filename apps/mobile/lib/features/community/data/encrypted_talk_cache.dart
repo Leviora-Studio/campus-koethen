@@ -1,6 +1,7 @@
 // Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
+import 'dart:async';
 import 'dart:convert';
 
 import '../../../core/cache/encrypted_box.dart';
@@ -37,6 +38,29 @@ class EncryptedTalkCache implements TalkLocalStore {
   /// Messages per stored block. A new message rewrites only the newest
   /// block, not the whole history.
   static const int messagesPerBlock = 250;
+
+  static final int _maxBlocks = (maxCachedMessages / messagesPerBlock).ceil();
+
+  final Map<String, Future<void>> _tokenLocks = <String, Future<void>>{};
+
+  /// Serialises per-token message/meta reads, writes and deletes so concurrent
+  /// updates from background sync and an open chat cannot interleave block
+  /// indices or leave orphaned blocks behind.
+  Future<T> _serialized<T>(String token, Future<T> Function() action) {
+    final Future<void> previous = _tokenLocks[token] ?? Future<void>.value();
+    final Completer<void> done = Completer<void>();
+    final Future<void> next = done.future;
+    _tokenLocks[token] = next;
+    return previous
+        .catchError((Object _) {})
+        .then((_) => action())
+        .whenComplete(() {
+          if (identical(_tokenLocks[token], next)) {
+            _tokenLocks.remove(token);
+          }
+          if (!done.isCompleted) done.complete();
+        });
+  }
 
   static const String _rooms = 'rooms.v1';
   static const String _tags = 'tags.v1';
@@ -127,37 +151,42 @@ class EncryptedTalkCache implements TalkLocalStore {
     if (json is! Map) return null;
     final Object? blocks = json['b'];
     if (blocks is! int || blocks < 0) return null;
-    return (blocks, json['c'] == true);
+    return (blocks > _maxBlocks ? _maxBlocks : blocks, json['c'] == true);
   }
 
   @override
-  Future<List<TalkMessage>?> readMessages(String token) async {
-    if (!isValidTalkToken(token)) return null;
-    final (int, bool)? meta = await _readMeta(token);
-    final List<Object?> raw = <Object?>[];
-    if (meta == null) {
-      final Object? json = await _readJson(_legacyChat(token));
-      if (json is! List) return null;
-      raw.addAll(json);
-    } else {
-      for (int i = 0; i < meta.$1; i++) {
-        final Object? block = await _readJson(_chatBlock(token, i));
-        if (block is List) raw.addAll(block);
+  Future<List<TalkMessage>?> readMessages(String token) {
+    if (!isValidTalkToken(token)) return Future<List<TalkMessage>?>.value();
+    return _serialized(token, () async {
+      final (int, bool)? meta = await _readMeta(token);
+      final List<Object?> raw = <Object?>[];
+      if (meta == null) {
+        final Object? json = await _readJson(_legacyChat(token));
+        if (json is! List) return null;
+        raw.addAll(json);
+      } else {
+        for (int i = 0; i < meta.$1; i++) {
+          final Object? block = await _readJson(_chatBlock(token, i));
+          if (block is List) raw.addAll(block);
+        }
       }
-    }
-    // By id, once each: a write cut short must not show a message twice.
-    final Map<int, TalkMessage> byId = <int, TalkMessage>{
-      for (final Object? entry in raw)
-        if (decodeMessage(entry) case final TalkMessage m) m.id: m,
-    };
-    return byId.values.toList()
-      ..sort((TalkMessage a, TalkMessage b) => a.id.compareTo(b.id));
+      // By id, once each: a write cut short must not show a message twice.
+      final Map<int, TalkMessage> byId = <int, TalkMessage>{
+        for (final Object? entry in raw)
+          if (decodeMessage(entry) case final TalkMessage m) m.id: m,
+      };
+      return byId.values.toList()
+        ..sort((TalkMessage a, TalkMessage b) => a.id.compareTo(b.id));
+    });
   }
 
   @override
-  Future<bool> readHistoryComplete(String token) async {
-    if (!isValidTalkToken(token)) return false;
-    return (await _readMeta(token))?.$2 ?? false;
+  Future<bool> readHistoryComplete(String token) {
+    if (!isValidTalkToken(token)) return Future<bool>.value(false);
+    return _serialized(
+      token,
+      () async => (await _readMeta(token))?.$2 ?? false,
+    );
   }
 
   @override
@@ -165,57 +194,79 @@ class EncryptedTalkCache implements TalkLocalStore {
     String token,
     List<TalkMessage> messages, {
     bool? historyComplete,
-  }) async {
-    if (!isValidTalkToken(token)) return;
-    try {
-      final (int, bool)? before = await _readMeta(token);
-      final bool cut = messages.length > maxCachedMessages;
-      final List<TalkMessage> tail = cut
-          ? messages.sublist(messages.length - maxCachedMessages)
-          : messages;
-      final bool complete = !cut && (historyComplete ?? before?.$2 ?? false);
-      final int blocks = (tail.length / messagesPerBlock).ceil();
-      final Map<String, String> changed = <String, String>{};
-      for (int i = 0; i < blocks; i++) {
-        final int end = (i + 1) * messagesPerBlock;
-        final String encoded = jsonEncode(<Object?>[
-          for (final TalkMessage m in tail.sublist(
-            i * messagesPerBlock,
-            end < tail.length ? end : tail.length,
-          ))
-            encodeMessage(m),
-        ]);
-        final String key = _chatBlock(token, i);
-        // Unchanged blocks are not written again: a new message touches
-        // the newest block only.
-        if (await _box.read(key) != encoded) changed[key] = encoded;
+  }) {
+    if (!isValidTalkToken(token)) return Future<void>.value();
+    return _serialized(token, () async {
+      try {
+        final (int, bool)? before = await _readMeta(token);
+        final bool cut = messages.length > maxCachedMessages;
+        final List<TalkMessage> tail = cut
+            ? messages.sublist(messages.length - maxCachedMessages)
+            : messages;
+        final bool complete = !cut && (historyComplete ?? before?.$2 ?? false);
+        final int blocks = (tail.length / messagesPerBlock).ceil();
+        final Map<String, String> changed = <String, String>{};
+        for (int i = 0; i < blocks; i++) {
+          final int end = (i + 1) * messagesPerBlock;
+          final String encoded = jsonEncode(<Object?>[
+            for (final TalkMessage m in tail.sublist(
+              i * messagesPerBlock,
+              end < tail.length ? end : tail.length,
+            ))
+              encodeMessage(m),
+          ]);
+          final String key = _chatBlock(token, i);
+          // Unchanged blocks are not written again: a new message touches
+          // the newest block only.
+          if (await _box.read(key) != encoded) changed[key] = encoded;
+        }
+        // The blocks and the note on how many there are in one write.
+        changed[_chatMeta(token)] = jsonEncode(<String, Object?>{
+          'b': blocks,
+          'c': complete,
+        });
+        await _box.writeAll(changed);
+        for (int i = blocks; i < (before?.$1 ?? 0); i++) {
+          await _box.delete(_chatBlock(token, i));
+        }
+        if (before == null) await _box.delete(_legacyChat(token));
+      } catch (_) {
+        // A cache that cannot store is an unavailable optimisation.
       }
-      // The blocks and the note on how many there are in one write.
-      changed[_chatMeta(token)] = jsonEncode(<String, Object?>{
-        'b': blocks,
-        'c': complete,
-      });
-      await _box.writeAll(changed);
-      for (int i = blocks; i < (before?.$1 ?? 0); i++) {
-        await _box.delete(_chatBlock(token, i));
-      }
-      if (before == null) await _box.delete(_legacyChat(token));
-    } catch (_) {
-      // A cache that cannot store is an unavailable optimisation.
-    }
+    });
   }
 
   @override
-  Future<int?> readCommonRead(String token) async {
-    if (!isValidTalkToken(token)) return null;
-    final Object? json = await _readJson(_commonRead(token));
-    return json is int ? json : null;
+  Future<void> deleteMessages(String token) {
+    if (!isValidTalkToken(token)) return Future<void>.value();
+    return _serialized(token, () async {
+      try {
+        final (int, bool)? before = await _readMeta(token);
+        await _box.delete(_chatMeta(token));
+        for (int i = 0; i < (before?.$1 ?? 0); i++) {
+          await _box.delete(_chatBlock(token, i));
+        }
+        await _box.delete(_legacyChat(token));
+        await _box.delete(_commonRead(token));
+      } catch (_) {
+        // Best effort: the room is already gone from the account.
+      }
+    });
+  }
+
+  @override
+  Future<int?> readCommonRead(String token) {
+    if (!isValidTalkToken(token)) return Future<int?>.value();
+    return _serialized(token, () async {
+      final Object? json = await _readJson(_commonRead(token));
+      return json is int ? json : null;
+    });
   }
 
   @override
   Future<void> writeCommonRead(String token, int messageId) {
     if (!isValidTalkToken(token)) return Future<void>.value();
-    return _writeJson(_commonRead(token), messageId);
+    return _serialized(token, () => _writeJson(_commonRead(token), messageId));
   }
 
   /// Deletes everything and keeps this instance closed afterwards: a request

@@ -30,6 +30,7 @@ import '../domain/talk_room.dart';
 import '../domain/talk_tags.dart';
 import 'community_providers.dart';
 import 'talk_chat_memory.dart';
+import 'talk_message_search.dart';
 
 /// What the instance supports; checked before any feature is offered.
 final FutureProvider<TalkCapabilities> talkCapabilitiesProvider =
@@ -321,6 +322,9 @@ class TalkRoomsController extends AsyncNotifier<TalkRoomsState> {
 
   Future<void> _forget(String token) async {
     ref.invalidate(communityDirectoryProvider);
+    ref.read(talkChatMemoryProvider).remove(token);
+    ref.read(talkSearchIndexProvider).invalidate(token);
+    await ref.read(talkLocalStoreProvider).deleteMessages(token);
     final TalkRoomsState? current = state.value;
     if (current == null) {
       // As in [startDirectChat]: an empty list would replace the cache.

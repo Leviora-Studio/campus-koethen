@@ -6,6 +6,7 @@ import 'dart:typed_data';
 
 import 'package:campus_koethen/core/background/background_refresh.dart';
 import 'package:campus_koethen/core/documents/document_share_service.dart';
+import 'package:campus_koethen/core/documents/temporary_copies.dart';
 import 'package:campus_koethen/core/prefs/key_value_store.dart';
 import 'package:campus_koethen/core/prefs/preference_keys.dart';
 import 'package:campus_koethen/core/prefs/settings_controller.dart';
@@ -54,9 +55,11 @@ void main() {
   late _Launcher launcher;
   late FakeNotificationGateway notifications;
   late int shareCleanups;
+  late int tempCleanups;
 
   setUp(() {
     shareCleanups = 0;
+    tempCleanups = 0;
     notifications = FakeNotificationGateway();
     talkStore = InMemoryNextcloudCredentialStore();
     filesStore = InMemoryNextcloudCredentialStore();
@@ -78,6 +81,9 @@ void main() {
         notificationGatewayProvider.overrideWithValue(notifications),
         sharedDocumentCopiesCleanerProvider.overrideWithValue(
           () async => shareCleanups++,
+        ),
+        temporaryPlaintextCopiesCleanerProvider.overrideWithValue(
+          () async => tempCleanups++,
         ),
       ],
     );
@@ -265,6 +271,7 @@ void main() {
       throwsA(isA<TalkFailure>()),
     );
     expect(shareCleanups, 1);
+    expect(tempCleanups, 1);
   });
 
   test('a photo wipe that cannot confirm is reported', () async {
@@ -438,4 +445,59 @@ void main() {
     expect(c.read(chatAppearanceProvider).look.wallpaper, const NoWallpaper());
     expect(wallpaperFiles.saved, isEmpty);
   });
+
+  test(
+    'disconnect waits for an in-flight connect credential write and wipes it',
+    () async {
+      final _GatedTalkCredentialStore gatedStore = _GatedTalkCredentialStore();
+      talkStore = gatedStore;
+      final ProviderContainer c = container();
+      await c.read(talkAccountControllerProvider.future);
+
+      gatedStore.gateNextWrite = true;
+      final Future<void> connecting = c
+          .read(talkAccountControllerProvider.notifier)
+          .connect();
+      await gatedStore.writeStarted.future;
+
+      var disconnectFinished = false;
+      final Future<void> disconnecting = c
+          .read(talkAccountControllerProvider.notifier)
+          .disconnect()
+          .then((_) => disconnectFinished = true);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(
+        disconnectFinished,
+        isFalse,
+        reason:
+            'disconnect must wait for the in-flight connect write to finish',
+      );
+
+      gatedStore.writeGate.complete();
+      await Future.wait(<Future<void>>[connecting, disconnecting]);
+
+      expect(
+        gatedStore.value,
+        isNull,
+        reason: 'credential written mid-disconnect must never survive',
+      );
+      expect(c.read(talkAccountControllerProvider).value, isNull);
+    },
+  );
+}
+
+class _GatedTalkCredentialStore extends InMemoryNextcloudCredentialStore {
+  final Completer<void> writeStarted = Completer<void>();
+  final Completer<void> writeGate = Completer<void>();
+  bool gateNextWrite = false;
+
+  @override
+  Future<void> write(NextcloudCredential credential) async {
+    if (gateNextWrite) {
+      gateNextWrite = false;
+      if (!writeStarted.isCompleted) writeStarted.complete();
+      await writeGate.future;
+    }
+    await super.write(credential);
+  }
 }

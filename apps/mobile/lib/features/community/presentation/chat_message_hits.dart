@@ -195,21 +195,14 @@ class _HitRow extends ConsumerWidget {
     String query,
     AppColors colors,
   ) {
-    final List<String> words = query
-        .toLowerCase()
-        .split(RegExp(r'\s+'))
-        .where((String w) => w.isNotEmpty)
-        .toList();
-    final String lower = snippet.toLowerCase();
-    if (words.isEmpty || lower.length != snippet.length) {
+    final List<(int, int)> ranges = chatSearchMatchRanges(snippet, query);
+    if (ranges.isEmpty) {
       return <InlineSpan>[TextSpan(text: snippet)];
     }
     final List<bool> marked = List<bool>.filled(snippet.length, false);
-    for (final String w in words) {
-      for (int at = lower.indexOf(w); at >= 0; at = lower.indexOf(w, at + 1)) {
-        for (int i = at; i < at + w.length; i++) {
-          marked[i] = true;
-        }
+    for (final (int start, int end) in ranges) {
+      for (int i = start; i < end && i < snippet.length; i++) {
+        marked[i] = true;
       }
     }
     final List<InlineSpan> spans = <InlineSpan>[];

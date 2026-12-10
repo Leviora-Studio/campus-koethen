@@ -10,6 +10,7 @@ TalkMessage _m(
   int id,
   String text, {
   TalkMessageKind kind = TalkMessageKind.comment,
+  DateTime? expiresAt,
 }) => TalkMessage(
   id: id,
   actorId: 'demo',
@@ -17,6 +18,7 @@ TalkMessage _m(
   timestamp: DateTime.utc(2026, 12, 1).add(Duration(hours: id)),
   text: text,
   kind: kind,
+  expiresAt: expiresAt,
 );
 
 void main() {
@@ -69,5 +71,40 @@ void main() {
     expect(snippet, contains('Brunnen'));
     expect(snippet.length, lessThan(long.length));
     expect(chatSearchSnippet('Kurz: Brunnen', 'brunnen'), 'Kurz: Brunnen');
+  });
+
+  test('drops disappearing messages once their expiry time has passed', () {
+    final DateTime expiry = DateTime.utc(2020, 1, 1);
+    final Map<String, List<ChatSearchEntry>> expiring =
+        <String, List<ChatSearchEntry>>{
+          'demoaaa1': chatSearchEntries(<TalkMessage>[
+            _m(10, 'Geheime Nachricht', expiresAt: expiry),
+            _m(11, 'Geheime Zukunft', expiresAt: DateTime.utc(2099, 1, 1)),
+          ]),
+        };
+
+    final List<ChatMessageHit> hits = searchChatMessages(expiring, 'geheime');
+    expect(hits.map((ChatMessageHit h) => h.entry.id), <int>[11]);
+  });
+
+  test('snippets accent-folded matches without splitting surrogate pairs', () {
+    final String long =
+        '${'😀' * 30}Treffen mit Jörg im Gebäude nach der Prüfung.';
+    final String snippet = chatSearchSnippet(long, 'jorg');
+    expect(snippet, startsWith('…'));
+    expect(snippet, contains('Jörg'));
+    // Valid UTF-16: no lone low surrogate right after the leading ellipsis.
+    final int afterEllipsis = snippet.codeUnitAt(1);
+    expect(afterEllipsis < 0xDC00 || afterEllipsis > 0xDFFF, isTrue);
+  });
+
+  test('chatSearchMatchRanges preserves spaces and never matches across word boundaries', () {
+    final String text = 'a b ${'x' * 80} ab';
+    final List<(int, int)> ranges = chatSearchMatchRanges(text, 'ab');
+    expect(ranges, hasLength(1));
+    expect(text.substring(ranges.single.$1, ranges.single.$2), 'ab');
+    expect(ranges.single.$1, greaterThan(80));
+    expect(chatSearchSnippet(text, 'ab'), contains('ab'));
+    expect(chatSearchSnippet(text, 'ab'), startsWith('…'));
   });
 }

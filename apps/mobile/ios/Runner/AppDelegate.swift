@@ -89,18 +89,27 @@ private enum BackupExclusion {
 /// AAC, mono, into a private temporary file that Dart sends or discards.
 private final class VoiceRecorder {
   private var recorder: AVAudioRecorder?
+  private var pendingStart: FlutterResult?
+  private var startToken: UInt64 = 0
   private var deactivation: NSObjectProtocol?
+  private var background: NSObjectProtocol?
 
   init() {
     // Nothing is recorded in the background: leaving the foreground cancels
     // and deletes any active recording immediately, matching MainActivity.onPause.
+    // A pending permission prompt triggers willDeactivateNotification while the
+    // system alert is visible, so only backgrounding aborts pendingStart.
     deactivation = NotificationCenter.default.addObserver(
       forName: UIScene.willDeactivateNotification, object: nil, queue: .main
+    ) { [weak self] _ in self?.stopActiveRecording() }
+    background = NotificationCenter.default.addObserver(
+      forName: UIScene.didEnterBackgroundNotification, object: nil, queue: .main
     ) { [weak self] _ in self?.cancel() }
   }
 
   deinit {
     if let deactivation { NotificationCenter.default.removeObserver(deactivation) }
+    if let background { NotificationCenter.default.removeObserver(background) }
   }
 
   func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
@@ -113,14 +122,21 @@ private final class VoiceRecorder {
   }
 
   private func start(_ result: @escaping FlutterResult) {
-    guard recorder == nil else {
+    guard recorder == nil && pendingStart == nil else {
       result(FlutterError(code: "busy", message: nil, details: nil)); return
     }
+    pendingStart = result
+    startToken &+= 1
+    let token = startToken
     let begin: (Bool) -> Void = { [weak self] granted in
       DispatchQueue.main.async {
-        guard let self = self else { return }
-        guard granted else { result(FlutterError(code: "denied", message: nil, details: nil)); return }
-        self.begin(result)
+        guard let self = self, self.startToken == token, let reply = self.pendingStart else { return }
+        self.pendingStart = nil
+        guard granted else { reply(FlutterError(code: "denied", message: nil, details: nil)); return }
+        guard UIApplication.shared.applicationState != .background && self.recorder == nil else {
+          reply(FlutterError(code: "cancelled", message: nil, details: nil)); return
+        }
+        self.begin(reply)
       }
     }
     if #available(iOS 17.0, *) {
@@ -166,6 +182,15 @@ private final class VoiceRecorder {
   }
 
   func cancel() {
+    startToken &+= 1
+    if let reply = pendingStart {
+      pendingStart = nil
+      reply(FlutterError(code: "cancelled", message: nil, details: nil))
+    }
+    stopActiveRecording()
+  }
+
+  private func stopActiveRecording() {
     guard let current = recorder else { return }
     current.stop()
     current.deleteRecording()
@@ -263,18 +288,24 @@ private enum PhotoLocation {
     return output as Data
   }
 
+  private static let maxDecodePixels: Int64 = 40_000_000
+
   private static func reencodedCopy(_ source: CGImageSource, type: CFString, count: Int) -> Data? {
     let output = NSMutableData()
     guard let destination = CGImageDestinationCreateWithData(output, type, count, nil) else { return nil }
     for index in 0..<count {
+      let sourceProps = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any]
+      if let width = (sourceProps?[kCGImagePropertyPixelWidth] as? NSNumber)?.int64Value,
+         let height = (sourceProps?[kCGImagePropertyPixelHeight] as? NSNumber)?.int64Value {
+        if width <= 0 || height <= 0 || width > maxDecodePixels / height { return nil }
+      }
       guard let image = CGImageSourceCreateImageAtIndex(source, index, nil) else { return nil }
       var properties: [CFString: Any] = [
         kCGImagePropertyGPSDictionary: kCFNull as Any,
         kCGImageMetadataShouldExcludeGPS: true,
         kCGImageDestinationLossyCompressionQuality: 0.92,
       ]
-      if let sourceProps = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any],
-         let orientation = sourceProps[kCGImagePropertyOrientation] {
+      if let orientation = sourceProps?[kCGImagePropertyOrientation] {
         properties[kCGImagePropertyOrientation] = orientation
       }
       CGImageDestinationAddImage(destination, image, properties as CFDictionary)
@@ -431,26 +462,33 @@ private final class CanteenCardReader: NSObject, NFCTagReaderSessionDelegate {
       return
     }
     reader.connect(to: tag) { [weak self] error in
-      guard let self = self, reader === self.session else { return }
-      guard error == nil else {
-        self.finish(reader, error: "readFailed")
-        return
-      }
-      // Select the InterCard purse, then get the value of its public file.
-      let select = self.command(0x5A, data: [0x5F, 0x84, 0x15])
-      card.sendMiFareISO7816Command(select) { data, sw1, sw2, error in
-        guard reader === self.session else { return }
-        guard error == nil, data.isEmpty, sw1 == 0x91, sw2 == 0 else {
+      DispatchQueue.main.async {
+        guard let self = self, reader === self.session else { return }
+        guard error == nil else {
           self.finish(reader, error: "readFailed")
           return
         }
-        let getValue = self.command(0x6C, data: [1])
-        card.sendMiFareISO7816Command(getValue) { data, sw1, sw2, error in
-          guard error == nil, data.count == 4, sw1 == 0x91, sw2 == 0 else {
-            self.finish(reader, error: "readFailed")
-            return
+        // Select the InterCard purse, then get the value of its public file.
+        let select = self.command(0x5A, data: [0x5F, 0x84, 0x15])
+        card.sendMiFareISO7816Command(select) { [weak self] data, sw1, sw2, error in
+          DispatchQueue.main.async {
+            guard let self = self, reader === self.session else { return }
+            guard error == nil, data.isEmpty, sw1 == 0x91, sw2 == 0 else {
+              self.finish(reader, error: "readFailed")
+              return
+            }
+            let getValue = self.command(0x6C, data: [1])
+            card.sendMiFareISO7816Command(getValue) { [weak self] data, sw1, sw2, error in
+              DispatchQueue.main.async {
+                guard let self = self, reader === self.session else { return }
+                guard error == nil, data.count == 4, sw1 == 0x91, sw2 == 0 else {
+                  self.finish(reader, error: "readFailed")
+                  return
+                }
+                self.finish(reader, value: data)
+              }
+            }
           }
-          self.finish(reader, value: data)
         }
       }
     }

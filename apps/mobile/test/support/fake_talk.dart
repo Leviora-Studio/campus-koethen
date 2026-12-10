@@ -124,6 +124,13 @@ class InMemoryTalkLocalStore implements TalkLocalStore {
     if (historyComplete != null) complete[token] = historyComplete;
   }
 
+  @override
+  Future<void> deleteMessages(String token) async {
+    messages.remove(token);
+    complete.remove(token);
+    commonRead.remove(token);
+  }
+
   /// Chats whose kept messages reach back to their first one.
   final Map<String, bool> complete = <String, bool>{};
   @override

@@ -71,6 +71,7 @@ class TalkRoom {
     this.unreadMessages = 0,
     this.unreadMention = false,
     this.lastActivity,
+    this.lastMessageId,
     this.lastMessagePreview,
     this.lastReadMessage = 0,
     this.isFavorite = false,
@@ -100,6 +101,7 @@ class TalkRoom {
   final int unreadMessages;
   final bool unreadMention;
   final DateTime? lastActivity;
+  final int? lastMessageId;
   final String? lastMessagePreview;
   final int lastReadMessage;
   final bool isFavorite;
@@ -156,6 +158,7 @@ class TalkRoom {
     unreadMessages: unreadMessages ?? this.unreadMessages,
     unreadMention: unreadMention ?? this.unreadMention,
     lastActivity: lastActivity,
+    lastMessageId: lastMessageId,
     lastMessagePreview: lastMessagePreview,
     lastReadMessage: lastReadMessage ?? this.lastReadMessage,
     isFavorite: isFavorite ?? this.isFavorite,
@@ -186,6 +189,7 @@ class TalkRoom {
       other.unreadMessages == unreadMessages &&
       other.unreadMention == unreadMention &&
       other.lastActivity == lastActivity &&
+      other.lastMessageId == lastMessageId &&
       other.lastMessagePreview == lastMessagePreview &&
       other.lastReadMessage == lastReadMessage &&
       other.isFavorite == isFavorite &&
@@ -214,6 +218,7 @@ class TalkRoom {
     unreadMessages,
     unreadMention,
     lastActivity,
+    lastMessageId,
     lastMessagePreview,
     lastReadMessage,
     isFavorite,

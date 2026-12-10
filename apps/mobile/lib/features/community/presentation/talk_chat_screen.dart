@@ -89,9 +89,11 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen>
   List<TalkAttachment> _attachments = const <TalkAttachment>[];
   List<TalkUserSuggestion> _suggestions = const <TalkUserSuggestion>[];
   Timer? _mentionDebounce;
+  int _mentionSeq = 0;
 
   /// The microphone is on.
   bool _recording = false;
+  bool _startingRecord = false;
   Duration _recordedFor = Duration.zero;
   Timer? _recordTicker;
 
@@ -138,10 +140,13 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen>
     WidgetsBinding.instance.removeObserver(this);
     _mentionDebounce?.cancel();
     _recordTicker?.cancel();
-    // Leaving the chat ends a recording; nothing is kept or sent.
+    // Leaving the chat ends a recording and drops any unuploaded camera shots.
     final VoiceRecording? recorded = _recorded;
     if (_recording) unawaited(_quietly(ref.read(voiceRecorderProvider).cancel));
     if (recorded != null) unawaited(_quietly(recorded.discard));
+    for (final TalkAttachment attachment in _attachments) {
+      _discardAttachment(attachment);
+    }
     _input.dispose();
     _focus.dispose();
     _scroll.dispose();
@@ -178,18 +183,29 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen>
       } else {
         // Every location comes out before the first upload, so a photo
         // that cannot be cleaned stops the send before anything leaves.
+        final List<TalkAttachment> pending = List<TalkAttachment>.of(
+          _attachments,
+        );
         final List<TalkUploadFile> uploads = <TalkUploadFile>[
-          for (final TalkAttachment a in _attachments) await _upload(a),
+          for (final TalkAttachment a in pending) await _upload(a),
         ];
-        for (final TalkUploadFile upload in uploads) {
-          await _chat.shareFile(upload);
+        for (int i = 0; i < uploads.length; i++) {
+          await _chat.shareFile(uploads[i]);
+          final TalkAttachment sent = pending[i];
+          _discardAttachment(sent);
           if (!mounted) return;
-          setState(() => _attachments = _attachments.sublist(1));
+          setState(
+            () => _attachments = <TalkAttachment>[
+              for (final TalkAttachment a in _attachments)
+                if (!identical(a, sent)) a,
+            ],
+          );
         }
         if (text.trim().isNotEmpty) {
           await _chat.send(text, replyTo: _replyTo?.id, silent: silent);
         }
       }
+      _mentionSeq++;
       _input.clear();
       if (!mounted) return;
       setState(() {
@@ -219,6 +235,7 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen>
   /// Looks up people when the word at the cursor starts with `@`.
   void _onTextChanged(String value) {
     _mentionDebounce?.cancel();
+    final int seq = ++_mentionSeq;
     final String? query = _mentionQuery();
     if (query == null) {
       if (_suggestions.isNotEmpty) {
@@ -231,9 +248,11 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen>
         final List<TalkUserSuggestion> found = await _chat.mentionSuggestions(
           query,
         );
-        if (mounted) setState(() => _suggestions = found.take(5).toList());
+        if (mounted && seq == _mentionSeq) {
+          setState(() => _suggestions = found.take(5).toList());
+        }
       } catch (_) {
-        if (mounted) {
+        if (mounted && seq == _mentionSeq) {
           setState(() => _suggestions = const <TalkUserSuggestion>[]);
         }
       }
@@ -253,6 +272,7 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen>
   }
 
   void _insertMention(TalkUserSuggestion user) {
+    _mentionSeq++;
     final TextEditingValue? next = insertTalkMention(_input.value, user.id);
     if (next != null) _input.value = next;
     setState(() => _suggestions = const <TalkUserSuggestion>[]);
@@ -339,7 +359,17 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen>
       if (mounted) _snack(context.l10n.communityCameraUnavailable);
       return;
     }
-    if (!mounted) return;
+    if (!mounted) {
+      if (result case ChatCameraShot(:final file) when file.path.isNotEmpty) {
+        unawaited(
+          _quietly(() async {
+            final File f = File(file.path);
+            if (await f.exists()) await f.delete();
+          }),
+        );
+      }
+      return;
+    }
     switch (result) {
       case null:
         return;
@@ -360,18 +390,37 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen>
     } catch (_) {
       return;
     }
-    if (picked.isEmpty || !mounted) return;
-    final int room = kMaxChatAttachments - _attachments.length;
+    if (picked.isEmpty) return;
+    if (!mounted) {
+      for (final TalkAttachment a in picked) {
+        _discardAttachment(a);
+      }
+      return;
+    }
+    final int room = math.max(0, kMaxChatAttachments - _attachments.length);
+    for (final TalkAttachment extra in picked.skip(room)) {
+      _discardAttachment(extra);
+    }
     final PhotoLocationTool location = ref.read(photoLocationToolProvider);
     final List<TalkAttachment> checked = <TalkAttachment>[
       for (final TalkAttachment a in picked.take(room))
         await _withLocationInfo(location, a),
     ];
-    if (!mounted) return;
+    if (!mounted) {
+      for (final TalkAttachment a in checked) {
+        _discardAttachment(a);
+      }
+      return;
+    }
+    final int roomNow = math.max(0, kMaxChatAttachments - _attachments.length);
+    final List<TalkAttachment> accepted = checked.take(roomNow).toList();
+    for (final TalkAttachment extra in checked.skip(roomNow)) {
+      _discardAttachment(extra);
+    }
     setState(
-      () => _attachments = <TalkAttachment>[..._attachments, ...checked],
+      () => _attachments = <TalkAttachment>[..._attachments, ...accepted],
     );
-    if (picked.length > room) {
+    if (picked.length > room || checked.length > roomNow) {
       _snack(context.l10n.communityAttachmentLimit(kMaxChatAttachments));
     }
   }
@@ -413,12 +462,7 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen>
     } catch (_) {
       throw _LocationNotRemoved(attachment.file.filename);
     }
-    return TalkUploadFile(
-      filename: attachment.file.filename,
-      mediaType: attachment.file.mediaType,
-      length: bytes.length,
-      openRead: () => Stream<Uint8List>.value(bytes),
-    );
+    return cleanedPhotoUpload(attachment.file, bytes);
   }
 
   static Future<void> _quietly(Future<void> Function() action) async {
@@ -427,10 +471,16 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen>
     } catch (_) {}
   }
 
+  static void _discardAttachment(TalkAttachment attachment) {
+    final Future<void> Function()? discard = attachment.discard;
+    if (discard != null) unawaited(_quietly(discard));
+  }
+
   /// Turns the microphone on. It stays on only while the recording bar is
   /// shown; leaving the chat discards the recording.
   Future<void> _startRecording() async {
-    if (_recording || _recorded != null || _sending) return;
+    if (_startingRecord || _recording || _recorded != null || _sending) return;
+    _startingRecord = true;
     final AppLocalizations l10n = context.l10n;
     final VoiceRecorder recorder = ref.read(voiceRecorderProvider);
     try {
@@ -441,6 +491,8 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen>
     } catch (_) {
       _snack(l10n.communityMicrophoneUnavailable);
       return;
+    } finally {
+      _startingRecord = false;
     }
     if (!mounted) {
       unawaited(_quietly(recorder.cancel));
@@ -527,12 +579,15 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen>
     }
   }
 
-  void _removeAttachment(TalkAttachment attachment) => setState(
-    () => _attachments = <TalkAttachment>[
-      for (final TalkAttachment a in _attachments)
-        if (!identical(a, attachment)) a,
-    ],
-  );
+  void _removeAttachment(TalkAttachment attachment) {
+    _discardAttachment(attachment);
+    setState(
+      () => _attachments = <TalkAttachment>[
+        for (final TalkAttachment a in _attachments)
+          if (!identical(a, attachment)) a,
+      ],
+    );
+  }
 
   Future<void> _open(TalkSharedFile file) async {
     await _guard(() async {
@@ -755,38 +810,88 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen>
   /// Scrolls until the message [id] is built, then centres it; with
   /// [highlight] it is outlined for a moment.
   Future<void> _jumpTo(int id, {bool highlight = true}) async {
+    final TalkChatState? chatState = ref
+        .read(talkChatControllerProvider(widget.token))
+        .value;
     final List<TalkMessage> loaded =
-        ref.read(talkChatControllerProvider(widget.token)).value?.messages ??
-        const <TalkMessage>[];
+        chatState?.messages ?? const <TalkMessage>[];
     if (!loaded.any((TalkMessage m) => m.id == id)) {
       _snack(context.l10n.chatParentNotLoaded);
       return;
     }
-    for (int i = 0; i < 40 && mounted; i++) {
+
+    Future<bool> revealIfBuilt() async {
       final BuildContext? target = _keys[id]?.currentContext;
-      if (target != null && target.mounted) {
-        await Scrollable.ensureVisible(
-          target,
-          alignment: 0.5,
-          duration: const Duration(milliseconds: 250),
-          curve: Curves.easeOut,
-        );
-        if (highlight && mounted) {
-          setState(() => _highlight = id);
-          Timer(const Duration(milliseconds: 1600), () {
-            if (mounted && _highlight == id) setState(() => _highlight = null);
-          });
-        }
-        return;
+      if (target == null || !target.mounted) return false;
+      await Scrollable.ensureVisible(
+        target,
+        alignment: 0.5,
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeOut,
+      );
+      if (highlight && mounted) {
+        setState(() => _highlight = id);
+        Timer(const Duration(milliseconds: 1600), () {
+          if (mounted && _highlight == id) setState(() => _highlight = null);
+        });
       }
+      return true;
+    }
+
+    if (await revealIfBuilt()) return;
+    if (!_scroll.hasClients) return;
+
+    // Estimate the reversed list position proportionally so jumping inside a
+    // long chat reaches old hits in a few frames instead of timing out.
+    final List<ChatItem> items = layoutChat(
+      loaded,
+      lastReadId: chatState?.lastReadAtOpen,
+    );
+    final int chronological = items.indexWhere(
+      (ChatItem item) => item is ChatMessageItem && item.message.id == id,
+    );
+    if (chronological >= 0 && items.length > 1) {
+      final int reversedIndex = items.length - 1 - chronological;
+      final ScrollPosition pos = _scroll.position;
+      if (pos.maxScrollExtent > 0) {
+        final double guess =
+            (pos.maxScrollExtent * reversedIndex / (items.length - 1)).clamp(
+              pos.minScrollExtent,
+              pos.maxScrollExtent,
+            );
+        _scroll.jumpTo(guess);
+        await WidgetsBinding.instance.endOfFrame;
+        if (!mounted || await revealIfBuilt()) return;
+      }
+    }
+
+    for (int i = 0; i < 60 && mounted; i++) {
       if (!_scroll.hasClients) return;
       final ScrollPosition position = _scroll.position;
-      // The list runs from the newest at the bottom: older is further.
-      final double next = (position.pixels + position.viewportDimension * 0.8)
-          .clamp(position.minScrollExtent, position.maxScrollExtent);
+      final List<int> visibleIds = <int>[
+        for (final MapEntry<int, GlobalKey> entry in _keys.entries)
+          if (entry.value.currentContext?.mounted == true) entry.key,
+      ];
+      final int direction;
+      if (visibleIds.isEmpty) {
+        direction = 1;
+      } else {
+        visibleIds.sort();
+        if (id < visibleIds.first) {
+          direction = 1;
+        } else if (id > visibleIds.last) {
+          direction = -1;
+        } else {
+          direction = id < visibleIds[visibleIds.length ~/ 2] ? 1 : -1;
+        }
+      }
+      final double next =
+          (position.pixels + position.viewportDimension * 0.75 * direction)
+              .clamp(position.minScrollExtent, position.maxScrollExtent);
       if (next == position.pixels) return;
       _scroll.jumpTo(next);
       await WidgetsBinding.instance.endOfFrame;
+      if (!mounted || await revealIfBuilt()) return;
     }
   }
 
@@ -1197,7 +1302,20 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen>
         final int? read = readStatus && roomType != TalkRoomType.noteToSelf
             ? state.lastCommonRead
             : null;
+        // Precompute key -> reversed index BEFORE ListView.builder queries
+        // findChildIndexCallback, so arriving messages shift existing bubbles
+        // without unmounting active audio players.
         final Map<GlobalKey, int> indexOf = <GlobalKey, int>{};
+        final Set<int> liveIds = <int>{};
+        for (int i = 0; i < items.length; i++) {
+          final ChatItem item = items[items.length - 1 - i];
+          if (item case ChatMessageItem(:final TalkMessage message)) {
+            liveIds.add(message.id);
+            final GlobalKey key = _keys.putIfAbsent(message.id, GlobalKey.new);
+            indexOf[key] = i;
+          }
+        }
+        _keys.removeWhere((int id, _) => !liveIds.contains(id));
         Widget itemAt(int index) {
           final ChatItem item = items[items.length - 1 - index];
           switch (item) {
@@ -1208,7 +1326,6 @@ class _TalkChatScreenState extends ConsumerState<TalkChatScreen>
             case ChatMessageItem(:final TalkMessage message):
               final TalkMessage m = message;
               final GlobalKey key = _keys.putIfAbsent(m.id, GlobalKey.new);
-              indexOf[key] = index;
               final bool replyable =
                   canPost && m.isComment && m.isReplyable && caps.canReply;
               return KeyedSubtree(

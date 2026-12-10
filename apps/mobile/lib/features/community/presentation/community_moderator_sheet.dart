@@ -42,6 +42,7 @@ class _ModeratorSheet extends ConsumerStatefulWidget {
 class _ModeratorSheetState extends ConsumerState<_ModeratorSheet> {
   final TextEditingController _search = TextEditingController();
   Timer? _debounce;
+  int _searchSeq = 0;
   List<TalkUserSuggestion> _results = const <TalkUserSuggestion>[];
   bool _searched = false;
   bool _busy = false;
@@ -56,19 +57,20 @@ class _ModeratorSheetState extends ConsumerState<_ModeratorSheet> {
 
   void _onChanged(String value) {
     _debounce?.cancel();
+    final int seq = ++_searchSeq;
     _debounce = Timer(const Duration(milliseconds: 350), () async {
       try {
         final List<TalkUserSuggestion> found = await ref
             .read(communityGroupServiceProvider)
             .searchUsers(value);
-        if (!mounted) return;
+        if (!mounted || seq != _searchSeq) return;
         setState(() {
           _results = found;
           _searched = value.trim().length >= 2;
           _error = null;
         });
       } catch (error) {
-        if (!mounted) return;
+        if (!mounted || seq != _searchSeq) return;
         setState(() => _error = communityFailureMessage(context.l10n, error));
       }
     });
