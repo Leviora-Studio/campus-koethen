@@ -1,6 +1,6 @@
 {
   "name": "campus-koethen-app",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "private": true,
   "description": "Campi Anhalt App — an independent, unofficial campus app monorepo (Strapi CMS, NestJS Campus API + worker, Flutter mobile client).",
   "license": "AGPL-3.0-only",
