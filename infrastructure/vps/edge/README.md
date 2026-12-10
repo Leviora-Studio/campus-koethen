@@ -41,8 +41,9 @@ operating assumptions, not measured capacity: a later load test is still
 required before claiming a guaranteed request rate.
 
 Reactions and votes (`PUT /v1/app/post-engagement/…`) are the only writes the
-public API accepts. They have their own per-address bucket (10 r/s, burst 100)
-next to the global API ceiling, so the read budget of a shared NAT cannot be
+public API accepts. They have their own per-address bucket (10 r/s, burst 50,
+delayed after 10) and dedicated global ceiling (50 r/s, burst 100, delayed
+after 20; 20 connections per NAT and 50 globally), so the read budget cannot be
 spent on writes. If a campus NAT reports 429 on votes during a busy poll,
 raise that bucket rather than the read limits.
 
@@ -191,8 +192,8 @@ before a request reaches Node:
 | Media, whole API          | 60 requests/s, burst 600; delayed after first 120             |
 | Documentation, campus NAT | 100 requests/s, burst 500                                     |
 | Documentation, whole API  | 50 requests/s, burst 250; delayed after first 50              |
-| Health probes, source NAT | 20 requests/s, burst 100                                      |
-| Health probes, whole API  | 50 requests/s, burst 200                                      |
+| Health probes, source NAT | 5 requests/s, burst 20                                        |
+| Health probes, whole API  | 15 requests/s, burst 40                                       |
 | General connections       | 3,000 per NAT and 4,000 globally                              |
 | Media connections         | 500 per NAT and 750 globally                                  |
 | Public media cache        | 5 GiB maximum, 7 d inactive; successful responses only (24 h) |
@@ -214,12 +215,13 @@ no anonymous public role. The backend does not use the public CMS domain; it
 connects over the internal Compose network with its server-side read-only
 token.
 
-Nginx accepts at most 30 MiB per request, leaving multipart overhead for the
-CMS limit `UPLOAD_SIZE_LIMIT_BYTES=12582912` (12 MiB, what the API media proxy
-serves). Larger uploads are
-rejected at the edge before they reach Strapi. The CMS ceiling is 100
-requests/s per NAT and 200 requests/s globally, with generous bursts; its
-global simultaneous connection ceiling is 750. App users never access this
+Nginx accepts at most 13 MiB on upload routes (1 MiB everywhere else), leaving
+multipart overhead for the CMS limit `UPLOAD_SIZE_LIMIT_BYTES=12582912`
+(12 MiB, what the API media proxy serves) and streaming uploads without
+buffering unauthenticated bodies on disk. Larger uploads are rejected at the
+edge before they reach Strapi. The CMS ceiling is 100 requests/s per NAT and
+200 requests/s globally, with generous bursts; its global simultaneous
+connection ceiling is 750 (20 on upload routes). App users never access this
 host.
 
 ## Verification

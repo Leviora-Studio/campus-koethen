@@ -134,4 +134,45 @@ describe('deployment profiles', () => {
     expect(text).toMatch(/^\s*DOCS_ENABLED:\s*'\$\{DOCS_ENABLED-true\}'$/m);
     expect(text).not.toMatch(/^\s*DOCS_ENABLED:\s*'\$\{DOCS_ENABLED:-true\}'$/m);
   });
+
+  it.each([
+    'infrastructure/local/compose.yaml',
+    'infrastructure/vps/compose.yaml',
+    'infrastructure/myaioffice-dev/compose.yaml',
+  ])('%s mounts every tmpfs with noexec, nosuid, and nodev', (profile) => {
+    const text = readFileSync(join(repositoryRoot, profile), 'utf8');
+    const tmpfsEntries = [...text.matchAll(/^\s*-\s+(\/[^:\s]+:[^\n]+)$/gm)].map((m) => m[1]!);
+    expect(tmpfsEntries.length).toBeGreaterThan(0);
+    for (const entry of tmpfsEntries) {
+      if (entry.includes(':ro') || entry.includes(':/')) continue;
+      expect(entry).toContain('noexec');
+      expect(entry).toContain('nosuid');
+      expect(entry).toContain('nodev');
+    }
+  });
+
+  it.each([
+    'infrastructure/vps/edge/campus-koethen-api.sturahsa.de.conf',
+    'infrastructure/vps/edge/campus-test-api.erikspace.eu.conf',
+  ])('%s bounds engagement writes with dedicated global rate and connection limits', (profile) => {
+    const text = readFileSync(join(repositoryRoot, profile), 'utf8');
+    expect(text).toContain('limit_req zone=campus_engagement_global ');
+    expect(text).toContain('limit_conn campus_engagement_conn_global ');
+    expect(text).toContain('add_header X-Frame-Options "DENY" always;');
+    expect(text).toContain(
+      "add_header Content-Security-Policy \"default-src 'none'; frame-ancestors 'none'\" always;",
+    );
+  });
+
+  it.each([
+    'infrastructure/vps/edge/koethen-cms.sturahsa.de.conf',
+    'infrastructure/vps/edge/campus-test-cms.erikspace.eu.conf',
+  ])('%s blocks admin webhooks/transfer at the edge and bounds uploads cleanly', (profile) => {
+    const text = readFileSync(join(repositoryRoot, profile), 'utf8');
+    expect(text).toMatch(/location ~\* \^\/admin\/\(webhooks\|transfer\)/);
+    expect(text).toContain('location = /_health');
+    expect(text).toContain('client_max_body_size 13m;');
+    expect(text).toContain('proxy_request_buffering off;');
+    expect(text).toContain('add_header X-Frame-Options "DENY" always;');
+  });
 });

@@ -34,8 +34,8 @@ services:
     mem_limit: 512m
     pids_limit: 200
     tmpfs:
-      - /var/run/postgresql:size=1m
-      - /tmp:size=64m,mode=1777
+      - /var/run/postgresql:size=1m,noexec,nosuid,nodev
+      - /tmp:size=64m,mode=1777,noexec,nosuid,nodev
     environment:
       # Bootstrap superuser — used ONLY by the init scripts. The application
       # roles below are deliberately NOT superusers, so privilege checks apply.
@@ -77,8 +77,8 @@ services:
     mem_limit: 1024m
     pids_limit: 200
     tmpfs:
-      - /tmp:size=256m,mode=1777
-      - /opt/app/.tmp:size=64m,uid=1000,gid=1000,mode=0700
+      - /tmp:size=256m,mode=1777,noexec,nosuid,nodev
+      - /opt/app/.tmp:size=64m,uid=1000,gid=1000,mode=0700,noexec,nosuid,nodev
     depends_on:
       postgres:
         condition: service_healthy
@@ -137,7 +137,7 @@ services:
     mem_limit: 512m
     pids_limit: 200
     tmpfs:
-      - /tmp:size=64m,mode=1777
+      - /tmp:size=64m,mode=1777,noexec,nosuid,nodev
     depends_on:
       postgres:
         condition: service_healthy
@@ -196,7 +196,7 @@ services:
     mem_limit: 512m
     pids_limit: 200
     tmpfs:
-      - /tmp:size=64m,mode=1777
+      - /tmp:size=64m,mode=1777,noexec,nosuid,nodev
     command: ['node', 'dist/worker.js']
     # The worker shares the API image but serves no HTTP, so the image's
     # liveness probe would always fail. Disable it rather than report a
