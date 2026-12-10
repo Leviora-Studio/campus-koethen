@@ -30,6 +30,8 @@ void main() {
         'https:///no-host',
         'https://hs-anhalt.de@evil.example/login',
         'https://user:pass@example.org/',
+        'https://@example.org/',
+        'https://:@example.org/',
       ]) {
         expect(SafeLinkLauncher.isAllowed(bad), isFalse, reason: bad);
       }

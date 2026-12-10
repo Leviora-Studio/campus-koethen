@@ -91,7 +91,7 @@ class MailInlineCss {
     final String? value = this['font-size'];
     if (value == null) return null;
     final double? px = cssPixels(value);
-    if (px != null) return (px / 16).clamp(0.8, 1.6);
+    if (px != null) return px.isFinite ? (px / 16).clamp(0.8, 1.6) : null;
     final double? relative = switch (value) {
       'xx-small' || 'x-small' => 0.8,
       'small' || 'smaller' => 0.875,
@@ -110,7 +110,8 @@ class MailInlineCss {
       ),
       _ => null,
     };
-    return relative?.clamp(0.8, 1.6);
+    if (relative == null || !relative.isFinite) return null;
+    return relative.clamp(0.8, 1.6);
   }
 
   static bool _isZero(String? value) =>

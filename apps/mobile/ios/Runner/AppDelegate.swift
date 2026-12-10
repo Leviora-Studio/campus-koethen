@@ -266,14 +266,22 @@ private enum PhotoLocation {
     return found
   }
 
+  private static let maxInputBytes: Int64 = 25 * 1024 * 1024
+  private static let maxFrameCount = 16
+  private static let maxDecodePixels: Int64 = 40_000_000
+
   /// Same format, GPS removed. First a lossless metadata rewrite; formats it
   /// does not support are re-encoded at high quality without GPS. The result
   /// is checked again, so `nil` means the location could not be removed.
   static func withoutLocation(_ url: URL) -> Data? {
+    if let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize,
+       Int64(size) > maxInputBytes {
+      return nil
+    }
     guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
           let type = CGImageSourceGetType(source) else { return nil }
     let count = CGImageSourceGetCount(source)
-    guard count > 0 else { return nil }
+    guard count > 0, count <= maxFrameCount else { return nil }
     if let data = losslessCopy(source, type: type), isClean(data) { return data }
     if let data = reencodedCopy(source, type: type, count: count), isClean(data) { return data }
     return nil
@@ -288,24 +296,27 @@ private enum PhotoLocation {
     return output as Data
   }
 
-  private static let maxDecodePixels: Int64 = 40_000_000
-
   private static func reencodedCopy(_ source: CGImageSource, type: CFString, count: Int) -> Data? {
     let output = NSMutableData()
     guard let destination = CGImageDestinationCreateWithData(output, type, count, nil) else { return nil }
+    var totalPixels: Int64 = 0
     for index in 0..<count {
-      let sourceProps = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any]
-      if let width = (sourceProps?[kCGImagePropertyPixelWidth] as? NSNumber)?.int64Value,
-         let height = (sourceProps?[kCGImagePropertyPixelHeight] as? NSNumber)?.int64Value {
-        if width <= 0 || height <= 0 || width > maxDecodePixels / height { return nil }
+      guard let sourceProps = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any],
+            let width = (sourceProps[kCGImagePropertyPixelWidth] as? NSNumber)?.int64Value,
+            let height = (sourceProps[kCGImagePropertyPixelHeight] as? NSNumber)?.int64Value,
+            width > 0, height > 0,
+            width <= maxDecodePixels / height else {
+        return nil
       }
+      totalPixels += width * height
+      guard totalPixels <= maxDecodePixels else { return nil }
       guard let image = CGImageSourceCreateImageAtIndex(source, index, nil) else { return nil }
       var properties: [CFString: Any] = [
         kCGImagePropertyGPSDictionary: kCFNull as Any,
         kCGImageMetadataShouldExcludeGPS: true,
         kCGImageDestinationLossyCompressionQuality: 0.92,
       ]
-      if let orientation = sourceProps?[kCGImagePropertyOrientation] {
+      if let orientation = sourceProps[kCGImagePropertyOrientation] {
         properties[kCGImagePropertyOrientation] = orientation
       }
       CGImageDestinationAddImage(destination, image, properties as CFDictionary)

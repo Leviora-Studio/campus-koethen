@@ -1086,6 +1086,68 @@ void main() {
         NextcloudFailureKind.uploadFailed,
       );
     });
+
+    test('a login start response that grows past the JSON limit', () async {
+      final _PacedBody body = _PacedBody(chunks: 64);
+      final _StreamAdapter adapter = _StreamAdapter(
+        (_) => body.response(200, 'application/json'),
+      );
+
+      await expectStopped(
+        body,
+        _gateway(adapter).startLogin(),
+        NextcloudFailureKind.invalidResponse,
+      );
+    });
+
+    test('a login poll response that grows past the JSON limit', () async {
+      final _PacedBody body = _PacedBody(chunks: 64);
+      final _StreamAdapter adapter = _StreamAdapter(
+        (_) => body.response(200, 'application/json'),
+      );
+      final NextcloudLoginStart start = NextcloudLoginStart(
+        loginUri: Uri.parse('https://cloud.hs-anhalt.de/login/v2/flow/id'),
+        pollUri: Uri.parse('https://cloud.hs-anhalt.de/login/v2/poll'),
+        pollToken: 'poll-secret',
+      );
+
+      await expectStopped(
+        body,
+        _gateway(adapter)
+            .completeLogin(start, canceled: Completer<void>().future),
+        NextcloudFailureKind.invalidResponse,
+      );
+    });
+
+    test('a contact share response that grows past the JSON limit', () async {
+      final _PacedBody body = _PacedBody(chunks: 64);
+      final _StreamAdapter adapter = _StreamAdapter(
+        (_) => body.response(200, 'application/json'),
+      );
+
+      await expectStopped(
+        body,
+        _gateway(adapter).shareContactImage(
+          _credential,
+          'contact-card-00000000000000000000000000000000.png',
+          ContactImageExpiry.afterCreation(DateTime(2026, 12, 31)),
+        ),
+        NextcloudFailureKind.invalidResponse,
+      );
+    });
+
+    test('a delete response whose unread error body is huge', () async {
+      final _PacedBody body = _PacedBody(chunks: 64);
+      final _StreamAdapter adapter = _StreamAdapter(
+        (_) => body.response(500, 'text/html'),
+      );
+
+      await expectStopped(
+        body,
+        _gateway(adapter).deleteEntry(_credential, file),
+        NextcloudFailureKind.deleteFailed,
+      );
+    });
   });
 
   test('contact image shares require an exact confirmed expiry and read-only access', () async {

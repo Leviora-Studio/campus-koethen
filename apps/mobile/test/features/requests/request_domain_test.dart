@@ -427,5 +427,22 @@ void main() {
       final CaseStatus status = CaseStatus.fromJson(applicationStatusBody())!;
       expect(status.toString(), isNot(contains('testtoken')));
     });
+
+    test('GremioOrigin refuses empty userinfo, backslashes, controls and oversized URLs', () {
+      final GremioOrigin origin = GremioOrigin.parse(kFakeBaseUrl)!;
+      expect(origin.allows('https://@gremio.example/status/token'), isFalse);
+      expect(origin.allows('https://:@gremio.example/status/token'), isFalse);
+      expect(
+        origin.allows('https://gremio.example\\@evil.example/status/token'),
+        isFalse,
+      );
+      expect(origin.allows('https://gremio.example/status/\r\nfoo'), isFalse);
+      expect(origin.allows('https://gremio.example/status/\u202Efoo'), isFalse);
+      expect(
+        origin.allows('https://gremio.example/status/${'a' * 5000}'),
+        isFalse,
+      );
+      expect(GremioOrigin.parse('https://@gremio.example'), isNull);
+    });
   });
 }

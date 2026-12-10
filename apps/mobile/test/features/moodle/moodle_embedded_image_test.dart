@@ -62,6 +62,7 @@ void main() {
       '<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0 L10 10" stroke="black" stroke-dasharray="0.001"/></svg>',
       '<svg xmlns="http://www.w3.org/2000/svg"><line x2="10" stroke="black" stroke-dasharray="-1"/></svg>',
       '<svg xmlns="http://www.w3.org/2000/svg"><line x2="10" stroke="black" stroke-dashoffset="5"/></svg>',
+      '<svg xmlns="http://www.w3.org/2000/svg">${'<g>' * 5000}${'</g>' * 5000}</svg>',
     ]) {
       expect(isSafeMoodleSvg(svg), isFalse, reason: svg);
     }

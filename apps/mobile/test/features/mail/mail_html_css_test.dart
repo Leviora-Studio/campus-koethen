@@ -52,6 +52,11 @@ void main() {
     expect(_css('font-size:48px').fontScale, 1.6);
     expect(_css('font-size:small').fontScale, 0.875);
     expect(_css('font-size:120%').fontScale, closeTo(1.2, 0.001));
+    expect(_css('font-size:NaN%').fontScale, isNull);
+    expect(_css('font-size:NaNem').fontScale, isNull);
+    expect(_css('font-size:NaNrem').fontScale, isNull);
+    expect(_css('font-size:Infinity%').fontScale, isNull);
+    expect(_css('font-size:-Infinityem').fontScale, isNull);
     expect(fontTagScale('2'), 0.875);
     expect(cssPixels('9pt'), 12);
     expect(cssPixels('50%'), isNull);

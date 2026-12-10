@@ -23,6 +23,40 @@ class GremioOrigin {
   final String host;
   final int port;
 
+  static const int _maxUrlLength = 4096;
+  static final RegExp _unsafeChars = RegExp(
+    r'[\x00-\x1F\x7F-\x9F\u200E\u200F\u061C\u202A-\u202E\u2066-\u2069]',
+  );
+
+  static Uri? _parseStrictHttps(String? raw) {
+    final String trimmed = (raw ?? '').trim();
+    if (trimmed.isEmpty ||
+        trimmed.length > _maxUrlLength ||
+        _unsafeChars.hasMatch(trimmed) ||
+        !trimmed.toLowerCase().startsWith('https://')) {
+      return null;
+    }
+    final String afterScheme = trimmed.substring('https://'.length);
+    final int authorityEnd = afterScheme.indexOf(RegExp(r'[/?#]'));
+    final String authority = authorityEnd < 0
+        ? afterScheme
+        : afterScheme.substring(0, authorityEnd);
+    if (authority.isEmpty ||
+        authority.contains('@') ||
+        authority.contains('\\')) {
+      return null;
+    }
+    final Uri? uri = Uri.tryParse(trimmed);
+    if (uri == null ||
+        !uri.isAbsolute ||
+        uri.scheme != 'https' ||
+        uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty) {
+      return null;
+    }
+    return uri;
+  }
+
   /// Parses the configured base address.
   ///
   /// Returns `null` for anything that is not usable as an origin: empty, not
@@ -31,13 +65,8 @@ class GremioOrigin {
   /// point of this transport is that personal details and a bearer-equivalent
   /// link never travel in the clear.
   static GremioOrigin? parse(String? baseUrl) {
-    final String trimmed = (baseUrl ?? '').trim();
-    if (trimmed.isEmpty) return null;
-    final Uri? uri = Uri.tryParse(trimmed);
-    if (uri == null || !uri.isAbsolute) return null;
-    if (uri.scheme != 'https') return null;
-    if (uri.host.isEmpty) return null;
-    if (uri.userInfo.isNotEmpty) return null;
+    final Uri? uri = _parseStrictHttps(baseUrl);
+    if (uri == null) return null;
     return GremioOrigin._(uri.scheme, uri.host.toLowerCase(), uri.port);
   }
 
@@ -47,12 +76,8 @@ class GremioOrigin {
   /// the URL, a different host, a different port. Nothing about the *path* is
   /// checked here — the server decides what its own paths mean.
   bool allows(String? url) {
-    final String trimmed = (url ?? '').trim();
-    if (trimmed.isEmpty) return false;
-    final Uri? uri = Uri.tryParse(trimmed);
-    if (uri == null || !uri.isAbsolute) return false;
-    if (uri.scheme != 'https') return false;
-    if (uri.userInfo.isNotEmpty) return false;
+    final Uri? uri = _parseStrictHttps(url);
+    if (uri == null) return false;
     if (uri.host.toLowerCase() != host) return false;
     return uri.port == port;
   }

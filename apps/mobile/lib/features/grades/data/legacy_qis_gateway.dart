@@ -153,9 +153,19 @@ class LegacyQisGradesGateway implements GradesGateway {
   /// against [relativeTo] (the page a redirect came from), or against the
   /// portal base. Refuses anything else.
   Uri _validated(String raw, {Uri? relativeTo}) {
-    Uri uri = Uri.parse(raw);
+    if (raw.contains('\\')) {
+      throw const GradeFailure(GradeFailureKind.tlsOrHostRejected);
+    }
+    Uri? uri = Uri.tryParse(raw);
+    if (uri == null) {
+      throw const GradeFailure(GradeFailureKind.tlsOrHostRejected);
+    }
     if (!uri.hasScheme) {
-      uri = (relativeTo ?? Uri.parse(_profile.baseUrl)).resolveUri(uri);
+      try {
+        uri = (relativeTo ?? Uri.parse(_profile.baseUrl)).resolveUri(uri);
+      } on FormatException {
+        throw const GradeFailure(GradeFailureKind.tlsOrHostRejected);
+      }
     }
     if (!_profile.allows(uri)) {
       throw const GradeFailure(GradeFailureKind.tlsOrHostRejected);

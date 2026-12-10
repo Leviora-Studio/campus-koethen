@@ -29,15 +29,15 @@ MimeMessage buildOutgoingMime(
   if (budgetIssue != null) {
     throw model.MailAttachmentLimitException(budgetIssue);
   }
+  final String safeSenderAddress = _validatedAddress(credentials.emailAddress);
+  final String safeDisplayName = headerSafe(credentials.displayName ?? '');
   final MessageBuilder builder = MessageBuilder()
-    ..from = <MailAddress>[
-      MailAddress(credentials.displayName ?? '', credentials.emailAddress),
-    ]
+    ..from = <MailAddress>[MailAddress(safeDisplayName, safeSenderAddress)]
     ..to = message.to
-        .map((String address) => MailAddress('', address))
+        .map((String address) => MailAddress('', _validatedAddress(address)))
         .toList(growable: false)
     ..cc = message.cc
-        .map((String address) => MailAddress('', address))
+        .map((String address) => MailAddress('', _validatedAddress(address)))
         .toList(growable: false)
     ..subject = headerSafe(message.subject);
 
@@ -72,6 +72,16 @@ MimeMessage buildOutgoingMime(
 /// run of control characters becomes one space; nothing else changes.
 String headerSafe(String value) =>
     value.replaceAll(RegExp(r'[\x00-\x1f\x7f]+'), ' ');
+
+final RegExp _controlChars = RegExp(r'[\x00-\x1f\x7f]');
+
+String _validatedAddress(String address) {
+  final String trimmed = address.trim();
+  if (trimmed.isEmpty || _controlChars.hasMatch(trimmed)) {
+    throw const FormatException('Invalid mail address');
+  }
+  return trimmed;
+}
 
 final RegExp _bareMediaTypePattern = RegExp(
   r'^[A-Za-z0-9!#$&^_.+-]+/[A-Za-z0-9!#$&^_.+-]+$',

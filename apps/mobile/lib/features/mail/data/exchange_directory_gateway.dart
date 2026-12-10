@@ -6,6 +6,7 @@ import 'dart:io' show TlsException;
 import 'package:dio/dio.dart';
 import 'package:xml/xml.dart';
 
+import '../../../core/text/bounded_xml.dart';
 import '../domain/hsa_mail_profile.dart';
 import '../domain/mail_cache_store.dart';
 import '../domain/mail_credentials.dart';
@@ -158,7 +159,8 @@ class ExchangeDirectoryGateway implements MailDirectoryGateway {
   );
 
   static List<MailAddressEntry> _parse(String raw, {required int limit}) {
-    if (_doctypeDeclaration.hasMatch(raw)) {
+    if (_doctypeDeclaration.hasMatch(raw) ||
+        !isBoundedXml(raw, maxDepth: 32, maxElements: 10000)) {
       throw const MailFailure(MailFailureKind.protocol);
     }
     final XmlDocument document = XmlDocument.parse(raw);

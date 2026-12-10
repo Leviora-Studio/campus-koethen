@@ -187,4 +187,27 @@ void main() {
       ),
     );
   });
+
+  test('classifies a malformed Location redirect header as hostRejected without throwing FormatException', () async {
+    final FakeHtmlAdapter adapter = FakeHtmlAdapter(
+      (_) => const FakeHtmlResponse.redirect('https://[::1/malformed'),
+    );
+    final HisInOneSession session = HisInOneSession(
+      baseUrl: _baseUrl,
+      allows: _allows,
+      adapter: adapter,
+    );
+    addTearDown(() => session.close('$_baseUrl/qisserver/logout'));
+
+    await expectLater(
+      session.fetchPage('$_baseUrl/qisserver/flow/start'),
+      throwsA(
+        isA<HisInOneSessionFailure>().having(
+          (HisInOneSessionFailure e) => e.kind,
+          'kind',
+          HisInOneSessionFailureKind.hostRejected,
+        ),
+      ),
+    );
+  });
 }

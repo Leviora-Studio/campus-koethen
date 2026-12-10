@@ -383,9 +383,25 @@ class HisInOneSession {
     required bool Function(Uri uri) allowsTarget,
     Uri? relativeTo,
   }) {
-    Uri uri = Uri.parse(raw);
+    if (raw.contains('\\')) {
+      throw const HisInOneSessionFailure(
+        HisInOneSessionFailureKind.hostRejected,
+      );
+    }
+    Uri? uri = Uri.tryParse(raw);
+    if (uri == null) {
+      throw const HisInOneSessionFailure(
+        HisInOneSessionFailureKind.hostRejected,
+      );
+    }
     if (!uri.hasScheme) {
-      uri = (relativeTo ?? Uri.parse(baseUrl)).resolveUri(uri);
+      try {
+        uri = (relativeTo ?? Uri.parse(baseUrl)).resolveUri(uri);
+      } on FormatException {
+        throw const HisInOneSessionFailure(
+          HisInOneSessionFailureKind.hostRejected,
+        );
+      }
     }
     if (!allowsTarget(uri)) {
       throw const HisInOneSessionFailure(

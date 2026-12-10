@@ -128,6 +128,17 @@ class SafeLinkLauncher {
     switch (scheme) {
       case 'https':
         if (uri.host.isEmpty || uri.userInfo.isNotEmpty) return null;
+        if (!trimmed.toLowerCase().startsWith('https://')) return null;
+        final String afterScheme = trimmed.substring('https://'.length);
+        final int authorityEnd = afterScheme.indexOf(RegExp(r'[/?#]'));
+        final String authority = authorityEnd < 0
+            ? afterScheme
+            : afterScheme.substring(0, authorityEnd);
+        if (authority.isEmpty ||
+            authority.contains('@') ||
+            authority.contains('\\')) {
+          return null;
+        }
         final String beforeQueryOrFragment = trimmed
             .split(RegExp(r'[?#]'))
             .first;

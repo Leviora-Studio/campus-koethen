@@ -389,4 +389,23 @@ void main() {
       );
     });
   });
+
+  test(
+    'GremioStatusGateway stops reading an oversized JSON response body',
+    () async {
+      final PacedBody body = PacedBody(chunks: 64);
+      final Dio dio = Dio()
+        ..httpClientAdapter = PacedAdapter(
+          (_) => body.response(200, 'application/json; charset=utf-8'),
+        );
+      final GremioStatusGateway gateway = GremioStatusGateway(
+        dio: dio,
+        baseUrl: kFakeBaseUrl,
+      );
+
+      final StatusResult result = await gateway.fetch(kFakeStatusUrl);
+      expect(result, isA<StatusUnavailable>());
+      expect(await body.stoppedAfterRefusal(), isTrue);
+    },
+  );
 }

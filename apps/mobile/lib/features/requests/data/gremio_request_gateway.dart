@@ -1,10 +1,12 @@
 // Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
 
+import '../../../core/network/bounded_response.dart';
 import '../domain/gremio_origin.dart';
 import '../domain/request_drafts.dart';
 import '../domain/request_gateway.dart';
@@ -71,6 +73,8 @@ class GremioRequestGateway implements RequestGateway {
     );
   }
 
+  static const int maxResponseBytes = 1024 * 1024;
+
   Future<SubmissionResult> _send({
     required String path,
     required Object body,
@@ -79,9 +83,13 @@ class GremioRequestGateway implements RequestGateway {
     SubmissionCancelToken? cancel,
   }) async {
     // Translated at the edge, so nothing above this layer knows about Dio.
-    final CancelToken? token = cancel == null ? null : CancelToken();
-    if (cancel != null && token != null) {
-      cancel.bind(() => token.cancel('cancelled by the user'));
+    final CancelToken token = CancelToken();
+    var userCancelled = false;
+    if (cancel != null) {
+      cancel.bind(() {
+        userCancelled = true;
+        if (!token.isCancelled) token.cancel('cancelled by the user');
+      });
       // A token cancelled before the request went out must not still send —
       // and since nothing went out, there is no case that could exist and
       // nothing to freeze.
@@ -98,6 +106,7 @@ class GremioRequestGateway implements RequestGateway {
           // Enforced on the sensitive request itself as well as on the shared
           // Dio instance, so an injected/test client cannot weaken the rule.
           followRedirects: false,
+          responseType: ResponseType.stream,
           headers: <String, String>{
             'Idempotency-Key': idempotencyKey,
             'Accept': 'application/json',
@@ -110,21 +119,27 @@ class GremioRequestGateway implements RequestGateway {
           validateStatus: (int? status) => status != null && status < 500,
         ),
       );
-      return _readResponse(response);
+      return await _readResponse(response, token);
+    } on ResponseTooLargeException {
+      return const SubmissionOutcomeUnknown('response-too-large');
     } on DioException catch (error) {
+      if (!token.isCancelled) token.cancel('error');
       // A cancelled request is an UNKNOWN outcome, never a clean failure: the
       // bytes may already have reached the endpoint, so the draft has to
       // freeze and a retry has to replay under the same key.
-      if (CancelToken.isCancel(error)) {
+      if (userCancelled || CancelToken.isCancel(error)) {
         return const SubmissionOutcomeUnknown('cancelled');
       }
       return _readTransportError(error);
     }
   }
 
-  SubmissionResult _readResponse(Response<dynamic> response) {
+  Future<SubmissionResult> _readResponse(
+    Response<dynamic> response,
+    CancelToken token,
+  ) async {
     final int status = response.statusCode ?? 0;
-    final dynamic data = response.data;
+    final Object? data = await _decodeBoundedJson(response, token);
     final Map<String, dynamic> json = data is Map<String, dynamic>
         ? data
         : const <String, dynamic>{};
@@ -149,6 +164,34 @@ class GremioRequestGateway implements RequestGateway {
       // failed: we cannot tell whether the case was filed.
       _ => SubmissionOutcomeUnknown('http-$status'),
     };
+  }
+
+  static Future<Object?> _decodeBoundedJson(
+    Response<dynamic> response,
+    CancelToken token,
+  ) async {
+    final Object? raw = response.data;
+    if (raw is! ResponseBody) return raw;
+    final String text = await readBoundedTextResponse(
+      Response<ResponseBody>(
+        data: raw,
+        headers: response.headers,
+        requestOptions: response.requestOptions,
+        isRedirect: response.isRedirect,
+        statusCode: response.statusCode,
+        statusMessage: response.statusMessage,
+        redirects: response.redirects,
+        extra: response.extra,
+      ),
+      token,
+      maxBytes: maxResponseBytes,
+    );
+    if (text.trim().isEmpty) return null;
+    try {
+      return jsonDecode(text);
+    } on FormatException {
+      return null;
+    }
   }
 
   SubmissionResult _readAccepted(

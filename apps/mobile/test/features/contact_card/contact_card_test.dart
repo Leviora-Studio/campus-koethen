@@ -110,6 +110,10 @@ void main() {
       'CKC:1:{"image":"https://cloud.hs-anhalt.de/s/%2F"}',
       'CKC:1:{"image":"https://cloud.hs-anhalt.de/remote.php/dav/files/demo"}',
       'CKC:1:{"name":"${'x' * 2000}"}',
+      'CKC:1:{"email":"a@b.de,victim@evil.example"}',
+      'CKC:1:{"email":"a@b.de;victim@evil.example"}',
+      'CKC:1:{"email":"<a@b.de>"}',
+      'CKC:1:{"email":"a%2Cb@c.de"}',
     ]) {
       expect(() => ContactCard.decode(raw), throwsFormatException, reason: raw);
     }

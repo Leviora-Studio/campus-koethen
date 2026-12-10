@@ -2,6 +2,7 @@
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
 import '../../../core/network/uri_segments.dart';
+import '../../../core/text/bounded_xml.dart';
 import 'moodle_profile.dart';
 
 import 'package:xml/xml.dart';
@@ -19,6 +20,7 @@ bool isSafeMoodleSvg(String source) {
   // comments) stays refused.
   final body = source.replaceFirst(_xmlDeclaration, '');
   if (body.contains('<!') || body.contains('<?')) return false;
+  if (!isBoundedXml(body, maxDepth: 32, maxElements: 5000)) return false;
   try {
     final document = XmlDocument.parse(body);
     final root = document.rootElement;

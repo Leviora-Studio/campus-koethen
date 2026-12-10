@@ -3,6 +3,7 @@
 
 import 'package:campus_koethen/core/cache/content_cache.dart';
 import 'package:campus_koethen/core/network/api_client.dart';
+import 'package:campus_koethen/core/network/api_failure.dart';
 import 'package:campus_koethen/features/canteen/data/canteen_repository.dart';
 import 'package:campus_koethen/features/contacts/data/contacts_repository.dart';
 import 'package:campus_koethen/features/timetable/data/timetable_repository.dart';
@@ -10,6 +11,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/fake_http_adapter.dart';
+import '../../support/paced_body.dart';
 
 void main() {
   test('Campus API reads never follow server-selected redirects', () async {
@@ -126,5 +128,20 @@ void main() {
     expect(adapter.requests[0].path, '/canteens/..%2Fevil%3Fa%3D1/menu');
     expect(adapter.requests[1].path, '/contact-areas/..%2Fevil%23frag');
     expect(adapter.requests[2].path, '/timetable/groups/..%2Fevil%2Fextra');
+  });
+
+  test('refuses oversized streamed API JSON responses instead of buffering unbounded memory', () async {
+    final PacedBody body = PacedBody(chunks: 400);
+    final Dio dio = Dio(BaseOptions(baseUrl: 'http://localhost:3000/v1'))
+      ..httpClientAdapter = PacedAdapter(
+        (_) => body.response(200, 'application/json; charset=utf-8'),
+      );
+    final ApiClient client = ApiClient(dio: dio, allowLoopback: true);
+
+    await expectLater(
+      client.get<Object?>('/posts', parse: (Object? data) => data),
+      throwsA(isA<ApiFailure>()),
+    );
+    expect(await body.stoppedAfterRefusal(), isTrue);
   });
 }

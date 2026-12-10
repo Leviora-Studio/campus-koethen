@@ -21,7 +21,9 @@ enum ContactField {
     if (!_cleanText(value, maxLength)) return false;
     return switch (this) {
       name || study => true,
-      email => RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(value),
+      email => RegExp(
+        r'^[^\s@,;<>%\\/]+@[^\s@,;<>%\\/]+\.[^\s@,;<>%\\/]+$',
+      ).hasMatch(value),
       phone => RegExp(r'^\+?[0-9][0-9 ()/.-]*$').hasMatch(value),
       webex => _isWebexLink(value),
     };

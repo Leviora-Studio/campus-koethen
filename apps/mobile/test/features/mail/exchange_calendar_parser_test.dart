@@ -131,6 +131,14 @@ void main() {
       throwsA(isA<ExchangeCalendarResponseException>()),
     );
   });
+
+  test('rejects deeply nested XML before invoking recursive XML parsing', () {
+    final String deeplyNested = '${'<a>' * 5000}${'</a>' * 5000}';
+    expect(
+      () => parseExchangeCalendarResponse(deeplyNested),
+      throwsA(isA<ExchangeCalendarResponseException>()),
+    );
+  });
 }
 
 const String _successResponse = '''

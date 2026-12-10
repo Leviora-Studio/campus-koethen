@@ -366,4 +366,34 @@ void main() {
       throwsA(isA<MailAttachmentLimitException>()),
     );
   });
+
+  test('sanitizes control characters in displayName and rejects CR/LF in recipient addresses', () {
+    const MailCredentials dirtyCreds = MailCredentials(
+      emailAddress: 'stud@hs-anhalt.de',
+      password: 'irrelevant',
+      displayName: 'Max\r\nBcc: spy@evil.example',
+    );
+    const OutgoingMessage message = OutgoingMessage(
+      to: <String>['target@example.test'],
+      subject: 'Hi',
+      text: 'Body',
+    );
+
+    final MimeMessage mime = buildOutgoingMime(dirtyCreds, message);
+    final String raw = mime.renderMessage();
+    expect(raw, isNot(contains('\r\nBcc: spy@evil.example')));
+    expect(mime.decodeHeaderValue('bcc'), isNull);
+
+    expect(
+      () => buildOutgoingMime(
+        _creds,
+        const OutgoingMessage(
+          to: <String>['target@example.test\r\nBcc: spy@evil.example'],
+          subject: 'Hi',
+          text: 'Body',
+        ),
+      ),
+      throwsFormatException,
+    );
+  });
 }

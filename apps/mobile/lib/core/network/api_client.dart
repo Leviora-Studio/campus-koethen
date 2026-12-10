@@ -1,11 +1,14 @@
 // Campi Anhalt App · AGPL-3.0-only
 // Copyright © 2026 Leviora Studio and Jona Loreen Sommer
 
+import 'dart:convert';
+
 import 'package:dio/dio.dart';
 
 import 'api_config.dart';
 import 'api_failure.dart';
 import 'api_meta.dart';
+import 'bounded_response.dart';
 import 'json.dart';
 
 /// Thin typed wrapper around `dio` for the Campus API.
@@ -55,6 +58,11 @@ class ApiClient {
 
   final Dio _dio;
 
+  /// Hard cap on Campus API JSON envelopes so a misbehaving or compromised
+  /// server cannot force unbounded heap allocation while streaming a response.
+  static const int maxResponseBytes = 16 * 1024 * 1024;
+  static const int _maxErrorResponseBytes = 64 * 1024;
+
   Dio get dio => _dio;
 
   /// Performs a `GET` and parses the envelope.
@@ -76,16 +84,37 @@ class ApiClient {
     }
     if (locale != null) parameters['locale'] = locale;
 
+    final CancelToken cancelToken = CancelToken();
     try {
       final Response<dynamic> response = await _dio.get<dynamic>(
         path,
         queryParameters: parameters,
+        cancelToken: cancelToken,
         // The configured API origin decides the network boundary. A response
         // must not silently replace it with a second host, even though these
         // public reads carry no authentication token.
-        options: Options(followRedirects: false),
+        options: Options(
+          followRedirects: false,
+          responseType: ResponseType.stream,
+          validateStatus: (_) => true,
+        ),
       );
-      final Map<String, dynamic>? body = asJsonMap(response.data);
+      final int? status = response.statusCode;
+      if (status == null || status < 200 || status >= 300) {
+        final Object? decodedError = await _decodeBoundedJson(
+          response,
+          cancelToken,
+          maxBytes: _maxErrorResponseBytes,
+          ignoreErrors: true,
+        );
+        throw _statusToFailure(status, decodedError);
+      }
+      final Object? decoded = await _decodeBoundedJson(
+        response,
+        cancelToken,
+        maxBytes: maxResponseBytes,
+      );
+      final Map<String, dynamic>? body = asJsonMap(decoded);
       if (body == null) {
         throw const ApiFailure(kind: ApiFailureKind.unknown);
       }
@@ -93,35 +122,52 @@ class ApiClient {
         data: parse(body['data']),
         meta: ApiMeta.fromJson(body['meta']),
       );
+    } on ResponseTooLargeException {
+      throw const ApiFailure(kind: ApiFailureKind.unknown);
     } on DioException catch (error) {
       throw _toFailure(error);
     } on ApiFailure {
       rethrow;
     } catch (_) {
+      if (!cancelToken.isCancelled) cancelToken.cancel('refused');
       throw const ApiFailure(kind: ApiFailureKind.unknown);
     }
   }
 
-  static ApiFailure _toFailure(DioException error) {
-    switch (error.type) {
-      case DioExceptionType.connectionTimeout:
-      case DioExceptionType.sendTimeout:
-      case DioExceptionType.receiveTimeout:
-      case DioExceptionType.transformTimeout:
-        return const ApiFailure(kind: ApiFailureKind.timeout);
-      case DioExceptionType.connectionError:
-      case DioExceptionType.cancel:
-        return const ApiFailure(kind: ApiFailureKind.network);
-      case DioExceptionType.badCertificate:
-        return const ApiFailure(kind: ApiFailureKind.network);
-      case DioExceptionType.badResponse:
-      case DioExceptionType.unknown:
-        break;
+  static Future<Object?> _decodeBoundedJson(
+    Response<dynamic> response,
+    CancelToken cancelToken, {
+    required int maxBytes,
+    bool ignoreErrors = false,
+  }) async {
+    final Object? raw = response.data;
+    if (raw is! ResponseBody) return raw;
+    try {
+      final String text = await readBoundedTextResponse(
+        Response<ResponseBody>(
+          data: raw,
+          headers: response.headers,
+          requestOptions: response.requestOptions,
+          isRedirect: response.isRedirect,
+          statusCode: response.statusCode,
+          statusMessage: response.statusMessage,
+          redirects: response.redirects,
+          extra: response.extra,
+        ),
+        cancelToken,
+        maxBytes: maxBytes,
+      );
+      if (text.trim().isEmpty) return null;
+      return jsonDecode(text);
+    } catch (_) {
+      if (ignoreErrors) return null;
+      rethrow;
     }
+  }
 
-    final int? status = error.response?.statusCode;
+  static ApiFailure _statusToFailure(int? status, Object? data) {
     final Map<String, dynamic>? errorBody = asJsonMap(
-      asJsonMap(error.response?.data)?['error'],
+      asJsonMap(data)?['error'],
     );
     final String? code = asString(errorBody?['code']);
 
@@ -161,6 +207,26 @@ class ApiClient {
       code: code,
       statusCode: status,
     );
+  }
+
+  static ApiFailure _toFailure(DioException error) {
+    switch (error.type) {
+      case DioExceptionType.connectionTimeout:
+      case DioExceptionType.sendTimeout:
+      case DioExceptionType.receiveTimeout:
+      case DioExceptionType.transformTimeout:
+        return const ApiFailure(kind: ApiFailureKind.timeout);
+      case DioExceptionType.connectionError:
+      case DioExceptionType.cancel:
+        return const ApiFailure(kind: ApiFailureKind.network);
+      case DioExceptionType.badCertificate:
+        return const ApiFailure(kind: ApiFailureKind.network);
+      case DioExceptionType.badResponse:
+      case DioExceptionType.unknown:
+        break;
+    }
+
+    return _statusToFailure(error.response?.statusCode, error.response?.data);
   }
 }
 

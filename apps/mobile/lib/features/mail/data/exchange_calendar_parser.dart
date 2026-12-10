@@ -3,6 +3,7 @@
 
 import 'package:xml/xml.dart';
 
+import '../../../core/text/bounded_xml.dart';
 import '../domain/exchange_calendar_event.dart';
 
 /// A deliberately content-free parser failure. Raw Exchange XML may contain
@@ -25,7 +26,8 @@ final RegExp _doctypeDeclaration = RegExp(r'<!DOCTYPE', caseSensitive: false);
 
 List<ExchangeCalendarEvent> parseExchangeCalendarResponse(String source) {
   if (source.length > _maxResponseCharacters ||
-      _doctypeDeclaration.hasMatch(source)) {
+      _doctypeDeclaration.hasMatch(source) ||
+      !isBoundedXml(source, maxDepth: 32, maxElements: 100000)) {
     throw const ExchangeCalendarResponseException();
   }
   final XmlDocument document;
