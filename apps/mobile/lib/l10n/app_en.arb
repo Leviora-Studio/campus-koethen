@@ -527,6 +527,7 @@
   "aboutLicenseLabel": "License",
   "aboutLicenseValue": "AGPL-3.0-only",
   "aboutCopyright": "Copyright © 2026 Erik Engler, trading as “Leviora Studio”, and Jona Loreen Sommer",
+  "aboutContributors": "We also thank other contributors:\nLuisa Marlen Eichler – ideation and naming\nJeremy Becker – Nextcloud, the personalised timetable and improvements to the calendar and Moodle",
   "aboutIndependenceTitle": "Independence notice",
   "aboutIndependenceNotice": "Campi Anhalt is not an official Hochschule Anhalt app. The app is distributed through app stores by Erik Engler. The Campus backend and editorial content are operated by the legally independent student body of Hochschule Anhalt. Hochschule Anhalt itself neither develops nor operates the app.",
   "aboutOpenSourceLicenses": "Open source licenses",

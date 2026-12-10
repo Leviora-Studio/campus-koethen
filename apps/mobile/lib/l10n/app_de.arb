@@ -822,6 +822,10 @@
   "@aboutCopyright": {
     "description": "Urheberrechtsvermerk. Wird nicht übersetzt."
   },
+  "aboutContributors": "Wir danken außerdem weiteren Mitwirkenden:\nLuisa Marlen Eichler – Ideenfindung und Namensgebung\nJeremy Becker – Nextcloud, personalisierter Stundenplan sowie Verbesserungen an Kalender und Moodle",
+  "@aboutContributors": {
+    "description": "Dank an weitere Mitwirkende unter dem Urheberrechtsvermerk."
+  },
   "aboutIndependenceTitle": "Unabhängigkeitshinweis",
   "@aboutIndependenceTitle": {},
   "aboutIndependenceNotice": "Campi Anhalt ist keine offizielle App der Hochschule Anhalt. Die App wird von Erik Engler über die App Stores bereitgestellt. Das Campus-Backend und die redaktionellen Inhalte werden von der rechtlich selbstständigen Studierendenschaft der Hochschule Anhalt betrieben. Die Hochschule Anhalt selbst ist weder Entwicklerin noch Betreiberin der App.",

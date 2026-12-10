@@ -110,6 +110,49 @@ void main() {
       'https://github.com/Leviora-Studio/campus-koethen',
     ]);
   });
+
+  testWidgets('the licence section thanks further contributors', (
+    WidgetTester tester,
+  ) async {
+    await pumpScreen(
+      tester,
+      const AboutScreen(),
+      overrides: <Override>[
+        appVersionProvider.overrideWith(
+          (ref) async =>
+              const AppVersionInfo(version: '1.0.0', buildNumber: '1'),
+        ),
+      ],
+    );
+    await tester.pumpAndSettle();
+
+    final Finder thanks = find.textContaining('weiteren Mitwirkenden');
+    await tester.scrollUntilVisible(thanks, 200);
+    final String text = tester.widget<Text>(thanks).data!;
+    expect(
+      text,
+      contains(
+        'Jeremy Becker – Nextcloud, personalisierter Stundenplan sowie '
+        'Verbesserungen an Kalender und Moodle',
+      ),
+    );
+    expect(
+      text,
+      contains('Luisa Marlen Eichler – Ideenfindung und Namensgebung'),
+    );
+    expect(
+      text.indexOf('Luisa Marlen Eichler'),
+      lessThan(text.indexOf('Jeremy Becker')),
+    );
+    // The copyright line itself stays as it is.
+    expect(
+      find.text(
+        'Copyright © 2026 Erik Engler, handelnd unter „Leviora Studio“, '
+        'und Jona Loreen Sommer',
+      ),
+      findsOneWidget,
+    );
+  });
 }
 
 class _RecordingLauncher implements SafeLinkLauncher {

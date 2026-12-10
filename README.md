@@ -260,6 +260,11 @@ Ein manueller Start durchläuft die CI-Gates nicht selbst, scannt aber weiterhin
 
 `Copyright © 2026 Leviora Studio and Jona Loreen Sommer`
 
+Wir danken außerdem weiteren Mitwirkenden:
+
+- **Luisa Marlen Eichler** — Ideenfindung und Namensgebung
+- **Jeremy Becker** — Nextcloud, personalisierter Stundenplan sowie Verbesserungen an Kalender und Moodle
+
 Drittanbieter-Abhängigkeiten und separat lizenzierte Assets (u. a. die gebündelte Schrift
 Albert Sans unter SIL OFL 1.1 und Tabler Icons unter MIT) sind in
 [NOTICE.md](NOTICE.md) dokumentiert.

@@ -89,6 +89,8 @@ class AboutScreen extends ConsumerWidget {
           Text(l10n.aboutLicenseValue, style: text.bodyMedium),
           const SizedBox(height: AppSpacing.xs),
           Text(l10n.aboutCopyright, style: text.bodyMedium),
+          const SizedBox(height: AppSpacing.sm),
+          Text(l10n.aboutContributors, style: text.bodyMedium),
           const SizedBox(height: AppSpacing.md),
           Text(l10n.aboutFontNotice, style: text.bodySmall),
           SectionHeader(
