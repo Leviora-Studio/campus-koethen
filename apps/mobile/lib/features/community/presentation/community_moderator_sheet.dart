@@ -25,6 +25,8 @@ Future<void> showCommunityModeratorSheet(
 }) => showModalBottomSheet<void>(
   context: context,
   isScrollControlled: true,
+  // Keeps a sheet grown tall by search hits below the status bar.
+  useSafeArea: true,
   showDragHandle: true,
   builder: (BuildContext _) => _ModeratorSheet(token: token, created: created),
 );
@@ -102,73 +104,74 @@ class _ModeratorSheetState extends ConsumerState<_ModeratorSheet> {
   Widget build(BuildContext context) {
     final AppLocalizations l10n = context.l10n;
     final TextTheme text = Theme.of(context).textTheme;
+    // The whole sheet scrolls. A fixed column with its own capped list of
+    // hits asked for more height than the keyboard leaves (with the
+    // confirmation banner above it, on a small phone or with large text)
+    // and overflowed. The keyboard's padding stays outside the scroll view
+    // so the content shrinks to the room above it instead of scrolling
+    // behind it.
     return Padding(
-      padding: EdgeInsets.only(
-        left: AppSpacing.lg,
-        right: AppSpacing.lg,
-        bottom: MediaQuery.viewInsetsOf(context).bottom + AppSpacing.lg,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          if (widget.created != null) ...<Widget>[
-            StatusBanner(
-              title: widget.created!,
-              tone: StatusTone.positive,
-              icon: AppIcons.check_circle_outline,
-              liveRegion: true,
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.only(
+          left: AppSpacing.lg,
+          right: AppSpacing.lg,
+          bottom: AppSpacing.lg,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            if (widget.created != null) ...<Widget>[
+              StatusBanner(
+                title: widget.created!,
+                tone: StatusTone.positive,
+                icon: AppIcons.check_circle_outline,
+                liveRegion: true,
+              ),
+              const SizedBox(height: AppSpacing.lg),
+            ],
+            Semantics(
+              header: true,
+              child: Text(l10n.communityModeratorTitle, style: text.titleLarge),
             ),
-            const SizedBox(height: AppSpacing.lg),
+            const SizedBox(height: AppSpacing.sm),
+            Text(l10n.communityModeratorBody),
+            const SizedBox(height: AppSpacing.md),
+            TextField(
+              controller: _search,
+              enabled: !_busy,
+              decoration: InputDecoration(
+                labelText: l10n.communityModeratorSearch,
+                prefixIcon: const Icon(AppIcons.person_search_outlined),
+              ),
+              onChanged: _onChanged,
+            ),
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.only(top: AppSpacing.sm),
+                child: Text(_error!),
+              ),
+            if (_searched && _results.isEmpty)
+              Padding(
+                padding: const EdgeInsets.all(AppSpacing.md),
+                child: Text(l10n.communityModeratorNoResults),
+              ),
+            for (final TalkUserSuggestion user in _results)
+              ListTile(
+                leading: const Icon(AppIcons.person_outline),
+                title: Text(user.label),
+                trailing: const Icon(AppIcons.add),
+                onTap: _busy ? null : () => _add(user),
+                subtitle: Text(l10n.communityModeratorAdd(user.label)),
+              ),
+            const SizedBox(height: AppSpacing.sm),
+            TextButton(
+              onPressed: _busy ? null : () => Navigator.of(context).pop(),
+              child: Text(l10n.communityModeratorSkip),
+            ),
           ],
-          Semantics(
-            header: true,
-            child: Text(l10n.communityModeratorTitle, style: text.titleLarge),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Text(l10n.communityModeratorBody),
-          const SizedBox(height: AppSpacing.md),
-          TextField(
-            controller: _search,
-            enabled: !_busy,
-            decoration: InputDecoration(
-              labelText: l10n.communityModeratorSearch,
-              prefixIcon: const Icon(AppIcons.person_search_outlined),
-            ),
-            onChanged: _onChanged,
-          ),
-          if (_error != null)
-            Padding(
-              padding: const EdgeInsets.only(top: AppSpacing.sm),
-              child: Text(_error!),
-            ),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxHeight: 280),
-            child: ListView(
-              shrinkWrap: true,
-              children: <Widget>[
-                if (_searched && _results.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.all(AppSpacing.md),
-                    child: Text(l10n.communityModeratorNoResults),
-                  ),
-                for (final TalkUserSuggestion user in _results)
-                  ListTile(
-                    leading: const Icon(AppIcons.person_outline),
-                    title: Text(user.label),
-                    trailing: const Icon(AppIcons.add),
-                    onTap: _busy ? null : () => _add(user),
-                    subtitle: Text(l10n.communityModeratorAdd(user.label)),
-                  ),
-              ],
-            ),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          TextButton(
-            onPressed: _busy ? null : () => Navigator.of(context).pop(),
-            child: Text(l10n.communityModeratorSkip),
-          ),
-        ],
+        ),
       ),
     );
   }

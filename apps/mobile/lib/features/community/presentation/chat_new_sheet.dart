@@ -137,6 +137,8 @@ Future<void> showPersonSearch(BuildContext context) =>
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
+      // Keeps a sheet grown tall by search hits below the status bar.
+      useSafeArea: true,
       builder: (BuildContext _) => _PersonSearch(outer: context),
     );
 
@@ -219,81 +221,75 @@ class _PersonSearchState extends ConsumerState<_PersonSearch> {
     final AppLocalizations l10n = context.l10n;
     final TextTheme text = Theme.of(context).textTheme;
     final String? error = _error;
+    // The whole sheet scrolls, as the moderator sheet does: a fixed column
+    // with its own list of hits overflowed above the keyboard on a small
+    // phone or with large text.
     return Padding(
-      padding: EdgeInsets.only(
-        left: AppSpacing.xl,
-        right: AppSpacing.xl,
-        bottom: MediaQuery.viewInsetsOf(context).bottom + AppSpacing.lg,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          Semantics(
-            header: true,
-            child: Text(l10n.chatsStartDirect, style: text.titleLarge),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          TextField(
-            controller: _search,
-            enabled: !_busy,
-            autofocus: true,
-            autocorrect: false,
-            textInputAction: TextInputAction.search,
-            decoration: InputDecoration(
-              hintText: l10n.chatsPersonSearch,
-              prefixIcon: const Icon(AppIcons.person_search_outlined),
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.only(
+          left: AppSpacing.xl,
+          right: AppSpacing.xl,
+          bottom: AppSpacing.lg,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Semantics(
+              header: true,
+              child: Text(l10n.chatsStartDirect, style: text.titleLarge),
             ),
-            onChanged: _onChanged,
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Text(
-            l10n.chatsPersonHint,
-            style: text.bodySmall?.copyWith(
-              color: context.colors.textSecondary,
+            const SizedBox(height: AppSpacing.md),
+            TextField(
+              controller: _search,
+              enabled: !_busy,
+              autofocus: true,
+              autocorrect: false,
+              textInputAction: TextInputAction.search,
+              decoration: InputDecoration(
+                hintText: l10n.chatsPersonSearch,
+                prefixIcon: const Icon(AppIcons.person_search_outlined),
+              ),
+              onChanged: _onChanged,
             ),
-          ),
-          if (error != null)
-            Padding(
-              padding: const EdgeInsets.only(top: AppSpacing.sm),
-              child: Text(error),
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              l10n.chatsPersonHint,
+              style: text.bodySmall?.copyWith(
+                color: context.colors.textSecondary,
+              ),
             ),
-          if (_busy)
-            const Padding(
-              padding: EdgeInsets.only(top: AppSpacing.md),
-              child: LinearProgressIndicator(),
-            ),
-          ConstrainedBox(
-            constraints: BoxConstraints(
-              maxHeight: MediaQuery.sizeOf(context).height * 0.4,
-            ),
-            child: ListView(
-              shrinkWrap: true,
-              children: <Widget>[
-                if (_searched && _results.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      vertical: AppSpacing.md,
-                    ),
-                    child: Text(l10n.chatsPersonNoResults),
-                  ),
-                for (final TalkUserSuggestion user in _results)
-                  Semantics(
-                    button: true,
-                    label: l10n.chatsPersonStart(user.label),
-                    excludeSemantics: true,
-                    child: ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: const Icon(AppIcons.person_outline),
-                      title: Text(user.label),
-                      trailing: const Icon(AppIcons.chevron_right),
-                      onTap: _busy ? null : () => _start(user),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ],
+            if (error != null)
+              Padding(
+                padding: const EdgeInsets.only(top: AppSpacing.sm),
+                child: Text(error),
+              ),
+            if (_busy)
+              const Padding(
+                padding: EdgeInsets.only(top: AppSpacing.md),
+                child: LinearProgressIndicator(),
+              ),
+            if (_searched && _results.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
+                child: Text(l10n.chatsPersonNoResults),
+              ),
+            for (final TalkUserSuggestion user in _results)
+              Semantics(
+                button: true,
+                label: l10n.chatsPersonStart(user.label),
+                excludeSemantics: true,
+                child: ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(AppIcons.person_outline),
+                  title: Text(user.label),
+                  trailing: const Icon(AppIcons.chevron_right),
+                  onTap: _busy ? null : () => _start(user),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }

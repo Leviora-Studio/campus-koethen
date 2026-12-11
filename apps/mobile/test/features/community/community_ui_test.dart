@@ -39,6 +39,7 @@ import 'package:campus_koethen/features/community/presentation/community_moderat
 import 'package:campus_koethen/features/community/presentation/community_screen.dart';
 import 'package:campus_koethen/features/community/presentation/community_widgets.dart';
 import 'package:campus_koethen/features/community/presentation/chat_archive_screen.dart';
+import 'package:campus_koethen/features/community/presentation/chat_new_sheet.dart';
 import 'package:campus_koethen/core/images/bounded_image.dart';
 import 'package:campus_koethen/features/community/presentation/chat_list_view.dart';
 import 'package:campus_koethen/app/app_routes.dart';
@@ -2667,6 +2668,89 @@ void main() {
       );
       expect(find.text('Später'), findsOneWidget);
     });
+
+    // Search hits filled the sheet's fixed column past the room the keyboard
+    // left, and Flutter drew its yellow-and-black overflow tape over it.
+    for (final _KeyboardViewport viewport in _keyboardViewports) {
+      testWidgets('search hits never overflow the sheet: ${viewport.name}', (
+        WidgetTester tester,
+      ) async {
+        viewport.apply(tester);
+        api.users = _demoSearchHits;
+        await pumpScreen(
+          tester,
+          Scaffold(
+            body: Builder(
+              builder: (BuildContext context) => TextButton(
+                onPressed: () => showCommunityModeratorSheet(
+                  context,
+                  'demober1',
+                  created: 'Demo-Gruppe wurde erstellt.',
+                ),
+                child: const Text('open'),
+              ),
+            ),
+          ),
+          overrides: overrides(),
+          textScaler: viewport.textScaler,
+        );
+        await tester.tap(find.text('open'));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextField), 'Demo');
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        _expectAboveKeyboard(tester, viewport, find.byType(TextField));
+
+        // Every hit and the way out stay reachable by scrolling the sheet.
+        await tester.ensureVisible(find.text('Später'));
+        await tester.pumpAndSettle();
+        _expectAboveKeyboard(tester, viewport, find.text('Später'));
+        await tester.ensureVisible(find.text('Demo Person 6'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Demo Person 6'));
+        await tester.pumpAndSettle();
+        expect(api.calls, contains('addParticipant:demober1:demo-person-6'));
+        expect(tester.takeException(), isNull);
+      });
+    }
+  });
+
+  group('person search', () {
+    for (final _KeyboardViewport viewport in _keyboardViewports) {
+      testWidgets('search hits never overflow the sheet: ${viewport.name}', (
+        WidgetTester tester,
+      ) async {
+        viewport.apply(tester);
+        api.users = _demoSearchHits;
+        await pumpScreen(
+          tester,
+          Scaffold(
+            body: Builder(
+              builder: (BuildContext context) => TextButton(
+                onPressed: () => showPersonSearch(context),
+                child: const Text('open'),
+              ),
+            ),
+          ),
+          overrides: overrides(),
+          textScaler: viewport.textScaler,
+        );
+        await tester.tap(find.text('open'));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextField), 'Demo');
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        _expectAboveKeyboard(tester, viewport, find.byType(TextField));
+        await tester.ensureVisible(find.text('Demo Person 6'));
+        await tester.pumpAndSettle();
+        _expectAboveKeyboard(tester, viewport, find.text('Demo Person 6'));
+        expect(tester.takeException(), isNull);
+      });
+    }
   });
 
   group('create form', () {
@@ -2875,6 +2959,60 @@ void main() {
       expect(find.text('Demo-Bereich'), findsNothing);
     });
   });
+}
+
+/// Demo people a person search finds: more than fit beside a keyboard.
+final List<TalkUserSuggestion> _demoSearchHits = <TalkUserSuggestion>[
+  for (int i = 1; i <= 6; i++)
+    TalkUserSuggestion(id: 'demo-person-$i', label: 'Demo Person $i'),
+];
+
+/// A screen with the keyboard open, in logical pixels.
+class _KeyboardViewport {
+  const _KeyboardViewport(
+    this.name,
+    this.size,
+    this.keyboard, {
+    this.textScaler = TextScaler.noScaling,
+  });
+
+  final String name;
+  final Size size;
+  final double keyboard;
+  final TextScaler textScaler;
+
+  double get keyboardTop => size.height - keyboard;
+
+  void apply(WidgetTester tester) {
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    tester.view.viewInsets = FakeViewPadding(bottom: keyboard);
+    addTearDown(tester.view.reset);
+  }
+}
+
+const List<_KeyboardViewport> _keyboardViewports = <_KeyboardViewport>[
+  _KeyboardViewport('phone with keyboard', Size(390, 844), 336),
+  _KeyboardViewport(
+    'small phone, large keyboard, 200 % text',
+    Size(320, 568),
+    300,
+    textScaler: TextScaler.linear(2),
+  ),
+];
+
+void _expectAboveKeyboard(
+  WidgetTester tester,
+  _KeyboardViewport viewport,
+  Finder finder,
+) {
+  final Rect rect = tester.getRect(finder);
+  expect(rect.top, greaterThanOrEqualTo(0), reason: 'under the top edge');
+  expect(
+    rect.bottom,
+    lessThanOrEqualTo(viewport.keyboardTop + 0.5),
+    reason: 'behind the keyboard',
+  );
 }
 
 /// Returns [next] as the chosen picture; `null` is a cancelled picker.
