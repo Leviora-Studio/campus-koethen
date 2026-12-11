@@ -123,7 +123,8 @@ class _OwnCardActions extends StatelessWidget {
     final l10n = context.l10n;
     final share = FilledButton.icon(
       onPressed: onShare,
-      icon: const Icon(AppIcons.ios_share),
+      // A QR code, not the share sheet's icon: sharing shows a code to scan.
+      icon: const Icon(AppIcons.qr_code),
       label: Text(l10n.contactShare),
     );
     final edit = OutlinedButton.icon(

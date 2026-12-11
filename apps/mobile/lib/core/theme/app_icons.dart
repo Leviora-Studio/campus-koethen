@@ -159,6 +159,7 @@ abstract final class AppIcons {
   static const IconData public_outlined = TablerIcons.world;
   static const IconData push_pin_outlined = TablerIcons.pin;
   static const IconData quiz_outlined = TablerIcons.help_hexagon;
+  static const IconData qr_code = TablerIcons.qrcode;
   static const IconData qr_code_scanner = TablerIcons.scan;
   static const IconData radio_button_unchecked = TablerIcons.circle;
   static const IconData rate_review = TablerIcons.message_2;

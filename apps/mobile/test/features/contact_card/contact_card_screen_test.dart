@@ -4,6 +4,7 @@
 import 'dart:typed_data';
 
 import 'package:campus_koethen/core/cache/encrypted_box.dart';
+import 'package:campus_koethen/core/theme/app_icons.dart';
 import 'package:campus_koethen/core/theme/app_theme.dart';
 import 'package:campus_koethen/features/contact_card/contact_card.dart';
 import 'package:campus_koethen/features/contact_card/contact_card_providers.dart';
@@ -61,6 +62,16 @@ void main() {
     expect(find.text('https://example.invalid/demo'), findsNothing);
     expect(find.text('Phone number'), findsNothing);
     expect(find.text('E-mail'), findsNothing);
+    // Sharing makes a QR code to scan, not a share sheet: its icon says so.
+    final share = find.ancestor(
+      of: find.text('Share card'),
+      matching: find.byType(FilledButton),
+    );
+    expect(
+      find.descendant(of: share, matching: find.byIcon(AppIcons.qr_code)),
+      findsOneWidget,
+    );
+    expect(find.byIcon(AppIcons.ios_share), findsNothing);
     await tester.ensureVisible(find.text('Edit card'));
     await tester.tap(find.text('Edit card'));
     await tester.pumpAndSettle();
