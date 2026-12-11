@@ -3,6 +3,7 @@
 
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:app_settings/app_settings.dart';
 import 'package:camera/camera.dart';
@@ -78,6 +79,11 @@ class _ChatCameraScreenState extends State<ChatCameraScreen>
   int _generation = 0;
   Future<void> _serial = Future<void>.value();
 
+  /// Where the last tap to focus landed, while its mark shows.
+  Offset? _focusMark;
+  int _focusMarkSeq = 0;
+  Timer? _focusMarkTimer;
+
   @override
   void initState() {
     super.initState();
@@ -88,6 +94,7 @@ class _ChatCameraScreenState extends State<ChatCameraScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _focusMarkTimer?.cancel();
     _resumed = false;
     ++_generation;
     final CameraController? old = _controller;
@@ -138,7 +145,9 @@ class _ChatCameraScreenState extends State<ChatCameraScreen>
   Future<void> _start(int gen) async {
     if (!mounted || !_resumed || gen != _generation) return;
     try {
-      final List<CameraDescription> cameras = await widget.cameras();
+      final List<CameraDescription> cameras = chatCameraLenses(
+        await widget.cameras(),
+      );
       if (!mounted || !_resumed || gen != _generation) return;
       if (cameras.isEmpty) {
         setState(() => _failed = true);
@@ -178,6 +187,14 @@ class _ChatCameraScreenState extends State<ChatCameraScreen>
     try {
       await controller.initialize();
       await controller.setFlashMode(desiredFlash).catchError((Object _) {});
+      // Continuous autofocus and exposure from the start. The iOS plugin
+      // reports "auto" after opening but never applies it to the lens, so
+      // the picture could stay blurred; setting it puts the lens into
+      // continuous autofocus on every platform.
+      await controller.setFocusMode(FocusMode.auto).catchError((Object _) {});
+      await controller
+          .setExposureMode(ExposureMode.auto)
+          .catchError((Object _) {});
     } catch (_) {
       await controller.dispose().catchError((Object _) {});
       if (mounted && gen == _generation) setState(() => _failed = true);
@@ -190,7 +207,41 @@ class _ChatCameraScreenState extends State<ChatCameraScreen>
     setState(() {
       _controller = controller;
       _failed = false;
+      _focusMark = null;
     });
+  }
+
+  /// Tap to focus, as in the system camera: focus and exposure follow the
+  /// tapped spot, and a square marks it for a moment. The lens keeps
+  /// focusing continuously on that spot.
+  Future<void> _focusAt(
+    CameraController controller,
+    Offset tap, {
+    required Size viewport,
+    required Size preview,
+  }) async {
+    final bool focus = controller.value.focusPointSupported;
+    final bool exposure = controller.value.exposurePointSupported;
+    if (!focus && !exposure) return;
+    final Offset point = cameraPointForTap(
+      tap,
+      viewport: viewport,
+      preview: preview,
+    );
+    _focusMarkTimer?.cancel();
+    setState(() {
+      _focusMark = tap;
+      _focusMarkSeq++;
+    });
+    _focusMarkTimer = Timer(const Duration(milliseconds: 1200), () {
+      if (mounted) setState(() => _focusMark = null);
+    });
+    try {
+      if (focus) await controller.setFocusPoint(point);
+      if (exposure) await controller.setExposurePoint(point);
+    } catch (_) {
+      // A lens switched or closed meanwhile; continuous autofocus goes on.
+    }
   }
 
   void _switch() {
@@ -267,15 +318,39 @@ class _ChatCameraScreenState extends State<ChatCameraScreen>
       final Size? size = controller.value.previewSize;
       final bool portrait =
           MediaQuery.orientationOf(context) == Orientation.portrait;
-      preview = ClipRect(
-        child: FittedBox(
-          fit: BoxFit.cover,
-          child: SizedBox(
-            width: (portrait ? size?.height : size?.width) ?? 1,
-            height: (portrait ? size?.width : size?.height) ?? 1,
-            child: CameraPreview(controller),
-          ),
-        ),
+      final Size shown = Size(
+        (portrait ? size?.height : size?.width) ?? 1,
+        (portrait ? size?.width : size?.height) ?? 1,
+      );
+      final Offset? mark = _focusMark;
+      preview = LayoutBuilder(
+        builder: (BuildContext context, BoxConstraints constraints) =>
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTapUp: (TapUpDetails details) => _focusAt(
+                controller,
+                details.localPosition,
+                viewport: constraints.biggest,
+                preview: shown,
+              ),
+              child: Stack(
+                fit: StackFit.expand,
+                children: <Widget>[
+                  ClipRect(
+                    child: FittedBox(
+                      fit: BoxFit.cover,
+                      child: SizedBox(
+                        width: shown.width,
+                        height: shown.height,
+                        child: CameraPreview(controller),
+                      ),
+                    ),
+                  ),
+                  if (mark != null)
+                    _FocusMark(key: ValueKey<int>(_focusMarkSeq), at: mark),
+                ],
+              ),
+            ),
       );
     } else if (_failed) {
       preview = Center(
@@ -458,4 +533,103 @@ class _Shutter extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The square that marks a tap to focus.
+@visibleForTesting
+const Key chatCameraFocusMarkKey = Key('chatCameraFocusMark');
+
+class _FocusMark extends StatelessWidget {
+  const _FocusMark({required this.at, super.key});
+
+  final Offset at;
+
+  static const double _size = AppSizes.minTouchTarget * 1.5;
+
+  @override
+  Widget build(BuildContext context) {
+    final bool still = MediaQuery.disableAnimationsOf(context);
+    return Positioned(
+      left: at.dx - _size / 2,
+      top: at.dy - _size / 2,
+      width: _size,
+      height: _size,
+      child: IgnorePointer(
+        child: TweenAnimationBuilder<double>(
+          tween: Tween<double>(begin: still ? 1 : 1.3, end: 1),
+          duration: still ? Duration.zero : const Duration(milliseconds: 200),
+          curve: Curves.easeOut,
+          builder: (BuildContext context, double scale, Widget? child) =>
+              Transform.scale(scale: scale, child: child),
+          child: DecoratedBox(
+            key: chatCameraFocusMarkKey,
+            decoration: BoxDecoration(
+              border: Border.all(color: context.colors.textPrimary, width: 2),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Where a tap on the preview lies in the camera picture, from (0, 0) at
+/// the top left to (1, 1) at the bottom right, as the camera plugin's focus
+/// and exposure points expect.
+///
+/// The picture ([preview], in screen orientation) covers the [viewport] and
+/// is cut off at two sides, so the tap is measured against the whole
+/// picture, not the visible part.
+@visibleForTesting
+Offset cameraPointForTap(
+  Offset tap, {
+  required Size viewport,
+  required Size preview,
+}) {
+  final double scale = math.max(
+    viewport.width / preview.width,
+    viewport.height / preview.height,
+  );
+  final Size shown = preview * scale;
+  final double left = (viewport.width - shown.width) / 2;
+  final double top = (viewport.height - shown.height) / 2;
+  return Offset(
+    ((tap.dx - left) / shown.width).clamp(0.0, 1.0),
+    ((tap.dy - top) / shown.height).clamp(0.0, 1.0),
+  );
+}
+
+/// The lenses the chat camera switches between: one per side, back first.
+///
+/// iOS lists every lens of a multi-camera iPhone on its own (wide,
+/// telephoto, ultra wide). The switch button should change sides, as in
+/// other messengers, and the wide lens is the one that focuses best on
+/// what is in front of it. Android reports no lens types; there the first
+/// lens of a side is its main camera.
+@visibleForTesting
+List<CameraDescription> chatCameraLenses(List<CameraDescription> all) {
+  CameraDescription? main(CameraLensDirection side) {
+    final List<CameraDescription> lenses = <CameraDescription>[
+      for (final CameraDescription c in all)
+        if (c.lensDirection == side) c,
+    ];
+    for (final CameraLensType type in <CameraLensType>[
+      CameraLensType.wide,
+      CameraLensType.unknown,
+    ]) {
+      for (final CameraDescription c in lenses) {
+        if (c.lensType == type) return c;
+      }
+    }
+    return lenses.firstOrNull;
+  }
+
+  return <CameraDescription>[
+    for (final CameraLensDirection side in <CameraLensDirection>[
+      CameraLensDirection.back,
+      CameraLensDirection.front,
+      CameraLensDirection.external,
+    ])
+      ?main(side),
+  ];
 }
